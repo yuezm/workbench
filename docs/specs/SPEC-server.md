@@ -9,7 +9,7 @@ status: active
 > 内核对齐 `SPEC-kernel`，宿主对齐 `SPEC-host`，浏览器外壳对齐 `SPEC-shell`。
 > 迁移过程与取舍见 [rewrite-server-deployment](../planning/archive/2026-Q4/rewrite-server-deployment.md)。
 
-## 一句话
+## 服务端一句话
 
 一个 Node 进程装好内核、宿主与插件，起一个同源 HTTP 服务（三动词 + SSE），并把 Web 产物一起托管；
 浏览器是唯一界面，进程管理器是唯一「安装与开机自启」手段。
@@ -40,14 +40,15 @@ node --disable-warning=ExperimentalWarning out/server/index.js
 - 启动成功打印一行固定格式：`workbench listening on http://HOST:PORT`（e2e 与运维脚本按它取地址）。
 - 数据目录（默认 `~/.workbench`，启动时 `mkdir -p`）：
 
-| 路径                    | 内容                                           |
-| ----------------------- | ---------------------------------------------- |
-| `ai-workflow.db`        | 事实日志 + 投影（`node:sqlite`）               |
-| `artifacts/`            | 运行产物（`output.md` / `review.md` / 归档）   |
-| `ai-workflow/sessions/` | 执行器会话（聊天跨轮续接）                     |
-| `plugins/`              | 用户目录插件（内置 + 用户目录合并，同名覆盖）  |
-| `secret.key`            | 插件 secret 的主密钥（32 字节，`0600`）        |
-| `token`                 | 可选：共享口令（`WORKBENCH_TOKEN` 未设时读它） |
+<!-- prettier-ignore -->
+| 路径 | 内容 |
+| --- | --- |
+| `ai-workflow.db` | 事实日志 + 投影（`node:sqlite`） |
+| `artifacts/` | 运行产物（`output.md` / `review.md` / 归档） |
+| `ai-workflow/sessions/` | 执行器会话（聊天跨轮续接） |
+| `plugins/` | 用户目录插件（内置 + 用户目录合并，同名覆盖） |
+| `secret.key` | 插件 secret 的主密钥（32 字节，`0600`） |
+| `token` | 可选：共享口令（`WORKBENCH_TOKEN` 未设时读它） |
 
 同一数据目录只允许一个服务进程；要并行就跑两份，各自一个目录与端口。
 
@@ -55,15 +56,16 @@ node --disable-warning=ExperimentalWarning out/server/index.js
 
 全部环境变量（`apps/server/src/config.ts`）：
 
-| 变量                     | 默认           | 约束                                                          |
-| ------------------------ | -------------- | ------------------------------------------------------------- |
-| `WORKBENCH_HOST`         | `127.0.0.1`    | 非回环时必须配 token，否则启动失败（`ConfigError`，退出码 1） |
-| `WORKBENCH_PORT`         | `3000`         | `0..65535`；`0` 表示系统分配                                  |
-| `WORKBENCH_DATA_DIR`     | `~/.workbench` | 相对路径按 `cwd` 解析                                         |
-| `WORKBENCH_WEB_DIR`      | `out/web`      | 不存在只 warn（API 仍可用）                                   |
-| `WORKBENCH_TOKEN`        | 无             | ≥16 字符；优先级高于 `<dataDir>/token`                        |
-| `WORKBENCH_WORKDIR`      | `~/.workbench` | 运行时 workdir 留空时执行器用它（与数据目录同名但独立）       |
-| `WORKBENCH_RECEIPT_TOOL` | 开             | `=0` 关闭回执工具通道                                         |
+<!-- prettier-ignore -->
+| 变量 | 默认 | 约束 |
+| --- | --- | --- |
+| `WORKBENCH_HOST` | `127.0.0.1` | 非回环时必须配 token，否则启动失败（`ConfigError`，退出码 1） |
+| `WORKBENCH_PORT` | `3000` | `0..65535`；`0` 表示系统分配 |
+| `WORKBENCH_DATA_DIR` | `~/.workbench` | 相对路径按 `cwd` 解析 |
+| `WORKBENCH_WEB_DIR` | `out/web` | 不存在只 warn（API 仍可用） |
+| `WORKBENCH_TOKEN` | 无 | ≥16 字符；优先级高于 `<dataDir>/token` |
+| `WORKBENCH_WORKDIR` | `~/.workbench` | 运行时 workdir 留空时执行器用它（与数据目录同名但独立） |
+| `WORKBENCH_RECEIPT_TOOL` | 开 | `=0` 关闭回执工具通道 |
 
 口令来源会在启动日志里说明（`环境变量` 或 `数据目录里的口令文件`），**不打印口令本身**。
 
@@ -77,31 +79,33 @@ node --disable-warning=ExperimentalWarning out/server/index.js
 { "ok": false, "error": { "code": "conflict", "message": "任务已被领取" } }
 ```
 
-| 方法 | 路径                 | 鉴权 | 说明                                                                                     |
-| ---- | -------------------- | ---- | ---------------------------------------------------------------------------------------- |
-| GET  | `/api/health`        | 否   | 存活探测：`{status:'ok', clients}`                                                       |
-| POST | `/api/session`       | 口令 | `{token}` → `Set-Cookie: wb_session=…`；错口令 401                                       |
-| GET  | `/api/info`          | 是   | 版本、内核版本、数据目录、默认工作目录、在线客户端数、pid                                |
-| POST | `/api/dispatch`      | 是   | `{command}` → 本次事实摘要 + 实体值（与旧 IPC 同形）                                     |
-| POST | `/api/query`         | 是   | `{view, params?}` → 视图切片                                                             |
-| POST | `/api/lark`          | 是   | 飞书连接管理动作（不写事实日志）                                                         |
-| POST | `/api/notify`        | 是   | `{title, body?}` → 广播一条 `notice` 给所有在线页面                                      |
-| GET  | `/api/fs/dirs?path=` | 是   | 列目录（文件夹选择器用）：`{path, parent, roots, entries}`；`roots` 是盘符，盘根靠它跨盘 |
-| GET  | `/api/events`        | 是   | SSE：事实批次 / 聊天流 / 知会                                                            |
-| GET  | 其它路径             | —    | 静态产物（`out/web`），无扩展名回落到 `index.html`                                       |
+<!-- prettier-ignore -->
+| 方法 | 路径 | 鉴权 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/api/health` | 否 | 存活探测：`{status:'ok', clients}` |
+| POST | `/api/session` | 口令 | `{token}` → `Set-Cookie: wb_session=…`；错口令 401 |
+| GET | `/api/info` | 是 | 版本、内核版本、数据目录、默认工作目录、在线客户端数、pid |
+| POST | `/api/dispatch` | 是 | `{command}` → 本次事实摘要 + 实体值（与旧 IPC 同形） |
+| POST | `/api/query` | 是 | `{view, params?}` → 视图切片 |
+| POST | `/api/lark` | 是 | 飞书连接管理动作（不写事实日志） |
+| POST | `/api/notify` | 是 | `{title, body?}` → 广播一条 `notice` 给所有在线页面 |
+| GET | `/api/fs/dirs?path=` | 是 | 列目录（文件夹选择器用）：`{path, parent, roots, entries}`；`roots` 是盘符，盘根靠它跨盘 |
+| GET | `/api/events` | 是 | SSE：事实批次 / 聊天流 / 知会 |
+| GET | 其它路径 | — | 静态产物（`out/web`），无扩展名回落到 `index.html` |
 
 错误码与状态：
 
-| 状态 | code                            | 场景                                           |
-| ---- | ------------------------------- | ---------------------------------------------- |
-| 400  | `invalid_json` / `invalid_body` | 请求体不是 JSON / 缺字段                       |
-| 401  | `unauthorized`                  | 没带口令或口令错                               |
-| 403  | `forbidden_origin`              | 写请求的 `Origin` 与 `Host` 不一致             |
-| 404  | `not_found`                     | 未知接口 / 文件不存在                          |
-| 405  | `method_not_allowed`            | 静态路径收到非 GET/HEAD                        |
-| 413  | `payload_too_large`             | 请求体 > 1 MiB                                 |
-| 500  | `StoreError.code` 或 `internal` | 命令/查询被拒或内部异常                        |
-| 501  | `unsupported`                   | 未装配的能力（例如没有 `lark-cli` 的飞书管理） |
+<!-- prettier-ignore -->
+| 状态 | code | 场景 |
+| --- | --- | --- |
+| 400 | `invalid_json` / `invalid_body` | 请求体不是 JSON / 缺字段 |
+| 401 | `unauthorized` | 没带口令或口令错 |
+| 403 | `forbidden_origin` | 写请求的 `Origin` 与 `Host` 不一致 |
+| 404 | `not_found` | 未知接口 / 文件不存在 |
+| 405 | `method_not_allowed` | 静态路径收到非 GET/HEAD |
+| 413 | `payload_too_large` | 请求体 > 1 MiB |
+| 500 | `StoreError.code` 或 `internal` | 命令/查询被拒或内部异常 |
+| 501 | `unsupported` | 未装配的能力（例如没有 `lark-cli` 的飞书管理） |
 
 ## 鉴权
 

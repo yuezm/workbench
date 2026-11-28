@@ -9,20 +9,20 @@ status: active
 
 ## 按用途找
 
-| 我要…               | 去哪                                                     |
-| ------------------- | -------------------------------------------------------- |
-| 第一次跑起来        | [仓库 README](../README.md)                              |
-| 加插件 / app / 闸门 | [specs/](specs/) + [CAPABILITY-MAP](CAPABILITY-MAP.md)   |
-| 模块行为基线        | [specs/](specs/)（每份 SPEC-* 是对应模块的基线）         |
-| 命令与阈值          | [CONSTRAINTS](../CONSTRAINTS.md)                         |
-| 为什么这样设计      | [ARCHITECTURE](ARCHITECTURE.md)                          |
-| 某个决策的来历      | `architecture/decisions/`（目录未建，决策暂散见各 SPEC） |
-| 正在做什么          | [planning/](planning/)                                   |
-| 已完结的计划        | [planning/archive/](planning/archive/)                   |
-| 测试策略与验收      | [testing/](testing/)                                     |
-| 复核与例外历史      | [CONSTRAINTS-HISTORY](testing/CONSTRAINTS-HISTORY.md)    |
-| 需求与 BUG          | `issues/`                                                |
-| 评审导出            | [reviews/](reviews/)                                     |
+<!-- prettier-ignore -->
+| 我要… | 去哪 |
+| --- | --- |
+| 第一次跑起来 | [仓库 README](../README.md) |
+| 加插件 / app / 闸门 | [specs/](specs/) + [CAPABILITY-MAP](CAPABILITY-MAP.md) |
+| 模块行为基线 | [specs/](specs/)（每份 SPEC-* 是对应模块的基线） |
+| 命令与阈值 | [CONSTRAINTS](../CONSTRAINTS.md) |
+| 为什么这样设计 | [ARCHITECTURE](ARCHITECTURE.md) |
+| 某个决策的来历 | [ARCHITECTURE](ARCHITECTURE.md) 与对应 SPEC 的「取舍 / 非目标」节 |
+| 正在做什么 | [planning/](planning/) |
+| 已完结的计划 | [planning/archive/](planning/archive/) |
+| 测试策略与验收 | [testing/](testing/) |
+| 复核与例外历史 | [CONSTRAINTS-HISTORY](testing/CONSTRAINTS-HISTORY.md) |
+| 评审导出 | [reviews/](reviews/) |
 
 ## frontmatter 只有两个字段
 
@@ -35,19 +35,25 @@ status: active
 
 判定命令：`node scripts/doc-lint.mjs docs`。
 
-| 规则             | 阈值                         |
-| ---------------- | ---------------------------- |
-| 每篇 frontmatter | `type` + `status` 两个字段   |
-| 单篇体量         | ≤300 行、≤40KB               |
-| 正文单行         | ≤120 字符；>200 直接判 error |
-| 表格             | ≤6 列，单元格 ≤80 字符       |
-| 标题             | 恰好一个 H1，不跳级          |
-| 一条规则一行     | 一行一个断言，分句 ≤2        |
-| 元话语与模糊词   | 0 命中                       |
-| 相对链接         | 0 死链                       |
-| 索引自身         | ≤120 行，只放链接不抄内容    |
+<!-- prettier-ignore -->
+| 规则 | 阈值 |
+| --- | --- |
+| 每篇 frontmatter | `type` + `status` 两个字段 |
+| 单篇体量 | ≤300 行、≤40KB |
+| 正文单行 | ≤120 字符；>200 直接判 error |
+| 表格 | ≤6 列，单元格 ≤80 字符 |
+| 标题 | 恰好一个 H1，不跳级 |
+| 一条规则一行 | 一行一个断言，分句 ≤2 |
+| 元话语与模糊词 | 0 命中 |
+| 相对链接 | 0 死链 |
+| 索引自身 | ≤120 行，只放链接不抄内容 |
+| 机器台账 | `CONSTRAINTS-HISTORY.md` 不判体量与行长 |
+| 归档件 | `status: archived` 或 `archive/` 下不判体量与行长 |
+| 分册 | 每册 ≥80 行；须有同名父索引，父索引 ≤60 行 |
 
-阈值不是审美：单元格超过 80 字符时，一条规则就变成不可评审、不可引用的一整行，改实现的人分不清改的是契约还是解释。
+阈值不是审美：单元格超过 80 字符时，一条规则就变成不可评审、不可引用的一整行，改实现的人分不清改的是契约还是解释。体量同理：300 行约 10k token，是能整篇读进上下文的量级，超了就只能靠检索读。
+
+两张豁免不是放宽：`CONSTRAINTS-HISTORY.md` 被 `floor-guard` 按行文本比对，折行或拆分会被判成删规则；归档件已经完结，不再进评审，长度不构成成本。
 
 ## 四类文档的边界
 
@@ -68,5 +74,6 @@ status: active
 ## 归档
 
 - 计划做完：`status: archived`，移到 `planning/archive/<年>-Q<季>/`，链接重算。
+- 正文写「已实施 / 已完成」的那一篇，同批归档：完成信号一旦出现，`status` 就得跟上。
 - 规格作废：`status: deprecated` 留原位，正文删到只剩"被谁取代"。
 - 历史只追加：复核记录写当期 history 文件，不改旧条目。

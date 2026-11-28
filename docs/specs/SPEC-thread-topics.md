@@ -7,17 +7,21 @@ status: active
 
 > Module id：`thread-topics`。里程碑 **M50**。替代「派单每次开新线程」的口径（M29 / D11）。
 > 本文按本仓 spec 体例落盘（`docs/specs/SPEC-*.md`），不另建根目录 `SPEC.md`。
-> 关联：[SPEC-ai-workflow](./SPEC-ai-workflow.md)（派单节）、[SPEC-kernel](./SPEC-kernel.md)（派单事实）、[SPEC-task-fanout](./SPEC-task-fanout.md)（子任务继承线程的先例）。
+> 关联：[SPEC-ai-workflow](./SPEC-ai-workflow.md)（派单节）、[SPEC-kernel](./SPEC-kernel.md)（派单事实）、
+> [SPEC-task-fanout](./SPEC-task-fanout.md)（子任务继承线程的先例）。
 
 ## 1. Objective
 
-**现状**：派单（M29）每次在目标工作流建新工单时都开一条新隐式线程（`source='handoff'`）。于是一条需求从「需求交付 → 审查 → 修复」的链条被切成 N 条话题：人在需求线程里看不到审查进展，必须切工作流、去另一条线程翻。
+**现状**：派单（M29）每次在目标工作流建新工单时都开一条新隐式线程（`source='handoff'`）。于是一条需求从「需求交付 → 审查 → 修复」的链条被切成 N 条话题：人在需求线程里看不到审查进展，必须切工作流、
+去另一条线程翻。
 
-**目标**：**话题（thread）承载一次入口 / 一次需求的全生命周期；任务（task）承载一条工作流工单；跨工作流的派单默认落回来源话题。** 一条话题里可以有 N 张卡（N = 经过的工作流数），它们在各自工作流里流转，共享同一份话题记忆。
+**目标**：**话题（thread）承载一次入口 / 一次需求的全生命周期；任务（task）承载一条工作流工单；跨工作流的派单默认落回来源话题。** 一条话题里可以有 N 张卡（N = 经过的工作流数），它们在各自工作流里流转，
+共享同一份话题记忆。
 
 **非目标**：
 
-- 不做「一张卡跨工作流流转」——`tasks.workflow_id` 是单列，看板列、出口表、闸门、派单全按它算（[schema.ts:113](../../packages/host/store/src/schema.ts)）。卡片数 = 工作流数，是内核结构。
+- 不做「一张卡跨工作流流转」——`tasks.workflow_id` 是单列，看板列、出口表、闸门、派单全按它算（[schema.ts:113](../../packages/host/store/src/schema.ts)）。
+  卡片数 = 工作流数，是内核结构。
 - 不改看板列语义、不改阶段机、不改闸门判定。
 - 不迁移历史事实（事实日志只追加）。
 
@@ -25,7 +29,8 @@ status: active
 
 ## 2. Tech Stack
 
-沿用仓库现状，不引入依赖：TypeScript（strict）、React 19 + Tailwind、`node:sqlite`（投影库）、Fastify（HTTP/SSE）、Vitest、Playwright、pnpm workspace。
+沿用仓库现状，不引入依赖：TypeScript（strict）、React 19 + Tailwind、`node:sqlite`（投影库）、Fastify（HTTP/SSE）、Vitest、Playwright、pnpm
+workspace。
 
 ## 3. Commands
 
@@ -38,20 +43,53 @@ pnpm verify:e2e       # build + Playwright（含 tests/e2e/handoff.spec.ts）
 
 ## 4. Project Structure
 
-| 位置                                                                                         | 角色                                         |
-| -------------------------------------------------------------------------------------------- | -------------------------------------------- |
-| `packages/core/protocol/src/entities.ts`                                                     | `StageHandoff` 加 `thread` 字段              |
-| `packages/core/protocol/src/validate.ts`                                                     | `checkHandoffs` 校验取值                     |
-| `packages/core/kernel/src/scopes/workflow/stage-handoffs.ts`                                 | `handoffThreadOf` 归一 + `sameHandoffs` 比较 |
-| `packages/core/kernel/src/scopes/handoff.ts`                                                 | 派单事实按策略选线程                         |
-| `packages/core/kernel/src/scopes/project.ts` / `packages/host/store/src/projection-apply.ts` | 两处 `normalizeStage` 补默认值               |
-| `packages/core/kernel/src/scopes/rules.ts`                                                   | 事件复用候选收窄                             |
-| `packages/core/kernel/src/scopes/thread-context.ts`                                          | 跨流程上下文裁剪                             |
-| `packages/client/app-ai-workflow/src/components/WorkflowEditor.tsx`                          | 派单行「话题」下拉                           |
-| `packages/client/app-ai-workflow/src/components/ThreadDetailPage.tsx`                        | 任务行工作流徽标、删除确认文案               |
-| `tests/kernel/scopes/{handoff,threads,rules,thread-context,prompt}.test.ts`                  | 镜像单测                                     |
-| `tests/renderer/src/apps/ai-workflow/components/{WorkflowEditor,ThreadDetailPage}.test.tsx`  | 渲染用例                                     |
-| `tests/e2e/handoff.spec.ts`                                                                  | 闭环 e2e                                     |
+### `packages/core/protocol/src/entities.ts`
+
+- **角色**：`StageHandoff` 加 `thread` 字段
+
+### `packages/core/protocol/src/validate.ts`
+
+- **角色**：`checkHandoffs` 校验取值
+
+### `packages/core/kernel/src/scopes/workflow/stage-handoffs.ts`
+
+- **角色**：`handoffThreadOf` 归一 + `sameHandoffs` 比较
+
+### `packages/core/kernel/src/scopes/handoff.ts`
+
+- **角色**：派单事实按策略选线程
+
+### `packages/core/kernel/src/scopes/project.ts` / `packages/host/store/src/projection-apply.ts`
+
+- **角色**：两处 `normalizeStage` 补默认值
+
+### `packages/core/kernel/src/scopes/rules.ts`
+
+- **角色**：事件复用候选收窄
+
+### `packages/core/kernel/src/scopes/thread-context.ts`
+
+- **角色**：跨流程上下文裁剪
+
+### `packages/client/app-ai-workflow/src/components/WorkflowEditor.tsx`
+
+- **角色**：派单行「话题」下拉
+
+### `packages/client/app-ai-workflow/src/components/ThreadDetailPage.tsx`
+
+- **角色**：任务行工作流徽标、删除确认文案
+
+### `tests/kernel/scopes/{handoff,threads,rules,thread-context,prompt}.test.ts`
+
+- **角色**：镜像单测
+
+### `tests/renderer/src/apps/ai-workflow/components/{WorkflowEditor,ThreadDetailPage}.test.tsx`
+
+- **角色**：渲染用例
+
+### `tests/e2e/handoff.spec.ts`
+
+- **角色**：闭环 e2e
 
 ## 5. Code Style
 
@@ -69,12 +107,13 @@ export function handoffThreadOf(handoff: StageHandoff): HandoffThreadPolicy {
 
 ## 6. Testing Strategy
 
-| 层         | 工具                                            | 覆盖点                                                           |
-| ---------- | ----------------------------------------------- | ---------------------------------------------------------------- |
-| 内核纯函数 | Vitest（`tests/kernel/**`）                     | 归一默认值 / `sameHandoffs` / 事实选线程 / 复用候选 / 上下文裁剪 |
-| 投影       | Vitest（`tests/host/store/**`）                 | 两处 normalize 后行形状完整、增量与重建一致                      |
-| 渲染       | Vitest + Testing Library（`tests/renderer/**`） | 下拉提交形状、任务行徽标、删除文案                               |
-| E2E        | Playwright（`tests/e2e/**`）                    | 界面完成配了派单的卡 → 同话题 2 张卡、分列两个看板               |
+<!-- prettier-ignore -->
+| 层 | 工具 | 覆盖点 |
+| --- | --- | --- |
+| 内核纯函数 | Vitest（`tests/kernel/**`） | 归一默认值 / `sameHandoffs` / 事实选线程 / 复用候选 / 上下文裁剪 |
+| 投影 | Vitest（`tests/host/store/**`） | 两处 normalize 后行形状完整、增量与重建一致 |
+| 渲染 | Vitest + Testing Library（`tests/renderer/**`） | 下拉提交形状、任务行徽标、删除文案 |
+| E2E | Playwright（`tests/e2e/**`） | 界面完成配了派单的卡 → 同话题 2 张卡、分列两个看板 |
 
 门槛：`CONSTRAINTS.md` 的 98/93/95/98 与改动行 90% 不动（`pnpm verify:coverage` 覆盖两者），不为过关放松。
 
@@ -101,16 +140,45 @@ export function handoffThreadOf(handoff: StageHandoff): HandoffThreadPolicy {
 
 ## 8. Decisions
 
-| #      | 决策                                                                                                                              | 理由                                                                                                       |
-| ------ | --------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| **D1** | `StageHandoff.thread?: 'inherit' \| 'new'`，缺省 `inherit`                                                                        | 默认值符合「一次需求 = 一个话题」；`new` 保留「派出去的是独立事项」的表达力                                |
-| **D2** | 归一收口 `handoffThreadOf`；两处 `normalizeStage` 补默认值；`sameHandoffs` 比较该字段                                             | 投影不出现半截形状；编辑器改了话题必须落 `stage.updated`，否则静默丢配置                                   |
-| **D3** | 上下文裁剪按**工作者**判：当前任务所在工作流 ≠ 线程内其他任务的工作流时，线程上下文只注入 `author='owner'` 的笔记，段尾补一行说明 | 智能体笔记是执行者的作业本，跨职责边界传过去就是偏见源；不加配置项                                         |
-| **D4** | 事件复用候选收窄：只在**同一工作流**的 active 任务里取最后一个，并排除 `origin='handoff'`                                         | 否则同一入口再来消息会给审查卡加一轮 run（[rules.ts:319](../../packages/core/kernel/src/scopes/rules.ts)） |
-| **D5** | 不动线程并发闸门（`thread.concurrency` 缺省 1）                                                                                   | 同话题跨工作流是接力推进，串行正确；`waiting` 不占位，人审批不会堵住审查                                   |
-| **D6** | 存量不迁移：老派单卡留在自己线程                                                                                                  | 事实只追加；从任务详情「子任务」区（`tasks.byParent`，跨线程）仍可达                                       |
-| **D7** | `new` 分支保留 `source='handoff'` 新线程；来源标记仍由 `handoff_from_task_id/stage_id/run_id` 承担                                | 线程来源不再是唯一标记，提示词的「来源工单」段不受影响                                                     |
-| **D8** | UI：派单行加「话题」下拉、线程页任务行加工作流徽标、删除确认文案写明跨流程卡一并删除                                              | 同话题两张同名卡必须能区分；删除是终态动作                                                                 |
+### **D1**
+
+- **决策**：`StageHandoff.thread?: 'inherit' | 'new'`，缺省 `inherit`
+- **理由**：默认值符合「一次需求 = 一个话题」；`new` 保留「派出去的是独立事项」的表达力
+
+### **D2**
+
+- **决策**：归一收口 `handoffThreadOf`；两处 `normalizeStage` 补默认值；`sameHandoffs` 比较该字段
+- **理由**：投影不出现半截形状；编辑器改了话题必须落 `stage.updated`，否则静默丢配置
+
+### **D3**
+
+- **决策**：上下文裁剪按**工作者**判：当前任务所在工作流 ≠ 线程内其他任务的工作流时，线程上下文只注入 `author='owner'` 的笔记，段尾补一行说明
+- **理由**：智能体笔记是执行者的作业本，跨职责边界传过去就是偏见源；不加配置项
+
+### **D4**
+
+- **决策**：事件复用候选收窄：只在**同一工作流**的 active 任务里取最后一个，并排除 `origin='handoff'`
+- **理由**：否则同一入口再来消息会给审查卡加一轮 run（[rules.ts:319](../../packages/core/kernel/src/scopes/rules.ts)）
+
+### **D5**
+
+- **决策**：不动线程并发闸门（`thread.concurrency` 缺省 1）
+- **理由**：同话题跨工作流是接力推进，串行正确；`waiting` 不占位，人审批不会堵住审查
+
+### **D6**
+
+- **决策**：存量不迁移：老派单卡留在自己线程
+- **理由**：事实只追加；从任务详情「子任务」区（`tasks.byParent`，跨线程）仍可达
+
+### **D7**
+
+- **决策**：`new` 分支保留 `source='handoff'` 新线程；来源标记仍由 `handoff_from_task_id/stage_id/run_id` 承担
+- **理由**：线程来源不再是唯一标记，提示词的「来源工单」段不受影响
+
+### **D8**
+
+- **决策**：UI：派单行加「话题」下拉、线程页任务行加工作流徽标、删除确认文案写明跨流程卡一并删除
+- **理由**：同话题两张同名卡必须能区分；删除是终态动作
 
 ## 9. Success Criteria
 
@@ -137,12 +205,18 @@ export function handoffThreadOf(handoff: StageHandoff): HandoffThreadPolicy {
 
 **内核 / 契约**
 
-- `StageHandoff.thread?: 'inherit' | 'new'` + `STAGE_HANDOFF_THREAD_POLICIES`；`validate.checkHandoffs` 挡非法取值，缺省放行（老配置不带该字段）。
-- `handoffThreadOf` / `normalizeHandoffs` 收口归一；`sameHandoffs` 比较该字段（只改话题也判不等）；两处 `normalizeStage`（`kernel/scopes/project.ts`、`host/store/src/projection-apply.ts`）补显式值，增量与重建同形。
+- `StageHandoff.thread?: 'inherit' | 'new'` + `STAGE_HANDOFF_THREAD_POLICIES`；`validate.checkHandoffs` 挡非法取值，
+  缺省放行（老配置不带该字段）。
+- `handoffThreadOf` / `normalizeHandoffs` 收口归一；`sameHandoffs` 比较该字段（只改话题也判不等）；两处
+  `normalizeStage`（`kernel/scopes/project.ts`、`host/store/src/projection-apply.ts`）补显式值，增量与重建同形。
 - `handoff.ts`：`inherit` 复用来源任务话题（不产 `thread.opened`），来源任务没有话题时退化为新开；`new` 保留 M29 行为。
-- **实现中新发现的竞态**：`task.complete`（M53 起拆成 `task.move` 到终态 / `task.archive`）先产派单事实、再用视图判 `closeIfAllDone`，视图里还没有刚建出的卡 → 话题在「刚生出下一张卡」的瞬间被归档，`thread.task_ids_json` 又被关闭事实覆盖回 1 张。修法：`threads.ts` 新增 `threadWithBatchTasks`（取同批 `thread.task_attached` 的最后一行）与 `batchTaskStatuses`（本批 `task.created` 算 `active`），`commands/task.ts#completeTaskCommand` 与 `commands/run.ts` 的阶段流转收尾都改用它。E2E 与 `decide.handoff` 用例锁住。
+- **实现中新发现的竞态**：`task.complete`（M53 起拆成 `task.move` 到终态 / `task.archive`）先产派单事实、再用视图判 `closeIfAllDone`，视图里还没有刚建出的卡 →
+  话题在「刚生出下一张卡」的瞬间被归档，`thread.task_ids_json` 又被关闭事实覆盖回 1 张。修法：`threads.ts` 新增
+  `threadWithBatchTasks`（取同批`thread.task_attached` 的最后一行）与 `batchTaskStatuses`（本批 `task.created` 算 `active`），
+  `commands/task.ts#completeTaskCommand` 与 `commands/run.ts` 的阶段流转收尾都改用它。E2E 与 `decide.handoff` 用例锁住。
 - `rules.ts`：事件复用候选收窄到「同工作流 + 非 `origin='handoff'`」。
-- `thread-context.ts`：跨流程时只注入 `author='owner'` 笔记并留一行说明；判定用 `crossesWorkflow`，并接受**本批刚建、视图里还没有的任务行**（`threadContextText` 第 4 个参数，`task-effects.ts` 传入）——否则最该裁的第一轮会漏裁。
+- `thread-context.ts`：跨流程时只注入 `author='owner'` 笔记并留一行说明；判定用 `crossesWorkflow`，并接受**本批刚建、
+  视图里还没有的任务行**（`threadContextText` 第 4 个参数，`task-effects.ts` 传入）——否则最该裁的第一轮会漏裁。
 
 **界面**
 
@@ -157,7 +231,12 @@ export function handoffThreadOf(handoff: StageHandoff): HandoffThreadPolicy {
 - `pnpm verify:e2e -- tests/e2e/handoff.spec.ts`：**2/2 通过**（同话题 2 张卡 + 显式 `new` 单卡两档）。
 - 并行执行期间 `tests/server/assembly*.test.ts` / `tests/plugins/executors/dsh/dsh.test.ts` 偶发失败，单跑通过，属既有并发抖动，与本轮改动无关。
 
-**新增/修改的用例**：`tests/kernel/scopes/workflow/stage-handoffs.test.ts`（归一 / 深比较 / 话题随目标带出）、`tests/kernel/scopes/handoff.test.ts`（inherit / new / 退化 / 第一轮裁剪）、`tests/kernel/decide.handoff.test.ts`（同话题不误归档）、`tests/kernel/scopes/rules.test.ts`（不复用派单卡）、`tests/kernel/scopes/thread-context.test.ts`（裁剪三例 + 无当前任务不裁）、`tests/kernel/scopes/project.test.ts`、`tests/host/store/rebuild.test.ts`、`tests/protocol/validate.test.ts`、`tests/renderer/.../ThreadDetailPage.test.tsx` / `WorkflowEditor.test.tsx`、`tests/e2e/handoff.spec.ts` + `helpers/seed-handoff.ts`。
+**新增/修改的用例**：`tests/kernel/scopes/workflow/stage-handoffs.test.ts`（归一 / 深比较 / 话题随目标带出）、
+`tests/kernel/scopes/handoff.test.ts`（inherit / new / 退化 / 第一轮裁剪）、`tests/kernel/decide.handoff.test.ts`（同话题不误归档）、
+`tests/kernel/scopes/rules.test.ts`（不复用派单卡）、`tests/kernel/scopes/thread-context.test.ts`（裁剪三例 + 无当前任务不裁）、
+`tests/kernel/scopes/project.test.ts`、`tests/host/store/rebuild.test.ts`、`tests/protocol/validate.test.ts`、
+`tests/renderer/.../ThreadDetailPage.test.tsx` / `WorkflowEditor.test.tsx`、
+`tests/e2e/handoff.spec.ts`+`helpers/seed-handoff.ts`。
 
 **存量**：不迁移（D6）。升级前的派单卡仍在自己话题里，从任务详情「子任务」区（`tasks.byParent`，跨话题）可达；新派单按 `inherit` 落到来源话题。
 

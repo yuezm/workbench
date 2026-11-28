@@ -10,11 +10,12 @@ status: active
 
 ## 1. 边界：库是状态，文件是正文
 
-| 层       | 存什么                                                                                           | 谁写                      |
-| -------- | ------------------------------------------------------------------------------------------------ | ------------------------- |
-| 事实日志 | `facts`：实体/状态/决策/因果（可重放）                                                           | 内核 decide → effects     |
-| 投影     | `tasks` / `threads` / `runs` / `run_events` / `cards` 等 17 张：**运行态与查询用**，可由事实重建 | 宿主 projection           |
-| 文件     | 一轮的正文：派发提示词、全帧流水、产出、评审报告、元数据、线程索引                               | 宿主 artifacts（本 spec） |
+<!-- prettier-ignore -->
+|层|存什么|谁写|
+|---|---|---|
+|事实日志|`facts`：实体/状态/决策/因果（可重放）|内核 decide → effects|
+|投影|`tasks` / `threads` / `runs` / `run_events` / `cards` 等 17 张：**运行态与查询用**，可由事实重建|宿主 projection|
+|文件|一轮的正文：派发提示词、全帧流水、产出、评审报告、元数据、线程索引|宿主 artifacts（本 spec）|
 
 单向派生：**投影 → 文件**。文件不回写库；要改结论只有一条路——追加事实、让投影重算，再归档。
 不允许把 `prompt.md` / `output.md` 当输入去修库（那就成了第二真相源）。
@@ -49,13 +50,14 @@ status: active
 
 ## 3. 为什么是这几种格式
 
-| 文件                      | 格式          | 理由                                                                                       |
-| ------------------------- | ------------- | ------------------------------------------------------------------------------------------ |
-| `prompt.md`               | Markdown      | 要能整段复制给模型 / 粘进 issue；表头用 HTML 注释，渲染时不碍眼                            |
-| `transcript.jsonl`        | JSON Lines    | 帧是流，追加语义；`jq -c 'select(.type=="tool_result")'` 直接过滤                          |
-| `meta.json`               | JSON 对象     | 索引与脚本的稳定输入；对象比行式更适合「一行记录的全部字段」                               |
-| `index.md`                | Markdown 表格 | 唯一入口：`任务 + 阶段 + 轮次 → runId → 目录`；只链 `output.md`，其余文件按 runId 进目录看 |
-| `output.md` / `review.md` | Markdown      | 执行器产出的正文原样保存（M15 / M14 既有口径）                                             |
+<!-- prettier-ignore -->
+| 文件 | 格式 | 理由 |
+| --- | --- | --- |
+| `prompt.md` | Markdown | 要能整段复制给模型 / 粘进 issue；表头用 HTML 注释，渲染时不碍眼 |
+| `transcript.jsonl` | JSON Lines | 帧是流，追加语义；`jq -c 'select(.type=="tool_result")'` 直接过滤 |
+| `meta.json` | JSON 对象 | 索引与脚本的稳定输入；对象比行式更适合「一行记录的全部字段」 |
+| `index.md` | Markdown 表格 | 唯一入口：`任务 + 阶段 + 轮次 → runId → 目录`；只链 `output.md`，其余文件按 runId 进目录看 |
+| `output.md` / `review.md` | Markdown | 执行器产出的正文原样保存（M15 / M14 既有口径） |
 
 不做 YAML front-matter：本轮没有需要机器解析的元数据，`meta.json` 已经承担；
 在正文前塞 front-matter 会让「整段复制提示词」多出噪声。
@@ -66,10 +68,15 @@ status: active
 
 ## 4. 两个写入时机
 
-| 时机                       | 写什么                                             | 为什么是这个时机                                                                          |
-| -------------------------- | -------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 派发前（`port.run` 之前）  | `prompt.md`                                        | 「进入阶段时到底给了它什么」是排查第一现场；崩溃也要留得下                                |
-| 终态（`run.receipt` 之前） | `transcript.jsonl` / `meta.json` / 重建 `index.md` | 帧已全部 flush 进 `run_events`；`output.md` / `review.md` 已先写完，`meta.files` 才能列全 |
+### 派发前（`port.run` 之前）
+
+- **写什么**：`prompt.md`
+- **为什么是这个时机**：「进入阶段时到底给了它什么」是排查第一现场；崩溃也要留得下
+
+### 终态（`run.receipt` 之前）
+
+- **写什么**：`transcript.jsonl` / `meta.json` / 重建 `index.md`
+- **为什么是这个时机**：帧已全部 flush 进 `run_events`；`output.md` / `review.md` 已先写完，`meta.files` 才能列全
 
 只对 `purpose='stage'` 且挂线程的 run 归档：聊天 run 的正文在 `messages` 投影里，
 目录语义（阶段/轮次）对它不成立。

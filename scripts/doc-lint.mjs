@@ -34,7 +34,13 @@ const BUDGET = {
   hardLine: 200,
   maxCell: Number(flags.get('max-cell') ?? 80),
   indexLines: 120,
+  minPartLines: 80,
+  maxParentLines: 60,
 }
+
+// 机器台账：floor-guard 按行文本比对历史规则，折行或拆分都会判成 rule-removed。
+// 因此本文件不参与体量、行长、单元格判定；frontmatter / H1 / 链接照查。
+const MACHINE_LEDGER = /(^|\/)CONSTRAINTS-HISTORY\.md$/
 
 const META_TALK = [
   '值得注意的是',
@@ -92,6 +98,7 @@ if (!existsSync(ROOT)) {
 const files = walk(ROOT)
 const h2Owners = new Map()
 const paragraphOwners = new Map()
+const partOwners = new Map()
 
 for (const abs of files) {
   const rel = relative(ROOT, abs).replaceAll('\\', '/')
@@ -123,11 +130,17 @@ for (const abs of files) {
       add('error', 'fm-status-invalid', rel, 1, `status=${fm.status} 不在 ${[...STATUS].join('|')}`)
   }
 
+  // ---------- 体量豁免：机器台账与归档件不判体积 ----------
+  // 台账被 floor-guard 逐行比对；归档件已完结、不再进评审，长度不构成成本。
+  const isLedger = MACHINE_LEDGER.test(rel)
+  const isArchived = fm?.status === 'archived' || /(^|\/)archive\//.test(rel)
+  const exemptVolume = isLedger || isArchived
+
   // ---------- 体积（正文行，不含 frontmatter）----------
   const bodyLines = lines.length - bodyStart
-  if (bodyLines > BUDGET.maxLines)
+  if (!exemptVolume && bodyLines > BUDGET.maxLines)
     add('error', 'size-lines', rel, bodyStart + 1, `正文 ${bodyLines} 行 > 预算 ${BUDGET.maxLines}`)
-  if (bytes > BUDGET.maxBytes)
+  if (!exemptVolume && bytes > BUDGET.maxBytes)
     add(
       'warn',
       'size-bytes',
@@ -143,6 +156,22 @@ for (const abs of files) {
       1,
       `索引 ${lines.length} 行 > ${BUDGET.indexLines}，读者找不到东西`,
     )
+  }
+
+  // ---------- 分册：下限与父索引 ----------
+  const partMatch = /-part-\d+\.md$/.test(rel)
+  if (partMatch && bodyLines < BUDGET.minPartLines)
+    add(
+      'warn',
+      'part-too-small',
+      rel,
+      bodyStart + 1,
+      `分册正文 ${bodyLines} 行 < ${BUDGET.minPartLines}，切碎了：合并回去或删内容`,
+    )
+  if (partMatch) {
+    const base = rel.replace(/-part-\d+\.md$/, '.md')
+    if (!partOwners.has(base)) partOwners.set(base, [])
+    partOwners.get(base).push(rel)
   }
 
   // ---------- 行扫描（跳过代码块）----------
@@ -174,16 +203,16 @@ for (const abs of files) {
       return
     }
 
-    if (l.length > BUDGET.hardLine)
+    if (!isLedger && !isArchived && l.length > BUDGET.hardLine)
       add('error', 'line-too-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.hardLine}`)
-    else if (l.length > BUDGET.maxLine)
+    else if (!isLedger && !isArchived && l.length > BUDGET.maxLine)
       add('warn', 'line-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.maxLine}`)
 
     const isTable = l.trimStart().startsWith('|')
     if (isTable) {
       const cells = l.split('|').slice(1, -1)
       const worst = cells.reduce((a, b) => (b.length > a.length ? b : a), '')
-      if (worst.length > BUDGET.maxCell)
+      if (!isLedger && !isArchived && worst.length > BUDGET.maxCell)
         add('error', 'cell-too-long', rel, i + 1, `单元格 ${worst.length} 字符 > ${BUDGET.maxCell}`)
       if (cells.filter((c) => c.trim().length > 0).length > 6)
         add('warn', 'table-too-wide', rel, i + 1, `${cells.length} 列，宽表难读`)
@@ -264,6 +293,35 @@ for (const [text, owners] of paragraphOwners) {
       `同一段落逐字出现在 ${uniq.join(' / ')}：${text.slice(0, 60)}…`,
     )
   }
+}
+
+for (const [base, owners] of partOwners) {
+  const parent = join(ROOT, base)
+  if (!existsSync(parent)) {
+    add(
+      'error',
+      'part-index-missing',
+      base,
+      0,
+      `${owners.length} 个分册没有同名父索引：${owners[0]}`,
+    )
+    continue
+  }
+  const pls = readFileSync(parent, 'utf8').split('\n')
+  let pStart = 0
+  if (pls[0]?.trim() === '---') {
+    const e = pls.indexOf('---', 1)
+    if (e > 0) pStart = e + 1
+  }
+  const pBody = pls.length - pStart
+  if (pBody > BUDGET.maxParentLines)
+    add(
+      'warn',
+      'part-index-long',
+      base,
+      pStart + 1,
+      `父索引正文 ${pBody} 行 > ${BUDGET.maxParentLines}，父文件只放 frontmatter 与分册链接`,
+    )
 }
 
 if (!existsSync(join(ROOT, 'README.md')))

@@ -13,58 +13,63 @@ status: active
 - 驱动脚本：`.agents/skills/verify/scripts/journeys/`（可直接复跑）
 - 收尾：`stop` 已执行，pid 8520 不再存活
 
-## 结论
+## 审计结论
 
 功能地图 5 个功能、30 条 `Driving it with verify` bullet 全部走通：界面动作与落库结果对得上；
 设置七个栏目逐栏打开也都有内容、无页面报错。唯一问题出在地图文字（`###` / `##`），已就地改地图。
 
 ## 看板与任务流转
 
-| 子功能          | 结果 | 证据                             |
-| --------------- | ---- | -------------------------------- |
-| `board-columns` | OK   | 6 列，列头「方案 1」带计数       |
-| `card-open`     | OK   | 详情渲染标题；「返回」回看板标题 |
-| `drag-stage`    | OK   | 落库 `current_stage_id` → 实施   |
-| `archive-drop`  | OK   | 归档区 0→1，`archived_at` 非空   |
-| `archived-list` | OK   | 弹窗列出该卡（实施 / 进行中）    |
+<!-- prettier-ignore -->
+| 子功能 | 结果 | 证据 |
+| --- | --- | --- |
+| `board-columns` | OK | 6 列，列头「方案 1」带计数 |
+| `card-open` | OK | 详情渲染标题；「返回」回看板标题 |
+| `drag-stage` | OK | 落库 `current_stage_id` → 实施 |
+| `archive-drop` | OK | 归档区 0→1，`archived_at` 非空 |
+| `archived-list` | OK | 弹窗列出该卡（实施 / 进行中） |
 
 ## 新建任务
 
-| 子功能           | 结果 | 证据                                      |
-| ---------------- | ---- | ----------------------------------------- |
-| `new-dialog`     | OK   | 默认「验证流程 / 待办」，项目只读展示落点 |
-| `title-required` | OK   | `role=alert`「任务标题必填」，弹窗不关    |
-| `created-lands`  | OK   | 卡片落「待办」列，库内三项一致            |
-| `choose-stage`   | OK   | 改「实施」后卡片与库内阶段同步            |
-| `brief-modes`    | OK   | 需求 4 字段 → `##` 段头正文               |
+<!-- prettier-ignore -->
+| 子功能 | 结果 | 证据 |
+| --- | --- | --- |
+| `new-dialog` | OK | 默认「验证流程 / 待办」，项目只读展示落点 |
+| `title-required` | OK | `role=alert`「任务标题必填」，弹窗不关 |
+| `created-lands` | OK | 卡片落「待办」列，库内三项一致 |
+| `choose-stage` | OK | 改「实施」后卡片与库内阶段同步 |
+| `brief-modes` | OK | 需求 4 字段 → `##` 段头正文 |
 
 ## 项目
 
-| 子功能           | 结果 | 证据                                              |
-| ---------------- | ---- | ------------------------------------------------- |
-| `project-add`    | OK   | 行出现，`projects` 两条                           |
-| `project-switch` | OK   | 选中行 `aria-current=page`，另一行不是            |
-| `project-edit`   | OK   | 行名与 `projects.name` 同步                       |
-| `project-remove` | OK   | 行消失、无残留，任务不被删                        |
-| `default-dir`    | OK   | `aria-current=page`、无编辑入口，只显示无项目任务 |
+<!-- prettier-ignore -->
+| 子功能 | 结果 | 证据 |
+| --- | --- | --- |
+| `project-add` | OK | 行出现，`projects` 两条 |
+| `project-switch` | OK | 选中行 `aria-current=page`，另一行不是 |
+| `project-edit` | OK | 行名与 `projects.name` 同步 |
+| `project-remove` | OK | 行消失、无残留，任务不被删 |
+| `default-dir` | OK | `aria-current=page`、无编辑入口，只显示无项目任务 |
 
 ## 设置与服务信息
 
-| 子功能          | 结果 | 证据                                          |
-| --------------- | ---- | --------------------------------------------- |
-| `settings-nav`  | OK   | 七栏齐全，逐栏 `aria-current=page`            |
-| `service-panel` | OK   | 地址 / 数据目录 / 进程号与 `/api/info` 一致   |
-| 只读            | OK   | textbox=0、无保存键，文案「设环境变量后重启」 |
+<!-- prettier-ignore -->
+| 子功能 | 结果 | 证据 |
+| --- | --- | --- |
+| `settings-nav` | OK | 七栏齐全，逐栏 `aria-current=page` |
+| `service-panel` | OK | 地址 / 数据目录 / 进程号与 `/api/info` 一致 |
+| 只读 | OK | textbox=0、无保存键，文案「设环境变量后重启」 |
 
 ## 工作流编辑器
 
-| 子功能            | 结果 | 证据                                     |
-| ----------------- | ---- | ---------------------------------------- |
-| `wf-new-blank`    | OK   | 草稿 4 个内置阶段，保存入库              |
-| `wf-new-template` | OK   | 预填 10 阶段；未选智能体保存被拒，零落库 |
-| `wf-edit`         | OK   | 行名与 `workflows.name` 同步             |
-| `wf-reorder`      | OK   | 拖动改序，刷新重进设置后仍是该序         |
-| `wf-remove`       | OK   | 行消失，库内只剩 `验证流程`              |
+<!-- prettier-ignore -->
+| 子功能 | 结果 | 证据 |
+| --- | --- | --- |
+| `wf-new-blank` | OK | 草稿 4 个内置阶段，保存入库 |
+| `wf-new-template` | OK | 预填 10 阶段；未选智能体保存被拒，零落库 |
+| `wf-edit` | OK | 行名与 `workflows.name` 同步 |
+| `wf-reorder` | OK | 拖动改序，刷新重进设置后仍是该序 |
+| `wf-remove` | OK | 行消失，库内只剩 `验证流程` |
 
 ## 发现
 

@@ -7,9 +7,10 @@ status: active
 
 > Module id：`shell`。索引见 [CAPABILITY-MAP.md](../CAPABILITY-MAP.md)。确认日期：2026-10-28。
 
-## Objective
+## Shell Objective
 
-搭建一个可长期扩展的 Web 工作台外壳（浏览器端 SPA，服务端是一个常驻 Node 进程）：顶部栏列出所有已注册的 app，内容区挂载当前选中的 app。核心价值在于 **app 注册机制**——未来新增 app 不需要改动外壳代码。shell 自己不包含任何具体 app 的业务逻辑；当前注册的唯一 app 是 `ai-workflow`（AI 自动化运行）。
+搭建一个可长期扩展的 Web 工作台外壳（浏览器端 SPA，服务端是一个常驻 Node 进程）：顶部栏列出所有已注册的 app，内容区挂载当前选中的 app。核心价值在于 **app 注册机制**——未来新增 app
+不需要改动外壳代码。shell 自己不包含任何具体 app 的业务逻辑；当前注册的唯一 app 是 `ai-workflow`（AI 自动化运行）。
 
 **用户故事：**
 
@@ -22,9 +23,11 @@ status: active
 改版前：左侧 224px app 边栏 + app 内二级栏目 192px + 上下文列表 224px，横向吃掉 640px，内容区被挤窄。
 现在导向：**导航层级越少越好，每层只保留一个切换点**。
 
-- **顶部栏（shell，`components/TopBar.tsx`）**：唯一的一级导航。左侧品牌（渐变标记 + Workbench），中间 app 标签（图标 + 名称，互斥、`aria-current="page"`），右侧主题切换器（全局设置：亮色 / 暗色 / 跟随系统）+ 版本号。高度 48px，全宽。
+- **顶部栏（shell，`components/TopBar.tsx`）**：唯一的一级导航。左侧品牌（渐变标记 + Workbench），中间 app 标签（图标 + 名称，互斥、`aria-current="page"`），
+  右侧主题切换器（全局设置：亮色 / 暗色 / 跟随系统）+ 版本号。高度 48px，全宽。
 - **app 内部（归各 app 自己）**：只允许「单列侧栏（w-64 上下）+ 内容区」两栏。侧栏放当前 app 的二级切换与上下文列表；跨 app 的切换一律回到顶部栏，**禁止**在 app 侧栏里再造 app 入口。
-- **视图切换（如 ai-workflow 的工作台 / 设置）**：入口（进设置）放该 app 侧栏底部的整行按钮（图标 + 文字）；**出口（返回工作台）放设置侧栏顶部**，是带箭头与文字的整行按钮，位于二级栏目之上——出口必须在第一屏能看见，不允许只留一个角落里的图标按钮（2026-11-10 调整：左下角小图标曾被反馈「太隐蔽，等于找不到」）。不新开页头行。
+- **视图切换（如 ai-workflow 的工作台 / 设置）**：入口（进设置）放该 app 侧栏底部的整行按钮（图标 + 文字）；**出口（返回工作台）放设置侧栏顶部**，是带箭头与文字的整行按钮，
+  位于二级栏目之上——出口必须在第一屏能看见，不允许只留一个角落里的图标按钮（2026-11-10 调整：左下角小图标曾被反馈「太隐蔽，等于找不到」）。不新开页头行。
 - **主题切换器**是全局设置（不是某个 app 的视图），固定在顶部栏右侧，任何 app 都能切；app 侧栏里不再放第二份入口。
 - app 内容区自己负责滚动（`main` 不再 `overflow-auto`），保证两栏布局能用 `min-h-0 flex-1` 吃满高度。
 
@@ -33,7 +36,8 @@ status: active
 - Node 22 单进程服务（`node out/server/index.js`）+ Vite 构建（`vite.server.config.mts` / `vite.web.config.mts`）
 - TypeScript（strict）
 - React 19（函数组件 + hooks，内置状态管理，不引状态库）
-- Tailwind v4 + shadcn/ui v4（上游源码在 `packages/client/ui-primitives`，项目覆盖层在 `packages/client/ui-kit`；硬规则见 [SPEC-ui](./SPEC-ui.md)）
+- Tailwind v4 + shadcn/ui v4（上游源码在 `packages/client/ui-primitives`，项目覆盖层在 `packages/client/ui-kit`；硬规则见
+  [SPEC-ui](./SPEC-ui.md)）
 - 测试：Vitest + @testing-library/react
 
 ## Commands
@@ -86,7 +90,8 @@ import { aiWorkflowApp } from '../apps/ai-workflow'
 export const appPlugins: AppPlugin[] = [aiWorkflowApp]
 ```
 
-**跨层 API（契约定义在 `packages/contract/api/src/index.ts`，浏览器侧由 `packages/client/bridge/src/index.ts` 实现成 HTTP + SSE，入口 `main.tsx` 把它挂到 `window.workbench`）：**
+**跨层 API（契约定义在 `packages/contract/api/src/index.ts`，浏览器侧由 `packages/client/bridge/src/index.ts` 实现成 HTTP + SSE，入口
+`main.tsx` 把它挂到 `window.workbench`）：**
 
 M5 起 renderer 只拿三个动词 + 知会 + 目录浏览（`dispatch / query / subscribe / onNotice / listDirs / info / lark / notify`，详见
 [SPEC-host](./SPEC-host.md)「HTTP/SSE 契约」）：
@@ -144,29 +149,35 @@ export function TopBar({ apps, activeId, onSelect }: TopBarProps) {
 
 ## Testing Strategy
 
-- 框架：Vitest + @testing-library/react，测试统一放 `tests/`，与源码同构镜像（`packages/client/shell/src/registry.ts` ↔ `tests/renderer/src/shell/registry.test.ts`，文件名后缀 `*.test.ts(x)`）。
+- 框架：Vitest + @testing-library/react，测试统一放 `tests/`，与源码同构镜像（`packages/client/shell/src/registry.ts` ↔
+  `tests/renderer/src/shell/registry.test.ts`，文件名后缀 `*.test.ts(x)`）。
 - 测什么：
   - registry：id 唯一、必填字段齐全（遍历断言）。
   - TopBar：渲染出所有注册 app；选中项 `aria-current="page"`；点击切换内容区。
-  - 桥接契约（`tests/renderer/src/shared/bridge.test.ts`）：`dispatch` / `query` / `lark` / `listDirs` / `info` 的信封解包与错误文案、`subscribe` 一条 `EventSource`、`onNotice` 走同一路、`notify` 发完就忘。
+  - 桥接契约（`tests/renderer/src/shared/bridge.test.ts`）：`dispatch` / `query` / `lark` / `listDirs` / `info` 的信封解包与错误文案、
+    `subscribe` 一条 `EventSource`、`onNotice` 走同一路、`notify` 发完就忘。
 - 覆盖率：无硬性数字要求；纯逻辑（契约校验）应完整覆盖。服务启动/退出等进程行为以 `tests/server/lifecycle.test.ts` 与手动验收为准。
 
 ## Boundaries
 
-- **Always：** renderer 只能经 `window.workbench`（`packages/client/bridge/src/index.ts` 的 HTTP/SSE 实现）访问服务；新增 app 必须实现 `AppPlugin` 并通过注册表进入；提交前 `pnpm verify:test` 与 `pnpm build` 通过。
+- **Always：** renderer 只能经 `window.workbench`（`packages/client/bridge/src/index.ts` 的 HTTP/SSE 实现）访问服务；新增 app 必须实现
+  `AppPlugin` 并通过注册表进入；提交前 `pnpm verify:test` 与 `pnpm build` 通过。
 - **Ask first：** 新增 npm 依赖；修改服务默认监听地址与端口（`WORKBENCH_HOST` / `WORKBENCH_PORT` 的缺省值）或主题基座；引入路由或状态管理库。
-- **Never：** 在 renderer 里 import `apps/server` 或 Node 内置、直接 `fetch('/api/...')` 绕过桥接；把具体 app 的业务逻辑写进 shell；让 shell 依赖任何 app 的内部实现。
+- **Never：** 在 renderer 里 import `apps/server` 或 Node 内置、直接 `fetch('/api/...')` 绕过桥接；把具体 app 的业务逻辑写进 shell；让 shell
+  依赖任何 app 的内部实现。
 
 ## Success Criteria
 
 1. `pnpm dev` 起服务与 Web dev server 后打开页面：顶部栏按注册表顺序显示 app 标签（当前只有「AI 工作流」一项，且处于选中态、内容区挂载它），点标签即切换，无整页刷新。
-2. 新增一个 app 只需三步：新建 `packages/client/app-<id>/`、实现 `AppPlugin`、注册表加一行；外壳代码（TopBar/Workbench/桥接）零改动。（验收方式：`ai-workflow` 就是按这三步接进来的，外加 registry 的类型与用例约束。）
+2. 新增一个 app 只需三步：新建 `packages/client/app-<id>/`、实现 `AppPlugin`、注册表加一行；外壳代码（TopBar/Workbench/桥接）零改动。（验收方式：
+   `ai-workflow` 就是按这三步接进来的，外加 registry 的类型与用例约束。）
 3. `apps` 注册表被类型与测试双重约束：id 重复或字段缺失会在编译期/测试期暴露。
 4. renderer 调用 `window.workbench.notify(...)` 后，页面收到服务端经 SSE 推来的 `notice` 并弹轻提示（手动验收）。
 5. 关掉页面后服务进程照常在跑；重开页面回到同一份数据与同一批视图，不需要重启服务（手动验收）。
 6. `pnpm build` 通过；`pnpm verify:test` 全绿。
 
-## Open Questions
+## Shell 未决问题
 
 1. 主题默认为跟随系统（亮色 / 暗色两套 token，用户可在顶部栏切换）、UI 文案为中文——按假设执行，如需改请指出。
-2. `notify` 现在落成 SSE 上的 `notice`（页面自己弹轻提示，页面关着时由飞书通道喊人）；剪贴板这类桌面能力不再由服务提供，需要时按同样模式在 `WorkbenchApi` 上扩展（目录浏览已经是这样加的：`listDirs`）。
+2. `notify` 现在落成 SSE 上的 `notice`（页面自己弹轻提示，页面关着时由飞书通道喊人）；剪贴板这类桌面能力不再由服务提供，需要时按同样模式在 `WorkbenchApi` 上扩展（目录浏览已经是这样加的：
+   `listDirs`）。

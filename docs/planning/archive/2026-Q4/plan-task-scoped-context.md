@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 方案：任务级会话 + 任务索引（thread 降级为读边界）
@@ -13,10 +13,11 @@ status: active
 
 一个工单（issue）= 一个 thread，工单下有多个 task。现在把两件本应分开的事都绑在 thread 上：
 
-| 作用域           | 现在的绑定 | 应绑定         |
-| ---------------- | ---------- | -------------- |
-| 读（谁能查到谁） | thread     | thread（保留） |
-| 记忆（会话历史） | thread     | **task**（改） |
+<!-- prettier-ignore -->
+| 作用域 | 现在的绑定 | 应绑定 |
+| --- | --- | --- |
+| 读（谁能查到谁） | thread | thread（保留） |
+| 记忆（会话历史） | thread | **task**（改） |
 
 「任务之间可查询」由读作用域保证，不需要共享会话。共享会话是最贵、最不可控、最不可审计的查询方式。
 
@@ -66,12 +67,13 @@ const resumeSessionId = taskSessions(view, task.id)[agent.id] ?? null
 
 行为对照：
 
-| 场景                     | 现在         | 改后                               |
-| ------------------------ | ------------ | ---------------------------------- |
-| 同任务打回重做（turn 2） | 续接         | 续接（不变）                       |
-| 同线程另一个任务         | 续接（串味） | 新会话                             |
-| 同任务换阶段、同 agent   | 续接         | 续接（阶段是 task 内的，不换会话） |
-| 同任务换 agent           | 不续接       | 不续接（不变）                     |
+<!-- prettier-ignore -->
+| 场景 | 现在 | 改后 |
+| --- | --- | --- |
+| 同任务打回重做（turn 2） | 续接 | 续接（不变） |
+| 同线程另一个任务 | 续接（串味） | 新会话 |
+| 同任务换阶段、同 agent | 续接 | 续接（阶段是 task 内的，不换会话） |
+| 同任务换 agent | 不续接 | 不续接（不变） |
 
 ### 4.2 任务索引段
 
@@ -119,7 +121,8 @@ artifactsRoot: string | null
 
 它是宿主装好的切片（与 `seq` / `activeTaskIds` 同性质），内核不读文件。路径用 `/` 拼接（Node 与 dsh `read` 都能处理），不引入 `node:path`（内核禁用 Node 能力）。
 
-**坑 1（索引陈旧）的解法**：索引不存任何东西，每次派生都从 `runs` 现算；摘要取 `run.output` 头部，路径由 `threadId + runId` 规则拼出。所以不存在「登记了但过期」的状态，只可能「拼出了但文件缺失」，那属于坑 2 的兜底。
+**坑 1（索引陈旧）的解法**：索引不存任何东西，每次派生都从 `runs` 现算；摘要取 `run.output` 头部，路径由 `threadId + runId` 规则拼出。所以不存在「登记了但过期」的状态，
+只可能「拼出了但文件缺失」，那属于坑 2 的兜底。
 
 **坑 2（读到半截）的解法**：索引只收终态 run；`output.md` 也只在该 run 落 `run.receipt` 时写（第 4.3 节），写入与终态在同一处，索引与文件同时可见或同时不可见。
 
@@ -173,41 +176,44 @@ dsh 子进程自带 `read` / `glob` / `grep`，直接读绝对路径即可；沙
 
 ## 5. 变更清单
 
-| 文件                                    | 改动                                                                   |
-| --------------------------------------- | ---------------------------------------------------------------------- |
-| `src/kernel/threads.ts`                 | 新增 `taskSessions`；`threadSessions` 注释改为「仅视图展示」           |
-| `src/kernel/task-effects.ts:82`         | 改用 `taskSessions(view, task.id)`                                     |
-| `src/protocol/thread.ts`                | `THREAD_LIMITS` 增 `indexChars` / `indexTasks` / `indexSummary`        |
-| `src/kernel/types.ts`                   | `View` 增 `artifactsRoot: string \| null`                              |
-| `src/kernel/thread-context.ts`          | 新增 `indexLines` + 「任务索引」段；`threadContextText` 拼装顺序与预算 |
-| `src/kernel/prompt.ts`                  | 追加一条读取规则                                                       |
-| `src/host/artifacts.ts`                 | 新增 `runOutputPath` / `withRunArtifacts`                              |
-| `src/host/scheduler.ts:505`             | 改调 `withRunArtifacts`                                                |
-| `src/host/store/views.ts`               | `loadView` 增 `artifactsRoot` 入参并写进 `View`；测试工厂默认 `null`   |
-| `src/main/index.ts:552` 一带            | 把 `artifactsRoot` 同时传给 `loadView`（现在只传给 scheduler）         |
-| `docs/specs/SPEC-kernel.md:352`         | 会话续接口径改为「同任务续接，跨任务新会话」                           |
-| `docs/specs/SPEC-ai-workflow.md:366`    | 删「工作流任务每次 run 全新会话」，改为任务级续接口径                  |
-| `docs/specs/SPEC-host.md:51`            | 上下文段清单加入「任务索引」，注明独立预算                             |
-| `docs/specs/SPEC-review-handoff.md:119` | artifacts 布局补 `output.md`                                           |
+<!-- prettier-ignore -->
+| 文件 | 改动 |
+| --- | --- |
+| `src/kernel/threads.ts` | 新增 `taskSessions`；`threadSessions` 注释改为「仅视图展示」 |
+| `src/kernel/task-effects.ts:82` | 改用 `taskSessions(view, task.id)` |
+| `src/protocol/thread.ts` | `THREAD_LIMITS` 增 `indexChars` / `indexTasks` / `indexSummary` |
+| `src/kernel/types.ts` | `View` 增 `artifactsRoot: string | null` |
+| `src/kernel/thread-context.ts` | 新增 `indexLines` + 「任务索引」段；`threadContextText` 拼装顺序与预算 |
+| `src/kernel/prompt.ts` | 追加一条读取规则 |
+| `src/host/artifacts.ts` | 新增 `runOutputPath` / `withRunArtifacts` |
+| `src/host/scheduler.ts:505` | 改调 `withRunArtifacts` |
+| `src/host/store/views.ts` | `loadView` 增 `artifactsRoot` 入参并写进 `View`；测试工厂默认 `null` |
+| `src/main/index.ts:552` 一带 | 把 `artifactsRoot` 同时传给 `loadView`（现在只传给 scheduler） |
+| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-part-03.md#会话与续接) | 会话续接口径改为「同任务续接，跨任务新会话」 |
+| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-part-03.md#会话与续接) | 删「工作流任务每次 run 全新会话」，改为任务级续接口径 |
+| `docs/specs/SPEC-host.md:51` | 上下文段清单加入「任务索引」，注明独立预算 |
+| `docs/specs/SPEC-review-handoff.md:119` | artifacts 布局补 `output.md` |
 
 ## 6. 测试
 
 新增（`tests/` 与 `src/` 同构）：
 
-| 文件                                  | 断言                                                                                                                  |
-| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `tests/kernel/threads.test.ts`        | `taskSessions` 跨任务不串、同任务取最新终态、多 agent 分开、非终态不算                                                |
+<!-- prettier-ignore -->
+| 文件 | 断言 |
+| --- | --- |
+| `tests/kernel/threads.test.ts` | `taskSessions` 跨任务不串、同任务取最新终态、多 agent 分开、非终态不算 |
 | `tests/kernel/thread-context.test.ts` | 索引只列终态；`running` 标「—」；路径拼接；任务数超限折叠并计数；两次派生文本全等；`artifactsRoot` 为 null 时不拼路径 |
-| `tests/kernel/prompt.test.ts`         | 读取规则存在且不落在指令段                                                                                            |
-| `tests/host/artifacts.test.ts`        | `output.md` 落盘、原子写、失败降级、评审 run 同时有 `review.md`、不挂线程 / chat 不落盘                               |
-| `tests/host/scheduler.test.ts`        | 终态前落盘顺序（先写文件再 `run.receipt`）                                                                            |
+| `tests/kernel/prompt.test.ts` | 读取规则存在且不落在指令段 |
+| `tests/host/artifacts.test.ts` | `output.md` 落盘、原子写、失败降级、评审 run 同时有 `review.md`、不挂线程 / chat 不落盘 |
+| `tests/host/scheduler.test.ts` | 终态前落盘顺序（先写文件再 `run.receipt`） |
 
 修改：
 
-| 文件                                 | 原因                                 |
-| ------------------------------------ | ------------------------------------ |
+<!-- prettier-ignore -->
+| 文件 | 原因 |
+| --- | --- |
 | `tests/kernel/decide.thread.test.ts` | 线程内多任务的续接断言改为「新会话」 |
-| `tests/host/`（视图装载相关）        | `loadView` 签名多一个入参            |
+| `tests/host/`（视图装载相关） | `loadView` 签名多一个入参 |
 
 验收（必须全绿）：
 
@@ -219,19 +225,22 @@ dsh 子进程自带 `read` / `glob` / `grep`，直接读绝对路径即可；沙
 
 ## 7. 迁移与兼容
 
-- **旧数据**：上线前的终态 run 没有 `output.md`，索引给路径但读取失败 → 按 4.4 的兜底处理。可选做一次性回填：宿主启动时遍历终态 `stage` run 写 `output.md`（幂等，`.tmp` + `rename` 覆盖）。回填不是必须，不影响功能。
+- **旧数据**：上线前的终态 run 没有 `output.md`，索引给路径但读取失败 → 按 4.4 的兜底处理。可选做一次性回填：宿主启动时遍历终态 `stage` run 写 `output.md`（幂等，`.tmp` +
+  `rename` 覆盖）。回填不是必须，不影响功能。
 - **进行中的 run**：不受影响，下一次终态起按新规则落盘。
 - **会话层**：已有 thread 级续接产生的会话不再被跨任务复用；旧会话仍挂在原 task 上，继续在该任务内续接。
-- **回滚**：三处独立可回退——`taskSessions` 改回 `threadSessions`、去掉索引段、`withRunArtifacts` 改回 `withReviewArtifact`。落盘的 `output.md` 是纯新增文件，回滚后无害。
+- **回滚**：三处独立可回退——`taskSessions` 改回 `threadSessions`、去掉索引段、`withRunArtifacts` 改回 `withReviewArtifact`。落盘的 `output.md`
+  是纯新增文件，回滚后无害。
 
 ## 8. 风险
 
-| 风险                           | 处理                                                                                              |
-| ------------------------------ | ------------------------------------------------------------------------------------------------- |
-| 索引行含 36 位 runId，占用预算 | 摘要压到 60 码点；条目上限 20；超限折叠为计数                                                     |
-| 模型不肯读文件，凭摘要猜实现   | 提示词硬规则 + 索引段标题写明「需要细节时读产物」；`output.md` 首页固定写「本文件是该轮完整输出」 |
-| 索引膨胀到几百个任务           | 折叠规则按「当前 → 祖先链 → 最近活动」，保证有用的一定在；其余给总数与 `thread.read`/目录 glob    |
-| 读 `userData` 被沙箱拦         | 沙箱只限写；若未来收紧，改为把产物放到项目目录下 `.workbench/`（需要另行评估，本方案不引入）      |
+<!-- prettier-ignore -->
+| 风险 | 处理 |
+| --- | --- |
+| 索引行含 36 位 runId，占用预算 | 摘要压到 60 码点；条目上限 20；超限折叠为计数 |
+| 模型不肯读文件，凭摘要猜实现 | 提示词硬规则 + 索引段标题写明「需要细节时读产物」；`output.md` 首页固定写「本文件是该轮完整输出」 |
+| 索引膨胀到几百个任务 | 折叠规则按「当前 → 祖先链 → 最近活动」，保证有用的一定在；其余给总数与 `thread.read`/目录 glob |
+| 读 `userData` 被沙箱拦 | 沙箱只限写；若未来收紧，改为把产物放到项目目录下 `.workbench/`（需要另行评估，本方案不引入） |
 
 ## 9. 不做的事
 
@@ -244,8 +253,10 @@ dsh 子进程自带 `read` / `glob` / `grep`，直接读绝对路径即可；沙
 
 全部按第 5 节落地，测试 2823 项通过，`check:fast` 与 `check:diffcov`（98.88%）通过。与方案的三处偏差：
 
-1. **`View.artifactsRoot` 设为可选字段**（`artifactsRoot?: string | null`），而不是必填。理由：必填会让 20+ 个测试里的 `view()` 工厂全部报错，收益只是类型更严；内核用 `view.artifactsRoot ?? null` 收口。
-2. **索引行在「没有终态 run」时显示 `进行中`**（来自 `View.activeTaskIds`），不是 `task.status`。`task.status` 只有 `active`/`completed`，读者关心的是「这轮在跑」，`active` 传达不了。
+1. **`View.artifactsRoot` 设为可选字段**（`artifactsRoot?: string | null`），而不是必填。理由：必填会让 20+ 个测试里的 `view()` 工厂全部报错，收益只是类型更严；
+   内核用 `view.artifactsRoot ?? null` 收口。
+2. **索引行在「没有终态 run」时显示 `进行中`**（来自 `View.activeTaskIds`），不是 `task.status`。`task.status` 只有 `active`/`completed`，
+   读者关心的是「这轮在跑」，`active` 传达不了。
 3. **`·review` 标记按 `runId` 反查**：报告 id 是 `<runId>:<rev>`，不能按固定键取。
 
 另外两处需要记住的行为变化：

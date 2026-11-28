@@ -5,43 +5,81 @@ status: active
 
 # 计划：验收归属（M34）——执行阶段不自评，闸门才有验收
 
-> 取代 `flexible-workflow-plan` 的 M20/M21（验收自评 + 阶段内续轮）与 `plan-stage-exits` 的 M33（出口 `retry` 计数）。行为基线见 [SPEC-ai-workflow](../specs/SPEC-ai-workflow.md) 的「柔性工作流（M19–M34）」与「M34 升级」，内核口径见 [SPEC-kernel](../specs/SPEC-kernel.md)「验收归属（M34）」，回执口径见 [SPEC-plugins](../specs/SPEC-plugins.md)。
+> 取代 `flexible-workflow-plan` 的 M20/M21（验收自评 + 阶段内续轮）与 `plan-stage-exits` 的 M33（出口 `retry` 计数）。行为基线见
+> [SPEC-ai-workflow](../specs/SPEC-ai-workflow.md) 的「柔性工作流（M19–M34）」与「M34 升级」，
+> 内核口径见[SPEC-kernel](../specs/SPEC-kernel.md)「验收归属（M34）」，回执口径见 [SPEC-plugins](../specs/SPEC-plugins.md)。
 
 ## 为什么改
 
-M20/M21 把「这个阶段做完了吗」交给干活的那个 run 自己回答：提示词里同时出现阶段说明和验收条目，回执用 `acceptance[]` 自评，未达就在原地续轮。这和 M32 的闸门判定叠在一起后，同一个 run 既被要求交付、又被要求证明交付合格，`checks` 里贴的也是他自己跑的命令。
+M20/M21 把「这个阶段做完了吗」交给干活的那个 run 自己回答：提示词里同时出现阶段说明和验收条目，回执用 `acceptance[]` 自评，未达就在原地续轮。这和 M32 的闸门判定叠在一起后，同一个 run 既被要求交付、
+又被要求证明交付合格，`checks` 里贴的也是他自己跑的命令。
 
 改成：**执行阶段不谈业务结论**（执行器成功即业务成功），**闸门阶段只做验收**（不实现，只对上一个阶段产出逐条给证据）。于是每个 run 只有一种职责，验收永远来自另一个智能体。
 
 ## 行为变更
 
-| 维度                     | 改前（M20/M21/M33）                                                    | 改后（M34）                                                                   |
-| ------------------------ | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 执行阶段 `run.succeeded` | 读 `acceptance[]`，未全达且未超轮次 → 原地续一轮                       | 直接走 `exits.done`，不读任何业务结论                                         |
-| `acceptance` 归属        | 任意 `entry_mode='agent'` 阶段都可配                                   | 只有闸门阶段（`judge` 非空）可配，其它阶段非空即拒收                          |
-| 闸门 `pass` 条件         | 至少一条 `checks` 且退出码全 0                                         | 同上，且**每条验收**要有一条 `exitCode=0` 且 `acceptance=n` 指向它的 `checks` |
-| 自动重跑                 | `maxRounds`（阶段内）+ `retry{max}`（出口表）两套                      | 都没有；再来一轮只能人触发（拖回阶段 / 「重新执行」）                         |
-| 回执键                   | 十一个（含 `acceptance`）                                              | 十个；`acceptance` 出现即忽略                                                 |
-| 判定者与被验者           | 无约束                                                                 | 同一智能体即拒收                                                              |
-| 阶段指标                 | `runs / avgRounds / repairExhausted / degraded / asks / humanComments` | `runs / verdicts / degraded / asks / humanComments`                           |
-| 提示词轮次段             | 「本阶段第 N 轮（上限 M 轮）」                                         | 整段删除；同阶段第 2 次起开新会话的会话策略不变（内核算，不进提示词）         |
+### 执行阶段 `run.succeeded`
+
+- **改前（M20/M21/M33）**：读 `acceptance[]`，未全达且未超轮次 → 原地续一轮
+- **改后（M34）**：直接走 `exits.done`，不读任何业务结论
+
+### `acceptance` 归属
+
+- **改前（M20/M21/M33）**：任意 `entry_mode='agent'` 阶段都可配
+- **改后（M34）**：只有闸门阶段（`judge` 非空）可配，其它阶段非空即拒收
+
+### 闸门 `pass` 条件
+
+- **改前（M20/M21/M33）**：至少一条 `checks` 且退出码全 0
+- **改后（M34）**：同上，且**每条验收**要有一条 `exitCode=0` 且 `acceptance=n` 指向它的 `checks`
+
+### 自动重跑
+
+- **改前（M20/M21/M33）**：`maxRounds`（阶段内）+ `retry{max}`（出口表）两套
+- **改后（M34）**：都没有；再来一轮只能人触发（拖回阶段 / 「重新执行」）
+
+### 回执键
+
+- **改前（M20/M21/M33）**：十一个（含 `acceptance`）
+- **改后（M34）**：十个；`acceptance` 出现即忽略
+
+### 判定者与被验者
+
+- **改前（M20/M21/M33）**：无约束
+- **改后（M34）**：同一智能体即拒收
+
+### 阶段指标
+
+- **改前（M20/M21/M33）**：`runs / avgRounds / repairExhausted / degraded / asks / humanComments`
+- **改后（M34）**：`runs / verdicts / degraded / asks / humanComments`
+
+### 提示词轮次段
+
+- **改前（M20/M21/M33）**：「本阶段第 N 轮（上限 M 轮）」
+- **改后（M34）**：整段删除；同阶段第 2 次起开新会话的会话策略不变（内核算，不进提示词）
 
 ## 代码改动清单
 
 ### protocol
 
-- `entities.ts`：删 `AcceptanceCheck`、`STAGE_ROUND_LIMITS`、`STAGE_EXIT_RETRY_LIMITS`、`Task.stageFails`、`Stage.maxRounds`；`STAGE_EXIT_ACTIONS` 去掉 `'retry'`，`StageExit` 联合删 `{do:'retry'}` 分支；`GateCheck` 加 `acceptance?: number`；`Stage.acceptance` 注释改为「闸门阶段的判据清单」。
+- `entities.ts`：删 `AcceptanceCheck`、`STAGE_ROUND_LIMITS`、`STAGE_EXIT_RETRY_LIMITS`、`Task.stageFails`、
+  `Stage.maxRounds`；`STAGE_EXIT_ACTIONS` 去掉 `'retry'`，`StageExit` 联合删 `{do:'retry'}` 分支；`GateCheck`
+  加`acceptance?: number`；`Stage.acceptance` 注释改为「闸门阶段的判据清单」。
 - `inputs.ts`：`Receipt` 删 `acceptance`。
-- `validate.ts`：删 `maxRounds` 校验；`checks[].acceptance` 校验为正整数；删 `receipt.acceptance` 校验；新增「`acceptance` 非空 ⇒ `judge` 非空」。
+- `validate.ts`：删 `maxRounds` 校验；`checks[].acceptance` 校验为正整数；删 `receipt.acceptance` 校验；新增「`acceptance` 非空 ⇒ `judge`
+  非空」。
 - `receipt-keys.ts`：删 `acceptance` 键、其文案与上限文案里的「`acceptance` 12 条」；`checks` 文案补 `acceptance: n` 的写法。
 
 ### kernel
 
-- `workflow/stage-validation.ts`：删 `retry` 分支；新增两条保存校验——验收只许闸门、判定者 ≠ 被验阶段智能体（被验阶段 = 本阶段之前 position 最大的 `entry_mode='agent'` 阶段）。
+- `workflow/stage-validation.ts`：删 `retry` 分支；新增两条保存校验——验收只许闸门、判定者 ≠ 被验阶段智能体（被验阶段 = 本阶段之前 position 最大的
+  `entry_mode='agent'` 阶段）。
 - `workflow/stage-machine.ts`：删 `retry` 分支与 `stageFails` 读写；`done` / `passed` / `failed` 语义不变。
 - `workflow/acceptance.ts`：保留条目归一，注释改为闸门专用。
-- `commands/run.ts`：删 `unmetAcceptance` / `repairRoundFacts` / `repairCommentText` / `STAGE_FAILED_LABEL` 与「先自评后判定」的分流；闸门 `pass` 校验加验收覆盖。
-- `prompt.ts`：`acceptanceText` 只在闸门产出并带 1 基序号；`taskReceiptKeys` 删 `acceptance`；闸门段加一句「每条验收要有一条全 0 的 `checks` 指向它」；**删 `roundText` 与「本阶段第 N 轮（上限 M 轮）」段**（续轮没了，这句话只剩噪音）。
+- `commands/run.ts`：删 `unmetAcceptance` / `repairRoundFacts` / `repairCommentText` / `STAGE_FAILED_LABEL`
+  与「先自评后判定」的分流；闸门 `pass` 校验加验收覆盖。
+- `prompt.ts`：`acceptanceText` 只在闸门产出并带 1 基序号；`taskReceiptKeys` 删 `acceptance`；闸门段加一句「每条验收要有一条全 0 的 `checks` 指向它」；**删
+  `roundText` 与「本阶段第 N 轮（上限 M 轮）」段**（续轮没了，这句话只剩噪音）。
 - `task-effects.ts`：删 `round` 选项与 `StageRound` 类型；保留 `previousRounds` 用于会话策略（第 2 次起 `fresh`），不再往提示词传轮次。
 - `commands/workflow.ts`：删 `maxRounds` 归一与 `STAGE_EXIT_RETRY` 归一，`sameStage` 比较去掉 `maxRounds`。
 - `project.ts` / `handoff.ts` / `rules.ts` / `spawn.ts` / `commands/task.ts`：删 `stageFails: 0`。
@@ -97,11 +135,15 @@ M20/M21 把「这个阶段做完了吗」交给干活的那个 run 自己回答�
 
 落地口径与上文清单一致，四处按实际情况收窄：
 
-1. **存量归一走内核纯函数，不写事实**：`normalizeStage` 对 `judge === null` 的阶段把 `acceptance` 归一成空数组，`legacyExits` 把旧 `{do:'retry'}` 归一成 `{do:'await'}`。投影重建与读新库得到同一形状，省掉一条启动步骤与一批 `stage.updated` 事实。
-2. **两列物理删除靠既有 12-step 机制**：`max_rounds` 进 `LEGACY_STAGE_COLUMNS`、`stage_fails` 进新的 `LEGACY_TASK_COLUMNS`；表里还有就重建一次，`TASKS_M33_*` 常量与补列语句一并删除（否则重建后又被 ALTER 加回来）。
-3. **顺手修了一处既有缺陷**：`store/views.ts` 的 `TASK_COLUMNS` 漏了 `gate_fails`，闸门预算读回来恒为 `undefined`（被内核 `?? 0` 兜住，表现为「连续未通过次数永远从 0 开始」）。本轮补列，读回真实的 0。
+1. **存量归一走内核纯函数，不写事实**：`normalizeStage` 对 `judge === null` 的阶段把 `acceptance` 归一成空数组，`legacyExits` 把旧 `{do:'retry'}`
+   归一成 `{do:'await'}`。投影重建与读新库得到同一形状，省掉一条启动步骤与一批 `stage.updated` 事实。
+2. **两列物理删除靠既有 12-step 机制**：`max_rounds` 进 `LEGACY_STAGE_COLUMNS`、`stage_fails` 进新的 `LEGACY_TASK_COLUMNS`；表里还有就重建一次，
+   `TASKS_M33_*` 常量与补列语句一并删除（否则重建后又被 ALTER 加回来）。
+3. **顺手修了一处既有缺陷**：`store/views.ts` 的 `TASK_COLUMNS` 漏了 `gate_fails`，闸门预算读回来恒为 `undefined`（被内核 `?? 0` 兜住，
+   表现为「连续未通过次数永远从 0 开始」）。本轮补列，读回真实的 0。
 4. **清掉一条不可达路径**：`applyExit` 的 `goto` 自指从「重建入口 run」改成「原地停住」，`run.ts` 的 M33 原地重跑分支随之删除——重跑只能由人触发（拖回阶段 / 详情页「重新执行」）。
 
 另：判定阶段的 `run.access` 仍至少 `full`（跑核对命令所需），这条留在 Open Questions，未在本轮收窄。
 
-验证：`pnpm check` 全绿——196 文件 / 3390 用例、覆盖率 99.84 / 99.16 / 99.89 / 99.93、改动行 75/75 = 100%、`floor-guard` clean、依赖审计 0 漏洞。`pnpm e2e` 未跑（未改主进程启动与打包路径）。
+验证：`pnpm check` 全绿——196 文件 / 3390 用例、覆盖率 99.84 / 99.16 / 99.89 / 99.93、改动行 75/75 = 100%、`floor-guard` clean、依赖审计 0 漏洞。
+`pnpm e2e` 未跑（未改主进程启动与打包路径）。

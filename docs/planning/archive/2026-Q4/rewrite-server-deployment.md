@@ -12,11 +12,12 @@ status: archived
 
 ## 为什么改
 
-| 桌面形态的代价                                   | 服务形态换来的                                                   |
-| ------------------------------------------------ | ---------------------------------------------------------------- |
-| 要装包、要开机自启、要单实例锁；更新要重装       | 进程管理器管常驻与重启；更新就是换产物 + 重启                    |
-| 界面与内核绑在一个进程里，崩溃一起带走           | 内核/执行在服务进程常驻；浏览器刷新/关掉都不影响派活             |
-| 只能在本机看板上看，离开电脑就断                 | 任何能访问到服务的浏览器都能看执行情况与改配置                   |
+<!-- prettier-ignore -->
+| 桌面形态的代价 | 服务形态换来的 |
+| --- | --- |
+| 要装包、要开机自启、要单实例锁；更新要重装 | 进程管理器管常驻与重启；更新就是换产物 + 重启 |
+| 界面与内核绑在一个进程里，崩溃一起带走 | 内核/执行在服务进程常驻；浏览器刷新/关掉都不影响派活 |
+| 只能在本机看板上看，离开电脑就断 | 任何能访问到服务的浏览器都能看执行情况与改配置 |
 | 系统通知/原生对话框/safeStorage 都是桌面专属依赖 | 通知走 SSE、目录选择走 HTTP、密钥走本地主密钥，部署面收窄到 node |
 
 ## 决策（拍板记录）
@@ -48,7 +49,9 @@ status: archived
 - `src/renderer/src/shared/bridge.ts`（浏览器桥接：HTTP + SSE）
 - `src/renderer/src/apps/ai-workflow/components/FolderPickerDialog.tsx`
 - `vite.server.config.mts`、`vite.web.config.mts`、`scripts/dev.mjs`
-- `tests/server/**`（17 个文件：config/auth/event-stream/secret-cipher/fs-browse/static/notify/http/lifecycle/index/assembly/assembly-views/run-approvals/workdir）
+- `tests/server/**`（17 个文件：
+  config/auth/event-stream/secret-cipher/fs-browse/static/notify/http/lifecycle/index/assembly/assembly-views/run-appr
+  ovals/workdir）
 - `tests/renderer/src/shared/bridge.test.ts`
 - 文档：`docs/specs/SPEC-server.md`、本文
 
@@ -75,23 +78,25 @@ status: archived
 
 ## 行为映射（逐项对照）
 
-| 桌面形态                             | 服务形态                                  | 备注                                                               |
-| ------------------------------------ | ----------------------------------------- | ------------------------------------------------------------------ |
-| `ipcRenderer.invoke(dispatch/query)` | `POST /api/dispatch`、`POST /api/query`   | 应答信封不变，前端解包逻辑未改                                     |
-| `webContents.send(KernelEvent)`      | `GET /api/events`（SSE）                  | 事实批次/聊天流语义不变                                            |
-| 系统通知 + 点击落点                  | SSE `notice` + `pushOpenTarget`           | 页面内轻提示；落点字段不变（`appId/cardId/taskId/conversationId`） |
-| `dialog.showOpenDialog`              | `GET /api/fs/dirs` + `FolderPickerDialog` | 只列目录、跳过隐藏项                                               |
-| `safeStorage`                        | `secret.key` + AES-256-GCM                | 失败语义不变：不可用即拒绝写                                       |
-| `ELECTRON_RUN_AS_NODE` 子进程        | 直接用本机 node                           | 外部插件/回执工具同一条路径                                        |
-| 单实例锁 / 托盘 / 窗口关闭           | 无（进程管理器负责）                      | `SIGINT/SIGTERM` 优雅退出                                          |
-| 打包安装 + 图标                      | `pnpm build` + `node out/server/index.js` | 静态产物由服务同源托管                                             |
+<!-- prettier-ignore -->
+| 桌面形态 | 服务形态 | 备注 |
+| --- | --- | --- |
+| `ipcRenderer.invoke(dispatch/query)` | `POST /api/dispatch`、`POST /api/query` | 应答信封不变，前端解包逻辑未改 |
+| `webContents.send(KernelEvent)` | `GET /api/events`（SSE） | 事实批次/聊天流语义不变 |
+| 系统通知 + 点击落点 | SSE `notice` + `pushOpenTarget` | 页面内轻提示；落点字段不变（`appId/cardId/taskId/conversationId`） |
+| `dialog.showOpenDialog` | `GET /api/fs/dirs` + `FolderPickerDialog` | 只列目录、跳过隐藏项 |
+| `safeStorage` | `secret.key` + AES-256-GCM | 失败语义不变：不可用即拒绝写 |
+| `ELECTRON_RUN_AS_NODE` 子进程 | 直接用本机 node | 外部插件/回执工具同一条路径 |
+| 单实例锁 / 托盘 / 窗口关闭 | 无（进程管理器负责） | `SIGINT/SIGTERM` 优雅退出 |
+| 打包安装 + 图标 | `pnpm build` + `node out/server/index.js` | 静态产物由服务同源托管 |
 
 ## 验证证据（2026-11-16 本机实测）
 
 - `pnpm typecheck`：node + web 两套 tsconfig 全绿。
 - `pnpm lint`：0 error（44 条历史 `no-conditional-expect` warning，与本迁移无关）。
 - `pnpm test`：228 文件 / 3892 用例全绿。
-- 覆盖率（`vitest run --coverage`）：语句 98.71 / 分支 96.74 / 函数 97.87 / 行 99.01，通过项目阈值（98/93/95/98）；改动行 2730/2888 = 94.53%（门槛 90%）。
+- 覆盖率（`vitest run --coverage`）：语句 98.71 / 分支 96.74 / 函数 97.87 / 行 99.01，通过项目阈值（98/93/95/98）；改动行 2730/2888 = 94.53%（门槛
+  90%）。
 - `pnpm check:floor` / `check:kernel` / `check:secrets` / `check:ui`：全绿（floor 已登记搬家映射）。
 - 冒烟：`node out/server/index.js`（临时数据目录 + 7799 端口）→ `/api/health` 200、
   `/api/info` 返回版本与内核版本、`POST /api/query {view:'plugins.all'}` 返回插件清单、`GET /` 返回 Web 页面。

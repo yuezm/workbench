@@ -85,8 +85,13 @@ const isTest = (f) => /\.(test|spec)\.|_test\.|test_/.test(f)
 // 规则页与详情页（2026-11-18 拆分）：CONSTRAINTS.md 只放「有命令、可判定」的规则；
 // 复核记录 / 例外理由 / 实测值演进在详情页。两处正文都会合法引用 `@ts-ignore` 这类字样，
 // 一律不做代码类扫描（它们不是源码）。
-const HISTORY_FILE = 'docs/testing/CONSTRAINTS-HISTORY.md'
-const isConstraints = (f) => /CONSTRAINTS(-HISTORY)?\.md$/.test(f)
+// 规则与详情页的路径只写一份：scripts/doc-rules.json，doc-lint 读同一份。
+const DOC_RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
+const HISTORY_FILE = DOC_RULES.ledgerFile
+const CONSTRAINTS_BASES = [DOC_RULES.constraintsFile, DOC_RULES.ledgerFile].map((p) =>
+  p.split('/').pop(),
+)
+const isConstraints = (f) => CONSTRAINTS_BASES.includes(f.split('/').pop())
 // 例外行（Exceptions 表的索引行）：本仓用 `| EX-001 | …`，也认 `| E12 |` / `| W3 |`。
 // 2026-11-26 修：原写法 `/^\| *(W|E)\d+ *\|/` 只认「E 紧跟数字」，认不出实际在用的 `EX-001`，
 // 于是两个方向同时失效——删例外行被判 rule-removed（正当下线也被拦），

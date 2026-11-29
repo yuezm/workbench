@@ -141,12 +141,12 @@ Agent 的自由度就产生在第三层：路径、顺序、拆法、办法全�
 
 ### D2 `acceptance` 字段（M20，DDL 变）
 
-> **M34 起作废**：执行阶段不再有验收，`acceptance` 只属于闸门阶段。见 [plan-acceptance-ownership](../../plan-acceptance-ownership.md)。
+> **M34 起作废**：执行阶段不再有验收，`acceptance` 只属于闸门阶段。见 [plan-acceptance-ownership](./plan-acceptance-ownership.md)。
 
 ### D3 阶段内多轮自修复（M21）
 
 > **M34 起作废**：阶段内续轮、`maxRounds` 与 `tasks.stage_fails` 已删除，返工走出口表或人工触发。见
-> [plan-acceptance-ownership](../../plan-acceptance-ownership.md)。
+> [plan-acceptance-ownership](./plan-acceptance-ownership.md)。
 
 ### D4 打断规则（M19，零内核）
 

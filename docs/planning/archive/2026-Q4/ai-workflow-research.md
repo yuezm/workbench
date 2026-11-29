@@ -1,9 +1,11 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 产品调研：AI 工作流的下一步（多运行时 / 多设备 / SOP 串联）
+
+> 性质：研究记录（不是可执行计划），结论已并入 [SPEC-ai-workflow](../../../specs/SPEC-ai-workflow.md)。
 
 > 2026-11-05。范围：`SPEC-ai-workflow` 已落地 MVP 之后的三块空白——多协议族运行时、远端 Worker、工作流串联。只做调研，不改 spec / 代码。
 > 任务来源：「测试任务 / 产品调研」未带子项，按仓库里唯一尚未实现的产品方向（原「个人AI工作流」需求文档第 1、3 条，文件已随 features/ 目录移除，以及 SPEC 的 Out of scope）执行。

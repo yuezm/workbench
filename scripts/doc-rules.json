@@ -1,0 +1,6 @@
+{
+  "constraintsFile": "CONSTRAINTS.md",
+  "ledgerFile": "docs/testing/CONSTRAINTS-HISTORY.md",
+  "archiveDirName": "archive",
+  "templateDirs": ["decisions"]
+}

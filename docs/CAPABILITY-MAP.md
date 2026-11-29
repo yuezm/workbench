@@ -18,7 +18,7 @@ status: active
 - `ai-workflow` **自行**引入本地 SQLite（`node:sqlite`）持久化，仅限该模块。设计参考 Multica 的「本地 UI/状态 + 本机 CLI 执行」边界。注册表当前只有
   `ai-workflow` 一项（即默认打开的那个）。
 - **2026-11-04 重设架构**：把「事件 → 规则 → 派活 → 记账」抽成纯内核，事件来源、执行器、审批通道、界面全部变为插件；目标是真相源唯一（事实日志）、可追溯（why）、加运行时只改插件。参考卡兹克《开源我这折腾了
-  1 年的「Agent 自动化系统」》与 `agent-autoloop`。落地分阶段见 [refactor-plan](./planning/refactor-plan.md)。
+  1 年的「Agent 自动化系统」》与 `agent-autoloop`。落地分阶段见 [refactor-plan](./planning/archive/2026-Q4/refactor-plan.md)。
 
 ## 目标模块（重构后）
 
@@ -123,8 +123,8 @@ status: active
 >   `runtime.probe`编排命令、
 >   宿主视图（executors/detected/models）与`tasks.executing`/`runtimes.statuses`/`kernel.seq` 读视图、事实批次 feed 与聊天流旁路、
 >   renderer`kernelStore`（先订阅后快照、按 seq 续传、失效重取、单订阅）、`AppPlugin` 契约与 pomodoro 事件；
->   `window.aiWorkflow`/`apps/server/ai-workflow/ipc.ts` 已删除。退出证据以[refactor-plan](./planning/refactor-plan.md) 的
->   M5记录为准。
+>   `window.aiWorkflow`/`apps/server/ai-workflow/ipc.ts` 已删除。退出证据以
+>   [refactor-plan](./planning/archive/2026-Q4/refactor-plan.md) 的 M5 记录为准。
 >   M6：自动化规则落地——`rule_sets` / `rule_fires` 两张投影表与`rules.replaced` / `rule.fired` 事实、
 >   `rules.replace`整批替换（版本+1）与`rule.trigger` 手动运行命令、宿主输入 `event.received`统一外部事件入口（app.event 与回执派生事件同路径）、
 >   事件命中规则建任务（`tasks`新增origin/ruleId/externalRef/labels，同规则同入口键去重）、`kernel/cron` 纯函数 +`clock.tick` 到点建任务、

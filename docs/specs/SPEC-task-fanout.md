@@ -8,8 +8,8 @@ status: active
 > Module id：`task-fanout`。内核扩展（M8 候选），依赖 `kernel` / `protocol` / `host`，不改 shell / preload 桥接形状。
 > 状态：**待评审**（本文件只做设计，不动代码；评审通过后再出 plan / tasks / 实现）。
 > 关联：[ARCHITECTURE](../ARCHITECTURE.md)、[SPEC-kernel](./SPEC-kernel.md)（Thread / 派生任务 / 跳数）、
-> [SPEC-plugins](./SPEC-plugins.md)（回执与执行约定）、[ai-workflow-research](../planning/ai-workflow-research.md)（Open Question
-> 3）。
+> [SPEC-plugins](./SPEC-plugins.md)（回执与执行约定）、
+> [ai-workflow-research](../planning/archive/2026-Q4/ai-workflow-research.md)（Open Question 3）。
 
 正文分册：
 

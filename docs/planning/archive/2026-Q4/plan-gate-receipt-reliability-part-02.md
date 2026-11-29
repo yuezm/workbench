@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 计划：闸门回执可靠性与提示词数据隔离（第 2/2 部分）

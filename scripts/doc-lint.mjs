@@ -38,9 +38,15 @@ const BUDGET = {
   maxParentLines: 60,
 }
 
+// 规则里的路径只写一份：scripts/doc-rules.json，floor-guard 读同一份。
+const RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
+const LEDGER_BASE = RULES.ledgerFile.split('/').pop()
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
 // 机器台账：floor-guard 按行文本比对历史规则，折行或拆分都会判成 rule-removed。
 // 因此本文件不参与体量、行长、单元格判定；frontmatter / H1 / 链接照查。
-const MACHINE_LEDGER = /(^|\/)CONSTRAINTS-HISTORY\.md$/
+const MACHINE_LEDGER = new RegExp(`(^|/)${escapeRe(LEDGER_BASE)}$`)
+const ARCHIVE_DIR = new RegExp(`(^|/)${escapeRe(RULES.archiveDirName)}/`)
 
 const META_TALK = [
   '值得注意的是',
@@ -133,7 +139,7 @@ for (const abs of files) {
   // ---------- 体量豁免：机器台账与归档件不判体积 ----------
   // 台账被 floor-guard 逐行比对；归档件已完结、不再进评审，长度不构成成本。
   const isLedger = MACHINE_LEDGER.test(rel)
-  const isArchived = fm?.status === 'archived' || /(^|\/)archive\//.test(rel)
+  const isArchived = fm?.status === 'archived' || ARCHIVE_DIR.test(rel)
   const exemptVolume = isLedger || isArchived
 
   // ---------- 体积（正文行，不含 frontmatter）----------
@@ -263,16 +269,21 @@ for (const abs of files) {
   }
 
   // ---------- 生命周期 ----------
-  if (fm?.type === 'plan' && fm?.status === 'archived' && !/[\\/]archive[\\/]/.test(abs)) {
+  const inArchiveDir = new RegExp(`[\\\\/]${escapeRe(RULES.archiveDirName)}[\\\\/]`).test(abs)
+  if (fm?.type === 'plan' && fm?.status === 'archived' && !inArchiveDir) {
     add('warn', 'archive-misplaced', rel, 1, 'plan 标 archived 但不在 archive/ 下')
   }
-  if (fm?.status === 'active' && /[\\/]archive[\\/]/.test(abs)) {
+  if (fm?.status === 'active' && inArchiveDir) {
     add('error', 'archive-mismatch', rel, 1, '在 archive/ 下但 status=active')
   }
 }
 
+// 模板目录：固定小节名重复是设计意图（ADR 五节、变更记录模板），不判标题与段落复用。
+const TEMPLATE_DIRS = (RULES.templateDirs ?? []).map((d) => new RegExp(`(^|/)${escapeRe(d)}/`))
+const inTemplateDir = (rel) => TEMPLATE_DIRS.some((re) => re.test(rel))
+
 for (const [title, owners] of h2Owners) {
-  const uniq = [...new Set(owners)]
+  const uniq = [...new Set(owners)].filter((f) => !inTemplateDir(f))
   if (uniq.length >= 3)
     add(
       'warn',
@@ -283,7 +294,7 @@ for (const [title, owners] of h2Owners) {
     )
 }
 for (const [text, owners] of paragraphOwners) {
-  const uniq = [...new Set(owners)]
+  const uniq = [...new Set(owners)].filter((f) => !inTemplateDir(f))
   if (uniq.length >= 2) {
     add(
       'warn',

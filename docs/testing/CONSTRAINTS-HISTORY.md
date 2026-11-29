@@ -58,15 +58,15 @@ status: active
 - 基线复核：2026-11-04（M0 退出）。覆盖率基线随 M0 收尾更新为上表数值（99.60 / 96.71 / 99.39 / 99.79）。
 - M1 复核：2026-11-04。账本落地后覆盖率更新为 99.71 / 97.59 / 99.52 / 99.85；改动行门禁 948/948 = 100%。
 - 测试目录重组复核：2026-11-04。测试与夹具搬到 `tests/`（与 `src/` 同构镜像）后覆盖率仍为 99.71 / 97.59 / 99.52 / 99.85，基线不变。
-- M2 复核：2026-11-05。运行生命周期入账后覆盖率为 99.73 / 97.78 / 100 / 100（改动行 1024/1031 = 99.32%）；`main/ai-workflow/{repository,runner,chat}.ts` 与 `shared/stage-machine.ts` 删除，运行时读路径改投影视图，检测见 [refactor-plan](../planning/refactor-plan.md) M2 退出记录。
+- M2 复核：2026-11-05。运行生命周期入账后覆盖率为 99.73 / 97.78 / 100 / 100（改动行 1024/1031 = 99.32%）；`main/ai-workflow/{repository,runner,chat}.ts` 与 `shared/stage-machine.ts` 删除，运行时读路径改投影视图，检测见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M2 退出记录。
 - 改本文件的**规则行**时，保留原行、另起一行补充，不要就地改写措辞：`floor-guard` 按行文本匹配规则，措辞改写会被判成 `rule-removed`（收紧也会误报）。
 - 表格的**首列宽度不能变**：`floor-guard` 用表格首格当规则键，Prettier 对齐表格时会改分隔行的破折号——首列一变宽，分隔行首格就变 → 判 `rule-removed`。改本文件表格时保持首列文字宽度不变（新增行可以加长后面的列）。
-- M3 复核：2026-11-05。执行器插件化收尾（detect 归插件、`runtimes.executors`、`command` 插件与 `argsTemplate`）后覆盖率为 99.81 / 97.92 / 100 / 100（改动行 693/695 = 99.71%），阈值与门禁强度不变；`pnpm e2e` 6/6。证据与已知边界见 [refactor-plan](../planning/refactor-plan.md) M3 退出记录。
-- M4 复核：2026-11-05。审批与通道落地后覆盖率为 99.85 / 98.12 / 100 / 100（改动行 496/496 = 100%），`pnpm e2e` 8/8；证据见 [refactor-plan](../planning/refactor-plan.md) M4 退出记录。
-- M5 复核：2026-11-05。三动词 IPC + kernelStore + AppPlugin 落地后覆盖率为 99.89 / 98.18 / 100 / 100（改动行 565/565 = 100%）；证据见 [refactor-plan](../planning/refactor-plan.md) M5 退出记录。
-- M6 复核：2026-11-05。自动化规则（规则事实/事件建任务/cron/规则页）落地后覆盖率为 99.91 / 98.34 / 100 / 100（改动行 523/523 = 100%），`pnpm e2e` 9/9；证据见 [refactor-plan](../planning/refactor-plan.md) M6 退出记录。
+- M3 复核：2026-11-05。执行器插件化收尾（detect 归插件、`runtimes.executors`、`command` 插件与 `argsTemplate`）后覆盖率为 99.81 / 97.92 / 100 / 100（改动行 693/695 = 99.71%），阈值与门禁强度不变；`pnpm e2e` 6/6。证据与已知边界见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M3 退出记录。
+- M4 复核：2026-11-05。审批与通道落地后覆盖率为 99.85 / 98.12 / 100 / 100（改动行 496/496 = 100%），`pnpm e2e` 8/8；证据见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M4 退出记录。
+- M5 复核：2026-11-05。三动词 IPC + kernelStore + AppPlugin 落地后覆盖率为 99.89 / 98.18 / 100 / 100（改动行 565/565 = 100%）；证据见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M5 退出记录。
+- M6 复核：2026-11-05。自动化规则（规则事实/事件建任务/cron/规则页）落地后覆盖率为 99.91 / 98.34 / 100 / 100（改动行 523/523 = 100%），`pnpm e2e` 9/9；证据见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M6 退出记录。
 - M6.5 复核：2026-11-05。线程（threads 第 13 张投影表、事件归并、线程上下文、续接与并发）落地后覆盖率为 99.91 / 98.34 / 100 / 100（改动行 433/433 = 100%），`pnpm e2e` 10/10；基线不变。
-- M7 复核：2026-11-05。外部插件运行时 / SDK net / webhook 来源与通道 / 跨工作流交接 / 远端 Worker 架构位 / 插件设置页落地后覆盖率为 **99.93 / 98.46 / 100 / 100**（改动行 1565/1565 = 100%），`pnpm e2e` **12/12**；基线随本次提升更新，证据与已知边界见 [refactor-plan](../planning/refactor-plan.md) M7 退出记录。
+- M7 复核：2026-11-05。外部插件运行时 / SDK net / webhook 来源与通道 / 跨工作流交接 / 远端 Worker 架构位 / 插件设置页落地后覆盖率为 **99.93 / 98.46 / 100 / 100**（改动行 1565/1565 = 100%），`pnpm e2e` **12/12**；基线随本次提升更新，证据与已知边界见 [refactor-plan](../planning/archive/2026-Q4/refactor-plan.md) M7 退出记录。
 - 覆盖率补口复核：2026-11-05（M7 后）。补 kernel / host / plugins / protocol / renderer 的分支缺口（+44 用例，全量 1973 用例）后覆盖率为 **99.93 / 99.48 / 100 / 100**；剩余 24 条分支与 5 条语句均为不可达防御分支（理由见交付说明），未放松任何门禁。
 - M7.5 复核：2026-11-06。任务上下文 / 反馈（`task_comments` 第 15 张投影表、`task.comment` 命令、提示词反馈段、任务详情页活动流与反馈框）落地后覆盖率为 **99.92 / 99.38 / 100 / 100**（改动行 160/160 = 100%；同一份用例在本次改动前的 HEAD 实测 99.92 / 99.37，分支略升），`pnpm e2e` 13/13；阈值与门禁强度不变。
 - M8 复核：2026-11-06。任务派生（回执 `spawn[]`、父任务 id 内核推导、深度/幂等/`spawnPolicy` 护栏、`onChildrenSettled` rollup、`task.create` 人工挂子任务、`tasks.byParent` 与 UI）落地后覆盖率为 **99.86 / 99.2 / 99.83 / 99.94**（改动行 170/186 = 91.4% ≥90%），`pnpm check` exit 0、`pnpm e2e` 新增 `spawn.spec.ts` 通过；相对 M7.5 基线有 0.06–0.18 的微降，按 EX-001 记录，阈值与门禁强度不变。

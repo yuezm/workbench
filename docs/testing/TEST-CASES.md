@@ -11,6 +11,14 @@ status: active
 > 「测试位置」列均相对 `tests/` 根目录（测试与 `packages/*/src`、`apps/*/src` 同构镜像，2026-11-04 起）。
 > 全书 180 条，按 SPEC 模块分段；每段内按用例 ID 顺序，单册 ≤270 行。
 
+## 编号规则
+
+- 前缀四类：`TC-SHL`（shell 注册与契约）、`TC-AIW`（ai-workflow 可自动化层）、`TC-E2E`（构建产物端到端）、`TC-MAN`（手动验收）。
+- 手动验收段沿用 `TC-AIW-090…153`：编号跟业务规则走，不跟层次走；同一条规则在自动层与手动层各有一条，是两条用例。
+- 同一编号出现两次时，第二条加字母后缀（`TC-MAN-009b`、`TC-AIW-122b`），两条事实都留，不合并。
+- 编号不复用、不重排：`SPEC-host`、`CONSTRAINTS-HISTORY`、`plan-finish-vs-archive` 等外部文档按编号引用，改号即死链。
+- 尾号有空洞（`TC-E2E-003/004/013/016`）是历史删除留下的，不复用空位。
+
 ## shell（注册机制与跨进程契约）
 
 - [TC-SHL-001](./TEST-CASES-shell.md) · 8 条

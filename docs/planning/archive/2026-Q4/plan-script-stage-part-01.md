@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 计划：脚本阶段（Script Stage）（第 1/2 部分）
@@ -93,7 +93,7 @@ status: active
 
 ### 验证
 
-- 全量 **196 测试文件 / 3415 用例全绿**；覆盖率 **99.82 / 99.04 / 99.85 / 99.92**（按 [CONSTRAINTS](../../CONSTRAINTS.md) EX-011 登记，
+- 全量 **196 测试文件 / 3415 用例全绿**；覆盖率 **99.82 / 99.04 / 99.85 / 99.92**（按 [CONSTRAINTS](../../../../CONSTRAINTS.md) EX-011 登记，
   阈值 98/93/95/98 与门禁强度不变）。
 - 改动行 **168/170 = 98.82%**（门槛 90%）。
 - `pnpm check:fast` 各门（类型 / lint / floor / secrets / ui）exit 0。
@@ -179,7 +179,7 @@ status: active
 最多一条验收」（`stage-validation.ts` 的那条规则 + `gateVerdictOf` 只读 `run.exitCode`），于是只要多于一件事要证明，就只能去写 `c.js` 包装脚本、
 或者把流程切成命令清单——两个都比问题更糟（前者把闸门逻辑挪进不受模型管控的文件，后者回到「卡步骤」）。
 
-**口径**（两条闸门一份证据，正式描述见 [SPEC-kernel](../specs/SPEC-kernel.md)「闸门」）：
+**口径**（两条闸门一份证据，正式描述见 [SPEC-kernel](../../../specs/SPEC-kernel.md)「闸门」）：
 
 <!-- prettier-ignore -->
 | 情形 | `run.status` | `exitCode` | 结论 |

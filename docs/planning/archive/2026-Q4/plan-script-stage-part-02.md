@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 计划：脚本阶段（Script Stage）（第 2/2 部分）

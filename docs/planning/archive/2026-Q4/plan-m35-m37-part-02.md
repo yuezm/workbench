@@ -1,6 +1,6 @@
 ---
 type: plan
-status: active
+status: archived
 ---
 
 # 计划：吸纳 agent-autoloop 的工程优点（M35–M37）（第 2/2 部分）

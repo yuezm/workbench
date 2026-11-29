@@ -17,7 +17,7 @@ status: active
 | 模块行为基线 | [specs/](specs/)（每份 SPEC-* 是对应模块的基线） |
 | 命令与阈值 | [CONSTRAINTS](../CONSTRAINTS.md) |
 | 为什么这样设计 | [ARCHITECTURE](ARCHITECTURE.md) |
-| 某个决策的来历 | [ARCHITECTURE](ARCHITECTURE.md) 与对应 SPEC 的「取舍 / 非目标」节 |
+| 某个决策的来历 | [decisions/](decisions/)（只收难逆、反直觉、有真权衡的） |
 | 正在做什么 | [planning/](planning/) |
 | 已完结的计划 | [planning/archive/](planning/archive/) |
 | 测试策略与验收 | [testing/](testing/) |
@@ -49,11 +49,13 @@ status: active
 | 索引自身 | ≤120 行，只放链接不抄内容 |
 | 机器台账 | `CONSTRAINTS-HISTORY.md` 不判体量与行长 |
 | 归档件 | `status: archived` 或 `archive/` 下不判体量与行长 |
+| 模板目录 | `decisions/` 不判小节名与段落复用（ADR 五节固定） |
 | 分册 | 每册 ≥80 行；须有同名父索引，父索引 ≤60 行 |
 
 阈值不是审美：单元格超过 80 字符时，一条规则就变成不可评审、不可引用的一整行，改实现的人分不清改的是契约还是解释。体量同理：300 行约 10k token，是能整篇读进上下文的量级，超了就只能靠检索读。
 
-两张豁免不是放宽：`CONSTRAINTS-HISTORY.md` 被 `floor-guard` 按行文本比对，折行或拆分会被判成删规则；归档件已经完结，不再进评审，长度不构成成本。
+三张豁免不是放宽：`CONSTRAINTS-HISTORY.md` 被 `floor-guard` 按行文本比对，折行或拆分会被判成删规则；
+归档件已经完结，不再进评审，长度不构成成本；`decisions/` 用固定五节，同名是设计意图，不是同一主题被拆散。
 
 ## 四类文档的边界
 

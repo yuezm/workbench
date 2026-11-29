@@ -24,7 +24,8 @@ import { entryRunFacts } from './task-effects'
 import { HOST_SCHEDULER, hostDraft } from './commands/common'
 
 /** 阶段错误的原因（写进 `stage.errored.payload.reason`，`project` 不写表）。 */
-export type StageErroredReason = 'review_unaddressed' | 'budget_exhausted' | 'stalled'
+export type StageErroredReason =
+  'review_unaddressed' | 'budget_exhausted' | 'stalled' | 'receipt_invalid'
 
 /** 出错定位：任务 + 阶段 + 触发的那一轮（评论 id 与审计用，不要求 run 还在跑）。 */
 export interface StageErroredTarget {

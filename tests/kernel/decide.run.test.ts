@@ -31,6 +31,7 @@ import {
   addressRepairFacts,
   degradedCommentText,
   noConclusionCommentText,
+  receiptRetryFacts,
   stageRoundCount,
   stageTimeoutOf,
 } from '@workbench/kernel/scopes/commands/run'
@@ -2511,6 +2512,40 @@ describe('kernel/decide 闸门验收覆盖（M34）', () => {
     expect(text).not.toContain('第 1 条验收')
   })
 
+  it('P0：字段被插件层拒收（verdict 写成 passed）→ 说出真正原因，不是「没有 verdict」', () => {
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({
+        receiptIssues: [{ key: 'verdict', reason: 'verdict: 只能是 pass / fail' }],
+        checks: [{ cmd: 'pnpm check', exitCode: 0, acceptance: 1 }],
+      }),
+    )
+
+    expect(decision.reject).toBeUndefined()
+    expect(transitionOf(decision)).toEqual([])
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('被拒收')
+    expect(text).toContain('只能是 pass / fail')
+    expect(text).not.toContain('没有 `verdict`')
+  })
+
+  it('P0：被拒的键与闸门无关（notices）时不改归类，仍说「没有 verdict」', () => {
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({
+        receiptIssues: [{ key: 'notices', reason: 'notices: 形状或长度超出上限（string）' }],
+      }),
+    )
+
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('没有 `verdict`')
+    expect(text).not.toContain('被拒收')
+  })
+
   it('验收 3 条只用 2 条证据覆盖 → 零流转，gateFails 不变', () => {
     const decision = receive(
       gateView({ gateFailsByStage: { 'st-2': 1 } }),
@@ -3116,5 +3151,214 @@ describe('kernel/decide 闸门无结论的留痕文案（M49 / R4）', () => {
   it('拿不到退出码：点出原因码', () => {
     const text = noConclusionCommentText(gate(), { kind: 'no_exit_code', errorCode: 'timeout' })
     expect(text).toContain('没拿到退出码（timeout）')
+  })
+
+  it('P0 字段被拒收：把插件层给的原因原样带出来（最多三条，多的折成「等 n 条」）', () => {
+    const text = noConclusionCommentText(gate(), {
+      kind: 'invalid_fields',
+      issues: [
+        { key: 'verdict', reason: 'verdict: 只能是 pass / fail' },
+        { key: 'checks', reason: 'checks: 每条需要 cmd（非空）与 exitCode（整数）' },
+      ],
+    })
+    expect(text).toContain('回执里有字段被拒收')
+    expect(text).toContain('verdict: 只能是 pass / fail')
+    expect(text).toContain('checks: 每条需要 cmd')
+
+    const many = noConclusionCommentText(gate(), {
+      kind: 'invalid_fields',
+      issues: Array.from({ length: 4 }, (_, index) => ({
+        key: `k${index}`,
+        reason: `k${index}: 原因 ${index}`,
+      })),
+    })
+    expect(many).toContain('等 4 条')
+  })
+})
+
+describe('kernel/decide 闸门回执补救（P2/P3）', () => {
+  const stages = (): WorkflowStage[] => [
+    stage({ id: 'st-1', name: '实现', position: 0 }),
+    stage({
+      id: 'st-2',
+      name: '评审闸门',
+      position: 1,
+      judge: { maxFails: 3 },
+      acceptance: ['正确性', '可读性'],
+      exits: { passed: { do: 'goto', stageId: 'st-3' }, failed: { do: 'goto', stageId: 'st-1' } },
+    }),
+    stage({
+      id: 'st-3',
+      name: '完成',
+      position: 2,
+      entryMode: 'none',
+      agentId: null,
+      builtin: 'done',
+    }),
+    stage({
+      id: 'st-blocked',
+      name: '已阻塞',
+      position: 3,
+      entryMode: 'user',
+      agentId: null,
+      builtin: 'blocked',
+    }),
+  ]
+
+  const gateView = (runs?: RunRow[]): View =>
+    view({
+      workflows: [workflow()],
+      stages: stages(),
+      agents: [agent()],
+      runtimes: [runtime()],
+      tasks: [task({ currentStageId: 'st-2' })],
+      runs: runs ?? [running({ stageId: 'st-2' })],
+    })
+
+  it('第一次没给结论：自动补一轮回执（同阶段 / 标记 promptRef / 提示词带被拒原因），任务不挪', () => {
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({ receiptIssues: [{ key: 'verdict', reason: 'verdict: 只能是 pass / fail' }] }),
+    )
+
+    expect(decision.reject).toBeUndefined()
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+    const queued = decision.facts.find((fact) => fact.type === 'run.queued')
+    expect(queued).toBeDefined()
+    const next = (queued?.payload as { run: RunRow }).run
+    expect(next.stageId).toBe('st-2')
+    expect(next.promptRef).toBe('receipt-repair')
+    expect(next.prompt).toContain('补回执（只做这一件）')
+    expect(next.prompt).toContain('verdict: 只能是 pass / fail')
+    // 机器接管这件事要说清楚，别再写「停在原地」
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('已自动补一轮回执')
+  })
+
+  it('已经补过一轮仍没结论：进「已阻塞」+ 停机卡，不伪造 fail、不派修复轮', () => {
+    const decision = receive(
+      gateView([running({ stageId: 'st-2', promptRef: 'receipt-repair' })]),
+      'run-1',
+      receipt(),
+    )
+
+    const errored = decision.facts.find((fact) => fact.type === 'stage.errored')
+    expect((errored?.payload as StageErroredPayload).reason).toBe('receipt_invalid')
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
+    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(true)
+    // 业务上是 pass 的样子：不能翻译成「没过」去派修复轮
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'task.comment_added')).toBe(true)
+  })
+
+  it('补过一轮但这次给了可用结论：照常走 passed（补救不拦正常流转）', () => {
+    const decision = receive(
+      gateView([running({ stageId: 'st-2', promptRef: 'receipt-repair' })]),
+      'run-1',
+      receipt({
+        verdict: 'pass',
+        checks: [
+          { cmd: 'pnpm check', exitCode: 0, acceptance: 1 },
+          { cmd: 'pnpm lint', exitCode: 0, acceptance: 2 },
+        ],
+      }),
+    )
+
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-3' })
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+  })
+
+  it('人工拖回后重跑一轮（不是补轮）：预算重新给一次，仍会补回执', () => {
+    const earlier = run({
+      id: 'run-0',
+      stageId: 'st-2',
+      promptRef: 'receipt-repair',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const current = running({ stageId: 'st-2', createdAt: '2026-01-02T00:00:00.000Z' })
+    const decision = receive(gateView([earlier, current]), 'run-1', receipt())
+
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(true)
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+  })
+
+  it('脚本闸门没给结论：不补回执轮（结论来自退出码），直接收口', () => {
+    const scriptStages = stages().map((item) =>
+      item.id === 'st-2' ? { ...item, entryMode: 'script' as const, agentId: null } : item,
+    )
+    const target = view({
+      workflows: [workflow()],
+      stages: scriptStages,
+      tasks: [task({ currentStageId: 'st-2' })],
+      runs: [running({ stageId: 'st-2' })],
+    })
+
+    const decision = receive(target, 'run-1', receipt())
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(true)
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(false)
+  })
+
+  it('pass 但 checks 被拒收：说「字段被拒」，不是「没有证据」', () => {
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({
+        verdict: 'pass',
+        receiptIssues: [
+          { key: 'checks', reason: 'checks: 每条需要 cmd（非空）与 exitCode（整数）' },
+        ],
+      }),
+    )
+
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('被拒收')
+    expect(text).toContain('每条需要 cmd')
+    expect(text).not.toContain('一条 `checks` 都没有')
+  })
+
+  it('补过回执的判据只看本阶段：别的阶段/别的任务补过，不耽误这一次', () => {
+    const current = running({ stageId: 'st-2', createdAt: '2026-01-02T00:00:00.000Z' })
+    const elsewhere = run({
+      id: 'run-x',
+      taskId: 't-2',
+      stageId: 'st-1',
+      promptRef: 'receipt-repair',
+      createdAt: '2026-01-03T00:00:00.000Z',
+    })
+    const decision = receive(gateView([current, elsewhere]), 'run-1', receipt())
+
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(true)
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+  })
+
+  it('同阶段的更早一轮排在后面：按 createdAt 取最近，不看插入顺序', () => {
+    const newest = running({ stageId: 'st-2', createdAt: '2026-01-03T00:00:00.000Z' })
+    const olderRepair = run({
+      id: 'run-0',
+      stageId: 'st-2',
+      promptRef: 'receipt-repair',
+      createdAt: '2026-01-01T00:00:00.000Z',
+    })
+    const decision = receive(gateView([newest, olderRepair]), 'run-1', receipt())
+
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(true)
+  })
+
+  it('run 没有归属任务 / 任务已不在视图：不补回执（不猜归属）', () => {
+    const gateStage = stages()[1] as WorkflowStage
+    const reason = { kind: 'missing_verdict' as const }
+    const orphan = { ...running({ taskId: null }), status: 'succeeded' as const }
+    const dangling = { ...running({ taskId: 't-gone' }), status: 'succeeded' as const }
+
+    expect(receiptRetryFacts(view(), orphan, gateStage, reason, NOW, env())).toEqual([])
+    expect(
+      receiptRetryFacts(view({ stages: stages() }), dangling, gateStage, reason, NOW, env()),
+    ).toEqual([])
   })
 })

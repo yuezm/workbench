@@ -99,6 +99,18 @@ export interface SpawnTask {
 }
 
 /**
+ * 一个被插件层拒收的回执字段：键名 + 一句照它就能改对的原因。
+ *
+ * 只用于诊断与补回执提示词，不参与业务判定——判定仍只认 `verdict` / `checks`。
+ */
+export interface ReceiptIssue {
+  /** 被拒的键名（`RECEIPT_KEYS` 白名单内的名字） */
+  key: string
+  /** 可读原因，例如「verdict: 只能是 pass / fail」 */
+  reason: string
+}
+
+/**
  * 一轮执行的回执：执行器 → 宿主 → `run.receipt` 输入 → 内核。
  * `later / events / notices / resolves / spawn` 留到 M4/M6/M8 处理。
  */
@@ -136,6 +148,17 @@ export interface Receipt {
   verdict?: GateVerdict
   /** 判定证据（M11）：闸门阶段应随 `verdict` 一起给，内核用退出码交叉校验结论 */
   checks?: GateCheck[]
+  /**
+   * 被拒收的回执字段（P0）：`key` 加一句可读原因。
+   *
+   * 为什么必须随回执走完整条链路：插件层对每个字段是「独立校验、坏了就丢」
+   * （`plugins-kit/receipt-fields` 的逐键容错），丢了之后内核只看到「缺」。
+   * 于是模型把 `verdict` 写成 `passed` 时，界面上说的是「没有 verdict」，
+   * 补回执的下一轮也照原样再错一次。带上原因，纠错才是一轮的事。
+   *
+   * 缺省 = 没有被拒的字段（老执行器不带这个字段，行为不变）。
+   */
+  receiptIssues?: ReceiptIssue[]
   /**
    * 阶段交付物（M28）：本轮产出的分支 / 基线 / 提交 / 文件 / 门禁证据。
    *

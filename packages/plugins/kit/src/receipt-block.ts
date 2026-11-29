@@ -23,7 +23,7 @@
  */
 import type { Receipt } from '@workbench/protocol/inputs'
 import { RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
-import type { ReceiptBlock } from './receipt-fields'
+import type { ReceiptBlock, ReceiptDrop } from './receipt-fields'
 import { applyReceiptFields, receiptFromObject } from './receipt-fields'
 
 export type { ReceiptBlock } from './receipt-fields'
@@ -73,24 +73,49 @@ function lastJsonBlock(text: string): string | null {
  * 或任一字段校验不过，都返回 `null`（不回退到更早的块）。不抛异常。
  */
 export function parseReceiptBlock(output: string): ReceiptBlock | null {
+  return parseReceiptBlockWithIssues(output).block
+}
+
+/** 回执块解析的完整结果：能用的块 + 被拒的键（P0 归因用）。 */
+export interface ReceiptBlockParse {
+  block: ReceiptBlock | null
+  dropped: ReceiptDrop[]
+}
+
+/**
+ * 带拒收原因的解析（P0）：`parseReceiptBlock` 只给块，这里连「哪个键坏、为什么」一起给。
+ *
+ * 执行器接线用它把原因写进 `receipt.receiptIssues`——少了这一步，内核只能说
+ * 「没有 verdict」，模型下一轮照样写错。
+ */
+export function parseReceiptBlockWithIssues(output: string): ReceiptBlockParse {
   const blockText = lastJsonBlock(output)
-  if (blockText === null) return null
+  if (blockText === null) return { block: null, dropped: [] }
   let parsed: unknown
   try {
     parsed = JSON.parse(blockText)
   } catch {
-    return null
+    return { block: null, dropped: [] }
   }
-  return receiptFromObject(parsed).block
+  return receiptFromObject(parsed)
 }
 
 /**
  * 把输出里的回执块写进回执：只补十二个字段，解析失败保持原样。
  *
  * 执行器接线只调这一处——不改 `output`、不改终态、不抛错。
+ *
+ * P0：被拒的键连同原因写进 `receiptIssues`（合并调用方已有的，按出现顺序去重），
+ * 内核据此在「没给结论」时说出真正的原因。
  */
 export function applyReceiptBlock(receipt: Receipt, output: string): void {
-  const block = parseReceiptBlock(output)
-  if (!block) return
-  applyReceiptFields(receipt, block)
+  const { block, dropped } = parseReceiptBlockWithIssues(output)
+  if (block) applyReceiptFields(receipt, block)
+  if (dropped.length === 0) return
+  const issues = receipt.receiptIssues ?? []
+  for (const drop of dropped) {
+    if (issues.some((issue) => issue.key === drop.key && issue.reason === drop.reason)) continue
+    issues.push({ key: drop.key, reason: drop.reason })
+  }
+  receipt.receiptIssues = issues
 }

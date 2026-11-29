@@ -627,9 +627,11 @@ export interface StageErroredPayload {
    * - `review_unaddressed`：评审阻断项补了额度仍未逐条处置（机器没交可机读结论）；
    * - `budget_exhausted`：该阶段在这一份评审下已经跑过的轮次到顶；
    * - `stalled`：静默哨兵判定「没人管了」（没有活跃 run、没有开着的卡、静默超过阈值），
-   *   不依赖任何一条已知的失败路径。
+   *   不依赖任何一条已知的失败路径；
+   * - `receipt_invalid`：补过一轮回执仍没有可机检的结论（字段被拒收 / 缺 verdict / 覆盖不全）。
+   *   业务上并没有「没过」，所以不进 `fail` 分支，只交人接手。
    */
-  reason: 'review_unaddressed' | 'budget_exhausted' | 'stalled'
+  reason: 'review_unaddressed' | 'budget_exhausted' | 'stalled' | 'receipt_invalid'
   /** 相关的评审报告 id（没有报告时为 null；与 `reason` 一起供人定位） */
   reportId: string | null
   /** 仍未处置的阻断项 id（最多 10 条，超出由 `blockedChars` 另行计数） */

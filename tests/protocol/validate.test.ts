@@ -1330,6 +1330,31 @@ describe('validateQuery（M5：query 动词入口）', () => {
     ).toBe(false)
   })
 
+  it('receipt.receiptIssues：键名 + 原因都必填，形状不对整块拒（P0）', () => {
+    const receipt = (receiptIssues: unknown): unknown => ({
+      type: 'run.receipt',
+      runId: 'run-1',
+      receipt: { status: 'succeeded', leaseId: 'run-1:1', turn: 1, receiptIssues },
+    })
+    expect(
+      validateInput(receipt([{ key: 'verdict', reason: 'verdict: 只能是 pass / fail' }])).ok,
+    ).toBe(true)
+    expect(validateInput(receipt([])).ok).toBe(true)
+    expect(validateInput(receipt([42])).ok).toBe(false)
+    expect(validateInput(receipt([{ key: 'verdict' }])).ok).toBe(false)
+    expect(validateInput(receipt([{ reason: '只说原因没有键' }])).ok).toBe(false)
+    expect(
+      validateInput(
+        receipt(
+          Array.from({ length: COMMAND_LIMITS.receiptItems + 1 }, () => ({
+            key: 'verdict',
+            reason: 'verdict: 只能是 pass / fail',
+          })),
+        ),
+      ).ok,
+    ).toBe(false)
+  })
+
   // M34 删掉 `maxRounds`（阶段内续轮）——协议层不再有这一列；验收的**归属**（只许闸门）
   // 不是形状问题，由内核 `validateStageSet` 在保存时拒收（见 tests/kernel/workflow/stage-validation）。
   it('阶段 acceptance：只挡形状与条数（M34：归属由内核校验）', () => {

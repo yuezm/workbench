@@ -14,6 +14,7 @@ import { ACCESS_BY_PERMISSION } from '@workbench/protocol/entities'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
+import type { ReceiptIssue } from '@workbench/protocol/inputs'
 import type { Actor, Environment, FactDraft, View } from '../core/types'
 import { addressesRepairText, receiptRepairText, taskPrompt } from './prompt'
 import { sourceHandoffOf } from './handoff-source'
@@ -21,6 +22,14 @@ import { narrowAccess } from './access'
 import { locateReport, reportTargetsStage } from './review'
 import { runCountOfTask, stageRoundCount, taskSessions } from './threads'
 import { threadContextText, hasThreadHistory } from './thread-context'
+
+/**
+ * 补回执轮的 `run.promptRef` 标记（P2）。
+ *
+ * 结算路径靠它判断「该阶段是否已经补过一轮回执」：不新增任务字段，也不用轮次计数
+ * （人工重跑会让轮次大于 1，但那不是补回执）。
+ */
+export const RECEIPT_REPAIR_PROMPT_REF = 'receipt-repair'
 
 /** 规则触发的首轮元信息（规则建任务时传给 `entryRunFacts`）。 */
 export interface RunTrigger {
@@ -113,6 +122,11 @@ export function entryRunFacts(
      */
     receiptRepair?: boolean | 'verdict' | 'addresses'
     /**
+     * P0/P2：上一轮被插件层拒收的字段与原因。只在补回执轮生效——写进提示词与
+     * `run.promptRef` 的判据（同一阶段是否已经补过回执轮）都靠它。
+     */
+    receiptIssues?: readonly ReceiptIssue[]
+    /**
      * 本轮要处置的评审报告（M14 补充，2026-11-21）：同批刚产出的 `review.reported` 还没进
      * 视图，靠它把「待修复清单」与 `addresses` 出口带进提示词。缺省时退回 `locateReport`。
      */
@@ -174,7 +188,7 @@ export function entryRunFacts(
     options?.receiptRepair === 'addresses' && review !== undefined
       ? addressesRepairText(review, stage)
       : options?.receiptRepair === true || options?.receiptRepair === 'verdict'
-        ? receiptRepairText(stage)
+        ? receiptRepairText(stage, options.receiptIssues ?? [])
         : [base, trigger?.promptExtra ?? ''].filter(Boolean).join('\n\n')
   // M15：会话键 = (taskId, agentId)。同一任务续接（打回重做 / 反馈 / turn+1），
   // 换任务或换智能体都开新会话——跨任务信息走「任务索引 + 产物路径」，不共享历史。
@@ -228,7 +242,8 @@ export function entryRunFacts(
                   view.mandates?.get(task.id)?.scope.access ?? 'full',
                 ),
           skill: null,
-          promptRef: null,
+          // P2：补回执轮打标记，结算路径据此判断「这个阶段已经补过一轮」
+          promptRef: options?.receiptRepair === undefined ? null : RECEIPT_REPAIR_PROMPT_REF,
           eventIds: trigger?.eventIds ?? [],
           hops: trigger?.hops ?? 0,
           turn,

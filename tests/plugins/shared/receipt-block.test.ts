@@ -386,18 +386,47 @@ describe('applyReceiptBlock：执行器接线口径', () => {
     expect(receipt.spawn).toBeUndefined()
   })
 
-  it('解析失败：不写任何字段，终态与 output 保持原样', () => {
+  it('解析失败：不写被接受的字段，终态与 output 保持原样，拒收原因进 receiptIssues', () => {
     const text = fence('{"ask": 1}')
     const receipt = receiptOf({ status: 'failed', output: text, error: '原始错误' })
     applyReceiptBlock(receipt, text)
 
-    expect(receipt).toEqual({
+    expect(receipt).toMatchObject({
       status: 'failed',
       leaseId: 'lease-1',
       turn: 1,
       output: text,
       error: '原始错误',
+      // P0：被拒的键要带原因走完整条链路，否则内核只能说「没有 ask」
+      receiptIssues: [{ key: 'ask', reason: expect.stringContaining('ask') }],
     })
+    expect(receipt.ask).toBeUndefined()
+  })
+
+  it('P0：verdict 写成 passed 时字段被拒，原因写进 receiptIssues（其余字段照收）', () => {
+    const checks = [{ cmd: 'pnpm check', exitCode: 0, acceptance: 1 }]
+    const text = blockOf({ verdict: 'passed', checks })
+    const receipt = receiptOf({ output: text })
+    applyReceiptBlock(receipt, text)
+
+    expect(receipt.verdict).toBeUndefined()
+    expect(receipt.checks).toEqual(checks)
+    expect(receipt.receiptIssues).toEqual([
+      { key: 'verdict', reason: 'verdict: 只能是 pass / fail' },
+    ])
+  })
+
+  it('P0：合法回执不写 receiptIssues；同一原因重复应用只记一条', () => {
+    const text = blockOf({ verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0 }] })
+    const ok = receiptOf({ output: text })
+    applyReceiptBlock(ok, text)
+    expect(ok.receiptIssues).toBeUndefined()
+
+    const bad = blockOf({ verdict: 'passed' })
+    const receipt = receiptOf({ output: bad })
+    applyReceiptBlock(receipt, bad)
+    applyReceiptBlock(receipt, bad)
+    expect(receipt.receiptIssues).toHaveLength(1)
   })
 
   it('notes（M6.5）：合法笔记解析并写进回执；单独 notes 也算回执块', () => {

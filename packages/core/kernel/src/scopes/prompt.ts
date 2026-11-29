@@ -39,6 +39,7 @@ import type {
   WorkflowStage,
 } from '@workbench/protocol/entities'
 import type { ReceiptKey } from '@workbench/protocol/receipt-keys'
+import type { ReceiptIssue } from '@workbench/protocol/inputs'
 import {
   BASE_RECEIPT_KEYS,
   CHAT_RECEIPT_KEYS,
@@ -202,13 +203,26 @@ export const taskReceiptKeys = (
  * 为什么不复用整份任务提示词：那一份会要求重新评审、重新跑证据（实测单轮 26 分钟），
  * 而这里缺的只是「把结论说出来」。会话已续接，上一轮的评审正文与工具结果都在上下文里。
  *
+ * P0：`issues` 是插件层拒收的字段与原因（`verdict: 只能是 pass / fail` 这类）。
+ * 把它原样放进提示词——只说「没有 verdict」时，模型下一轮还会再写一次 `passed`。
+ *
  * 文案里不出现字面围栏：它是「指令」不是数据，写 ``` 会改结构（R6）。
  */
-export const receiptRepairText = (stage: Pick<WorkflowStage, 'name' | 'acceptance'>): string => {
+export const receiptRepairText = (
+  stage: Pick<WorkflowStage, 'name' | 'acceptance'>,
+  issues: readonly ReceiptIssue[] = [],
+): string => {
   const acceptance = stage.acceptance ?? []
   return [
     '# 补回执（只做这一件）',
     `阶段「${stage.name}」上一轮没有给出闸门结论：回执里既没有 \`verdict\`，也没有被接收的 \`ask\`。这一轮不要重新评审、不要重复正文，只把结论交上来。`,
+    ...(issues.length === 0
+      ? []
+      : [
+          '',
+          '## 上一轮被拒的字段（按这个口径重交）',
+          ...issues.map((issue) => `- ${issue.reason}`),
+        ]),
     '',
     '## 三条分支（选一条）',
     '- **事实通过**：`verdict:"pass"`，并给 `checks`——每条验收一条 `{ cmd, exitCode: 0, acceptance: n }`，n 是下面的 1 基序号。',

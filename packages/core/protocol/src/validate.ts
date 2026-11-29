@@ -1303,6 +1303,20 @@ const checkReceipt = (value: unknown): Check => {
     optionalBoolean(receipt.resumeRejected, 'receipt.resumeRejected') ??
     optionalEnum(receipt.verdict, 'receipt.verdict', GATE_VERDICTS) ??
     checkList(receipt.checks, 'receipt.checks', COMMAND_LIMITS.gateChecks, checkGateCheck) ??
+    // P0：被插件层拒收的字段（键名 + 原因）。只做形状兜底，不参与判定
+    checkList(
+      receipt.receiptIssues,
+      'receipt.receiptIssues',
+      COMMAND_LIMITS.receiptItems,
+      (issue, at) => {
+        const entry = asRecord(issue)
+        if (!entry) return `${at} 必须是对象`
+        return (
+          required(entry.key, `${at}.key`, COMMAND_LIMITS.id) ??
+          required(entry.reason, `${at}.reason`, COMMAND_LIMITS.description)
+        )
+      },
+    ) ??
     // M28 阶段交付物：可选；形状不对整块拒（它是下游定位产物的坐标，不能含糊）
     checkDeliverables(receipt.deliverables) ??
     checkFindings(receipt.findings) ??

@@ -1,19 +1,19 @@
 /**
  * 运行命令（R2 从 `decide.ts` 拆出，行为不变）。
  */
-import type {
-  GateCheck,
-  GateVerdict,
-  RunRow,
-  Task,
-  WorkflowStage,
-} from '@workbench/protocol/entities'
+import type { RunRow, Task, WorkflowStage } from '@workbench/protocol/entities'
 import { isTaskOver, taskPhaseOf, terminalOutcomeOf } from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
 import type { Input, Receipt } from '@workbench/protocol/inputs'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { Decision, Environment, FactDraft, Id, Iso, Limits, View } from '../../core/types'
 import type { SettledRun } from '../run'
+import type { GateOutcome } from '../gate-receipt'
+import { gateVerdictOf, noConclusionCommentText, receiptRetryFacts } from '../gate-receipt'
+
+// P0/P2/P3：闸门回执的判定、归因与补救在 `scopes/gate-receipt.ts`（单文件有行数预算）。
+export { gateVerdictOf, noConclusionCommentText, receiptRetryFacts } from '../gate-receipt'
+export type { GateNoConclusion, GateOutcome } from '../gate-receipt'
 import { cardsFromReceipt, expiredCardFacts, resumedRun, stallReminderFacts } from '../cards'
 import { handoffOnExit } from '../handoff'
 import { handoffGuardOf } from '../workflow/stage-handoffs'
@@ -116,81 +116,6 @@ function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): 
   })
 }
 
-/**
- * 「没给结论」的具体原因（R4）：文案要能指向真正的问题。
- *
- * 旧口径只知道「没有 verdict」，文案却一律落到验收覆盖分支——本轮明明一条证据都没有，
- * 却提示「第 1 条验收没有全 0 的证据」，把排查带到了补证据上。
- */
-export type GateNoConclusion =
-  | { kind: 'missing_verdict' }
-  | { kind: 'no_checks' }
-  | { kind: 'checks_not_zero' }
-  | { kind: 'uncovered'; index: number; total: number }
-  | { kind: 'no_exit_code'; errorCode: string | null }
-
-/** 闸门判定归一的结果：给结论，或给出「为什么没结论」。 */
-export type GateOutcome = { verdict: GateVerdict } | { noConclusion: GateNoConclusion }
-
-/**
- * 闸门判定归一（M11/M34/M40）：两条闸门共用一套证据口径——`checks[]`（逐条退出码）
- * 加 `acceptance: n`（1 基序号指向验收条目），缺证据就是**没给结论**。
- *
- * - 智能体闸门：结论来自回执 `verdict`；`pass` 要求至少一条 `checks`、退出码全 0、
- *   且每条验收都被一条全 0 的证据指向；
- * - 脚本闸门：结论来自进程退出码。非 0 是进程事实，脚本自报的 `checks` 再好看也不翻案；
- *   退出码 0 且脚本给了 `checks` 时，同样要求全 0 并逐条覆盖验收（漏一条算没给结论）；
- *   退出码 0 而脚本没给 `checks` 时，退出码就是全部结论（此时验收条目只是配置记录）。
- *
- * 不给结论时任务原地停住：既不放行也不消耗预算（`fail` 不需要证据——失败本身就是要修）。
- */
-function gateVerdictOf(receipt: Receipt, stage: WorkflowStage, run: RunRow): GateOutcome {
-  const checks = receipt.checks ?? []
-  const uncovered = (): GateOutcome => {
-    const index = coversAcceptance(checks, stage)
-    return index === null
-      ? { verdict: 'pass' }
-      : { noConclusion: { kind: 'uncovered', index, total: checks.length } }
-  }
-  if ((run.script ?? null) !== null) {
-    // 拿不到退出码（超时 / 被杀 / 起不来）：没给结论
-    if (run.exitCode === null) {
-      return { noConclusion: { kind: 'no_exit_code', errorCode: run.errorCode ?? null } }
-    }
-    // 非 0 是进程事实：先钉死，再看证据
-    if (run.exitCode !== 0) return { verdict: 'fail' }
-    // 没给证据：退出码即结论
-    if (checks.length === 0) return { verdict: 'pass' }
-    // 证据里有非 0：脚本自己报了没过，按没过算（不回退成退出码 0 的通过）
-    if (!checks.every((check) => check.exitCode === 0)) return { verdict: 'fail' }
-    return uncovered()
-  }
-  const verdict = receipt.verdict
-  if (verdict === undefined) return { noConclusion: { kind: 'missing_verdict' } }
-  if (verdict === 'fail') return { verdict: 'fail' }
-  // `pass` 必须有全 0 的证据；没有证据的「通过」不算结论
-  if (checks.length === 0) return { noConclusion: { kind: 'no_checks' } }
-  if (!checks.every((check) => check.exitCode === 0)) {
-    return { noConclusion: { kind: 'checks_not_zero' } }
-  }
-  return uncovered()
-}
-
-/**
- * 每条验收是否都被一条 `checks` 用 `acceptance: n`（1 基）指向。
- *
- * 全被覆盖返回 `null`；否则返回第一条没被覆盖的 1 基序号（由调用方给文案）。
- * 调用方已保证「证据全 0」与「至少一条证据」；验收为空时恒成立，序号越界
- * （指向不存在的验收）不算覆盖。
- */
-function coversAcceptance(checks: readonly GateCheck[], stage: WorkflowStage): number | null {
-  const covered = new Set(
-    checks.map((check) => check.acceptance).filter((no): no is number => no !== undefined),
-  )
-  const index = (stage.acceptance ?? []).findIndex((_, position) => !covered.has(position + 1))
-  return index < 0 ? null : index + 1
-}
-
 /** 闸门放行标记（M11）：预算耗尽后走通过分支时打在任务上的标签，看板可据此筛选。 */
 export const GATE_DEGRADED_LABEL = 'gate:degraded'
 
@@ -235,29 +160,6 @@ export function degradedCommentText(
   maxFails: number | null | undefined,
 ): string {
   return `闸门「${stageName}」已连续 ${maxFails ?? 0} 次未通过，按配置放行（任务已打 ${GATE_DEGRADED_LABEL} 标签）。`
-}
-
-/**
- * 闸门「没给结论」的留痕文案（M49 / R4）：任务原地停、零流转，界面上原来看不出为什么。
- *
- * 每种原因分开说：没有 verdict、pass 但没证据、证据里有非 0、某条验收没被覆盖、
- * 脚本闸门拿不到退出码。纯函数，`now` / id 都由调用方给。
- */
-export function noConclusionCommentText(stage: WorkflowStage, reason: GateNoConclusion): string {
-  const head = `闸门「${stage.name}」没给结论：`
-  const tail = '任务停在原地。'
-  switch (reason.kind) {
-    case 'missing_verdict':
-      return `${head}本轮回执里没有 \`verdict\`（也没有被接收的 \`ask\`）。补一次判定，或重跑这一轮。${tail}`
-    case 'no_checks':
-      return `${head}给了 \`pass\` 但一条 \`checks\` 都没有；\`pass\` 必须带全 0 的证据。补证据后重跑这一轮。${tail}`
-    case 'checks_not_zero':
-      return `${head}给了 \`pass\`，但证据里有非 0 退出码。先修再判，不要为了让流程前进而填 pass。${tail}`
-    case 'uncovered':
-      return `${head}第 ${reason.index} 条验收没有全 0 的证据（本轮 ${reason.total} 条）。给这条验收补一步，或重跑这一轮。${tail}`
-    case 'no_exit_code':
-      return `${head}这一轮没拿到退出码（${reason.errorCode ?? '原因未知'}）。看本轮步骤证据后重跑，或改脚本配置。${tail}`
-  }
 }
 
 function withLabel(labels: readonly string[], label: string): string[] {
@@ -367,13 +269,13 @@ function stageTransitionFacts(
    * 闸门没给结论时的留痕（M49）：任务停在原地、零流转，界面上看不出为什么。
    * 只在「确实停在闸门里」时留一句，跟着去向走的情形（errored 出口）不加噪音。
    */
-  const noConclusionFacts = (): FactDraft[] => {
+  const noConclusionFacts = (retrying: boolean): FactDraft[] => {
     if (leftStage || current.judge === null || noConclusion === undefined) return []
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,
       author: 'agent',
-      text: noConclusionCommentText(current, noConclusion),
+      text: noConclusionCommentText(current, noConclusion, { retrying }),
       createdAt: now,
     }
     return [hostDraft('task.comment_added', { comment }, now)]
@@ -425,7 +327,15 @@ function stageTransitionFacts(
   }
   // 阶段没变 = 没有去向（判定没给结论 / 打回原地 / 停在这里等人）：只留可能的放行留痕
   // 与「为什么停下」的说明。M34 删掉 `retry` 后不再有「原地重排一轮」这条路径——重跑只能由人触发。
-  return { facts: [...degradedFacts(), ...noConclusionFacts()] }
+  // P2/P3：闸门「没给结论 / 回执结构不对」不归人空等——先自动补一轮，补过仍不行就进「已阻塞」。
+  const retry = receiptRetryFacts(view, run, current, noConclusion, now, env)
+  return {
+    facts: [
+      ...degradedFacts(),
+      ...noConclusionFacts(retry.some((fact) => fact.type === 'run.queued')),
+      ...retry,
+    ],
+  }
 }
 
 export function claimRun(

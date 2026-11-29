@@ -214,7 +214,8 @@ export interface TaskCreatedPayload {
 
 /**
  * 任务行整行更新（不动阶段、不算完成）：M10 删项目时把遗留任务归到默认目录用，
- * 与 `conversation.updated` 同一口径，避免任务 `projectId` 指向已删项目。
+ * M56 改描述也用这条；与 `conversation.updated` 同一口径，避免任务行留下指向已删项目的
+ * 悬空 `projectId`。
  */
 export interface TaskUpdatedPayload {
   task: Task

@@ -63,6 +63,8 @@ export interface CommandResults {
   'project.remove': null
   'task.create': Task
   'task.move': Task
+  /** M56：改描述后返回整行（UI 不必再猜 `updatedAt`） */
+  'task.update': Task
   'task.archive': Task
   'task.stop': null
   'task.remove': null

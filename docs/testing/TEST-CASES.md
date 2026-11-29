@@ -27,7 +27,7 @@ status: active
 
 - [TC-AIW-001 – TC-AIW-035](./TEST-CASES-ai-workflow-part-01.md) · 31 条
 - [TC-AIW-036 – TC-AIW-064](./TEST-CASES-ai-workflow-part-02.md) · 29 条
-- [TC-AIW-065 – TC-AIW-090](./TEST-CASES-ai-workflow-part-03.md) · 26 条
+- [TC-AIW-065 – TC-AIW-091](./TEST-CASES-ai-workflow-part-03.md) · 27 条
 
 ## E2E（构建产物 + 独立服务进程 + Chromium）
 

@@ -3,7 +3,7 @@ type: reference
 status: active
 ---
 
-# 测试用例目录：ai-workflow（工作流与执行）（TC-AIW-065 – TC-AIW-090）
+# 测试用例目录：ai-workflow（工作流与执行）（TC-AIW-065 – TC-AIW-091）
 
 > 返回 [TEST-CASES-ai-workflow.md](./TEST-CASES-ai-workflow.md)
 
@@ -279,3 +279,16 @@ og.test.tsx`
 
 - **测试位置**：`renderer/.../model/stage-draft.test.ts` + `renderer/.../components/WorkflowManager.test.tsx` +
   `kernel/decide.test.ts`
+
+### TC-AIW-091
+
+- **SPEC 规则**：改任务描述（M56）：只有停在「待办」的任务能改，且只改描述——`task.update` 校验 `patch` 只认 `description`、带 `title` 等多余键整条拒收、
+  空串合法（清空描述）；内核按阶段语义判（自己添加的阶段 / 内置「已阻塞」一律 conflict 并点名当前阶段，阶段行缺失的脏投影按「未开始」照常可改），
+  去首尾空白后与原值相同零事实（不刷 `updatedAt`）；详情页只在「待办」渲染「修改描述」（就地换成多行输入，保存去空白、取消丢弃、失败文案留在编辑器里、输入不丢），
+  其它阶段任务说明只读，标题任何阶段都没有入口
+
+- **层级**：单元
+
+- **测试位置**：`kernel/scopes/commands/task-update.test.ts` + `kernel/scopes/view-spec.test.ts` +
+  `protocol/{commands,validate}.test.ts` + `host/commands.test.ts` +
+  `renderer/src/apps/ai-workflow/components/{TaskBrief,TaskDetailPage}.test.tsx`

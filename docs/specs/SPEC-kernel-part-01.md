@@ -140,6 +140,13 @@ export interface Change {
   `task.archive` 只写 `archivedAt`、零业务事实；run 的工作目录取项目文件夹，无项目回落智能体 `workdir` / 默认目录；`task.remove` 顺带判定线程：还剩任务就按是否全部结束归档，
   队列删光则连线程一起删（`thread.removed`，宿主清该线程的落盘归档）
 
+### `task.update`
+
+- **来源**：owner
+- **前置校验**：任务存在；当前阶段语义必须是「未开始」（内置「待办」；阶段行缺失的脏投影同口径）——离开待办后描述已经进过提示词与运行记录，改了就是事后改写当年的输入；
+  `patch` 只认 `description`（标题不可改：协议层没有这个字段，多带任何键由 `protocol/validate` 整条拒收）；去首尾空白后与原值相同 → 零事实（不刷 `updatedAt`）
+- **事实**：`task.updated`（整行，含新 `updatedAt`）；不产 run、不动阶段、不算完成
+
 ### `thread.note`
 
 - **来源**：owner、执行器回执（经宿主）

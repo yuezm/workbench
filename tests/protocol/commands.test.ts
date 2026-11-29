@@ -27,6 +27,7 @@ const expected = [
   'project.remove',
   'task.create',
   'task.move',
+  'task.update',
   'task.archive',
   'task.stop',
   'task.remove',

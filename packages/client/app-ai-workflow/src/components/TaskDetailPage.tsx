@@ -164,6 +164,19 @@ export function TaskDetailPage({
       .finally(() => setAction(null))
   }
 
+  /**
+   * 改任务描述（M56）：只有停在「待办」的任务能改，标题任何阶段都不改。
+   * 阶段由内核再判一次——界面只是不给你一个注定被拒的按钮。
+   */
+  const saveBrief = async (description: string): Promise<void> => {
+    await getKernelStore().dispatch({
+      type: 'task.update',
+      commandId: '',
+      id: taskId,
+      patch: { description },
+    })
+  }
+
   const post = async (text: string, withRerun: boolean): Promise<boolean> => {
     setPosting(true)
     setPostError(null)
@@ -392,8 +405,9 @@ export function TaskDetailPage({
             <FormError message={cardsState.error} />
             <ApprovalCards cards={cards} focusCardId={focusCardId} />
 
-            {/* 任务说明（初始输入）：审批之后、上下文之前，先看要求再看过程 */}
-            <TaskBrief task={task} />
+            {/* 任务说明（初始输入）：审批之后、上下文之前，先看要求再看过程；
+                「待办」阶段额外给改描述的口子（其它阶段只读，标题一律不可改） */}
+            <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
 
             {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
             <FormError message={childrenState.error} />

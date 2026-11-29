@@ -43,6 +43,7 @@ export const COMMAND_NAMES = [
   'project.remove',
   'task.create',
   'task.move',
+  'task.update',
   'task.archive',
   'task.stop',
   'task.remove',
@@ -189,6 +190,29 @@ export interface TaskMoveCommand extends CommandBase {
   id: string
   /** 人工拖拽落点即目标，不套用 on_complete / on_reject */
   stageId: string
+}
+
+/**
+ * 修改任务描述（M56）：任务建好之后唯一可改的字段是描述。
+ *
+ * 为什么只有描述、只有「待办」：
+ * - **标题**是任务的身份——看板卡、线程、通知、评论锚点都引用它，改了等于换了另一件事，
+ *   所以任何阶段都不提供改标题的口子（协议上连字段都没有，`patch` 带别的键直接拒收）；
+ * - 描述一旦离开「待办」就已经作为提示词发给智能体、写进了运行记录，再改就成了事后改写
+ *   当年的输入。要补充新的上下文请用 `task.comment`（反馈记录）。
+ *
+ * 幂等口径：描述去掉首尾空白后与原值相同 → 零事实（不刷 `updatedAt`）。
+ */
+export interface TaskUpdateCommand extends CommandBase {
+  type: 'task.update'
+  id: string
+  /** 只认 `description` 一项；带上 `title` 等其它键由 `protocol/validate` 拒收 */
+  patch: TaskDescriptionPatch
+}
+
+/** 任务可改字段：只有描述。 */
+export interface TaskDescriptionPatch {
+  description: string
 }
 
 /**
@@ -384,6 +408,7 @@ export type Command =
   | ProjectRemoveCommand
   | TaskCreateCommand
   | TaskMoveCommand
+  | TaskUpdateCommand
   | TaskArchiveCommand
   | TaskStopCommand
   | TaskRemoveCommand

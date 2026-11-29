@@ -542,6 +542,24 @@ const checkTaskInput = (value: unknown): Check => {
   )
 }
 
+/**
+ * 任务补丁（M56）：任务建好之后只允许改描述。
+ *
+ * 多余的键**整条拒收**而不是静默忽略：`title` 这类字段是「想改但不给改」的东西，
+ * 悄悄丢掉只会让人以为改成功了。`description` 必须出现（空串 = 清空描述）。
+ */
+const checkTaskPatch = (value: unknown): Check => {
+  const patch = asRecord(value)
+  if (patch === null) return 'patch 必须是对象'
+  const extra = Object.keys(patch).find((key) => key !== 'description')
+  if (extra !== undefined) return `patch 只允许改描述，不支持: ${extra}`
+  const description = patch.description
+  if (typeof description !== 'string') return 'patch.description 必须是字符串'
+  return description.length > COMMAND_LIMITS.description
+    ? `patch.description 最长 ${COMMAND_LIMITS.description} 个字符`
+    : null
+}
+
 /** 项目输入：名称与文件夹路径都必填；patch 里可只改其中一项（空串由内核拒）。 */
 const checkProjectInput = (value: unknown, partial: boolean): Check => {
   const input = asRecord(value)
@@ -867,6 +885,9 @@ const checkPayload = (type: CommandName, command: Obj): Check => {
       return checkTaskInput(command.input)
     case 'task.move':
       return requiredId(command.id, 'id') ?? requiredId(command.stageId, 'stageId')
+    case 'task.update':
+      // M56：只改描述；「能不能改」由内核按当前阶段判（只有「待办」）
+      return requiredId(command.id, 'id') ?? checkTaskPatch(command.patch)
     case 'task.archive':
       return requiredId(command.id, 'id') ?? optionalBoolean(command.archived, 'archived')
     case 'task.stop':

@@ -854,6 +854,19 @@ describe('host/commands：命令路由（M5）', () => {
     const project = (await router.dispatch(projectCommand())).value as { id: string }
     const task = await router.dispatch(taskCommand(workflowRow.id, project.id))
     const taskRow = task.value as { id: string; currentStageId: string }
+    // M56：改描述也走这条「按 id 回放整行」的分支（此时任务停在待办，允许改）
+    const describeCommand: Command = {
+      commandId: 'c-describe',
+      type: 'task.update',
+      id: taskRow.id,
+      patch: { description: '补一句验收标准' },
+    }
+    const described = await router.dispatch(describeCommand)
+    expect((described.value as { description: string }).description).toBe('补一句验收标准')
+    expect(
+      ((await router.dispatch(describeCommand)).value as { description: string }).description,
+    ).toBe('补一句验收标准')
+
     const moveCommand: Command = {
       commandId: 'c-move',
       type: 'task.move',

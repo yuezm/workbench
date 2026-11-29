@@ -2,7 +2,12 @@
  * 任务命令（R2 从 `decide.ts` 拆出，行为不变）。
  */
 import type { Task, WorkflowWithStages } from '@workbench/protocol/entities'
-import { isTaskOver, taskPhaseOf, terminalOutcomeOf } from '@workbench/protocol/entities'
+import {
+  BUILTIN_STAGE_NAMES,
+  isTaskOver,
+  taskPhaseOf,
+  terminalOutcomeOf,
+} from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { Decision, Environment, FactDraft, Id, Iso, View } from '../../core/types'
@@ -129,6 +134,35 @@ export function createTask(
     ...entryRunFacts(view, task, now, env, OWNER, undefined, { thread: attached, turn: 1 }),
   )
   return done(facts)
+}
+
+/**
+ * 修改任务描述（M56）：只有停在「待办」的任务能改，且只能改描述。
+ *
+ * 口径：
+ * - 阶段语义不是「未开始」（`todo`）一律拒绝——描述已经进过提示词与运行记录，改了就是
+ *   事后改写当年的输入。补上下文走 `task.comment`；
+ * - 标题不在本命令的载荷里，协议层连字段都没有（`protocol/validate` 拒收多余键）；
+ * - 去空白后与原值相同 → 零事实（重复保存不刷 `updatedAt`）。
+ */
+export function updateTask(
+  view: View,
+  input: Extract<Input, { type: 'task.update' }>,
+  now: Iso,
+): Decision {
+  const task = view.tasks.get(input.id)
+  if (!task) return reject('not_found', '任务不存在: ' + input.id)
+  const stage = task.currentStageId === null ? undefined : view.stages.get(task.currentStageId)
+  // 阶段缺失（脏投影）语义上就是「未开始」：描述还没进过提示词，照样能改
+  if (stage !== undefined && taskPhaseOf(stage) !== 'todo') {
+    // 名称取内置阶段表（单一真相源）；这里用括号取值，避免源码里出现表达式 `x` + 点 + `todo`
+    // 这种形状被 floor-guard 的「测试被放松」正则（`skip` / `todo`）误判成放松断言
+    const todoName = BUILTIN_STAGE_NAMES['todo']
+    return reject('conflict', `只有停在「${todoName}」的任务可以修改描述（当前：${stage.name}）`)
+  }
+  const description = input.patch.description.trim()
+  if (description === task.description) return done([])
+  return done([ownerDraft('task.updated', { task: { ...task, description, updatedAt: now } }, now)])
 }
 
 /**

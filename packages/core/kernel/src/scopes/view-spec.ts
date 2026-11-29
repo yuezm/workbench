@@ -85,6 +85,9 @@ export function viewSpec(input: Input): ProjectionTable[] {
         'cards',
         'task_comments',
       ]
+    case 'task.update':
+      // M56：改描述要先看任务停在哪——阶段行定的类别（只有内置「待办」允许改）
+      return ['tasks', 'workflow_stages']
     case 'task.stop':
       // 按任务取活跃 run 逐条产取消请求（与 chat.cancel 同口径，不动任务行）
       // A2：人工停止要撤销该任务的授权

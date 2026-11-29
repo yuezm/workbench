@@ -37,7 +37,8 @@ const workflow: WorkflowWithStages = {
   description: '',
   createdAt: 't',
   stages: [
-    stage('s0', '待办', 0, 'none'),
+    // M56：内置「待办」带类别键——改描述的入口按阶段语义给，不再是随便一个 entryMode=none 的阶段
+    { ...stage('s0', '待办', 0, 'none'), builtin: 'todo' },
     stage('s1', '执行', 1, 'agent'),
     { ...stage('s-done', '已完成', 2, 'none'), builtin: 'done' },
   ],
@@ -435,6 +436,39 @@ describe('TaskDetailPage', () => {
         expect.objectContaining({ type: 'task.comment', text: '补个背景', rerun: false }),
       ),
     )
+  })
+
+  it('「待办」阶段：任务说明可改描述，保存走 task.update（标题没有入口）', async () => {
+    const user = userEvent.setup()
+    setup({ ...task, currentStageId: 's0', description: '旧的描述' })
+
+    const brief = await screen.findByRole('region', { name: '任务说明' })
+    expect(brief).toHaveTextContent('旧的描述')
+    await user.click(within(brief).getByRole('button', { name: '修改描述' }))
+    const box = screen.getByLabelText('任务描述')
+    await user.clear(box)
+    await user.type(box, '补一句验收标准')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+
+    await waitFor(() =>
+      expect(kernel.dispatched).toContainEqual(
+        expect.objectContaining({
+          type: 'task.update',
+          id: 't1',
+          patch: { description: '补一句验收标准' },
+        }),
+      ),
+    )
+    // 标题只作为页眉存在：全页没有承载标题的输入框
+    expect(screen.queryByRole('textbox', { name: '任务标题' })).not.toBeInTheDocument()
+  })
+
+  it('离开「待办」以后任务说明只读：没有「修改描述」', async () => {
+    setup()
+
+    const brief = await screen.findByRole('region', { name: '任务说明' })
+    expect(brief).toHaveTextContent('把接口改完')
+    expect(within(brief).queryByRole('button', { name: '修改描述' })).not.toBeInTheDocument()
   })
 
   it('空反馈就地提示并聚焦输入，不发命令', async () => {

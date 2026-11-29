@@ -94,6 +94,7 @@ const validCommands: Command[] = [
   { commandId: 'c10', type: 'runtime.probed', id: 'rt1', probe: runtimeProbe },
   { commandId: 'c11', type: 'task.create', input: taskInput },
   { commandId: 'c12', type: 'task.move', id: 't1', stageId: 'st1' },
+  { commandId: 'c12b', type: 'task.update', id: 't1', patch: { description: '改成新的' } },
   { commandId: 'c13', type: 'task.archive', id: 't1' },
   { commandId: 'c13b', type: 'task.stop', id: 't1' },
   { commandId: 'c14', type: 'task.remove', id: 't1' },
@@ -809,6 +810,29 @@ describe('protocol/validate', () => {
     expect(validateCommand(cmd('task.rerun', { id: 't1' }))).toEqual({
       ok: true,
       command: { commandId: 'cmd-1', type: 'task.rerun', id: 't1' },
+    })
+  })
+
+  it('task.update：只认描述，标题等多余键一律拒收（M56）', () => {
+    expect(rejectedMessage(cmd('task.update'))).toBe('id必填')
+    expect(rejectedMessage(cmd('task.update', { id: 't1' }))).toBe('patch 必须是对象')
+    // 标题不可改：带上来就整条拒，而不是悄悄丢掉让人以为改成功了
+    expect(rejectedMessage(cmd('task.update', { id: 't1', patch: { title: '新标题' } }))).toBe(
+      'patch 只允许改描述，不支持: title',
+    )
+    expect(rejectedMessage(cmd('task.update', { id: 't1', patch: {} }))).toBe(
+      'patch.description 必须是字符串',
+    )
+    expect(rejectedMessage(cmd('task.update', { id: 't1', patch: { description: 7 } }))).toBe(
+      'patch.description 必须是字符串',
+    )
+    expect(
+      rejectedMessage(cmd('task.update', { id: 't1', patch: { description: longText(2001) } })),
+    ).toBe('patch.description 最长 2000 个字符')
+    // 空串 = 清空描述，合法
+    expect(validateCommand(cmd('task.update', { id: 't1', patch: { description: '' } }))).toEqual({
+      ok: true,
+      command: { commandId: 'cmd-1', type: 'task.update', id: 't1', patch: { description: '' } },
     })
   })
 

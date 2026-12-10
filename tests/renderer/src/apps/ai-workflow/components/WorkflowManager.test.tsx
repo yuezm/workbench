@@ -516,6 +516,12 @@ describe('WorkflowManager', () => {
             degraded: 1,
             asks: 2,
             humanComments: 3,
+            // M58：按档拆一行（只列有样本的档）
+            byTier: [
+              { tier: 'quick', runs: 3, verdicts: { pass: 2, fail: 1 }, asks: 2 },
+              { tier: 'standard', runs: 1, verdicts: { pass: 1, fail: 0 }, asks: 0 },
+              { tier: 'full', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+            ],
           },
           {
             stageId: 'w1-s1',
@@ -525,6 +531,11 @@ describe('WorkflowManager', () => {
             degraded: 0,
             asks: 0,
             humanComments: 0,
+            byTier: [
+              { tier: 'quick', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+              { tier: 'standard', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+              { tier: 'full', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+            ],
           },
           {
             stageId: 'w1-s2',
@@ -535,6 +546,11 @@ describe('WorkflowManager', () => {
             degraded: 0,
             asks: 0,
             humanComments: 0,
+            byTier: [
+              { tier: 'quick', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+              { tier: 'standard', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+              { tier: 'full', runs: 0, verdicts: { pass: 0, fail: 0 }, asks: 0 },
+            ],
           },
         ],
       },
@@ -551,7 +567,8 @@ describe('WorkflowManager', () => {
     const rows = within(measured).getAllByRole('row')
     expect(Array.from(rows[1].querySelectorAll('td')).map((cell) => cell.textContent)).toEqual([
       '阶段1',
-      '4',
+      // M58：轮次列下方多一行按档拆分（只列有样本的档）
+      '4快 3 · 标 1',
       '通过 3 · 未通过 1',
       '1',
       '2',

@@ -59,6 +59,7 @@ const commandSamples: Command[] = [
   { commandId: 'c12', type: 'task.move', id: 't-1', stageId: 'st-2' },
   { commandId: 'c12b', type: 'task.update', id: 't-1', patch: { description: '改一下' } },
   { commandId: 'c13', type: 'task.archive', id: 't-1' },
+  { commandId: 'c13c', type: 'task.tier', id: 't-1', tier: 'standard' },
   { commandId: 'c13b', type: 'task.stop', id: 't-1' },
   { commandId: 'c14', type: 'task.remove', id: 't-1' },
   { commandId: 'c15', type: 'card.answer', cardId: 'card-1', optionIndex: 0, via: 'channel' },
@@ -180,6 +181,7 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
     'task_comments',
   ],
   'task.archive': ['tasks', 'runs'],
+  'task.tier': ['tasks'],
   'task.update': ['tasks', 'workflow_stages'],
   'task.stop': ['tasks', 'runs', 'mandates'],
   'task.remove': ['tasks', 'runs', 'threads', 'cards', 'projects'],
@@ -333,8 +335,8 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
 const byType = new Map(samples.map((input) => [input.type, input]))
 
 describe('kernel/view-spec', () => {
-  it('覆盖 41 条命令 + 10 条宿主内部输入，并返回各自的投影切片', () => {
-    expect(COMMAND_NAMES.length).toBe(42)
+  it('覆盖 42 条命令 + 10 条宿主内部输入，并返回各自的投影切片', () => {
+    expect(COMMAND_NAMES.length).toBe(43)
     expect(HOST_INPUT_NAMES.length).toBe(10)
     expect(commandSamples.length).toBe(COMMAND_NAMES.length)
     expect(hostSamples.length).toBe(HOST_INPUT_NAMES.length)

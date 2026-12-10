@@ -101,6 +101,7 @@ function refsOf(fact: AnyFact): EntityRef[] {
     case 'task.moved':
     case 'task.finished':
     case 'task.archived':
+    case 'task.tier_changed':
     case 'task.removed':
     case 'task.completed':
     case 'task.comment_added':

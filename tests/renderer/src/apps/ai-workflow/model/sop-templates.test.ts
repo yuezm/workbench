@@ -54,6 +54,8 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '做甲',
+        // M58：agent 阶段缺省快档（不做闸门也不等人）
+        minTier: 'quick',
         judge: null,
       },
       {
@@ -67,6 +69,8 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '看乙',
+        // M58：人动手的阶段只有 full 档才停得下来
+        minTier: 'full',
         judge: null,
       },
       {
@@ -79,6 +83,8 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '等丙',
+        // M58：`none` 也是人动手的落点
+        minTier: 'full',
         judge: null,
       },
     ])

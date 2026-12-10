@@ -68,8 +68,11 @@ export type Iso = string
  * 而事实里也没有这条信息；重建同样得 null，但它保证新写路径与读侧列形状对齐。
  * M57：不挂 run 的停机卡——`cards.run_id` 去掉 NOT NULL（进入「会喊人」阶段开的卡没有那一轮），
  * 老事实里的空串由 `normalizeCard` 折成 null；DDL 变化必须重建，否则老库的表还拒收 NULL。
+ * M58：档位（`tasks.tier` / `workflow_stages.min_tier` / `workflows.default_tier`）——老行按
+ * DDL 默认值只能是 `quick`，而事实里本来也没有档位；重建让三列与老事实的形状对齐，
+ * 同时保证升级后老任务的行为逐字不变（`quick` 不过滤任何阶段）。
  */
-export const KERNEL_VERSION = 'M57.0.0'
+export const KERNEL_VERSION = 'M58.0.0'
 
 export type Actor =
   | { kind: 'owner'; via: 'ui' | 'channel' }

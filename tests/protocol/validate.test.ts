@@ -96,6 +96,7 @@ const validCommands: Command[] = [
   { commandId: 'c12', type: 'task.move', id: 't1', stageId: 'st1' },
   { commandId: 'c12b', type: 'task.update', id: 't1', patch: { description: '改成新的' } },
   { commandId: 'c13', type: 'task.archive', id: 't1' },
+  { commandId: 'c13a', type: 'task.tier', id: 't1', tier: 'standard' },
   { commandId: 'c13b', type: 'task.stop', id: 't1' },
   { commandId: 'c14', type: 'task.remove', id: 't1' },
   { commandId: 'c14b', type: 'task.rerun', id: 't1' },
@@ -804,6 +805,24 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(cmd('task.move', { id: 't1' }))).toBe('stageId必填')
     expect(rejectedMessage(cmd('task.move', { id: 't1', stageId: '  ' }))).toBe('stageId必填')
     expect(rejectedMessage(cmd('task.archive'))).toBe('id必填')
+    // M58：改档位只认三档之一，理由可选
+    expect(rejectedMessage(cmd('task.tier'))).toBe('id必填')
+    expect(rejectedMessage(cmd('task.tier', { id: 't1' }))).toBe('tier必填')
+    expect(rejectedMessage(cmd('task.tier', { id: 't1', tier: 'urgent' }))).toBe(
+      'tier取值必须是 quick / standard / full',
+    )
+    expect(validateCommand(cmd('task.tier', { id: 't1', tier: 'full', reason: '要发布' }))).toEqual(
+      {
+        ok: true,
+        command: {
+          commandId: 'cmd-1',
+          type: 'task.tier',
+          id: 't1',
+          tier: 'full',
+          reason: '要发布',
+        },
+      },
+    )
     expect(rejectedMessage(cmd('task.stop'))).toBe('id必填')
     expect(rejectedMessage(cmd('task.remove'))).toBe('id必填')
     expect(rejectedMessage(cmd('task.rerun'))).toBe('id必填')

@@ -228,6 +228,8 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('id', 'id'),
     col2('name', 'name'),
     col2('description', 'description'),
+    // M58：手工任务的默认档位
+    col2('defaultTier', 'default_tier'),
     col2('createdAt', 'created_at'),
   ]),
   workflow_stages: table(
@@ -251,6 +253,8 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
       col('judge', 'judge_json', jsonLiteral),
       // M55：进入喊人（INTEGER 0/1）
       col('notifyOnPark', 'notify_on_park', bool),
+      // M58：最低档位（档位低于它的任务流转时跳过本阶段）
+      col2('minTier', 'min_tier'),
       col2('builtin', 'builtin'),
       // 阶段行没有 createdAt 字段：首次插入用事实时刻（写入侧的 `at`）
       col('@at', 'created_at', factAt),
@@ -280,6 +284,8 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('projectId', 'project_id'),
     // M56：闸门预算按闸门分开记（`stageId → 连续未通过次数`），存 JSON 对象
     col('gateFailsByStage', 'gate_fails', jsonObject),
+    // M58：档位（只升不降）
+    col2('tier', 'tier'),
     col2('createdAt', 'created_at'),
     col2('updatedAt', 'updated_at'),
   ]),

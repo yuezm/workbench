@@ -1,4 +1,5 @@
 import type { ScriptStep, StageExitGuard, StageInput } from '@workbench/protocol/entities'
+import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 
 /**
  * 纯函数：校验一条工作流的阶段配置。
@@ -17,7 +18,10 @@ const EXIT_LABELS: Record<StageExitGuard, string> = {
   failed: '闸门未通过时进入',
 }
 
-export function validateStageSet(stages: StageInput[]): string | null {
+export function validateStageSet(
+  stages: StageInput[],
+  defaultTier: (typeof WORKFLOW_TIERS)[number] = 'quick',
+): string | null {
   if (!stages.length) return '工作流至少需要一个阶段'
   const n = stages.length
   for (let i = 0; i < stages.length; i += 1) {
@@ -59,6 +63,41 @@ export function validateStageSet(stages: StageInput[]): string | null {
     }
     const error = validateExits(s, i, n)
     if (error) return error
+  }
+  return validateTiers(stages, defaultTier)
+}
+
+/**
+ * 档位结构校验（M58）：从默认档起，每一档都要有一条可进入的**执行**阶段。
+ *
+ * 为什么拦：`minTier` 高于任务档位时该阶段被跳过；若某档位的任务在所有执行阶段上
+ * 都被跳过，它会在进入第一个阶段时就 `close`——配置意图是「少走一步」，实际结果却是
+ * 「这单没跑过」。这种配置在保存时拒收，比让快档任务静默消失便宜。
+ *
+ * 只查 `defaultTier` 及以上的档位：低于默认档的任务不存在（入口默认档就是下限，
+ * 抬档只会更高）。内置阶段不参与——它们恒可进入，落到「已完成」不算「没跑过」。
+ */
+function validateTiers(
+  stages: StageInput[],
+  defaultTier: (typeof WORKFLOW_TIERS)[number],
+): string | null {
+  // 纯人工工作流（没有可执行阶段）不放档位校验：档位只决定「跳不跳执行阶段」，
+  // 一个执行阶段都没有时它没有意义，拦下来只会挡住「只有内置阶段」的老配置。
+  const executable = stages.filter(
+    (stage) => stage.entryMode === 'agent' || stage.entryMode === 'script',
+  )
+  if (executable.length === 0) return null
+  const floor = WORKFLOW_TIERS.indexOf(defaultTier)
+  for (const tier of WORKFLOW_TIERS.slice(floor)) {
+    const reachable = executable.some(
+      (stage) =>
+        (stage.builtin ?? null) === null &&
+        // 任务档位 `tier` 进得去 ⇔ 阶段最低档位不高于它
+        WORKFLOW_TIERS.indexOf(stage.minTier ?? 'quick') <= WORKFLOW_TIERS.indexOf(tier),
+    )
+    if (!reachable) {
+      return `没有任何可执行的阶段接受「${tier}」档：请把至少一个阶段的「最低档位」调到 ${tier}`
+    }
   }
   return null
 }

@@ -44,6 +44,7 @@ export function builtinStageInput(key: BuiltinStageKey): StageInput {
     spawnPolicy: null,
     instructions: '',
     acceptance: [],
+    minTier: 'quick',
   }
 }
 

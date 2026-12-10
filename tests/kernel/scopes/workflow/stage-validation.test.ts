@@ -373,4 +373,23 @@ describe('validateStageSet', () => {
       ]),
     ).toBeNull()
   })
+
+  it('档位结构（M58）：默认档没有可进入的执行阶段就拒收', () => {
+    // 只有一个执行阶段且它要求 standard：quick 档任务进来会被立刻跳过 → 拒收
+    expect(
+      validateStageSet(
+        [stage({ name: '实现', entryMode: 'agent', agentId: 'agent-1', minTier: 'standard' })],
+        'quick',
+      ),
+    ).toContain('没有任何可执行的阶段接受「quick」档')
+    // 默认档抬到 standard 后同样的配置合法（quick 任务不存在）
+    expect(
+      validateStageSet(
+        [stage({ name: '实现', entryMode: 'agent', agentId: 'agent-1', minTier: 'standard' })],
+        'standard',
+      ),
+    ).toBeNull()
+    // 纯人工工作流（没有可执行阶段）不放档位校验
+    expect(validateStageSet([stage({ name: '待办', entryMode: 'none' })], 'quick')).toBeNull()
+  })
 })

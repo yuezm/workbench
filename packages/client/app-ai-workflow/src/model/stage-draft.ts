@@ -47,6 +47,8 @@ export function emptyStage(name: string): NormalizedStage {
     runTimeoutMs: null,
     // M55：进入时不喊人（人肉排队的提醒默认关，免得真告警被稀释）
     notifyOnPark: false,
+    // M58：最低档位缺省 quick（所有档都能进）；档位不生效时行为与没有档位一致
+    minTier: 'quick',
     judge: null,
     // M40：新阶段不是脚本阶段（切到「执行脚本」时编辑器补默认脚本配置）
     script: null,

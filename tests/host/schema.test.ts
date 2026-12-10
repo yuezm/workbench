@@ -17,6 +17,9 @@ import {
   LEGACY_STAGE_COLUMNS,
   LEGACY_TASK_COLUMNS,
   STAGES_REQUIRED_COLUMNS,
+  TASKS_M58_ADDED_COLUMNS,
+  TASKS_M58_ADD_COLUMN_SQL,
+  WORKFLOWS_M58_ADDED_COLUMNS,
   formatOfProjection,
   projectionFormat,
   tableDdl,
@@ -121,6 +124,8 @@ const TASKS_M7_COLUMNS = [
   'project_id',
   // M11：闸门预算
   'gate_fails',
+  // M58：档位（只升不降）
+  'tier',
   'created_at',
   'updated_at',
 ]
@@ -151,6 +156,8 @@ const STAGES_M7_COLUMNS = [
   'judge_json',
   // M55：进入喊人（1 = 移进本阶段时开一张停机卡）
   'notify_on_park',
+  // M58：最低档位（任务档位低于它时跳过本阶段）
+  'min_tier',
   // M18：内置阶段键（null = 自己添加的阶段）
   'builtin',
   'created_at',
@@ -444,7 +451,33 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     expect(shapeOf('script_json')).toBe("script_json|TEXT|1|'null'|0")
     // M55：进入喊人列（INTEGER 0/1，默认 0 = 不喊）也进了必须列清单
     expect(shapeOf('notify_on_park')).toBe('notify_on_park|INTEGER|1|0|0')
-    expect(STAGES_REQUIRED_COLUMNS).toHaveLength(12)
+    // M58：最低档位列（默认 quick = 所有档都能进）也进了必须列清单
+    expect(shapeOf('min_tier')).toBe("min_tier|TEXT|1|'quick'|0")
+    expect(STAGES_REQUIRED_COLUMNS).toHaveLength(13)
+  })
+
+  it('M58 档位列：三张表都有、默认 quick、补列语句与 DDL 同口径', () => {
+    const db = memoryDb()
+    db.exec(SCHEMA_SQL)
+    const shapeOf = (table: string, name: string): string | undefined =>
+      columnShape(db, table).find((shape) => shape.split('|')[0] === name)
+    // 三列都是 NOT NULL DEFAULT 'quick'（老库补列后行为与升级前一致）
+    expect(shapeOf('tasks', 'tier')).toBe("tier|TEXT|1|'quick'|0")
+    expect(shapeOf('workflow_stages', 'min_tier')).toBe("min_tier|TEXT|1|'quick'|0")
+    expect(shapeOf('workflows', 'default_tier')).toBe("default_tier|TEXT|1|'quick'|0")
+    // 补列语句带 CHECK：写别的值被拒
+    const alter = memoryDb()
+    alter.exec(PRE_M1_FIVE_TABLE_DDL)
+    alter.exec(TASKS_M58_ADD_COLUMN_SQL.tier)
+    expect(() =>
+      alter
+        .prepare(
+          "INSERT INTO tasks (id, title, workflow_id, created_at, updated_at) VALUES ('t', 'x', 'w', 'a', 'a')",
+        )
+        .run(),
+    ).toThrow()
+    expect(TASKS_M58_ADDED_COLUMNS).toEqual(['tier'])
+    expect(WORKFLOWS_M58_ADDED_COLUMNS).toEqual(['default_tier'])
   })
 
   it('M26 阶段超时列：可空无默认、CHECK 认 5 min–4 h，补列语句与 DDL 同口径', () => {
@@ -564,7 +597,11 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
 
     expect(SCHEMA_VERSION).toBe(2)
     for (const table of STATIC_TABLES) {
-      expect(columnShape(current, table), table).toEqual(columnShape(legacy, table))
+      // M58：`workflows` 加过默认档位列，逐列比对时跳过它（新列形状由 M58 的用例单独断言）
+      const added = table === 'workflows' ? ['default_tier'] : []
+      const strip = (shapes: string[]): string[] =>
+        shapes.filter((shape) => !added.includes(shape.split('|')[0]))
+      expect(strip(columnShape(current, table)), table).toEqual(strip(columnShape(legacy, table)))
     }
   })
 

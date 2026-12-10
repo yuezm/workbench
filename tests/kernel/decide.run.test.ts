@@ -1189,6 +1189,39 @@ describe('kernel/decide run.receipt 回执', () => {
     expect(waiting.sessionId).toBe('sess-old')
   })
 
+  it('M58 抬档：结算前按硬信号抬档，同批产 task.tier_changed 且流转按新档解析', () => {
+    const active = running()
+    // 描述命中「发布」→ 不可逆动作 → 抬到 full（闸门阶段不再被跳过）
+    const current = task({ currentStageId: 'st-1', description: '改完直接发布到生产' })
+    const decision = receive(
+      view({
+        runs: [active],
+        workflows: [workflow()],
+        stages: [
+          stage({ id: 'st-1', position: 0 }),
+          stage({ id: 'st-2', position: 1, minTier: 'standard', judge: { maxFails: null } }),
+        ],
+        tasks: [current],
+      }),
+      'run-1',
+      receipt({ output: 'ok' }),
+    )
+
+    const types = decision.facts.map((fact) => fact.type)
+    expect(types).toEqual(['run.succeeded', 'task.tier_changed', 'task.moved'])
+    const raised = decision.facts[1]?.payload as {
+      from: string
+      to: string
+      signal: string
+      reason: string
+    }
+    expect(raised).toMatchObject({ from: 'quick', to: 'full', signal: 'irreversible' })
+    expect(raised.reason).toContain('发布')
+    // 流转按新档解析：进了闸门（若仍按 quick，会被过滤到「已完成」）
+    const moved = decision.facts[2]?.payload as { to: string }
+    expect(moved.to).toBe('st-2')
+  })
+
   it('成功且还有下一阶段：产 task.moved 到下一阶段（updatedAt=now）', () => {
     const active = running()
     const current = task({ currentStageId: 'st-1' })

@@ -291,6 +291,7 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
       case 'runtime.remove':
       case 'runtime.probed':
       case 'project.remove':
+      case 'task.tier':
       case 'task.stop':
       case 'task.remove':
       case 'task.rerun':

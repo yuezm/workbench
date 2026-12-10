@@ -103,6 +103,8 @@ export const sample = {
       id: 'wf-1',
       name: '默认流程',
       description: '',
+      // M58：手工任务的默认档位
+      defaultTier: 'quick',
       createdAt: SAMPLE_AT,
       ...overrides,
     }
@@ -140,6 +142,8 @@ export const sample = {
       runTimeoutMs: null,
       // M55：进入这个阶段时不喊人
       notifyOnPark: false,
+      // M58：最低档位（quick = 所有档都能进）
+      minTier: 'quick',
       // M40：不是脚本阶段
       script: null,
       ...overrides,
@@ -168,6 +172,8 @@ export const sample = {
       handoffFromRunId: null,
       // M11/M56 闸门预算：按闸门分开的 map
       gateFailsByStage: {},
+      // M58：档位（只升不降）
+      tier: 'quick',
       createdAt: SAMPLE_AT,
       updatedAt: SAMPLE_AT,
       ...overrides,

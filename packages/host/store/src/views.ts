@@ -36,6 +36,7 @@ import type {
   WorkflowStage,
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
+import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 import type { RuleSetRow, RuleSetView } from '@workbench/protocol/rules'
 import type { PluginSettingsRow, PluginSettingsView } from '@workbench/protocol/plugins'
 import type { ThreadRow } from '@workbench/protocol/thread'
@@ -952,6 +953,37 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
       )
       .all(workflowId) as unknown as Array<{ stageId: string; n: number }>,
   )
+  // M58：按任务档位分组的同一组计数。三张表都要 join `tasks` 才拿得到档位。
+  const tierRuns = db
+    .prepare(
+      `SELECT r.stage_id AS stageId, t.tier AS tier, COUNT(*) AS n
+         FROM runs r JOIN tasks t ON t.id = r.task_id
+        WHERE r.purpose = 'stage' AND r.stage_id IS NOT NULL
+        GROUP BY r.stage_id, t.tier`,
+    )
+    .all() as unknown as Array<{ stageId: string; tier: string; n: number }>
+  const tierVerdicts = db
+    .prepare(
+      `SELECT v.stage_id AS stageId, t.tier AS tier, v.verdict AS verdict, COUNT(*) AS n
+         FROM review_reports v JOIN tasks t ON t.id = v.task_id
+        WHERE v.stage_id IS NOT NULL AND v.verdict IS NOT NULL
+        GROUP BY v.stage_id, t.tier, v.verdict`,
+    )
+    .all() as unknown as Array<{ stageId: string; tier: string; verdict: string; n: number }>
+  const tierAsks = db
+    .prepare(
+      `SELECT r.stage_id AS stageId, t.tier AS tier, COUNT(*) AS n
+         FROM cards c JOIN runs r ON r.id = c.run_id JOIN tasks t ON t.id = r.task_id
+        WHERE c.kind = 'ask' AND r.stage_id IS NOT NULL
+        GROUP BY r.stage_id, t.tier`,
+    )
+    .all() as unknown as Array<{ stageId: string; tier: string; n: number }>
+  /** 某阶段某档的计数（缺省 0）：三张按档分组的表各查一次。 */
+  const tierCount = (
+    rows: readonly { stageId: string; tier: string; n: number }[],
+    stageId: string,
+    tier: string,
+  ): number => rows.find((row) => row.stageId === stageId && row.tier === tier)?.n ?? 0
   return {
     workflowId,
     stages: stages.map((stage) => ({
@@ -965,6 +997,24 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
       degraded: degraded.get(stage.id)?.n ?? 0,
       asks: asks.get(stage.id)?.n ?? 0,
       humanComments: human.get(stage.id)?.n ?? 0,
+      // M58：固定三行，缺的补 0（界面直接铺表，不必自己补）
+      byTier: WORKFLOW_TIERS.map((tier) => ({
+        tier,
+        runs: tierCount(tierRuns, stage.id, tier),
+        verdicts: {
+          pass: tierCount(
+            tierVerdicts.filter((row) => row.verdict === 'pass'),
+            stage.id,
+            tier,
+          ),
+          fail: tierCount(
+            tierVerdicts.filter((row) => row.verdict === 'fail'),
+            stage.id,
+            tier,
+          ),
+        },
+        asks: tierCount(tierAsks, stage.id, tier),
+      })),
     })),
   }
 }

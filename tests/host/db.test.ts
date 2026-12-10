@@ -20,6 +20,7 @@ import {
   upgradeLegacyRuntimes,
   upgradeLegacyRuleSets,
   upgradeLegacyStagesTable,
+  upgradeLegacyWorkflows,
 } from '@workbench/host-store/db'
 import {
   AGENTS_M27_ADDED_COLUMNS,
@@ -31,6 +32,7 @@ import {
   TASKS_M6_ADDED_COLUMNS,
   TASKS_M65_ADDED_COLUMNS,
   TASKS_M7_ADDED_COLUMNS,
+  WORKFLOWS_M58_ADDED_COLUMNS,
   tableDdl,
 } from '@workbench/host-store/schema'
 
@@ -591,6 +593,48 @@ describe('openDatabase', () => {
     } finally {
       local.close()
       rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('M58：旧库 workflows 缺 default_tier → open 时 ALTER 补齐，老行取 quick', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'hostdb-m58-'))
+    const file = path.join(root, 'ai-workflow.db')
+    const seeded = new DatabaseSync(file)
+    try {
+      seeded.exec(SCHEMA_SQL)
+      seeded
+        .prepare(`INSERT INTO workflows (id, name, created_at) VALUES (?, ?, ?)`)
+        .run('wf-1', '旧流程', SEED_AT)
+      // 回到 M58 之前的 workflows 结构（数据行保留）：默认档位由 open 阶段补齐
+      for (const column of WORKFLOWS_M58_ADDED_COLUMNS) {
+        seeded.exec(`ALTER TABLE workflows DROP COLUMN ${column}`)
+      }
+      expect(columnNames(seeded, 'workflows').has('default_tier')).toBe(false)
+    } finally {
+      seeded.close()
+    }
+
+    const local = openDatabase(file)
+    try {
+      expect(columnNames(local, 'workflows')).toContain('default_tier')
+      // 老行取默认值 `quick`：与没有档位时行为一致（不过滤任何阶段）
+      expect(local.prepare('SELECT default_tier FROM workflows WHERE id = ?').get('wf-1')).toEqual({
+        default_tier: 'quick',
+      })
+    } finally {
+      local.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('upgradeLegacyWorkflows：没有 workflows 表时不动（返回 false），列已齐时也返回 false', () => {
+    const empty = new DatabaseSync(':memory:')
+    try {
+      expect(upgradeLegacyWorkflows(empty)).toBe(false)
+      empty.exec(SCHEMA_SQL)
+      expect(upgradeLegacyWorkflows(empty)).toBe(false)
+    } finally {
+      empty.close()
     }
   })
 

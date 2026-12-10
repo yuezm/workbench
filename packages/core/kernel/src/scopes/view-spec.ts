@@ -96,6 +96,9 @@ export function viewSpec(input: Input): ProjectionTable[] {
       // M53：归档只写 `archivedAt`、零业务后果——任务行 + 活跃 run（判「执行中不能归档」）
       // 就够，别照抄 `task.move` 的整份切片
       return ['tasks', 'runs']
+    case 'task.tier':
+      // M58：改档位只读任务行就够（不判执行中——档位不是业务状态）
+      return ['tasks']
     case 'task.remove':
       // 删除任务前要对其 run 逐条产 run.removed（D13），重建才与增量等价；
       // M6.5：删除后判定线程——还剩任务就按是否全部结束归档，队列删光则连线程一起删

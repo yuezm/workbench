@@ -44,6 +44,10 @@ import {
   TASKS_M30_ADD_COLUMN_SQL,
   TASKS_M53_ADDED_COLUMNS,
   TASKS_M53_ADD_COLUMN_SQL,
+  TASKS_M58_ADDED_COLUMNS,
+  TASKS_M58_ADD_COLUMN_SQL,
+  WORKFLOWS_M58_ADDED_COLUMNS,
+  WORKFLOWS_M58_ADD_COLUMN_SQL,
   legacyRunsCopySql,
   legacyRuntimesCopySql,
   legacyTasksCopySql,
@@ -215,6 +219,7 @@ const TASKS_ADDED_COLUMNS = [
   ...TASKS_M11_ADDED_COLUMNS,
   ...TASKS_M30_ADDED_COLUMNS,
   ...TASKS_M53_ADDED_COLUMNS,
+  ...TASKS_M58_ADDED_COLUMNS,
 ] as const
 
 type TaskAddedColumn = (typeof TASKS_ADDED_COLUMNS)[number]
@@ -228,6 +233,7 @@ const TASKS_ADD_COLUMN_SQL: Readonly<Record<TaskAddedColumn, string>> = {
   ...TASKS_M11_ADD_COLUMN_SQL,
   ...TASKS_M30_ADD_COLUMN_SQL,
   ...TASKS_M53_ADD_COLUMN_SQL,
+  ...TASKS_M58_ADD_COLUMN_SQL,
 }
 
 /**
@@ -345,8 +351,8 @@ export function upgradeLegacyStagesTable(db: DatabaseSync): boolean {
         `INSERT INTO ${STAGES_UPGRADE_TEMP}
            (id, workflow_id, name, position, entry_mode, agent_id, script_json, exits_json, handoffs_json,
             subtask_stage_id, on_children_settled, spawn_policy, instructions, acceptance_json,
-            run_timeout_ms, judge_json, builtin, created_at, notify_on_park)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            run_timeout_ms, judge_json, builtin, created_at, notify_on_park, min_tier)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       for (const row of rows) {
         const stage = legacyStageRow(row)
@@ -371,6 +377,8 @@ export function upgradeLegacyStagesTable(db: DatabaseSync): boolean {
           stage.createdAt,
           // M55：老库没有这一列，重建时按「不喊人」落地（老行不该凭空开始打扰）
           0,
+          // M58：老库没有最低档位，按 `quick` 落地 = 不过滤任何阶段（与升级前一致）
+          'quick',
         )
       }
       db.exec('DROP TABLE workflow_stages')
@@ -595,6 +603,23 @@ function upgradeLegacyConversations(db: DatabaseSync): boolean {
 }
 
 /**
+ * M58：`workflows` 补默认档位列。
+ *
+ * 这张表此前没有补列机制（M58 之前它从没加过列），所以这里按最朴素的补列处理：
+ * 老行拿 DDL 默认值 `quick`，与「没有档位」的行为等价。
+ */
+export function upgradeLegacyWorkflows(db: DatabaseSync): boolean {
+  const columns = tableColumns(db, 'workflows')
+  if (columns.size === 0) return false
+  const missing = WORKFLOWS_M58_ADDED_COLUMNS.filter((column) => !columns.has(column))
+  if (missing.length === 0) return false
+  withTx(db, () => {
+    for (const column of missing) db.exec(WORKFLOWS_M58_ADD_COLUMN_SQL[column])
+  })
+  return true
+}
+
+/**
  * 打开（或创建）数据库文件并建好全库 schema：busy_timeout、打开时 integrity_check、
  * 文件库启用 WAL、十三张投影表 + 账本表（全部 IF NOT EXISTS）、
  * 宿主私有 `process_registry`（T13）、旧库 `runs`（M2）/`runtimes`（M3）结构升级与
@@ -640,6 +665,8 @@ export function openDatabase(filePath: string): DatabaseSync {
     upgradeLegacyCards(db)
     // A1：规则集补准入配置列（只增不改；NULL = 兼容模式）
     upgradeLegacyRuleSets(db)
+    // M58：工作流补默认档位列（此前这张表从没补过列，老库一律缺它）
+    upgradeLegacyWorkflows(db)
     // M6 / M6.5 / M7：tasks 需要时物理重建（M7 扩展 origin CHECK），否则只补缺列；必须在导入/写入之前完成。
     rebuildLegacyTasks(db)
     upgradeLegacyTasks(db)

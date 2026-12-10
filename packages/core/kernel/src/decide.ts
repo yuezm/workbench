@@ -51,6 +51,7 @@ const HANDLERS = {
   'task.move': task.moveTaskCommand,
   'task.update': task.updateTask,
   'task.archive': task.archiveTaskCommand,
+  'task.tier': task.tierTaskCommand,
   'task.stop': task.stopTask,
   'task.remove': task.removeTask,
   'task.comment': task.commentTask,

@@ -64,6 +64,8 @@ export function stageRow(
     runTimeoutMs: stage.runTimeoutMs ?? null,
     // M55：进入喊人（缺省 false；内置阶段恒 false——与 `normalizeStage` 同一口径）
     notifyOnPark: (stage.builtin ?? null) === null && (stage.notifyOnPark ?? false),
+    // M58：最低档位（缺省 quick = 所有档都能进；内置阶段不参与过滤，存 quick 即可）
+    minTier: (stage.builtin ?? null) === null ? (stage.minTier ?? 'quick') : 'quick',
     // M32：判定者只回答「谁给结论 + 护栏多大」，去向在 exits 里
     judge: stage.judge ? { maxFails: stage.judge.maxFails ?? null } : null,
   }
@@ -164,6 +166,8 @@ function sameStage(a: WorkflowStage, b: WorkflowStage): boolean {
     (a.runTimeoutMs ?? null) === (b.runTimeoutMs ?? null) &&
     // M55：进入喊人开关一变要落 stage.updated
     (a.notifyOnPark ?? false) === (b.notifyOnPark ?? false) &&
+    // M58：最低档位一变要落 stage.updated（缺省与 `quick` 视为同值）
+    (a.minTier ?? 'quick') === (b.minTier ?? 'quick') &&
     // M32：判定者一变就要落 stage.updated
     sameJudge(a.judge, b.judge)
   )
@@ -281,7 +285,7 @@ export function createWorkflow(
   const form = input.input
   const name = form.name?.trim()
   if (!name) return reject('invalid_input', '工作流名称必填')
-  const invalid = validateStageSet(form.stages)
+  const invalid = validateStageSet(form.stages, form.defaultTier ?? 'quick')
   if (invalid) return reject('invalid_input', invalid)
   // M18：内置阶段（待办 / 已阻塞 / 已完成 / 已取消）由系统保证存在，改名、重复直接拒
   const resolved = resolveBuiltinStages(form.stages, null)
@@ -308,6 +312,8 @@ export function createWorkflow(
     id: workflowId,
     name,
     description: form.description ?? '',
+    // M58：手工任务的默认档位（缺省 quick = 不分流，与升级前一致）
+    defaultTier: form.defaultTier ?? 'quick',
     createdAt: now,
   }
   const facts: FactDraft[] = [ownerDraft('workflow.created', { workflow }, now)]
@@ -326,7 +332,8 @@ export function updateWorkflow(
   const form = input.input
   const name = form.name?.trim()
   if (!name) return reject('invalid_input', '工作流名称必填')
-  const invalid = validateStageSet(form.stages)
+  // M58：没传默认档时按 `quick` 判结构（编辑器总会回传完整表单）
+  const invalid = validateStageSet(form.stages, form.defaultTier ?? 'quick')
   if (invalid) return reject('invalid_input', invalid)
   const current = view.workflows.get(input.id)
   if (!current) return reject('not_found', '工作流不存在: ' + input.id)
@@ -382,6 +389,8 @@ export function updateWorkflow(
     id: current.id,
     name,
     description: form.description ?? current.description,
+    // M58：没提交就沿用旧值；老库没有这一列时落到 `quick`
+    defaultTier: form.defaultTier ?? current.defaultTier ?? 'quick',
     createdAt: current.createdAt,
   }
   const facts: FactDraft[] = [ownerDraft('workflow.updated', { workflow }, now)]

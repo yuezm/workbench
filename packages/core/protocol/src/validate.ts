@@ -31,6 +31,7 @@ import {
   STAGE_HANDOFF_GUARDS,
   STAGE_HANDOFF_THREAD_POLICIES,
   STAGE_TIMEOUT_LIMITS,
+  WORKFLOW_TIERS,
 } from './entities'
 import { HOST_INPUT_NAMES, type HostInputName, type Input } from './inputs'
 import { CAPABILITIES, PLUGIN_KINDS } from './manifest'
@@ -421,6 +422,8 @@ const checkStage = (value: unknown, label: string): Check => {
     ) ??
     // M55 进入喊人：可选布尔；内置阶段恒不喊由内核归一，这里只挡形状
     optionalBoolean(stage.notifyOnPark, `${label}.notifyOnPark`) ??
+    // M58 最低档位：只挡枚举，「至少一个 agent 阶段够低」的结构由内核判
+    optionalEnum(stage.minTier, `${label}.minTier`, WORKFLOW_TIERS) ??
     // M11 闸门：次数范围与目标下标在此校验；是否指向自己 / 是否 agent 阶段由内核判
     (stage.gate === undefined || stage.gate === null
       ? null
@@ -445,6 +448,8 @@ const checkWorkflowInput = (value: unknown): Check => {
   return (
     required(input.name, 'input.name', COMMAND_LIMITS.name) ??
     optionalText(input.description, 'input.description', COMMAND_LIMITS.description) ??
+    // M58 手工任务的默认档位：只挡枚举，老客户端不传 = 用 `quick`
+    optionalEnum(input.defaultTier, 'input.defaultTier', WORKFLOW_TIERS) ??
     checkStages(input.stages, 'input.stages')
   )
 }
@@ -890,6 +895,13 @@ const checkPayload = (type: CommandName, command: Obj): Check => {
       return requiredId(command.id, 'id') ?? checkTaskPatch(command.patch)
     case 'task.archive':
       return requiredId(command.id, 'id') ?? optionalBoolean(command.archived, 'archived')
+    case 'task.tier':
+      // M58：目标档位必填且必须是三档之一；降档由内核放行（人可降，自动抬档不可降）
+      return (
+        requiredId(command.id, 'id') ??
+        requiredEnum(command.tier, 'tier', WORKFLOW_TIERS) ??
+        optionalText(command.reason, 'reason', COMMAND_LIMITS.cardNote)
+      )
     case 'task.stop':
     case 'task.remove':
     case 'task.rerun':

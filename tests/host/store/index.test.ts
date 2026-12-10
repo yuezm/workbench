@@ -76,6 +76,8 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
         id: 'wf-1',
         name: '流程',
         description: '',
+        // M58：手工任务的默认档位
+        defaultTier: 'quick',
         createdAt: SAMPLE_AT,
         stages: [
           {
@@ -97,6 +99,8 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
+            // M58：最低档位
+            minTier: 'quick',
             script: null,
           },
           {
@@ -117,6 +121,8 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
+            // M58：最低档位
+            minTier: 'quick',
             script: null,
           },
         ],

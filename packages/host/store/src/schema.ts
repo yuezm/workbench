@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
+  -- M58 手工任务的默认档位（只影响入口分诊，不改阶段过滤）
+  default_tier TEXT NOT NULL DEFAULT 'quick' CHECK (default_tier IN ('quick','standard','full')),
   created_at TEXT NOT NULL
 );`
 
@@ -99,6 +101,8 @@ CREATE TABLE IF NOT EXISTS ${name} (
   judge_json TEXT NOT NULL DEFAULT 'null',
   -- M55 进入喊人：1 = 任务被移进本阶段时开一张停机卡（只在非内置阶段有意义）
   notify_on_park INTEGER NOT NULL DEFAULT 0,
+  -- M58 最低档位：任务档位低于它时流转跳过本阶段（'quick' = 所有档都能进）
+  min_tier TEXT NOT NULL DEFAULT 'quick' CHECK (min_tier IN ('quick','standard','full')),
   -- M18 内置阶段键（待办 / 已阻塞 / 已完成 / 已取消；NULL = 自己添加的阶段）
   builtin TEXT CHECK (builtin IN ('todo','blocked','done','cancelled')),
   created_at TEXT NOT NULL,
@@ -141,6 +145,8 @@ CREATE TABLE IF NOT EXISTS ${name} (
   project_id TEXT,
   -- M11/M56 闸门预算：stageId → 连续未通过次数 的 JSON 对象（{} = 没失败过）
   gate_fails TEXT NOT NULL DEFAULT '{}',
+  -- M58 档位：入口默认值与硬信号推上去的结果（只升不降；人可手动降）
+  tier TEXT NOT NULL DEFAULT 'quick' CHECK (tier IN ('quick','standard','full')),
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );`
@@ -701,6 +707,8 @@ export const STAGES_REQUIRED_COLUMNS = [
   'script_json',
   // M55：进入喊人列缺失即重建一次
   'notify_on_park',
+  // M58：最低档位列缺失即重建一次
+  'min_tier',
 ] as const
 
 /**
@@ -982,6 +990,34 @@ export const TASKS_M53_ADD_COLUMN_SQL: Readonly<
   archived_at: 'ALTER TABLE tasks ADD COLUMN archived_at TEXT',
 }
 
+/**
+ * M58 给 `tasks` 新增的档位列。
+ *
+ * 带 CHECK 与常量 DEFAULT：`ALTER TABLE ADD COLUMN` 允许 CHECK，只要既有行满足它——
+ * 默认值 `quick` 天然满足，所以老库补列不会失败。
+ */
+export const TASKS_M58_ADDED_COLUMNS = ['tier'] as const
+
+export const TASKS_M58_ADD_COLUMN_SQL: Readonly<
+  Record<(typeof TASKS_M58_ADDED_COLUMNS)[number], string>
+> = {
+  tier: "ALTER TABLE tasks ADD COLUMN tier TEXT NOT NULL DEFAULT 'quick' CHECK (tier IN ('quick','standard','full'))",
+}
+
+/**
+ * M58 给 `workflows` 新增的默认档位列（此前这张表没有补列机制）。
+ *
+ * 老库补列即可：老工作流没有默认档位的概念，按 `quick` 落地与升级前行为一致。
+ */
+export const WORKFLOWS_M58_ADDED_COLUMNS = ['default_tier'] as const
+
+export const WORKFLOWS_M58_ADD_COLUMN_SQL: Readonly<
+  Record<(typeof WORKFLOWS_M58_ADDED_COLUMNS)[number], string>
+> = {
+  default_tier:
+    "ALTER TABLE workflows ADD COLUMN default_tier TEXT NOT NULL DEFAULT 'quick' CHECK (default_tier IN ('quick','standard','full'))",
+}
+
 /** `tasks` M30 补列语句（可空、无 DEFAULT）。 */
 export const TASKS_M30_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M30_ADDED_COLUMNS)[number], string>
@@ -1001,7 +1037,7 @@ export function legacyTasksCopySql(targetTable: string, columns: ReadonlySet<str
   return `INSERT INTO ${targetTable} (
     id, title, description, workflow_id, current_stage_id, archived_at, origin, rule_id,
     external_ref, labels_json, thread_id, parent_task_id, spawned_by_run_id, batch_no,
-    spawn_key, handoff_from_task_id, handoff_from_stage_id, project_id, gate_fails,
+    spawn_key, handoff_from_task_id, handoff_from_stage_id, project_id, gate_fails, tier,
     created_at, updated_at
   )
   SELECT
@@ -1019,6 +1055,7 @@ export function legacyTasksCopySql(targetTable: string, columns: ReadonlySet<str
     ${pick('spawn_key', 'NULL')},
     ${pick('handoff_from_task_id', 'NULL')}, ${pick('handoff_from_stage_id', 'NULL')},
     ${pick('project_id', 'NULL')}, ${pick('gate_fails', "'{}'")},
+    ${pick('tier', "'quick'")},
     created_at, updated_at
   FROM tasks`
 }

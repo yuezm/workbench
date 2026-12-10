@@ -203,6 +203,8 @@ const normalizeTask = (row: Task): Task & { gateFailsByStage: Record<string, num
     handoffFromRunId: legacy.handoffFromRunId ?? null,
     // M11/M56：闸门预算按闸门分开记；老行（数字 / 缺字段）一律归一成空对象
     gateFailsByStage: normalizeGateFails(legacy),
+    // M58：老行没有档位，按 `quick` 归一（不过滤任何阶段，与升级前一致）
+    tier: legacy.tier ?? 'quick',
   }
 }
 
@@ -224,6 +226,8 @@ const normalizeStage = (row: WorkflowStage): WorkflowStage => {
     spawnPolicy: legacy.spawnPolicy ?? null,
     // M40：老事实没有脚本配置，按「不是脚本阶段」归一；M42 把老的 `args` 归一成一步
     script: normalizeScript(legacy.script),
+    // M58：老事实没有最低档位，按 `quick` 归一（所有档都能进）
+    minTier: legacy.minTier ?? 'quick',
   }
 }
 
@@ -349,7 +353,12 @@ export function createProjectionWriter(db: DatabaseSync): ProjectionWriter {
   const writes: Record<ProjectionTable, (row: ProjectionRow, at: Iso) => void> = {
     tasks: (row) => writeRow('tasks', normalizeTask(row as Task)),
     projects: (row) => writeRow('projects', row as Project),
-    workflows: (row) => writeRow('workflows', row as Workflow),
+    workflows: (row) =>
+      // M58：老事实没有默认档位时按 `quick` 归一（列是 NOT NULL，不能写 undefined）
+      writeRow('workflows', {
+        ...(row as Workflow),
+        defaultTier: (row as Workflow).defaultTier ?? 'quick',
+      }),
     // 阶段行没有 createdAt 字段：首次插入用事实时刻（描述符里的 `'@at'` 列）
     workflow_stages: (row, at) =>
       writeRow('workflow_stages', normalizeStage(row as WorkflowStage), at),

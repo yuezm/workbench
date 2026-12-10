@@ -607,6 +607,13 @@ export interface WorkflowStage {
    */
   notifyOnPark?: boolean
   /**
+   * 最低档位（M58）：任务档位低于它时，流转跳过本阶段。缺省 `quick`（所有档都能进）。
+   *
+   * 内置阶段不参与过滤（恒可进入）——否则快档任务可能无处落地。值只回答「谁能进」，
+   * 不改变本阶段自己的配置。
+   */
+  minTier?: WorkflowTier
+  /**
    * 判定者（M32，原闸门）：非 null 时本阶段读回执 `verdict` 决定走 `exits.passed` 还是
    * `exits.failed`。老事实 / 存量导入缺该字段时按 null 归一（不判定）。
    */
@@ -661,14 +668,63 @@ export interface StageInput {
   runTimeoutMs?: number | null
   /** 进入本阶段时是否喊人（M55，缺省 = 不喊）：只对非内置阶段有意义 */
   notifyOnPark?: boolean
+  /** 最低档位（M58，缺省 `quick` = 所有档都能进）：档位低于它的任务流转时跳过本阶段 */
+  minTier?: WorkflowTier
   /** 判定者（M32，可空 = 不判定）：非空时本阶段按回执 `verdict` 走 passed / failed 两侧 */
   judge?: JudgeInput | null
 }
+
+/**
+ * 档位（M58）：按「走错的代价」决定跳不跳阶段，与任务类型无关，只升不降。
+ *
+ * - `quick`：执行到结束，人不看，出错才被叫；
+ * - `standard`：多一道独立闸门（另一个智能体按证据判定）；
+ * - `full`：闸门 + 人工验收。
+ *
+ * 档位只管「跳不跳」，不管「怎么做」——怎么做由阶段说明与参考做法决定。
+ */
+export const WORKFLOW_TIERS = ['quick', 'standard', 'full'] as const
+
+export type WorkflowTier = (typeof WORKFLOW_TIERS)[number]
+
+/**
+ * 抬档信号（M58）：这次抬档凭什么。写进 `task.tier_changed` 事实，
+ * 事后能回答「为什么这单变重了」。
+ */
+export const TIER_SIGNALS = [
+  /** 入口默认档（规则 / 工作流配置） */
+  'entry',
+  /** 触受保护路径（schema / 迁移 / 公共契约） */
+  'protected-path',
+  /** 不可逆动作 */
+  'irreversible',
+  /** 波及面（文件数 / 跨模块） */
+  'scope',
+  /** 描述里没有可判定的验收条件 */
+  'no-acceptance',
+  /** 闸门连续未通过 */
+  'gate-fails',
+  /** 同一失败原因连续两轮 */
+  'same-failure',
+  /** 同阶段执行连续失败 */
+  'run-fails',
+  /** 本轮拆分数量超阈值 */
+  'spawn-expand',
+  /** 人手动设定 */
+  'manual',
+] as const
+
+export type TierSignal = (typeof TIER_SIGNALS)[number]
 
 export interface Workflow {
   id: string
   name: string
   description: string
+  /**
+   * 手工任务的默认档位（M58）：规则任务取规则的 `defaultTier`，未配时落到这里。
+   * 缺省 `quick`——老库、老事实按它归一，行为与没有档位时一致。
+   */
+  defaultTier?: WorkflowTier
   createdAt: string
 }
 
@@ -679,6 +735,8 @@ export interface WorkflowWithStages extends Workflow {
 export interface WorkflowInput {
   name: string
   description?: string
+  /** 手工任务的默认档位（M58，缺省 `quick`） */
+  defaultTier?: WorkflowTier
   stages: StageInput[]
 }
 
@@ -723,6 +781,14 @@ export interface Task {
    * 老事实 / 存量导入缺该字段（或旧版是数字）时按 `{}` 归一。
    */
   gateFailsByStage?: Record<string, number>
+  /**
+   * 档位（M58，投影列）：`quick` / `standard` / `full`，**只升不降**（人可手动降）。
+   *
+   * 入口由工作流 `defaultTier` / 规则 `defaultTier` 定，之后由内核按可机检信号抬：
+   * 触受保护路径、不可逆动作、波及面超阈值、闸门连续未通过……。老事实缺该字段时按
+   * `quick` 归一，因此升级后老任务的行为与升级前逐字一致。
+   */
+  tier?: WorkflowTier
   /** 来源；v2 存量与手工任务为 `manual` */
   origin: TaskOrigin
   /** 命中/触发的规则；手工任务为 null */

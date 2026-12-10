@@ -9,6 +9,7 @@ import type {
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import type { Iso } from '../../core/types'
+import { firstEnterableStage, taskTier } from './tier'
 
 /** 进入某阶段后需要执行的效果（由 runner / UI 实际落地）。 */
 export type StageEffect =
@@ -152,6 +153,8 @@ export function enterStage(
  * 执行一条主去向（M32）：`goto` 换阶段、`await` 停住、`close` 归档。
  *
  * - `goto`：目标阶段不存在（脏投影 / 已删）时零流转，宁可不走；否则进入目标阶段（预算照旧带着）；
+ *   目标阶段的 `minTier` 高于任务档位时**沿 position 往后找**第一个可进入的阶段（M58）——
+ *   缺省出口在保存时就落成了具体 stageId，那个阶段可能刚好被过滤掉，停住会让快档任务走不完；
  * - `await`：不产效果，预算原样留在任务上（判定预算要能累计）；
  * - `close`：本单结束（工单走完），全部预算清空；调用方据此产完成事实并顺手归档（M53）。
  *
@@ -164,7 +167,7 @@ export function applyExit(
 ): MoveResult {
   switch (exit.do) {
     case 'goto': {
-      const target = workflow.stages.find((stage) => stage.id === exit.stageId)
+      const target = firstEnterableStage(workflow, exit.stageId, taskTier(task))
       // 目标不存在（脏投影）或就是当前阶段（旧数据里可能存过自指 goto）：不猜去向，原地停住。
       // 保存时 `validateStageSet` 已拦自指，这里只兜历史数据。
       if (!target || target.id === task.currentStageId) return { task, effects: [] }

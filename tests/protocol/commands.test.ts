@@ -29,6 +29,7 @@ const expected = [
   'task.move',
   'task.update',
   'task.archive',
+  'task.tier',
   'task.stop',
   'task.remove',
   'task.comment',

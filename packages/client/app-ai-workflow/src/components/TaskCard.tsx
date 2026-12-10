@@ -114,6 +114,15 @@ export function TaskCard({
             交接
           </span>
         )}
+        {/* M58：档位（quick 不显示——它是缺省，标出来只是噪音） */}
+        {(task.tier ?? 'quick') !== 'quick' && (
+          <span
+            className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground"
+            title={`档位：${task.tier}（决定这单走不走进闸门 / 人工验收）`}
+          >
+            {task.tier === 'full' ? '全档' : '标准'}{' '}
+          </span>
+        )}
         {executing && (
           <span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
         )}

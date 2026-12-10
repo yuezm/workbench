@@ -143,6 +143,8 @@ describe('rebuild：增量应用与重建等价', () => {
         id: 'wf-a',
         name: '流程 A',
         description: '',
+        // M58：手工任务的默认档位
+        defaultTier: 'quick',
         createdAt: SAMPLE_AT,
         stages: [
           {
@@ -164,6 +166,8 @@ describe('rebuild：增量应用与重建等价', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
+            // M58：最低档位
+            minTier: 'quick',
             script: null,
           },
           {
@@ -185,6 +189,8 @@ describe('rebuild：增量应用与重建等价', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
+            // M58：最低档位
+            minTier: 'quick',
             script: null,
           },
         ],
@@ -213,6 +219,8 @@ describe('rebuild：增量应用与重建等价', () => {
         handoffFromRunId: null,
         // M11/M56 闸门预算：按闸门分开的 map
         gateFailsByStage: {},
+        // M58：档位（只升不降）
+        tier: 'quick',
         createdAt: SAMPLE_AT,
         updatedAt: SAMPLE_AT,
       },

@@ -58,6 +58,8 @@ const workflow = (over: Partial<Workflow> = {}): Workflow => ({
   id: 'wf-1',
   name: '研发',
   description: '',
+  // M58：手工任务的默认档位（投影行恒有该字段）
+  defaultTier: 'quick',
   createdAt: CREATED,
   ...over,
 })
@@ -81,6 +83,8 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   acceptance: [],
   runTimeoutMs: null,
   notifyOnPark: false,
+  // M58：最低档位（投影行恒有该字段；quick = 所有档都能进）
+  minTier: 'quick',
   // M40：不是脚本阶段（投影行恒有该字段）
   script: null,
   ...over,

@@ -14,6 +14,7 @@ import type {
   RuntimeProbe,
   TaskInput,
   WorkflowInput,
+  WorkflowTier,
 } from './entities'
 import type { AutomationRule } from './rules'
 import type { Authority } from './authority'
@@ -45,6 +46,7 @@ export const COMMAND_NAMES = [
   'task.move',
   'task.update',
   'task.archive',
+  'task.tier',
   'task.stop',
   'task.remove',
   'task.comment',
@@ -229,6 +231,23 @@ export interface TaskArchiveCommand extends CommandBase {
 }
 
 /**
+ * 改任务档位（M58）。
+ *
+ * 「只升不降」是**内核对自动抬档**的约束：入口与硬信号抬上去之后，agent 不能再把它降
+ * 回来（会绕开闸门）。人不受这条约束——所以本命令允许降到任意档，事实记
+ * `signal='manual'`，事后能看出这单被人调过。
+ *
+ * 幂等口径：目标档位与当前相同 → 零事实（不刷 `updatedAt`）。
+ */
+export interface TaskTierCommand extends CommandBase {
+  type: 'task.tier'
+  id: string
+  tier: WorkflowTier
+  /** 一句话说明为什么改（≤200 字），只作资料 */
+  reason?: string
+}
+
+/**
  * 中止这个任务与智能体的当前交互（M12 补口）：把该任务所有活跃 run（queued / running /
  * waiting）逐条置为「请求取消」，与 `chat.cancel` 走同一收尾链路（宿主按取消时序落终态）。
  *
@@ -410,6 +429,7 @@ export type Command =
   | TaskMoveCommand
   | TaskUpdateCommand
   | TaskArchiveCommand
+  | TaskTierCommand
   | TaskStopCommand
   | TaskRemoveCommand
   | TaskCommentCommand

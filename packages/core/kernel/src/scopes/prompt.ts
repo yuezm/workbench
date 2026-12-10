@@ -37,6 +37,7 @@ import type {
   Message,
   Task,
   WorkflowStage,
+  WorkflowTier,
 } from '@workbench/protocol/entities'
 import type { ReceiptKey } from '@workbench/protocol/receipt-keys'
 import type { ReceiptIssue } from '@workbench/protocol/inputs'
@@ -340,6 +341,8 @@ export interface PromptStage {
   instructions?: string
   judge?: { maxFails: number | null } | null
   acceptance?: readonly string[]
+  /** M58：本阶段的最低档位（缺省 `quick` = 所有档都能进） */
+  minTier?: WorkflowTier
 }
 
 /** 来源工单段的摘要上限（码点）：只保末尾，结论在尾部（同 review-handoff D10 的口径）。 */
@@ -428,13 +431,14 @@ export const taskParagraph = (task: Pick<Task, 'title' | 'description'>, level =
  */
 const stageParagraph = (
   stage: PromptStage | null,
-  task: Pick<Task, 'threadId'>,
+  task: Pick<Task, 'threadId' | 'tier'>,
   level = 2,
 ): string => {
   const title = stage?.name ? `阶段：${stage.name}` : '执行约定'
   /** 容器里的一律是小节：容器 + 1，段内再降一级由各段自己排。 */
   const inner = level + 1
   const sections = [
+    tierText(stage, task, inner),
     stageInstructionsText(stage, inner),
     acceptanceText(stage, inner),
     task.threadId === null ? '' : outputContractText(inner),
@@ -442,6 +446,32 @@ const stageParagraph = (
     interruptRuleText(inner),
   ].filter(Boolean)
   return `${heading(level, title)}${SECTION_SEPARATOR}${sections.join(SECTION_SEPARATOR)}`
+}
+
+/**
+ * 「本轮档位」段（M58）：告诉智能体现在这一单按多重的手续在走，以及**不要**自己当质检。
+ *
+ * 档位不生效时整段消失——任务 `quick` 且本阶段 `quick` 意味着没有任何过滤，此时念档位
+ * 只会让老工作流的提示词多一段噪音（「老提示词逐字不变」是 M20 起的行为基线）。
+ */
+function tierText(stage: PromptStage | null, task: Pick<Task, 'tier'>, level: number): string {
+  const tier = task.tier ?? 'quick'
+  const stageMinimum = stage?.minTier ?? 'quick'
+  if (tier === 'quick' && stageMinimum === 'quick') return ''
+  return [
+    heading(level, '本轮档位'),
+    '',
+    `本单档位：\`${tier}\`（本阶段要求 \`${stageMinimum}\`）。档位只决定「要不要另一个人验」，
+不改变你该做的事：`,
+    '',
+    '- `quick`：做到能交就行，没有闸门；',
+    '- `standard`：做完会有一道独立闸门，按你给的回执逐条核证据；',
+    '- `full`：闸门之后还有人验收，不可逆动作一律先问。',
+    '',
+    '别自己当质检：不要为了「看起来过了」补写验收条目或自评结论。',
+    '如果你判断这单比当前档位更重（要动别人也依赖的东西、要发布、要改数据），',
+    '发一张 `ask` 卡（`key: "tier"`）让人决定要不要升档，不要自己扩大或缩小范围。',
+  ].join('\n')
 }
 
 /**

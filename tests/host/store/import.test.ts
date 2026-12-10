@@ -297,7 +297,14 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
     },
   ]
   const workflows: Workflow[] = [
-    { id: 'wf-1', name: '默认流程', description: '两阶段', createdAt: seedAt(5) },
+    {
+      id: 'wf-1',
+      name: '默认流程',
+      description: '两阶段',
+      // M58：老存量导入后按 `quick` 归一
+      defaultTier: 'quick',
+      createdAt: seedAt(5),
+    },
   ]
   const workflow_stages: WorkflowStage[] = [
     {
@@ -314,6 +321,8 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       instructions: '',
       acceptance: [],
       runTimeoutMs: null,
+      // M58：老存量没有档位，导入后按 `quick` 归一（所有档都能进）
+      minTier: 'quick',
       judge: null,
     },
     {
@@ -329,6 +338,8 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       instructions: '',
       acceptance: [],
       runTimeoutMs: null,
+      // M58：老存量没有档位，导入后按 `quick` 归一（所有档都能进）
+      minTier: 'quick',
       judge: null,
     },
   ]
@@ -1363,6 +1374,7 @@ describe('importLegacyIfNeeded：阶段列可空的老库', () => {
             run_timeout_ms INTEGER,
             judge_json TEXT,
             notify_on_park INTEGER NOT NULL DEFAULT 0,
+            min_tier TEXT NOT NULL DEFAULT 'quick',
             builtin TEXT,
             created_at TEXT NOT NULL,
             UNIQUE (workflow_id, position)

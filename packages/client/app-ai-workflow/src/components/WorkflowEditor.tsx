@@ -15,6 +15,7 @@ import {
   type StageScript,
   type WorkflowInput,
   type WorkflowStage,
+  type WorkflowTier,
   type WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -201,6 +202,22 @@ function canNotifyOnPark(stage: StageInput): boolean {
 }
 
 /**
+ * M58 阶段最低档位的可选值：`quick` = 所有档都能进（缺省），`standard` / `full` 把快档任务挡在门外。
+ *
+ * 文案写清「谁能进」而不是「这个阶段多重要」：它只回答过滤，不描述阶段本身。
+ */
+const STAGE_TIER_CHOICES = [
+  { value: 'quick', label: '所有任务（快档也进）' },
+  { value: 'standard', label: 'standard 及以上（快档跳过）' },
+  { value: 'full', label: '仅 full（只有人验收的单才进）' },
+] as const
+
+/** M58：内置阶段不参与档位过滤，所以不给它配最低档位。 */
+function canSetTier(stage: StageInput): boolean {
+  return (stage.builtin ?? null) === null
+}
+
+/**
  * M26 阶段单轮超时的可选值：`default` = 不写字段、用全局缺省（60 min）。
  * 只给常用档位——下限 5 min / 上限 4 h 由 `STAGE_TIMEOUT_LIMITS` 硬挡，界面上不让人手填毫秒。
  */
@@ -352,6 +369,8 @@ function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
     runTimeoutMs: null,
     // M55：进入喊人只对人肉阶段有意义（这里就是人肉阶段的归一出口）
     notifyOnPark: stage.notifyOnPark ?? false,
+    // M58：最低档位与「派不派活」无关，原样保留（档位只决定谁进得来）
+    minTier: stage.minTier ?? 'quick',
     judge: null,
     // M40：不派活的阶段也不该留脚本
     script: null,
@@ -517,6 +536,8 @@ function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
       runTimeoutMs: s.runTimeoutMs ?? null,
       // M55：进入喊人原样带回（缺省 false）
       notifyOnPark: s.notifyOnPark ?? false,
+      // M58：最低档位原样带回（缺省 quick）
+      minTier: s.minTier ?? 'quick',
       judge: s.judge === null ? null : { maxFails: s.judge.maxFails },
     }
   })
@@ -1270,6 +1291,28 @@ export function WorkflowEditor({
               </div>
             )}
           </div>
+
+          {/* M58：最低档位——它与「派不派活」无关，所以放在 hasFlowDetail 分支之外：
+              人肉阶段（none / user）同样要能配（模板给它们标 full） */}
+          {canSetTier(stage) && (
+            <Field label="最低档位" className="mt-3 w-56">
+              <Select
+                value={stage.minTier ?? 'quick'}
+                onValueChange={(v) => patchStage(index, { minTier: v as WorkflowTier })}
+              >
+                <SelectTrigger aria-label={`阶段${n}最低档位`} className="w-full">
+                  <SelectValue placeholder="所有任务" />
+                </SelectTrigger>
+                <SelectContent>
+                  {STAGE_TIER_CHOICES.map((choice) => (
+                    <SelectItem key={choice.value} value={choice.value}>
+                      {choice.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
 
           {!hasFlowDetail(stage) ? (
             <p className="mt-3 text-xs text-faint-foreground">

@@ -22,6 +22,7 @@ import type {
   RuntimeModelOption,
   RuntimeStatus,
   Task,
+  WorkflowTier,
   WorkflowWithStages,
 } from './entities'
 import type { RuleNextFire, RulePreview, RuleSetView } from './rules'
@@ -265,6 +266,22 @@ export interface StageMetric {
   asks: number
   /** 该阶段任务上的人写评论数 */
   humanComments: number
+  /**
+   * 按档位分组的同一组计数（M58）：固定 `quick / standard / full` 三行，缺的补 0。
+   *
+   * 用途是「先放后收」：某档的人工介入率与别的档一样，说明那一档的 `minTier` 白设了。
+   * 只分 `runs` / `verdicts` / `asks` 三项——`degraded` 与 `humanComments` 按任务**当前**
+   * 阶段归属，再交叉档位会把样本切得太碎，读不出结论。
+   */
+  byTier: StageTierMetric[]
+}
+
+/** 单档阶段指标（M58）：与 `StageMetric` 同口径，只是分组键换成任务档位。 */
+export interface StageTierMetric {
+  tier: WorkflowTier
+  runs: number
+  verdicts: { pass: number; fail: number }
+  asks: number
 }
 
 /** 工作流阶段指标（`workflow.stage-metrics`）：按阶段 position 排序。 */

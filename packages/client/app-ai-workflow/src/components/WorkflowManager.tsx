@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react'
-import type { WorkflowInput, WorkflowWithStages } from '@workbench/protocol/entities'
+import type { WorkflowInput, WorkflowTier, WorkflowWithStages } from '@workbench/protocol/entities'
+import type { StageMetric } from '@workbench/protocol/views'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
   Dialog,
@@ -36,6 +37,21 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
  * M18：每个工作流恒有四个内置阶段（待办 / 已阻塞 / 已完成 / 已取消），名称与位置锁定，
  * 自己添加的阶段落在「待办」与「已阻塞」之间。
  */
+/** 档位徽标的短名（M58）：表格里只放一列，用单字最省横向空间。 */
+const TIER_SHORT: Record<WorkflowTier, string> = { quick: '快', standard: '标', full: '全' }
+
+/**
+ * 按档拆分的轮次行（M58）：只列有样本的档，一个都没有时返回空串（整行不渲染）。
+ *
+ * 判读方式：某档的样本量与它该承担的份额明显不符，就是 `minTier` 或入口默认档设错了。
+ */
+function tierLine(stage: StageMetric): string {
+  return stage.byTier
+    .filter((entry) => entry.runs > 0)
+    .map((entry) => `${TIER_SHORT[entry.tier]} ${entry.runs}`)
+    .join(' · ')
+}
+
 export function WorkflowManager(): ReactElement {
   const { data, error: readError } = useKernelViewState('workflows.all')
   /**
@@ -253,7 +269,13 @@ export function WorkflowManager(): ReactElement {
               {measured.map((stage) => (
                 <tr key={stage.stageId} className="text-foreground">
                   <td className="px-4 py-1.5">{stage.stageName}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">{stage.runs}</td>
+                  <td className="px-2 py-1.5 text-right tabular-nums">
+                    {stage.runs}
+                    {/* M58：按档拆一行——某档的样本与别的档一样多，说明这一档没起过滤作用 */}
+                    {tierLine(stage) !== '' && (
+                      <span className="block text-faint-foreground">{tierLine(stage)}</span>
+                    )}
+                  </td>
                   {/* M34：判定结论按通过 / 未通过计数（阶段内续轮已删，不再有平均轮数）；没判过就是无结论 */}
                   <td className="px-2 py-1.5 text-right tabular-nums">
                     {stage.verdicts.pass + stage.verdicts.fail === 0

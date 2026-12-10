@@ -110,6 +110,7 @@ const expected = [
   'task.moved',
   'task.finished',
   'task.archived',
+  'task.tier_changed',
   'task.completed',
   'task.removed',
   'task.comment_added',

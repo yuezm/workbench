@@ -54,6 +54,7 @@ const SAMPLES: Sample[] = [
   { type: 'task.moved', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.finished', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.archived', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
+  { type: 'task.tier_changed', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.completed', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.removed', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   // 评论行自带 taskId，任务 id 不在 `payload.task` 上

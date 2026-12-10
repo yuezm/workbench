@@ -18,7 +18,7 @@
  * 实时写入与重建共用这一条路径，所以同一事实序列按 seq fold 两次结果必然相同。
  */
 import type { FactType, SnapshotImportedPayload } from '@workbench/protocol/facts'
-import type { Task, Card, WorkflowStage } from '@workbench/protocol/entities'
+import type { Task, Card, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Change, Fact, Id, ProjectionRow, ProjectionTable } from '../core/types'
 import { legacyHandoffs, normalizeHandoffs } from './workflow/stage-handoffs'
 import { legacyExits, legacyJudge } from './workflow/stage-machine'
@@ -75,12 +75,23 @@ export function normalizeTask(row: Task, at?: string): Task {
     handoffFromTaskId: legacy.handoffFromTaskId ?? null,
     handoffFromStageId: legacy.handoffFromStageId ?? null,
     handoffFromRunId: legacy.handoffFromRunId ?? null,
+    // M58：老事实没有档位，按 `quick` 归一——升级前建的任务行为与升级前一致
+    // （`quick` 不过滤任何阶段，抬档只由入口默认值与硬信号推）
+    tier: legacy.tier ?? 'quick',
   }
 }
 
-/** 老事实 replay 的阶段行归一（M7/M8/M9）：缺交接 / 子任务 / 阶段说明字段时补默认值。 */ function normalizeStage(
-  row: WorkflowStage,
-): WorkflowStage {
+/**
+ * 老事实 replay 的工作流行归一（M58）：`workflow.*` 的 payload 缺 `defaultTier`，
+ * 重建时按 `quick` 补——让投影列拿到确定的枚举值，而不是 undefined。
+ */
+export function normalizeWorkflow(row: Workflow): Workflow {
+  const legacy = row as Partial<Workflow>
+  return { ...row, defaultTier: legacy.defaultTier ?? 'quick' }
+}
+
+/** 老事实 replay 的阶段行归一（M7/M8/M9）：缺交接 / 子任务 / 阶段说明字段时补默认值。 */
+function normalizeStage(row: WorkflowStage): WorkflowStage {
   const legacy = row as Partial<WorkflowStage>
   const judge = legacyJudge(legacy)
   return {
@@ -101,6 +112,8 @@ export function normalizeTask(row: Task, at?: string): Task {
     runTimeoutMs: legacy.runTimeoutMs ?? null,
     // M55：老事实进入时不喊人；内置阶段恒不喊（喊人的是「人肉排队」，内置阶段自己会被人看见）
     notifyOnPark: (legacy.builtin ?? null) === null && (legacy.notifyOnPark ?? false),
+    // M58：老事实没有最低档位，按 `quick` 归一 = 所有档都能进（与升级前一致）
+    minTier: legacy.minTier ?? 'quick',
   }
 }
 
@@ -133,7 +146,7 @@ function importChanges(payload: SnapshotImportedPayload): Change[] {
     case 'tasks':
       return payload.rows.map((row) => put('tasks', normalizeTask(row)))
     case 'workflows':
-      return payload.rows.map((row) => put('workflows', row))
+      return payload.rows.map((row) => put('workflows', normalizeWorkflow(row)))
     case 'workflow_stages':
       return payload.rows.map((row) => put('workflow_stages', row))
     case 'agents':
@@ -156,7 +169,7 @@ function changesOf(fact: AnyFact): Change[] {
   switch (fact.type) {
     case 'workflow.created':
     case 'workflow.updated':
-      return [put('workflows', fact.payload.workflow)]
+      return [put('workflows', normalizeWorkflow(fact.payload.workflow))]
     case 'workflow.removed':
       return [remove('workflows', fact.payload.workflow.id)]
     case 'stage.created':
@@ -186,6 +199,7 @@ function changesOf(fact: AnyFact): Change[] {
     case 'task.moved':
     case 'task.finished':
     case 'task.archived':
+    case 'task.tier_changed':
     case 'task.completed':
       // M6：规则任务带 origin/ruleId/externalRef/labels；老事实缺字段由归一补齐。
       // M53：老 `task.completed` 事实在这里拆成「归档时刻」（完成改由阶段语义表达）。

@@ -27,8 +27,10 @@ import type {
   RunRow,
   Runtime,
   Task,
+  TierSignal,
   Workflow,
   WorkflowStage,
+  WorkflowTier,
 } from './entities'
 import type { TaskComment } from './task-comment'
 import type { RuleFireRow, RuleSetRow, EventSkipRow } from './rules'
@@ -68,6 +70,7 @@ export const FACT_TYPES = [
   'task.moved',
   'task.finished',
   'task.archived',
+  'task.tier_changed',
   /** M53 之前「完成 = 归档」只有一个事实；只为重建老库保留读取，新代码不再产出 */
   'task.completed',
   'task.removed',
@@ -241,6 +244,21 @@ export interface TaskFinishedPayload {
 /** 归档 / 取消归档（M53）：任务行整行（含 `archivedAt`），零业务后果。 */
 export interface TaskArchivedPayload {
   task: Task
+}
+
+/**
+ * 档位变更（M58）：任务行整行（`tier` 已是新值），附带「从哪升到哪、凭什么」。
+ *
+ * 只升不降由内核保证：`to` 低于 `from` 的事实由 `decide` 直接拒绝。
+ * `signal` 是这次抬档的第一条命中信号——多条同时命中时记最重的那条。
+ */
+export interface TaskTierChangedPayload {
+  task: Task
+  from: WorkflowTier
+  to: WorkflowTier
+  signal: TierSignal
+  /** 一句话说明（命中的路径 / 阈值），只作资料，不参与判定 */
+  reason: string
 }
 
 /** M53 之前的事实：既表示完成也表示归档（只为重建老库保留，新代码不再产出）。 */
@@ -701,6 +719,7 @@ export interface FactPayloads {
   'task.moved': TaskMovedPayload
   'task.finished': TaskFinishedPayload
   'task.archived': TaskArchivedPayload
+  'task.tier_changed': TaskTierChangedPayload
   'task.completed': TaskCompletedPayload
   'task.removed': TaskRemovedPayload
   'task.comment_added': TaskCommentAddedPayload

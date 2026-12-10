@@ -279,6 +279,40 @@ export function archiveTaskCommand(
 }
 
 /**
+ * 改档位（`task.tier`，M58）。
+ *
+ * 「只升不降」只约束**自动抬档**：入口默认值与硬信号把任务抬上去之后，agent 不能自己
+ * 降回来（降档等于跳过闸门）。人不受这条约束——本条命令允许降到任意档，事实记
+ * `signal='manual'`，事后一眼能看出这单被人调过。
+ *
+ * 幂等：目标档位与当前相同 → 零事实（不刷 `updatedAt`）。
+ */
+export function tierTaskCommand(
+  view: View,
+  input: Extract<Input, { type: 'task.tier' }>,
+  now: Iso,
+): Decision {
+  const task = view.tasks.get(input.id)
+  if (!task) return reject('not_found', '任务不存在: ' + input.id)
+  const from = task.tier ?? 'quick'
+  if (from === input.tier) return done([])
+  const next: Task = { ...task, tier: input.tier, updatedAt: now }
+  return done([
+    ownerDraft(
+      'task.tier_changed',
+      {
+        task: next,
+        from,
+        to: input.tier,
+        signal: 'manual',
+        reason: input.reason?.trim() ?? '',
+      },
+      now,
+    ),
+  ])
+}
+
+/**
  * 停止与智能体的当前交互（`task.stop`）：把该任务的活跃 run 逐条置为「请求取消」。
  *
  * 与 `chat.cancel` 同一收尾链路——只产 `run.cancel_requested`，终态由宿主按取消时序落

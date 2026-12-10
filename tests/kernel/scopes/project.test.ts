@@ -25,6 +25,8 @@ const workflow = (over: Partial<Workflow> = {}): Workflow => ({
   id: 'wf-1',
   name: '研发',
   description: 'd',
+  // M58：投影行恒有默认档位（老事实缺它时由 normalizeWorkflow 补 quick）
+  defaultTier: 'quick',
   createdAt: AT,
   ...over,
 })
@@ -46,6 +48,8 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   acceptance: [],
   runTimeoutMs: null,
   notifyOnPark: false,
+  // M58：投影行恒有最低档位（老事实缺它时归一成 quick）
+  minTier: 'quick',
   ...over,
 })
 
@@ -111,6 +115,8 @@ const task = (over: Partial<Task> = {}): Task => ({
   handoffFromTaskId: null,
   handoffFromStageId: null,
   handoffFromRunId: null,
+  // M58：投影行恒有档位（老事实缺它时归一成 quick）
+  tier: 'quick',
   createdAt: AT,
   updatedAt: AT,
   ...over,
@@ -964,6 +970,8 @@ describe('kernel/project：卡片与派生事件（M4）', () => {
           handoffFromTaskId: null,
           handoffFromStageId: null,
           handoffFromRunId: null,
+          // M58：老事实没有档位，归一成 quick
+          tier: 'quick',
         },
       },
     ])

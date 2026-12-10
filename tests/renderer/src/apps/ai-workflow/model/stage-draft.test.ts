@@ -53,6 +53,8 @@ describe('emptyStage / builtinStageDraft', () => {
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
+      // M58：新阶段的最低档位缺省 quick（所有档都能进）
+      minTier: 'quick',
       judge: null,
       script: null,
     })

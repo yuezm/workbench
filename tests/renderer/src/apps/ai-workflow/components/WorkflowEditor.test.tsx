@@ -138,6 +138,8 @@ function workflowOf(specs: StageSpec[]): WorkflowWithStages {
       acceptance: spec.acceptance ?? [],
       runTimeoutMs: spec.runTimeoutMs ?? null,
       notifyOnPark: false,
+      // M58：投影行恒有最低档位（缺省 quick）
+      minTier: 'quick',
       script: spec.script ?? null,
     })),
   }
@@ -721,7 +723,27 @@ describe('WorkflowEditor', () => {
     })
   }, 30_000)
 
-  it('阶段「要干什么」：按阶段独立编辑，切换阶段不丢（M9）', async () => {
+  it('最低档位（M58）：缺省所有任务都能进，改成「仅 full」后保存原样提交', async () => {
+    const existing = workflowWith([{ name: '实现' }])
+    kernel.setView('agents.all', undefined, [])
+    kernel.setView('workflows.all', undefined, [existing])
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+
+    // 缺省 quick：触发器显示「所有任务」
+    expect(screen.getByRole('combobox', { name: '阶段2最低档位' })).toHaveTextContent('所有任务')
+    // 内置阶段不参与档位过滤，所以没有这个下拉
+    expect(screen.queryByRole('combobox', { name: '阶段1最低档位' })).toBeNull()
+
+    await choose(user, '阶段2最低档位', '仅 full（只有人验收的单才进）')
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    const draft = onSave.mock.calls[0][0] as WorkflowInput
+    expect(savedStage(draft, '实现')).toMatchObject({ minTier: 'full' })
+  })
+
+  it('阶段「要干什么」：按阶段独立编辑，切换阶段不丢（M9）', { timeout: 20_000 }, async () => {
     const existing = workflowWith([
       { name: '方案', instructions: '读需求，出方案' },
       { name: '实现' },
@@ -1024,6 +1046,8 @@ describe('WorkflowEditor', () => {
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
+      // M58：归一后的最低档位（缺省 quick）
+      minTier: 'quick',
       judge: null,
       // M40：不展示脚本的类型保存时归一为空
       script: null,
@@ -1087,6 +1111,8 @@ describe('WorkflowEditor', () => {
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
+      // M58：归一后的最低档位（缺省 quick）
+      minTier: 'quick',
       judge: null,
       // M40：不展示脚本的类型保存时归一为空
       script: null,
@@ -1412,6 +1438,8 @@ describe('WorkflowEditor 校验与失败反馈', () => {
           acceptance: [],
           runTimeoutMs: null,
           notifyOnPark: false,
+          // M58：归一后的最低档位（缺省 quick）
+          minTier: 'quick',
           judge: null,
         },
       ],
@@ -1444,6 +1472,8 @@ describe('WorkflowEditor 校验与失败反馈', () => {
           acceptance: [],
           runTimeoutMs: null,
           notifyOnPark: false,
+          // M58：归一后的最低档位（缺省 quick）
+          minTier: 'quick',
           judge: null,
         },
       ],

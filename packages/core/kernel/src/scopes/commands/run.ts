@@ -38,6 +38,7 @@ import { cronTaskFacts, eventThreadFacts } from '../rules'
 import { childrenSettledFacts, spawnFacts } from '../spawn'
 import { entryRunFacts } from '../task-effects'
 import { reviewFactsOf } from '../review'
+import { taskTier, tierFloorFromSignals, tierRank } from '../workflow/tier'
 import { blockedTransition, stallSweepFacts } from '../stall'
 
 // M55：硬门收口（补轮预算 / 阶段错误 / 停机卡）在 `scopes/stall.ts`，这里转发保持既有引用面。
@@ -167,6 +168,33 @@ function withLabel(labels: readonly string[], label: string): string[] {
 }
 
 /**
+ * 同阶段连续执行失败次数（M58「执行连败」信号）：从最近一轮往前数，遇到成功 / 取消就停。
+ * 排队中的轮次跳过——它们还没有结论。
+ */
+export function consecutiveRunFails(view: View, taskId: Id, stageId: Id): number {
+  const rows = [...view.runs.values()]
+    .filter((run) => run.taskId === taskId && run.stageId === stageId)
+    .sort((a, b) => a.queueSeq - b.queueSeq)
+  let count = 0
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const status = rows[index].status
+    if (status === 'queued' || status === 'running' || status === 'waiting') continue
+    if (status !== 'failed') break
+    count += 1
+  }
+  return count
+}
+
+/** 本轮 run 派生的子任务数（M58「拆解膨胀」信号）：`spawn[]` 落地成几条任务。 */
+export function spawnedChildren(view: View, runId: Id): number {
+  let count = 0
+  for (const task of view.tasks.values()) {
+    if (task.spawnedByRunId === runId) count += 1
+  }
+  return count
+}
+
+/**
  * 阶段 run 终态 → 阶段流转事实：成功进下一阶段（无下一阶段则完成），失败按
  * `onReject` 打回；闸门阶段（M11）按 `verdict` 分流，预算耗尽后放行并留痕。
  * 打回原地 / 任务已完成 / 阶段无效 / 任务已删时零事实，取消不推进。
@@ -201,7 +229,42 @@ function stageTransitionFacts(
   const event = succeeded
     ? ({ type: 'RUN_SUCCEEDED', runId: run.id, verdict } as const)
     : ({ type: 'RUN_FAILED', runId: run.id } as const)
-  const moved = moveTask(task, event, flow)
+  /**
+   * M58：按可机检信号抬档——**必须在 `moveTask` 之前**。
+   *
+   * 顺序反了的话，回执里声明了受保护路径的这一单已经按旧档解析完出口（跳过了它本该
+   * 进去的闸门），而那恰好是唯一能证明「没搞坏」的检查点。只升不降：算出的下限不高于
+   * 当前档位时不动（降档只有人能发 `task.tier`）。
+   */
+  const raised = tierFloorFromSignals({
+    text: `${task.title}\n${task.description}`,
+    description: task.description,
+    files: run.deliverables?.files ?? [],
+    gateFails: Math.max(0, ...Object.values(task.gateFailsByStage ?? {})),
+    runFails: consecutiveRunFails(view, task.id, current.id),
+    spawnCount: spawnedChildren(view, run.id),
+  })
+  const raising =
+    raised !== null && tierRank(raised.tier) > tierRank(taskTier(task)) ? raised : null
+  const base: Task = raising === null ? task : { ...task, tier: raising.tier }
+  const moved = moveTask(base, event, flow)
+  /** 抬档留痕：一条事实交代「从哪到哪、凭什么」，事后能回答为什么这单变重了 */
+  const tierFacts = (): FactDraft[] =>
+    raising === null
+      ? []
+      : [
+          hostDraft(
+            'task.tier_changed',
+            {
+              task: { ...base, updatedAt: now },
+              from: taskTier(task),
+              to: raising.tier,
+              signal: raising.signal,
+              reason: raising.reason,
+            },
+            now,
+          ),
+        ]
   const next = moved.gateExhausted
     ? { ...moved.task, labels: withLabel(moved.task.labels, GATE_DEGRADED_LABEL) }
     : moved.task
@@ -287,6 +350,7 @@ function stageTransitionFacts(
     const movedStage = settled.currentStageId !== task.currentStageId
     return {
       facts: [
+        ...tierFacts(),
         ...handoffFacts(),
         ...(movedStage
           ? [
@@ -309,6 +373,7 @@ function stageTransitionFacts(
   if (leftStage) {
     return {
       facts: [
+        ...tierFacts(),
         ...handoffFacts(),
         hostDraft(
           'task.moved',
@@ -331,6 +396,7 @@ function stageTransitionFacts(
   const retry = receiptRetryFacts(view, run, current, noConclusion, now, env)
   return {
     facts: [
+      ...tierFacts(),
       ...degradedFacts(),
       ...noConclusionFacts(retry.some((fact) => fact.type === 'run.queued')),
       ...retry,

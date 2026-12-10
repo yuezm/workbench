@@ -141,6 +141,11 @@ interface WorkflowRow {
   id: string
   name: string
   description: string
+  /**
+   * M58：`openDatabase` 在导入之前必补齐这一列（NOT NULL DEFAULT 'quick'），
+   * 所以读到的一定是枚举字符串，不需要再兜 undefined。
+   */
+  default_tier: string
   created_at: string
 }
 
@@ -335,12 +340,16 @@ function readLegacyEntityRows(
 
   const workflows = (
     db
-      .prepare('SELECT id, name, description, created_at FROM workflows ORDER BY created_at, rowid')
+      .prepare(
+        'SELECT id, name, description, default_tier, created_at FROM workflows ORDER BY created_at, rowid',
+      )
       .all() as unknown as WorkflowRow[]
   ).map((row): Workflow => ({
     id: row.id,
     name: row.name,
     description: row.description,
+    // M58：存量没有档位概念，`openDatabase` 已把列补齐成 NOT NULL DEFAULT 'quick'
+    defaultTier: row.default_tier as Workflow['defaultTier'],
     createdAt: row.created_at,
   }))
 
@@ -348,11 +357,11 @@ function readLegacyEntityRows(
   const workflow_stages = (
     db
       .prepare(
-        `SELECT id, workflow_id, name, position, entry_mode, agent_id, exits_json, judge_json
+        `SELECT id, workflow_id, name, position, entry_mode, agent_id, exits_json, judge_json, min_tier
          FROM workflow_stages ORDER BY workflow_id, position`,
       )
       .all() as unknown as Array<
-      StageRow & { exits_json: string | null; judge_json: string | null }
+      StageRow & { exits_json: string | null; judge_json: string | null; min_tier: string }
     >
   ).map((row): WorkflowStage => ({
     id: row.id,
@@ -374,6 +383,8 @@ function readLegacyEntityRows(
     // M21：v2 存量没有阶段内轮次概念——按「不续轮」归一。
     // M26：v2 存量没有阶段超时概念——按「用全局缺省」归一。
     runTimeoutMs: null,
+    // M58：v2 存量没有档位概念；`openDatabase` 已补列（NOT NULL DEFAULT 'quick'）
+    minTier: row.min_tier as WorkflowStage['minTier'],
   }))
 
   const tasks = (

@@ -35,6 +35,7 @@ import type {
   StageExitInput,
   StageInput,
   WorkflowInput,
+  WorkflowTier,
 } from '@workbench/protocol/entities'
 import { withBuiltinStages } from './stage-draft'
 
@@ -103,6 +104,22 @@ function targetIndex(stages: readonly SopStage[], name: string | null | undefine
  * M18：模板只描述「自己添加的阶段」，草稿再由 `withBuiltinStages` 补出四个内置阶段并排成
  * 「待办 → 模板阶段 → 已阻塞 → 已完成 → 已取消」，模板里的下标（含闸门两侧）随之整体重映射。
  */
+/**
+ * 模板阶段的默认最低档位（M58）：按**入口模式**推断，不逐个标注。
+ *
+ * - 闸门阶段 → `standard`：只有 standard 及以上的任务才该走这道闸门；
+ * - 人动手的阶段（`user` / `none`）→ `full`：只有 full 档才停下来等人；
+ * - 其余（agent / script）→ `quick`：快档任务到这里就该跑。
+ *
+ * 模板不设工作流级 `defaultTier`（缺省 `quick`）：入口默认档该由人按自己的仓库调，
+ * 模板替他决定会把「分诊」变成模板作者的判断。
+ */
+function templateTier(stage: SopStage): WorkflowTier {
+  if (stage.gate) return 'standard'
+  if (stage.entryMode === 'user' || stage.entryMode === 'none') return 'full'
+  return 'quick'
+}
+
 export function draftFromTemplate(template: SopTemplate): WorkflowInput {
   const stages = template.stages.map((stage): StageInput => ({
     name: stage.name,
@@ -114,6 +131,7 @@ export function draftFromTemplate(template: SopTemplate): WorkflowInput {
     spawnPolicy: stage.spawnPolicy ?? null,
     instructions: stage.instructions,
     acceptance: stage.acceptance ?? [],
+    minTier: templateTier(stage),
     judge: stage.gate ? { maxFails: stage.gate.maxFails } : null,
   }))
   return {

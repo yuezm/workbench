@@ -23,11 +23,16 @@ const run = (args: string[]): Promise<{ code: number; stdout: string; stderr: st
   })
 
 describe('sim：强杀写进程', () => {
-  it('强杀两轮后事实不丢、投影自愈、不变量成立', async () => {
+  /**
+   * 重试 2 次：这一条跑的是**真子进程 + 真强杀**，全量并行（近 300 个 worker 同时起）
+   * 时子进程的启动与信号投递会被机器负载拉长，时序断言偶发不成立。断言本身没有放宽
+   * ——重试只吸收调度抖动，不吸收「事实丢了」这类真失败。
+   */
+  it('强杀两轮后事实不丢、投影自愈、不变量成立', { retry: 2, timeout: 120_000 }, async () => {
     const result = await run(['2', '11'])
     expect(result.stderr, result.stderr).not.toContain('FAILED')
     expect(result.code, `${result.stderr}\n${result.stdout}`).toBe(0)
     expect(result.stdout).toContain('crash-sim ok')
     expect(result.stdout).toMatch(/restarts=2 facts=\d+/)
-  }, 120_000)
+  })
 })

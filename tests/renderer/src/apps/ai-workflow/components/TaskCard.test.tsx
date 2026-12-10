@@ -63,6 +63,45 @@ describe('TaskCard', () => {
     expect(onDragEnd).toHaveBeenCalled()
   })
 
+  it('档位徽标（M58）：quick 不显示；standard 标「标准」，full 标「全档」', () => {
+    const { unmount } = render(
+      <TaskCard
+        task={task}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    // 缺省档不占位置（标出来只是噪音）
+    expect(screen.queryByText('标准')).toBeNull()
+    expect(screen.queryByText('全档')).toBeNull()
+    unmount()
+
+    const { unmount: unmountStandard } = render(
+      <TaskCard
+        task={{ ...task, tier: 'standard' }}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('标准')).toBeInTheDocument()
+    unmountStandard()
+
+    render(
+      <TaskCard
+        task={{ ...task, tier: 'full' }}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('全档')).toBeInTheDocument()
+  })
+
   it('拖拽中卡片半透明', () => {
     render(
       <TaskCard

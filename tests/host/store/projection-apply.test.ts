@@ -308,6 +308,23 @@ describe('createProjectionWriter：显式行映射', () => {
     })
   })
 
+  it('M58：老行缺档位三列时按 quick 归一（任务 / 阶段 / 工作流各一处）', () => {
+    const db = memory()
+    const writer = createProjectionWriter(db)
+    // 老事实的三种行都没有 M58 的字段：任务 tier / 阶段 minTier / 工作流 defaultTier
+    const legacyWorkflow = { ...sample.workflow(), defaultTier: undefined }
+    const legacyStage = { ...sample.stage(), minTier: undefined } as unknown as WorkflowStage
+    const legacyTask = { ...sample.task(), tier: undefined } as unknown as Task
+    writer.apply({ table: 'workflows', key: 'wf-1', row: legacyWorkflow }, SAMPLE_AT)
+    writer.apply({ table: 'workflow_stages', key: 'st-1', row: legacyStage }, SAMPLE_AT)
+    writer.apply({ table: 'tasks', key: 'tk-1', row: legacyTask }, SAMPLE_AT)
+    expect(db.prepare('SELECT default_tier FROM workflows').get()).toEqual({
+      default_tier: 'quick',
+    })
+    expect(db.prepare('SELECT min_tier FROM workflow_stages').get()).toEqual({ min_tier: 'quick' })
+    expect(db.prepare('SELECT tier FROM tasks').get()).toEqual({ tier: 'quick' })
+  })
+
   it('tasks 新列（M6.5）：thread_id / parent_task_id 整行 upsert，再次写入时随行覆盖', () => {
     const db = memory()
     const writer = createProjectionWriter(db)

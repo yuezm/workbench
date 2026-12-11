@@ -46,7 +46,6 @@ const agentInput: AgentInput = {
   // 执行配置是智能体的：模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量
   model: 'deepseek/deepseek-v4',
   reasoningEffort: 'high',
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: 'D:/repo',
   env: { HTTP_PROXY: 'http://127.0.0.1:7890' },
@@ -520,11 +519,9 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(withInput({ workdir: longText(1001) }))).toBe(
       'input.workdir最长 1000 个字符',
     )
-    // 并发上限：1..8 的整数
-    expect(rejectedMessage(withInput({ maxConcurrent: 0 }))).toBe(
-      'input.maxConcurrent必须在 1 到 8 之间',
-    )
-    expect(rejectedMessage(withInput({ maxConcurrent: 1.5 }))).toBe('input.maxConcurrent必须是整数')
+    // M59：并发上限不再是契约字段——带它也不报错，值原样忽略
+    expect(validateCommand(withInput({ maxConcurrent: 0 }))).toMatchObject({ ok: true })
+    expect(validateCommand(withInput({ maxConcurrent: 9 }))).toMatchObject({ ok: true })
 
     // patch 走同一套校验（修改执行配置的入口在 agent.update）
     expect(
@@ -624,7 +621,6 @@ describe('protocol/validate', () => {
         name: 'r',
         model: 'nomodel',
         reasoningEffort: 7,
-        maxConcurrent: 0,
         permissionMode: 'root',
         workdir: 7,
       },
@@ -636,7 +632,7 @@ describe('protocol/validate', () => {
 
     const updateWithExecutionConfig = cmd('runtime.update', {
       id: 'rt1',
-      patch: { model: 'nomodel', maxConcurrent: 0, permissionMode: 'root', workdir: 7 },
+      patch: { model: 'nomodel', permissionMode: 'root', workdir: 7 },
     })
     expect(validateCommand(updateWithExecutionConfig)).toEqual({
       ok: true,

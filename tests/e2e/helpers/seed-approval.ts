@@ -104,7 +104,6 @@ export async function seedApprovalState(dbPath: string): Promise<ApprovalSeed> {
         name: 'e2e 审批智能体',
         runtimeId: runtime.id,
         permissionMode: 'workspace-write',
-        maxConcurrent: 1,
       },
     }).facts
     const agent = payloadOf<{ agent: Agent }>(agentFacts, 'agent.created', '智能体').agent

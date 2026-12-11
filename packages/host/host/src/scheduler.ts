@@ -95,7 +95,7 @@ export interface SchedulerDeps {
   agents: () => Agent[]
   /** 执行器工厂（装配根注入 main 侧实现） */
   executors: SchedulerExecutors
-  /** 一次 `wake()` 每个运行时最多领多少（缺省 8：并发窗口由内核按智能体把关） */
+  /** 一次 `wake()` 每个运行时最多领多少（缺省 8；每个 run 能否领由内核按窗口判定，窗口恒 1） */
   claimsPerPump?: number
   /** 心跳定时器；默认系统实现 */
   timer?: SchedulerTimer

@@ -95,7 +95,6 @@ function createAgent(
       systemPrompt: options.systemPrompt,
       workdir: options.workdir ?? null,
       permissionMode: 'workspace-write',
-      maxConcurrent: 1,
     },
   }).facts
   return payloadOf<{ agent: Agent }>(facts, 'agent.created', '智能体').agent

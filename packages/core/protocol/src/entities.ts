@@ -73,7 +73,7 @@ export interface RuntimeProbe {
 /**
  * 运行时配置 = **一条连接**：用哪个执行器协议、怎么把 CLI 起来、可选启动参数、是否可用。
  *
- * 执行期的配置（模型、思考强度、并发上限、访问权限、工作目录、环境变量）在智能体上
+ * 执行期的配置（模型、思考强度、访问权限、工作目录、环境变量）在智能体上
  * （见 `Agent`）；执行器插件也据此只从 `Turn` 读执行配置，从 `ExecutorContext.runtime`
  * 只读连接字段。
  */
@@ -127,7 +127,7 @@ export interface DetectedRuntime {
 /**
  * 运行时的动态负载（不落库，按 runs 现算；`runtimes.statuses` 视图与调度器同口径）。
  *
- * 并发上限不在这里：它是智能体的设置，同一个连接上可以挂多个智能体、各有各的窗口。
+ * 没有并发上限：派活窗口恒为 1（智能体一次一条、连接一次一条），这里只给在跑/排队数。
  */
 export interface RuntimeStatus {
   runtimeId: string
@@ -202,8 +202,11 @@ export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
  * 智能体 = 派活目标 + 执行配置。
  *
  * - 连接是运行时的事（`runtimeId` → 命令/profile/参数模板/执行器协议）；
- * - 执行配置是智能体的事：模型、思考强度、并发上限、访问权限、工作目录、环境变量。
+ * - 执行配置是智能体的事：模型、思考强度、访问权限、工作目录、环境变量。
  *   派活时内核据此写 `run.cwd` / `run.access`，激活时宿主据此拼 `Turn`。
+ *
+ * 没有「并发上限」：一个智能体绑一条连接，连接一次只跑一轮（宿主调度器按运行时逐个 pump），
+ * 同一智能体的并发窗口恒为 1，配置不产生任何差别，故不设该字段。
  */
 export interface Agent {
   id: string
@@ -215,8 +218,6 @@ export interface Agent {
   model: string | null
   /** 思考强度；null = 用模型默认 */
   reasoningEffort: string | null
-  /** 并发上限（同一智能体同时执行的任务数） */
-  maxConcurrent: number
   /** 访问权限（沙箱基线）；派活时映射成 `run.access` */
   permissionMode: PermissionMode
   /** 执行工作目录；null = 用项目的文件夹 / 主进程当前目录 */
@@ -233,7 +234,6 @@ export interface AgentInput {
   systemPrompt?: string
   model?: string | null
   reasoningEffort?: string | null
-  maxConcurrent?: number
   permissionMode?: PermissionMode
   workdir?: string | null
   env?: Record<string, string>

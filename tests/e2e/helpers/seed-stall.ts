@@ -103,7 +103,6 @@ export async function seedStallState(dbPath: string): Promise<StallSeed> {
         name: 'e2e 停机智能体',
         runtimeId: runtime.id,
         permissionMode: 'workspace-write',
-        maxConcurrent: 1,
       },
     }).facts
     const agent = payloadOf<{ agent: Agent }>(agentFacts, 'agent.created', '智能体').agent

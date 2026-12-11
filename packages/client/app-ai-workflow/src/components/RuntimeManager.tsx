@@ -25,7 +25,7 @@ interface DialogState {
 
 /**
  * 新建运行时的默认值：执行器与 command/profile 由弹窗从 executors 清单首项 manifest 取；
- * 执行配置（模型 / 并发 / 权限等）在智能体上，这里只有名字。
+ * 执行配置（模型 / 权限等）在智能体上，这里只有名字。
  */
 function newRuntimeInput(): RuntimeInput {
   return { name: '' }

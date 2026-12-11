@@ -188,9 +188,9 @@ export function upgradeLegacyRuntimes(db: DatabaseSync): boolean {
 }
 
 /**
- * M27 智能体补执行配置列（模型 / 思考强度 / 并发 / 权限 / 工作目录 / 环境变量）。
+ * M27 智能体补执行配置列（模型 / 思考强度 / 权限 / 工作目录 / 环境变量；并发上限在 M59 删除）。
  *
- * 只增不改：旧行按默认值归一（模型默认、可写、并发 1、无环境变量）。运行时表上的同名
+ * 只增不改：旧行按默认值归一（模型默认、可写、无工作目录、无环境变量）。运行时表上的同名
  * 旧列不再读写（投影表按新 DDL 指纹自动重建，旧库里多出来的列只是不被 SELECT 到）。
  */
 export function upgradeLegacyAgents(db: DatabaseSync): boolean {

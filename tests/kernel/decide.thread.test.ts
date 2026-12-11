@@ -82,7 +82,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -557,6 +556,8 @@ describe('decide 线程并发闸门', () => {
       id: 'run-blocked',
       status: 'queued',
       queueSeq: 2,
+      // 换一个智能体（窗口恒 1）才能把「挡它的是线程闸门、不是智能体窗口」测出来
+      agentId: 'ag-3',
       leaseId: null,
       attempt: 0,
       startedAt: null,
@@ -567,6 +568,8 @@ describe('decide 线程并发闸门', () => {
       status: 'queued',
       queueSeq: 3,
       threadId: 'th-2',
+      // 换一个智能体：窗口恒 1，同智能体的候选本来就会被智能体窗口挡掉
+      agentId: 'ag-2',
       leaseId: null,
       attempt: 0,
       startedAt: null,
@@ -599,6 +602,8 @@ describe('decide 线程并发闸门', () => {
       id: 'run-b',
       status: 'queued',
       queueSeq: 2,
+      // 换一个智能体才能测到线程闸门：同智能体的窗口恒 1，会先被智能体窗口挡住
+      agentId: 'ag-2',
       leaseId: null,
       attempt: 0,
       startedAt: null,

@@ -161,7 +161,6 @@ describe('重建等价：≥200 条混合命令', () => {
         description: '改过',
         model: 'deepseek/v4',
         reasoningEffort: 'high',
-        maxConcurrent: 3,
         permissionMode: 'danger-full-access',
         workdir: 'C:/work',
         env: { CI: '1' },

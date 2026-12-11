@@ -115,7 +115,6 @@ const agent = (): Agent => ({
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},

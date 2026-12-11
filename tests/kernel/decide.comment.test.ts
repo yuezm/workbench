@@ -72,7 +72,6 @@ const agent: Agent = {
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -320,7 +319,12 @@ describe('kernel/decide task.comment', () => {
     expect(noneStage.facts.map((fact) => fact.type)).toEqual(['task.comment_added'])
 
     const completed = decide(
-      view({ stages: [stage({ id: 'st-done', position: 9, builtin: 'done', entryMode: 'none', agentId: null })], tasks: [task({ currentStageId: 'st-done' })] }),
+      view({
+        stages: [
+          stage({ id: 'st-done', position: 9, builtin: 'done', entryMode: 'none', agentId: null }),
+        ],
+        tasks: [task({ currentStageId: 'st-done' })],
+      }),
       { type: 'task.comment', commandId: 'c2', taskId: 'task-1', text: 'hi', rerun: true },
       NOW,
       env(),

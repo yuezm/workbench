@@ -62,7 +62,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},

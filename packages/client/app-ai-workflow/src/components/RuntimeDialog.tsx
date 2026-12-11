@@ -43,7 +43,7 @@ export interface RuntimeDialogProps {
  * 新建 / 编辑运行时共用的弹窗。
  *
  * 运行时只描述**连接**：用哪个执行器协议、把哪个命令怎么起来。模型、思考强度、
- * 并发、访问权限、工作目录、环境变量都在智能体上配（见 `AgentDialog`），这里不出现。
+ * 访问权限、工作目录、环境变量都在智能体上配（见 `AgentDialog`），这里不出现。
  */
 export function RuntimeDialog({
   runtime = null,
@@ -234,7 +234,7 @@ export function RuntimeDialog({
           </div>
 
           <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
-            模型、并发、权限、目录与环境变量在「智能体」里配；一条连接可被多个智能体复用。
+            模型、权限、目录与环境变量在「智能体」里配；一条连接可被多个智能体复用。
           </p>
 
           {editing && (

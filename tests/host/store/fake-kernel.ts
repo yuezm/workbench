@@ -187,7 +187,6 @@ const createAgent = (
     // M27：执行配置落在智能体上（假内核不校验取值，真内核在 decide 里校验）
     model: input.input.model ?? null,
     reasoningEffort: input.input.reasoningEffort ?? null,
-    maxConcurrent: input.input.maxConcurrent ?? 1,
     permissionMode: input.input.permissionMode ?? 'workspace-write',
     workdir: input.input.workdir ?? null,
     env: input.input.env ?? {},

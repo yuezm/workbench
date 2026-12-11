@@ -51,8 +51,9 @@ status: active
   闸门阶段在结算时归一回`succeeded`（业务结论交给`verdict`），非闸门脚本阶段保持 `failed` 走 `errored`。**两条闸门共用一套证据口径（M41/M42）**：
   执行器按步骤产`checks[]`（`cmd` =步骤标签、`acceptance`=步骤上配的1基验收序号），脚本自报的 `checks` 被实测结果覆盖；退出码 0
   时要求各条`exitCode`全为0并按`acceptance: n` 逐条覆盖验收（证据里有非 0→ `fail`，漏覆盖→没给结论）；退出码 0且没有任何证据时退出码即全部结论。脚本闸门的验收条数不单独设限，
-  但**保存时要求每条验收都有步骤指向它**（漏一条/指向不存在 →`workflow.create/update` reject），否则闸门永远拿不到那条证据。脚本 run 的并发窗口按**连接**（`runtimeId`）算、
-  每连接 1 个，不同连接的脚本互不阻塞。**判定证据随run落库（M49）**：终态run行带`checks`（`runs.checks_json`，逐条`{cmd, exitCode, acceptance}`），
+  但**保存时要求每条验收都有步骤指向它**（漏一条/指向不存在 →`workflow.create/update` reject），否则闸门永远拿不到那条证据。
+  脚本 run 的并发窗口按**连接**（`runtimeId`）算、每连接 1 个，不同连接的脚本互不阻塞（与智能体阶段的窗口同口径）。
+  **判定证据随run落库（M49）**：终态run行带`checks`（`runs.checks_json`，逐条`{cmd, exitCode, acceptance}`），
   任务详情据此显示「哪一步没过、对应哪条验收」；闸门原地停下（判定没给结论、任务没离开本阶段）时额外追加一条`task.comment_added`说明原因——**原因分五档（R4，2026-11-21）**：
   `missing_verdict`（回执里没有 verdict，
   也没有被接收的ask）/`no_checks`（给了pass但零证据）/`checks_not_zero`（pass但证据里有非0）/`uncovered`（第n条验收没被全 0 证据覆盖，
@@ -206,7 +207,7 @@ export interface ThreadRow {
 
 ### 领取
 
-- **规则**：宿主按运行时发起；按 `notBefore` 升序、同序按 `seq` FIFO；每条 run 所属智能体在跑数 < 该智能体的 `maxConcurrent`；`waiting` 不占位
+- **规则**：宿主按运行时发起；按 `notBefore` 升序、同序按 `seq` FIFO；智能体与连接的窗口都恒为 1（同一智能体在跑数 ≥ 1 即跳过它的候选）；`waiting` 不占位
 
 ### 租约
 
@@ -245,7 +246,7 @@ export interface ThreadRow {
 
 ### 并发隔离
 
-- **规则**：按**智能体**隔离：每个智能体有自己的 `maxConcurrent` 窗口；同一连接上的不同智能体互不占位
+- **规则**：智能体一次一条、连接一次一条，两个窗口都恒为 1；同一连接上的不同智能体互不占位（各自的智能体窗口先放行，再排连接）
 
 ### 线程并发
 

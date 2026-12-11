@@ -62,7 +62,6 @@ describe('createProjectionWriter：显式行映射', () => {
     const agent = sample.agent({
       model: 'dsh/模型',
       reasoningEffort: 'high',
-      maxConcurrent: 3,
       permissionMode: 'read-only',
       workdir: 'D:\\Codes\\workbench',
       env: { CI: '1' },
@@ -103,7 +102,7 @@ describe('createProjectionWriter：显式行映射', () => {
       db
         .prepare(
           `SELECT id, name, description, runtime_id, system_prompt, model, reasoning_effort,
-                  max_concurrent, permission_mode, workdir, env_json, created_at
+                  permission_mode, workdir, env_json, created_at
            FROM agents`,
         )
         .get(),
@@ -115,7 +114,6 @@ describe('createProjectionWriter：显式行映射', () => {
       system_prompt: '',
       model: 'dsh/模型',
       reasoning_effort: 'high',
-      max_concurrent: 3,
       permission_mode: 'read-only',
       workdir: 'D:\\Codes\\workbench',
       env_json: JSON.stringify({ CI: '1' }),
@@ -183,7 +181,6 @@ describe('createProjectionWriter：显式行映射', () => {
       ...sample.agent(),
       model: undefined,
       reasoningEffort: undefined,
-      maxConcurrent: undefined,
       permissionMode: undefined,
       workdir: undefined,
       env: undefined,
@@ -192,14 +189,11 @@ describe('createProjectionWriter：显式行映射', () => {
 
     expect(
       db
-        .prepare(
-          'SELECT model, reasoning_effort, max_concurrent, permission_mode, workdir, env_json FROM agents',
-        )
+        .prepare('SELECT model, reasoning_effort, permission_mode, workdir, env_json FROM agents')
         .get(),
     ).toEqual({
       model: null,
       reasoning_effort: null,
-      max_concurrent: 1,
       permission_mode: 'workspace-write',
       workdir: null,
       env_json: '{}',

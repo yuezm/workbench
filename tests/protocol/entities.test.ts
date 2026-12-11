@@ -75,13 +75,13 @@ type Assert<T extends true> = T
  * 实体契约锁（M5：`shared/ai-workflow-api.ts` 已删除，protocol/entities 是唯一真相）。
  * 这里逐项锁定「实体字段与枚举/输入类型的对应关系」，防止字段类型被悄悄放宽。
  *
- * 执行配置归智能体后，模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量都挂在
+ * 执行配置归智能体后，模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量都挂在
  * `Agent` 上（运行时只剩连接字段），所以这几个断言的目标从 `Runtime` 换成 `Agent`。
+ * 并发上限不是执行配置：派活窗口恒为 1，`Agent` 上没有这个字段。
  */
 const contractChecks: [
   Assert<Equal<Agent['model'], string | null>>,
   Assert<Equal<Agent['reasoningEffort'], string | null>>,
-  Assert<Equal<Agent['maxConcurrent'], number>>,
   Assert<Equal<Agent['permissionMode'], PermissionMode>>,
   Assert<Equal<Agent['workdir'], string | null>>,
   Assert<Equal<Agent['env'], Record<string, string>>>,
@@ -121,7 +121,6 @@ const contractChecks: [
   // 环境变量上限是常量（协议层与 UI 共用），不是散落的字面量
   Assert<Equal<(typeof AGENT_ENV_LIMITS)['maxVars'], 32>>,
 ] = [
-  true,
   true,
   true,
   true,
@@ -235,7 +234,6 @@ const sampleAgent = {
   systemPrompt: '',
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -472,7 +470,6 @@ describe('protocol/entities', () => {
       'description',
       'env',
       'id',
-      'maxConcurrent',
       'model',
       'name',
       'permissionMode',
@@ -495,7 +492,7 @@ describe('protocol/entities', () => {
   })
 
   it('实体契约锁：字段与枚举/输入类型对应（类型级断言，M5 起 protocol 是唯一真相）', () => {
-    expect(contractChecks).toHaveLength(39)
+    expect(contractChecks).toHaveLength(38)
     expect(contractChecks.every(Boolean)).toBe(true)
   })
 

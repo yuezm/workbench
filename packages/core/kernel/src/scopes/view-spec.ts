@@ -145,9 +145,9 @@ export function viewSpec(input: Input): ProjectionTable[] {
       return ['cards']
     case 'run.claim':
       // 候选 run 来自 runs 投影；运行时配置（启用 / 执行器键）来自 runtimes；
-      // 并发窗口按**智能体**（`maxConcurrent`）算，必须装 agents；
+      // 并发窗口恒为 1（智能体与连接都是一次一个），不再读智能体；
+      // 切片里的 agents 供 A2 领活前按授权重校验（取该阶段智能体的权限上限）；
       // M6.5：同一线程的并发闸门要读 threads（concurrency 默认 1）
-      // A2：领活前按授权重校验（失败即撤、不领）
       return ['runs', 'runtimes', 'agents', 'threads', 'mandates']
     case 'run.heartbeat':
       // 只校验租约是否匹配，不改其它表

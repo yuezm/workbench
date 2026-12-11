@@ -275,7 +275,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       systemPrompt: '你是实现者',
       model: 'deepseek/v4',
       reasoningEffort: 'high',
-      maxConcurrent: 2,
       permissionMode: 'danger-full-access',
       workdir: 'C:/work',
       env: { DEEPSEEK_API_KEY: 'sk-test' },
@@ -289,7 +288,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       systemPrompt: '',
       model: null,
       reasoningEffort: null,
-      maxConcurrent: 1,
       permissionMode: 'workspace-write',
       workdir: null,
       env: {},
@@ -418,8 +416,8 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
   const insertAgent = db.prepare(
     `INSERT INTO agents
        (id, name, description, runtime_id, system_prompt, model, reasoning_effort,
-        max_concurrent, permission_mode, workdir, env_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        permission_mode, workdir, env_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   for (const agent of agents) {
     insertAgent.run(
@@ -430,7 +428,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       agent.systemPrompt,
       agent.model,
       agent.reasoningEffort,
-      agent.maxConcurrent,
       agent.permissionMode,
       agent.workdir,
       JSON.stringify(agent.env),
@@ -1190,7 +1187,7 @@ function seedLegacyChat(db: DatabaseSync): { conversationId: string; messageIds:
       session_id TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL
-    );
+);
     CREATE TABLE chat_messages (
       id TEXT PRIMARY KEY,
       conversation_id TEXT NOT NULL REFERENCES chat_conversations(id) ON DELETE CASCADE,
@@ -1198,7 +1195,7 @@ function seedLegacyChat(db: DatabaseSync): { conversationId: string; messageIds:
       content TEXT NOT NULL DEFAULT '',
       error TEXT,
       created_at TEXT NOT NULL
-    );
+);
   `)
   db.prepare(
     `INSERT INTO chat_conversations (id,title,agent_id,session_id,created_at,updated_at)
@@ -1378,7 +1375,7 @@ describe('importLegacyIfNeeded：阶段列可空的老库', () => {
             builtin TEXT,
             created_at TEXT NOT NULL,
             UNIQUE (workflow_id, position)
-          );`)
+);`)
       } finally {
         seeded.close()
       }

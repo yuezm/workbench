@@ -121,10 +121,10 @@ export interface AgentDialogProps {
 /**
  * 新建 / 编辑智能体弹窗：身份 + System Prompt + **执行配置**。
  *
- * 执行配置（模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量）是智能体的设置；
+ * 执行配置（模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）是智能体的设置；
  * 运行时只提供连接，所以模型目录按所选运行时向宿主查询（`runtimes.models`）。
  *
- * 校验：名称必填（保存时 trim）、并发是 ≥1 的整数、环境变量逐行合法；提交被拒时错误挂在
+ * 校验：名称必填（保存时 trim）、环境变量逐行合法；提交被拒时错误挂在
  * 对应字段上，父级 reject 的文案留在弹窗底部，输入不丢。
  */
 export function AgentDialog({
@@ -141,7 +141,6 @@ export function AgentDialog({
   const [modelChoice, setModelChoice] = useState(initial.model ?? '')
   const [customModel, setCustomModel] = useState(initial.model ?? '')
   const [reasoningEffort, setReasoningEffort] = useState(initial.reasoningEffort ?? '')
-  const [maxConcurrent, setMaxConcurrent] = useState(String(initial.maxConcurrent ?? 1))
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(
     initial.permissionMode ?? 'workspace-write',
   )
@@ -164,7 +163,6 @@ export function AgentDialog({
   const [nameError, setNameError] = useState<string | null>(null)
   const [runtimeError, setRuntimeError] = useState<string | null>(null)
   const [modelError, setModelError] = useState<string | null>(null)
-  const [concurrentError, setConcurrentError] = useState<string | null>(null)
   const [envError, setEnvError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -266,7 +264,6 @@ export function AgentDialog({
     setNameError(null)
     setRuntimeError(null)
     setModelError(null)
-    setConcurrentError(null)
     setEnvError(null)
 
     // 必填校验放在前端：空值不再静默 return，也不靠内核 reject 兜底
@@ -279,12 +276,6 @@ export function AgentDialog({
     if (runtimeId === '') {
       setRuntimeError('先到「运行时」新建并测试通过。')
       focusControl(ev.currentTarget, '智能体运行时')
-      return
-    }
-    const concurrent = Number(maxConcurrent.trim())
-    if (!Number.isInteger(concurrent) || concurrent < 1) {
-      setConcurrentError('并发上限必须是 ≥1 的整数')
-      focusControl(ev.currentTarget, '智能体并发上限')
       return
     }
     // 模型 id 必须是 provider/model：写错时在这里拦住，别让执行期悄悄退回默认模型
@@ -309,7 +300,6 @@ export function AgentDialog({
         systemPrompt: systemPrompt.trim(),
         model: modelValue === '' ? null : modelValue,
         reasoningEffort: reasoningEffort === '' ? null : reasoningEffort,
-        maxConcurrent: concurrent,
         permissionMode,
         workdir: workdir.trim() === '' ? null : workdir.trim(),
         env: parsed.env,
@@ -486,22 +476,6 @@ export function AgentDialog({
                   </Select>
                 </Field>
 
-                <Field
-                  label="并发上限"
-                  hint="同时执行的任务数，≥1；一个运行时一次只跑一轮"
-                  error={concurrentError}
-                >
-                  <Input
-                    aria-label="智能体并发上限"
-                    type="number"
-                    min={1}
-                    value={maxConcurrent}
-                    onChange={(e) => {
-                      setMaxConcurrent(e.target.value)
-                      setConcurrentError(null)
-                    }}
-                  />
-                </Field>
                 <Field label="访问权限" hint={PERMISSION_HINT}>
                   <Select
                     value={permissionMode}

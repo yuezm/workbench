@@ -94,8 +94,7 @@ export const COMMAND_LIMITS = {
   stages: 50,
   /** 单个阶段最多几条派单（同一触发条件可以扇出到多个工作流） */
   stageHandoffs: 5,
-  maxConcurrent: 8,
-  /** 领取容量上限：与运行时并发上限一致（1–8） */
+  /** 单次领取容量上限（1–8）：每个 run 能否领仍由内核的窗口判定 */
   claimCapacity: 8,
   /** 租约 / 会话 / 幂等键等 id 类字符串 */
   leaseId: 200,
@@ -486,7 +485,7 @@ const checkModelId = (value: unknown, label: string): Check => {
   return null
 }
 
-/** 智能体输入：身份 + 执行配置（模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量）。 */
+/** 智能体输入：身份 + 执行配置（模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）。 */
 const checkAgentInput = (value: unknown, partial: boolean): Check => {
   const input = asRecord(value)
   if (!input) return 'input 必须是对象'
@@ -505,12 +504,6 @@ const checkAgentInput = (value: unknown, partial: boolean): Check => {
     optionalText(input.reasoningEffort, 'input.reasoningEffort', COMMAND_LIMITS.model) ??
     optionalEnum(input.permissionMode, 'input.permissionMode', PERMISSION_MODES) ??
     optionalText(input.workdir, 'input.workdir', COMMAND_LIMITS.workdir) ??
-    optionalIntegerIn(
-      input.maxConcurrent,
-      'input.maxConcurrent',
-      1,
-      COMMAND_LIMITS.maxConcurrent,
-    ) ??
     checkEnv(input.env, 'input.env')
   )
 }

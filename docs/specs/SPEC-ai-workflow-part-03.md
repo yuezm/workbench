@@ -28,16 +28,14 @@ status: active
 - **说明**：执行工作目录；任务有项目时用项目文件夹，其次这里，`null` = 宿主默认目录（`WORKBENCH_WORKDIR` > `~/.workbench`，解析结果见宿主视图
   `runtimes.default-workdir`）
 
-### `maxConcurrent`
-
-- **说明**：同一智能体同时执行的 run 上限（1–8，逐智能体算窗口，超出排队）
-
 ### `env`
 
 - **说明**：追加给子进程的环境变量（键值对象，≤32 项；键必须匹配 `^[A-Za-z_][A-Za-z0-9_]*$`，值 ≤1000 字符）。宿主基线不变，执行器把它铺进 spawn env；权限与会话类变量不被它覆盖
 
-- 契约中 `AgentInput` 的执行配置都可省略：`permissionMode=workspace-write`、`maxConcurrent=1`、`model/reasoningEffort/workdir=null`、
+- 契约中 `AgentInput` 的执行配置都可省略：`permissionMode=workspace-write`、`model/reasoningEffort/workdir=null`、
   `env={}`。
+
+- **没有并发上限（M59）**：智能体一次一条、连接一次一条，窗口恒为 1；M27 时期的 `maxConcurrent` 已删除（配了也不生效），要多并行就多配运行时。
 
 ### 探测与健康
 
@@ -58,10 +56,10 @@ status: active
 
 - `runtimes.create`：先探测，失败抛错且**不落库**；`runtimes.update`：保存后重新探测并落库最新结论（探测失败不抛错）。
 
-- 负载不落库：`runtimes.statuses()` 按 `runs` 现算 `running` / `queued` / `maxConcurrent`（无活跃 run 记 0）。
+- 负载不落库：`runtimes.statuses()` 按 `runs` 现算 `running` / `queued`（无活跃 run 记 0）。
 
 - UI：健康 pill = 可用（`ready`）/ 不可用（`unavailable`）/ 未检测（`lastProbe=null`）；行内展示 CLI 版本、启动头 `dsh --profile <p> --stdio`、路径、
-  负载 `running/maxConcurrent`；「测试」调用 `probe` 并展示耗时与失败原因。
+  负载 `running / queued`；「测试」调用 `probe` 并展示耗时与失败原因。
 
 ### 检测（detect）
 
@@ -210,8 +208,8 @@ export interface DetectedRuntime {
 
 ### 调度
 
-- 领取按运行时逐个进行、一次一个（`claimsPerPump` 缺省 1）：同一运行时上不会有两个 run 并行，多出来的留队列按 `queueSeq` FIFO；不同运行时并行。智能体的 `maxConcurrent`
-  仍是内核侧的窗口上限（防止一个智能体被塞满）。
+- 领取按运行时逐个进行、一次一个（`claimsPerPump` 缺省 1）：同一运行时上不会有两个 run 并行，多出来的留队列按 `queueSeq` FIFO；
+  不同运行时并行。内核侧的智能体窗口同样恒为 1（M59：`maxConcurrent` 已删除，智能体一次一条）。
 
 - 判定阶段（`stage.judge` 非空）的 run 权限由阶段语义决定：`run.access` 至少是 `full`（`kernel/task-effects.ts#runAccessOf`）。理由：验收要求回执给出
   `checks` 的命令与退出码，而 `workspace-write` 在 Claude Code 里是 `acceptEdits`——只能改文件，跑 `pnpm` / `pytest` 仍要审批，无审批面时被自动拒。

@@ -72,7 +72,7 @@ export type Iso = string
  * DDL 默认值只能是 `quick`，而事实里本来也没有档位；重建让三列与老事实的形状对齐，
  * 同时保证升级后老任务的行为逐字不变（`quick` 不过滤任何阶段）。
  */
-export const KERNEL_VERSION = 'M58.0.0'
+export const KERNEL_VERSION = 'M59.0.0'
 
 export type Actor =
   | { kind: 'owner'; via: 'ui' | 'channel' }

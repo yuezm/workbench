@@ -81,7 +81,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   systemPrompt: 'sys',
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -321,10 +320,10 @@ const hostSettle = (
   )
 
 describe('kernel/decide run.claim 领取', () => {
-  it('超并发不领取：窗口 = 智能体 maxConcurrent − 该智能体 running 数', () => {
+  it('窗口恒 1：同一智能体的三条候选，一次 capacity 8 也只领第一条', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 2 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-1', createdAt: '2026-01-01T00:00:01.000Z' }),
@@ -335,14 +334,14 @@ describe('kernel/decide run.claim 领取', () => {
     )
 
     expect(decision.reject).toBeUndefined()
-    expect(claimedIds(decision)).toEqual(['run-1', 'run-2'])
+    expect(claimedIds(decision)).toEqual(['run-1'])
     expect(decision.facts.every((fact) => fact.type === 'run.claimed')).toBe(true)
   })
 
   it('并发窗口按智能体：两个智能体各 1，一次 capacity 8 也只能各领 1', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 1 }), agent({ id: 'ag-2', name: '另一个' })],
+        agents: [agent({}), agent({ id: 'ag-2', name: '另一个' })],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-ag1-a', createdAt: '2026-01-01T00:00:01.000Z' }),
@@ -360,7 +359,7 @@ describe('kernel/decide run.claim 领取', () => {
   it('run 的智能体查不到（脏投影）：按 1 个并发位放行，不永久卡队列', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({
@@ -436,7 +435,7 @@ describe('kernel/decide run.claim 领取', () => {
   it('capacity 小于候选数：只领上界条数（窗口不是唯一约束）', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-1', createdAt: '2026-01-01T00:00:01.000Z' }),
@@ -468,7 +467,7 @@ describe('kernel/decide run.claim 领取', () => {
   it('窗口为 0 时零事实（running 已占满并发位）', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 2 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-a', status: 'running', attempt: 1, leaseId: 'run-a:1' }),
@@ -484,7 +483,7 @@ describe('kernel/decide run.claim 领取', () => {
   it('waiting 不占位：挂起等回答的 run 已释放并发位', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 1 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-waiting', status: 'waiting', attempt: 1, leaseId: null }),
@@ -496,48 +495,83 @@ describe('kernel/decide run.claim 领取', () => {
     expect(claimedIds(decision)).toEqual(['run-queued'])
   })
 
-  it('running 占位、waiting 不占位：窗口只扣 running', () => {
-    const decision = claim(
+  it('running 占满唯一窗口则零领取；waiting 不占位', () => {
+    const busy = claim(
       view({
-        agents: [agent({ maxConcurrent: 2 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-running', status: 'running', attempt: 1, leaseId: 'run-running:1' }),
+          run({ id: 'run-queued-1', createdAt: '2026-01-01T00:00:03.000Z' }),
+        ],
+      }),
+    )
+    // 窗口恒 1：running 已占满，queued 留在队里
+    expect(claimedIds(busy)).toEqual([])
+
+    const waiting = claim(
+      view({
+        agents: [agent({})],
+        runtimes: [runtime()],
+        runs: [
           run({ id: 'run-waiting', status: 'waiting', attempt: 1 }),
           run({ id: 'run-queued-1', createdAt: '2026-01-01T00:00:03.000Z' }),
           run({ id: 'run-queued-2', createdAt: '2026-01-01T00:00:04.000Z' }),
         ],
       }),
     )
-
-    // 窗口 2 − 1 = 1，只领取排最前的 queued
-    expect(claimedIds(decision)).toEqual(['run-queued-1'])
+    // waiting 不占位：窗口空着，先领排最前的一条
+    expect(claimedIds(waiting)).toEqual(['run-queued-1'])
   })
 
   it('FIFO：notBefore 升序，同序按 queueSeq，再按 createdAt + id（存量兜底）', () => {
+    // 每个候选挂一个自己的智能体：窗口恒 1，一次领取仍能看出全局顺序
+    const many = [1, 2, 3, 4, 5, 6].map((n) => agent({ id: `ag-${n}`, name: `智能体${n}` }))
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        agents: many,
         runtimes: [runtime()],
         runs: [
           run({
             id: 'run-late',
             queueSeq: 99,
+            agentId: 'ag-1',
             createdAt: '2026-01-01T00:00:03.000Z',
             notBefore: '2026-11-04T11:59:00.000Z',
           }),
           run({
             id: 'run-early',
             queueSeq: 1,
+            agentId: 'ag-2',
             createdAt: '2026-01-01T00:00:01.000Z',
             notBefore: '2026-11-04T11:59:30.000Z',
           }),
           // 同一 notBefore：queueSeq 优先于 createdAt
-          run({ id: 'run-seq-b', queueSeq: 5, createdAt: '2026-01-01T00:00:01.000Z' }),
-          run({ id: 'run-seq-a', queueSeq: 4, createdAt: '2026-01-01T00:00:09.000Z' }),
+          run({
+            id: 'run-seq-b',
+            queueSeq: 5,
+            agentId: 'ag-3',
+            createdAt: '2026-01-01T00:00:01.000Z',
+          }),
+          run({
+            id: 'run-seq-a',
+            queueSeq: 4,
+            agentId: 'ag-4',
+            createdAt: '2026-01-01T00:00:09.000Z',
+          }),
           // 存量导入行 queueSeq=0：同值再按 createdAt、id 兜底
-          run({ id: 'run-legacy-b', queueSeq: 0, createdAt: '2026-01-01T00:00:03.000Z' }),
-          run({ id: 'run-legacy-a', queueSeq: 0, createdAt: '2026-01-01T00:00:03.000Z' }),
+          run({
+            id: 'run-legacy-b',
+            queueSeq: 0,
+            agentId: 'ag-5',
+            createdAt: '2026-01-01T00:00:03.000Z',
+          }),
+          run({
+            id: 'run-legacy-a',
+            queueSeq: 0,
+            agentId: 'ag-6',
+            createdAt: '2026-01-01T00:00:03.000Z',
+          }),
         ],
       }),
     )
@@ -556,11 +590,11 @@ describe('kernel/decide run.claim 领取', () => {
   it('notBefore 未到不领取；恰好等于 now 可领取', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        agents: [agent({}), agent({ id: 'ag-2', name: '另一个' })],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-immediate' }),
-          run({ id: 'run-due', notBefore: NOW }),
+          run({ id: 'run-due', notBefore: NOW, agentId: 'ag-2' }),
           run({ id: 'run-future', notBefore: FUTURE }),
         ],
       }),
@@ -571,11 +605,8 @@ describe('kernel/decide run.claim 领取', () => {
 
   it('多运行时互不影响：各运行时只领自己的 run，窗口按智能体算', () => {
     const target = view({
-      // 窗口跟着智能体走：同一连接上挂两个智能体，各算各的
-      agents: [
-        agent({ id: 'ag-rt1', maxConcurrent: 1 }),
-        agent({ id: 'ag-rt2', name: '另一个', maxConcurrent: 2 }),
-      ],
+      // 窗口恒 1：同一连接上挂两个智能体，各占各的窗口
+      agents: [agent({ id: 'ag-rt1' }), agent({ id: 'ag-rt2', name: '另一个' })],
       runtimes: [runtime({ id: 'rt-1' }), runtime({ id: 'rt-2', name: '本机 dsh 2' })],
       runs: [
         run({
@@ -613,13 +644,14 @@ describe('kernel/decide run.claim 领取', () => {
     })
 
     expect(claim(target, 'rt-1')).toEqual({ facts: [] })
-    expect(claimedIds(claim(target, 'rt-2'))).toEqual(['run-rt2-1', 'run-rt2-2'])
+    // rt-2 上三条候选都属于 ag-rt2，窗口恒 1，只领排最前的一条
+    expect(claimedIds(claim(target, 'rt-2'))).toEqual(['run-rt2-1'])
   })
 
-  it('capacity 大于窗口时只领取窗口数', () => {
+  it('窗口恒 1：running 占满后 capacity 再大也零领取', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 3 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [
           run({ id: 'run-a', status: 'running', attempt: 1 }),
@@ -630,15 +662,20 @@ describe('kernel/decide run.claim 领取', () => {
       }),
     )
 
-    expect(claimedIds(decision)).toEqual(['run-c'])
+    expect(claimedIds(decision)).toEqual([])
   })
 
   it('leaseId / attempt / leaseUntil / deadlineAt 按租约与超时口径计算', () => {
     const fresh = run({ id: 'run-fresh', attempt: 0 })
-    const retry = run({ id: 'run-retry', attempt: 2, createdAt: '2026-01-01T00:00:02.000Z' })
+    const retry = run({
+      id: 'run-retry',
+      attempt: 2,
+      agentId: 'ag-2',
+      createdAt: '2026-01-01T00:00:02.000Z',
+    })
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        agents: [agent({}), agent({ id: 'ag-2', name: '另一个' })],
         runtimes: [runtime()],
         runs: [fresh, retry],
       }),
@@ -686,18 +723,30 @@ describe('kernel/decide run.claim 领取', () => {
   it('M26：阶段配了 runTimeoutMs 就按阶段算 deadlineAt，没配 / 查不到阶段回落全局', () => {
     const decision = claim(
       view({
-        agents: [agent({ maxConcurrent: 8 })],
+        // 四条候选各挂一个智能体：窗口恒 1，一次领取仍能把四种超时口径一起验掉
+        agents: [1, 2, 3, 4].map((n) => agent({ id: `ag-${n}`, name: `智能体${n}` })),
         runtimes: [runtime()],
         stages: [
           stage({ id: 'st-1', runTimeoutMs: 5_400_000 }),
           stage({ id: 'st-2', runTimeoutMs: null }),
         ],
         runs: [
-          run({ id: 'run-a' }),
-          run({ id: 'run-b', stageId: 'st-2', createdAt: '2026-01-01T00:00:01.000Z' }),
-          run({ id: 'run-c', stageId: 'st-gone', createdAt: '2026-01-01T00:00:02.000Z' }),
+          run({ id: 'run-a', agentId: 'ag-1' }),
+          run({
+            id: 'run-b',
+            agentId: 'ag-2',
+            stageId: 'st-2',
+            createdAt: '2026-01-01T00:00:01.000Z',
+          }),
+          run({
+            id: 'run-c',
+            agentId: 'ag-3',
+            stageId: 'st-gone',
+            createdAt: '2026-01-01T00:00:02.000Z',
+          }),
           run({
             id: 'run-d',
+            agentId: 'ag-4',
             purpose: 'chat',
             stageId: null,
             createdAt: '2026-01-01T00:00:03.000Z',
@@ -1169,7 +1218,7 @@ describe('kernel/decide run.receipt 回执', () => {
     const waiting = (decision.facts[1]?.payload as RunWaitingPayload).run
     const nextClaim = claim(
       view({
-        agents: [agent({ maxConcurrent: 1 })],
+        agents: [agent({})],
         runtimes: [runtime()],
         runs: [waiting, run({ id: 'run-2', createdAt: '2026-01-01T00:00:02.000Z' })],
       }),

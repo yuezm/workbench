@@ -70,7 +70,7 @@ function claimRun(): { runtime: Runtime; runId: string; taskId: string } {
     type: 'agent.create',
     commandId: nextCommandId(),
     // M27：并发窗口在智能体上（保留原来的 1）
-    input: { name: 'coder', runtimeId, systemPrompt: 'sys', maxConcurrent: 1 },
+    input: { name: 'coder', runtimeId, systemPrompt: 'sys' },
   }).facts
   const agentId = (
     agentFacts.find((fact) => fact.type === 'agent.created')?.payload as { agent: Agent }
@@ -445,7 +445,7 @@ describe('reconcile：中断的聊天轮次（T14b）', () => {
     const agentFacts = world.store.dispatch({
       type: 'agent.create',
       commandId: nextCommandId(),
-      input: { name: 'coder', runtimeId, systemPrompt: 'sys', maxConcurrent: 1 },
+      input: { name: 'coder', runtimeId, systemPrompt: 'sys' },
     }).facts
     const agentId = (
       agentFacts.find((fact) => fact.type === 'agent.created')?.payload as {

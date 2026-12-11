@@ -147,7 +147,7 @@ function seedTask(entryMode: 'agent' | 'none' = 'agent'): Seeded {
     type: 'agent.create',
     commandId: nextCommandId(),
     // M27：并发窗口在智能体上（这里是 2，允许取消用例同时压多条 run）
-    input: { name: 'coder', runtimeId, systemPrompt: 'sys', maxConcurrent: 2 },
+    input: { name: 'coder', runtimeId, systemPrompt: 'sys' },
   }).facts
   const agentId = (
     agentFacts.find((fact) => fact.type === 'agent.created')?.payload as { agent: Agent }

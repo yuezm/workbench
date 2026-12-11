@@ -264,19 +264,18 @@ describe('host/commands：命令路由（M5）', () => {
     const created = await router.dispatch({
       commandId: 'c-runtime',
       type: 'runtime.create',
-      // M27：模型 / 权限 / 并发 / 工作目录 / 思考强度不再是运行时字段，校验层也不拦
+      // M27：模型 / 权限 / 工作目录 / 思考强度不再是运行时字段，校验层也不拦
       input: {
         ...runtimeInput,
         permissionMode: 'read-only',
         model: 'deepseek/v4',
         reasoningEffort: 'high',
         workdir: 'C:/work',
-        maxConcurrent: 4,
       },
     } as unknown as Command)
     const runtime = created.value as Runtime
     expect(runtime).toMatchObject({ executorKey: 'dsh', command: 'dsh', enabled: true })
-    for (const key of ['permissionMode', 'model', 'reasoningEffort', 'workdir', 'maxConcurrent']) {
+    for (const key of ['permissionMode', 'model', 'reasoningEffort', 'workdir']) {
       expect(Object.keys(runtime), key).not.toContain(key)
     }
 
@@ -284,11 +283,11 @@ describe('host/commands：命令路由（M5）', () => {
       commandId: 'c-runtime-update',
       type: 'runtime.update',
       id: runtime.id,
-      patch: { permissionMode: 'danger-full-access', maxConcurrent: 2 },
+      patch: { permissionMode: 'danger-full-access' },
     } as unknown as Command)
     const row = store.query('runtimes.all').find((item) => item.id === runtime.id) as Runtime
     expect(updated.value).toMatchObject({ enabled: true })
-    for (const key of ['permissionMode', 'maxConcurrent']) {
+    for (const key of ['permissionMode']) {
       expect(Object.keys(row), key).not.toContain(key)
     }
   })
@@ -302,21 +301,23 @@ describe('host/commands：命令路由（M5）', () => {
     })
     const runtimeId = (runtime.value as Runtime).id
 
-    // 默认值：模型默认、可写、并发 1、无工作目录、无环境变量
+    // 默认值：模型默认、可写、无工作目录、无环境变量
     const created = await router.dispatch({
       commandId: 'c-agent',
       type: 'agent.create',
       input: { name: '助手', runtimeId },
     })
     const agentId = (created.value as { id: string }).id
-    expect(store.query('agents.all').find((item) => item.id === agentId)).toMatchObject({
+    const stored = store.query('agents.all').find((item) => item.id === agentId)
+    expect(stored).toMatchObject({
       model: null,
       reasoningEffort: null,
-      maxConcurrent: 1,
       permissionMode: 'workspace-write',
       workdir: null,
       env: {},
     })
+    // M59：并发上限已删除，落库行与契约上都没有这个字段
+    expect(stored).not.toHaveProperty('maxConcurrent')
 
     // 显式值整行落库（env 走 JSON 列，读回来是对象）
     const updated = await router.dispatch({
@@ -326,7 +327,6 @@ describe('host/commands：命令路由（M5）', () => {
       patch: {
         model: 'deepseek/v4',
         reasoningEffort: 'high',
-        maxConcurrent: 4,
         permissionMode: 'danger-full-access',
         workdir: 'C:/work',
         env: { CI: '1' },
@@ -335,7 +335,6 @@ describe('host/commands：命令路由（M5）', () => {
     expect(updated.value).toMatchObject({
       model: 'deepseek/v4',
       reasoningEffort: 'high',
-      maxConcurrent: 4,
       permissionMode: 'danger-full-access',
       workdir: 'C:/work',
       env: { CI: '1' },
@@ -351,16 +350,6 @@ describe('host/commands：命令路由（M5）', () => {
     ).rejects.toMatchObject({
       code: 'invalid_input',
       message: 'input.permissionMode取值必须是 read-only / workspace-write / danger-full-access',
-    })
-    await expect(
-      router.dispatch({
-        commandId: 'c-agent-bad-concurrency',
-        type: 'agent.create',
-        input: { name: '坏并发', runtimeId, maxConcurrent: 0 },
-      }),
-    ).rejects.toMatchObject({
-      code: 'invalid_input',
-      message: 'input.maxConcurrent必须在 1 到 8 之间',
     })
   })
 

@@ -148,7 +148,6 @@ describe('grantFacts：建任务时授予的范围', () => {
     systemPrompt: '',
     model: null,
     reasoningEffort: null,
-    maxConcurrent: 1,
     permissionMode: 'workspace-write',
     workdir: null,
     env: {},

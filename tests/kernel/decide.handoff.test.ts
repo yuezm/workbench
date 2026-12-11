@@ -107,7 +107,6 @@ const agent = (): Agent => ({
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -243,7 +242,12 @@ const stageInput = (over: Partial<StageInput> = {}): StageInput => ({
 
 describe('kernel/decide 派单——直接完成', () => {
   it('移到「已完成」：先产交接事实（目标工作流建任务），再产 task.moved + task.finished', () => {
-    const decision = decide(view(), command({ type: 'task.move', id: 'task-1', stageId: 'st-a-done' }), NOW, env())
+    const decision = decide(
+      view(),
+      command({ type: 'task.move', id: 'task-1', stageId: 'st-a-done' }),
+      NOW,
+      env(),
+    )
 
     expect(typesOf(decision.facts)).toEqual([
       'task.moved',

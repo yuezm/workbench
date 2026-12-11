@@ -222,15 +222,11 @@ interface Seeded {
  * 「待办」且不会立刻派活。要任务进 agent 阶段起 run 必须显式传 stageId；`stages.first`
  * / `stages.second` 只取自己添加的阶段（`builtin === null`）。
  *
- * M27：`maxConcurrent` 与执行配置都在智能体上（运行时只剩连接），因此第二个参数是
- * `agent.create` 的 input 补丁。
+ * M27：执行配置在智能体上（运行时只剩连接），因此入参是 `agent.create` 的 input 补丁。
  */
-function seed(
-  maxConcurrent = 1,
-  agentPatch: Partial<Omit<AgentInput, 'name' | 'runtimeId'>> = {},
-): Seeded {
+function seed(agentPatch: Partial<Omit<AgentInput, 'name' | 'runtimeId'>> = {}): Seeded {
   const runtime = createRuntime({ name: 'rt-' + commandSeq })
-  const agent = createAgent(runtime.id, 'sys', { maxConcurrent, ...agentPatch })
+  const agent = createAgent(runtime.id, 'sys', agentPatch)
   const workflowFacts = world.store.dispatch({
     type: 'workflow.create',
     commandId: nextCommandId(),
@@ -611,10 +607,10 @@ describe('createScheduler：执行一轮', () => {
 })
 
 describe('createScheduler：领取与并发', () => {
-  // M27：并发窗口由内核按**智能体**的 maxConcurrent 逐条把关（不再读运行时的 maxConcurrent），
-  // 调度器一次 pump 只给 capacity 上界，领取与否由内核判定。
-  it('同一智能体按 maxConcurrent 限流，完成后自动领取下一条', async () => {
-    const seeded = seed(1)
+  // 并发窗口恒为 1（智能体一次一条、连接一次一条）：调度器一次 pump 只给 capacity 上界，
+  // 领取与否由内核判定，智能体上已没有可配的并发上限。
+  it('同一智能体的两个任务串行：一条跑完才领下一条', async () => {
+    const seeded = seed()
     const secondFacts = world.store.dispatch({
       type: 'task.create',
       commandId: nextCommandId(),
@@ -662,8 +658,8 @@ describe('createScheduler：领取与并发', () => {
     expect(runStatuses(secondTaskId)).toEqual(['succeeded'])
   })
 
-  it('同一智能体 maxConcurrent=2 且注入 claimsPerPump=2：一次领取把两条都放出去', async () => {
-    const seeded = seed(2)
+  it('claimsPerPump=2 也只领一条：同一智能体的窗口恒为 1', async () => {
+    const seeded = seed()
     const secondFacts = world.store.dispatch({
       type: 'task.create',
       commandId: nextCommandId(),
@@ -695,14 +691,18 @@ describe('createScheduler：领取与并发', () => {
     )
 
     scheduler.wake()
-    // 窗口按智能体算：两条候选都属于同一个 maxConcurrent=2 的智能体，注入 2 时一起领走
-    await vi.waitFor(() => expect(releases.size).toBe(2))
-    expect(peak).toBe(2)
+    // 窗口恒 1：两条候选都属于同一个智能体，注入了 2 也只能先领一条
+    await vi.waitFor(() => expect(releases.size).toBe(1))
+    expect(peak).toBe(1)
     expect(runStatuses(seeded.task.id)).toEqual(['running'])
-    expect(runStatuses(secondTaskId)).toEqual(['running'])
+    expect(runStatuses(secondTaskId)).toEqual(['queued'])
 
-    for (const gate of releases.values()) gate.resolve()
+    const firstRunId = [...releases.keys()][0] as string
+    releases.get(firstRunId)?.resolve()
+    await vi.waitFor(() => expect(releases.size).toBe(2))
+    for (const gate of [...releases.values()].slice(1)) gate.resolve()
     await scheduler.idle()
+    expect(peak).toBe(1)
     expect(runStatuses(seeded.task.id)).toEqual(['succeeded'])
     expect(runStatuses(secondTaskId)).toEqual(['succeeded'])
   })
@@ -770,8 +770,8 @@ describe('createScheduler：领取与并发', () => {
   })
 
   it('不同运行时并行执行', async () => {
-    const first = seed(1)
-    const second = seed(1)
+    const first = seed()
+    const second = seed()
     const releases = new Map<string, Deferred>()
     let peak = 0
     let active = 0
@@ -917,7 +917,7 @@ describe('createScheduler：领取与并发', () => {
 describe('createScheduler：阶段链', () => {
   it('链式阶段：成功后自动进入下一 agent 阶段并跑完', async () => {
     const runtime = createRuntime({ name: 'chain' })
-    const agent = createAgent(runtime.id, 'sys', { maxConcurrent: 1 })
+    const agent = createAgent(runtime.id, 'sys', {})
     const workflowFacts = world.store.dispatch({
       type: 'workflow.create',
       commandId: nextCommandId(),
@@ -1008,7 +1008,7 @@ describe('createScheduler：诊断', () => {
 
 describe('createScheduler：Turn 与旁路会话', () => {
   it('Turn 取智能体配置的模型/思考强度/环境变量；io.session 的会话兜底回执', async () => {
-    const seeded = seed(1, {
+    const seeded = seed({
       model: 'provider/x',
       reasoningEffort: 'high',
       workdir: 'C:/work',
@@ -1047,7 +1047,7 @@ describe('createScheduler：Turn 与旁路会话', () => {
   })
 
   it('心跳带上 io.session 上报的会话 id：租约被回收后重排能续接（M48）', async () => {
-    const seeded = seed(1)
+    const seeded = seed()
     const timer = fakeTimer()
     const gate = deferred()
     const scheduler = makeScheduler(
@@ -1073,7 +1073,7 @@ describe('createScheduler：Turn 与旁路会话', () => {
   it('模型 id 里的 %2F 必须解码：`magpie/auto%2F…` 发给运行时的是 provider + 模型名', async () => {
     // dsh `--list-models` 的 id 形如 `magpie/auto%2Fdeepseek-v4.1-flash`（模型名里的斜杠编码成 %2F）。
     // 不解码就原样发出去，pi-ai 会回 `provider "magpie" has no configured model "auto%2F…"`。
-    seed(1, { model: 'magpie/auto%2Fdeepseek-v4.1-flash' })
+    seed({ model: 'magpie/auto%2Fdeepseek-v4.1-flash' })
     let captured: Turn | null = null
     const scheduler = makeScheduler(
       portOf((turn) => {
@@ -1092,7 +1092,7 @@ describe('createScheduler：Turn 与旁路会话', () => {
   })
 
   it('wake 重入：领取过程中再次 wake 只合并在下一轮，不重复执行', async () => {
-    const seeded = seed(1)
+    const seeded = seed()
     const box: { current?: Scheduler } = {}
     let reentered = false
     const execute = vi.fn((turn: Turn) => receiptOf(turn))

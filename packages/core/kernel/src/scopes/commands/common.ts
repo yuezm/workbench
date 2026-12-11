@@ -46,7 +46,7 @@ export const HOST_CANCEL: Actor = { kind: 'host', via: 'cancel' }
 /** 通道投递回写：通道 hub 回报 `card.delivered` / `card.delivery_failed`（D9）。 */
 export const HOST_CHANNEL: Actor = { kind: 'host', via: 'channel' }
 
-/** 并发上限：至少 1，最多 8（本地单机没必要更多）。 */
+/** 单次领取容量：至少 1，最多 8（本地单机没必要更多）。 */
 export const CONCURRENCY_FLOOR = 1
 export const CONCURRENCY_CAP = 8
 
@@ -60,13 +60,6 @@ const PERMISSION_MODES: readonly PermissionMode[] = [
 /** 权限模式归一：不认识的值返回 null，由调用方拒绝。 */
 export function permissionModeOf(value: string): PermissionMode | null {
   return (PERMISSION_MODES as readonly string[]).includes(value) ? (value as PermissionMode) : null
-}
-
-/** 并发上限归一：未给沿用 fallback；非正整数返回 null（交给调用方拒绝）；超过上限按上限。 */
-export function normalizeConcurrency(value: number | undefined, fallback: number): number | null {
-  if (value === undefined) return fallback
-  if (!Number.isInteger(value) || value < CONCURRENCY_FLOOR) return null
-  return Math.min(value, CONCURRENCY_CAP)
 }
 
 /** 智能体环境变量归一：只收字符串值（形状与上限由 `protocol/validate` 把关）。 */

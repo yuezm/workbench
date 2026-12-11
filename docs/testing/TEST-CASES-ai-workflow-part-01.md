@@ -67,7 +67,7 @@ status: active
 
 ### TC-AIW-008
 
-- **SPEC 规则**：scheduler：run.claim 领取 FIFO/运行时并发窗口、心跳续租、成功推进、失败退回、取消不推进阶段、超时/退避/abandoned、租约过期回收
+- **SPEC 规则**：scheduler：run.claim 领取 FIFO/窗口恒 1、心跳续租、成功推进、失败退回、取消不推进阶段、超时/退避/abandoned、租约过期回收
 
 - **层级**：单元
 
@@ -200,7 +200,7 @@ status: active
 
 ### TC-AIW-028
 
-- **SPEC 规则**：RuntimeDialog：命令/profile/权限模式/模型/推理强度/工作目录/并发/启用字段，模型下拉与手填，校验失败留在弹窗
+- **SPEC 规则**：RuntimeDialog：命令/profile/启用字段（执行配置已归智能体），校验失败留在弹窗
 
 - **层级**：单元
 

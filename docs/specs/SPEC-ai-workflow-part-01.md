@@ -14,7 +14,7 @@ status: active
 - 配置**运行时**：运行时 = 一条连接（执行器插件 + 启动命令 + profile + 参数模板 + 启用开关）；内置执行器插件 `dsh`、`claude`（Claude Code）、`hermes`（Hermes
   Agent / ACP）与 `command`，其余（codex 等）后续按「插件目录 + registry 一行」接入，不改内核与宿主。
 - **识别**已安装的运行时：运行时配置页扫描本机 PATH，自动列出已安装的 agent CLI，点「使用」打开新建表单并把名称与命令预填进去（不自动建记录，profile 等仍由用户确认）。
-- 配置**智能体**：名称、描述、绑定运行时（连接）、能力（System Prompt）与**执行配置**（模型、思考强度、并发上限、访问权限、工作目录、环境变量）。
+- 配置**智能体**：名称、描述、绑定运行时（连接）、能力（System Prompt）与**执行配置**（模型、思考强度、访问权限、工作目录、环境变量）。
 - 配置**工作流**：一条有序的**阶段**序列；每个阶段可设【类型】与**出口表**（M32：每个触发条件一条主去向——进入指定阶段 / 停在这里等人 / 结束并归档）；类型选「智能体闸门」时改设【验收条目】【放行护栏】+ 通过时
   / 未通过时两行出口（M34：验收条目只能配在闸门阶段，配在执行阶段内核整份拒收）；另可配**派单**（M29：离开本阶段时在另一个工作流建一张工单）。**每个工作流恒有四个系统内置阶段**（M18：待办 / 已阻塞 / 已完成/
   已取消，名称、类别、位置锁定，其余字段照常可改；已完成 / 已取消不允许交接），自己添加的阶段插在「待办」之后、「已阻塞」之前。阶段详情按类型收敛字段：**不交接**与**交给用户**只留【名称】【类型】，其余字段（智能体
@@ -150,10 +150,10 @@ Check:    pnpm verify:all      # 全闸门 + E2E（提交前必过）
 
 ### `agents`
 
-- **关键字段**：id, name, description, runtime_id → runtimes, system_prompt, model, reasoning_effort, max_concurrent,
+- **关键字段**：id, name, description, runtime_id → runtimes, system_prompt, model, reasoning_effort,
   permission_mode, workdir, env_json, created_at
 - **说明**：智能体 = 连接 + 执行配置；`env_json` 存 `Record<string,string>`（默认 `'{}'`）；`permission_mode` 有
-  CHECK（三档）;`max_concurrent` 默认 1
+  CHECK（三档）。没有并发上限列（M59）：派活窗口恒为 1，旧库残留的 `max_concurrent` 不再读写、重建后消失
 
 ### `workflows`
 
@@ -219,7 +219,8 @@ Check:    pnpm verify:all      # 全闸门 + E2E（提交前必过）
 
 **迁移（v1 → v2，`user_version` 1 → 2）：** 按 SQLite 12-step 重建 `runtimes` / `runs` / `chat_conversations`（v2 删掉了 v1 的
 `kind` / `args_template` / `prompt_mode`，且新列带 CHECK），新增 `run_events`，最后写 `PRAGMA user_version = 2`。**已有数据保留**：旧运行时按v2
-默认值补齐（`protocol_family=dsh`、`profile=multica`、`permission_mode=workspace-write`、`max_concurrent=1`；
+默认值补齐（`protocol_family=dsh`、`profile=multica`、`permission_mode=workspace-write`、`max_concurrent=1`——当时这三项都在运行时上，
+M27 搬去智能体、M59 删掉并发上限；
 其中`protocol_family` 是旧字段，仅迁移归一用，M3 起由 `executor_key` 取代），旧 run
 的`runtime_id`/`session_id`/`usage_json`/`duration_ms`为NULL、`error` 非空的失败 run 归 `exit_nonzero`，旧对话 `session_id` 为 NULL。
 迁移期间临时关闭外键，失败回滚。不做 v1 兼容读取。**M2 升级：** 旧`runs`表缺调度列时首启一次性物理重建；v2

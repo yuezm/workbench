@@ -124,7 +124,6 @@ function holdModelsQuery(): {
 const DEFAULT_EXECUTION = {
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -487,7 +486,6 @@ describe('AgentDialog', () => {
           runtimeId: 'r1',
           model: model.id,
           reasoningEffort: 'high',
-          maxConcurrent: 3,
         }}
         onSubmit={onSubmit}
         onCancel={vi.fn()}
@@ -512,7 +510,6 @@ describe('AgentDialog', () => {
     expect(onSubmit.mock.calls[0][0]).toMatchObject({
       model: 'deepseek/chat',
       reasoningEffort: 'high',
-      maxConcurrent: 3,
     })
   })
 
@@ -705,7 +702,7 @@ describe('AgentDialog', () => {
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
-  it('并发上限非法：给文案并聚焦，不静默回落成 1', async () => {
+  it('工作目录提交前去掉首尾空白；表单没有并发上限字段（M59 删除）', async () => {
     setup()
     const onSubmit = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
@@ -718,31 +715,30 @@ describe('AgentDialog', () => {
       />,
     )
 
+    // 窗口恒 1：并发上限不再有输入、也不再有标签
+    expect(screen.queryByLabelText('智能体并发上限')).not.toBeInTheDocument()
+    expect(screen.queryByText('并发上限')).not.toBeInTheDocument()
+    expect(screen.queryByText(/同时执行的任务数/)).not.toBeInTheDocument()
+
     await user.type(screen.getByLabelText('智能体名称'), 'x')
     await user.type(screen.getByLabelText('智能体工作目录'), ' D:/work ')
-
-    const concurrent = screen.getByLabelText('智能体并发上限')
-    await user.clear(concurrent)
-    await user.type(concurrent, '0')
     await user.click(screen.getByRole('button', { name: '添加' }))
 
-    // 0 不再被悄悄改成 1：就地报错、聚焦该字段、不调父级
-    expect(await screen.findByText('并发上限必须是 ≥1 的整数')).toBeInTheDocument()
-    expect(concurrent).toHaveFocus()
-    expect(onSubmit).not.toHaveBeenCalled()
-
-    // 小数同样非法（不是正整数）
-    await user.clear(concurrent)
-    await user.type(concurrent, '1.5')
-    await user.click(screen.getByRole('button', { name: '添加' }))
-    expect(screen.getByText('并发上限必须是 ≥1 的整数')).toBeInTheDocument()
-    expect(onSubmit).not.toHaveBeenCalled()
-
-    await user.clear(concurrent)
-    await user.type(concurrent, '2')
-    await user.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ maxConcurrent: 2, workdir: 'D:/work' })
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ workdir: 'D:/work' })
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('maxConcurrent')
+    // 提交载荷的键集合 = 契约字段集合（多一个字段就红）
+    expect(Object.keys(onSubmit.mock.calls[0][0]).sort()).toEqual([
+      'description',
+      'env',
+      'model',
+      'name',
+      'permissionMode',
+      'reasoningEffort',
+      'runtimeId',
+      'systemPrompt',
+      'workdir',
+    ])
   })
 
   it('完全访问未勾确认：按钮禁用并写明「为什么点不动」', async () => {

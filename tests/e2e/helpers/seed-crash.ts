@@ -100,7 +100,6 @@ export async function seedCrashState(dbPath: string): Promise<CrashSeed> {
         name: 'e2e 智能体',
         runtimeId: runtime.id,
         permissionMode: 'workspace-write',
-        maxConcurrent: 1,
       },
     }).facts
     const agent = (

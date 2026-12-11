@@ -1237,7 +1237,7 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
   }
 }
 
-/** M5：`runtimes.statuses` = 全部运行时 + 实时负载。并发上限在智能体上，这里只给在跑/排队数。 */
+/** M5：`runtimes.statuses` = 全部运行时 + 实时负载。没有并发上限（窗口恒 1），这里只给在跑/排队数。 */
 const readRuntimeStatuses = (db: DatabaseSync): RuntimeStatus[] => {
   const workloads = new Map(readRuntimeWorkloads(db).map((item) => [item.runtimeId, item]))
   return readRuntimes(db).map((runtime) => ({

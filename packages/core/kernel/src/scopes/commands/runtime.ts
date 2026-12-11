@@ -2,7 +2,7 @@
  * 运行时 / 项目命令（R2 从 `decide.ts` 拆出，行为不变）。
  *
  * 运行时只描述**连接**：执行器键、命令、profile、参数模板、启停。执行期配置
- * （模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量）属于智能体，见 `agent.ts`。
+ * （模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）属于智能体，见 `agent.ts`。
  */
 import type { Agent, Project, Runtime, Task } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'

@@ -22,7 +22,7 @@ export const SCHEMA_VERSION = 2
 /**
  * `runtimes` 投影：只描述**连接**（执行器键、命令、profile、参数模板、启停、最近探测）。
  *
- * 执行配置（模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量）在 `agents` 上。
+ * 执行配置（模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）在 `agents` 上。
  */
 const runtimesTable = (name = 'runtimes'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
@@ -41,8 +41,10 @@ CREATE TABLE IF NOT EXISTS ${name} (
  * `agents` 投影：派活目标 + 执行配置。
  *
  * - `runtime_id` 是连接（`ON DELETE RESTRICT`：被引用的运行时删不掉）；
- * - 执行配置列（`model` / `reasoning_effort` / `max_concurrent` / `permission_mode` /
- *   `workdir` / `env_json`）由 `agent.*` 事实整行携带；`env_json` 存 `Record<string,string>`。
+ * - 执行配置列（`model` / `reasoning_effort` / `permission_mode` / `workdir` / `env_json`）
+ *   由 `agent.*` 事实整行携带；`env_json` 存 `Record<string,string>`。
+ * - 没有并发上限列：派活的并发窗口恒为 1（智能体一次一条、连接一次一条），
+ *   旧库里残留的 `max_concurrent` 列不再读写，投影按 DDL 指纹重建后自然消失。
  */
 const agentsTable = (name = 'agents'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
@@ -53,7 +55,6 @@ CREATE TABLE IF NOT EXISTS ${name} (
   system_prompt TEXT NOT NULL DEFAULT '',
   model TEXT,
   reasoning_effort TEXT,
-  max_concurrent INTEGER NOT NULL DEFAULT 1,
   permission_mode TEXT NOT NULL DEFAULT 'workspace-write'
     CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access')),
   workdir TEXT,
@@ -736,14 +737,16 @@ export const RUNTIMES_M3_ADDED_COLUMNS = ['executor_key', 'args_template'] as co
 /**
  * M27 给 `agents` 新增的列（执行配置从运行时搬到智能体）：缺任一列即一次性补齐。
  *
- * 运行时表同时**去掉**这六列对应的旧列（模型 / 思考强度 / 并发 / 权限 / 工作目录）：
+ * 运行时表同时**去掉**这六列对应的旧列（模型 / 思考强度 / 权限 / 工作目录）：
  * 投影表由事实重建，指纹随 DDL 变化自动重算；旧库里多出来的列不再读写。
  * 清单与 `agentsTable()` 的 DDL 保持同步（新增列必须同时改这里）。
+ *
+ * 并发上限（`max_concurrent`）已随「窗口恒为 1」删除：M27 补列时不再加它，
+ * 老库里已经存在的这一列不再读写，重建后消失。
  */
 export const AGENTS_M27_ADDED_COLUMNS = [
   'model',
   'reasoning_effort',
-  'max_concurrent',
   'permission_mode',
   'workdir',
   'env_json',
@@ -755,7 +758,6 @@ export const AGENTS_M27_ADD_COLUMN_SQL: Readonly<
 > = {
   model: 'ALTER TABLE agents ADD COLUMN model TEXT',
   reasoning_effort: 'ALTER TABLE agents ADD COLUMN reasoning_effort TEXT',
-  max_concurrent: 'ALTER TABLE agents ADD COLUMN max_concurrent INTEGER NOT NULL DEFAULT 1',
   permission_mode:
     "ALTER TABLE agents ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'workspace-write' CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access'))",
   workdir: 'ALTER TABLE agents ADD COLUMN workdir TEXT',

@@ -222,7 +222,7 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
   ],
   'card.answer': ['runs', 'cards'],
   'card.resolve': ['cards'],
-  // 并发窗口按智能体（`maxConcurrent`）算，领取必须装 agents
+  // 并发窗口恒 1（不读智能体）；agents 供领活前的 A2 授权重校验
   'run.claim': ['runs', 'runtimes', 'agents', 'threads', 'mandates'],
   'run.heartbeat': ['runs'],
   'run.receipt': [

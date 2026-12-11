@@ -51,8 +51,12 @@ export function claimCandidates(view: View, runtimeId: Id, now: Iso): RunRow[] {
 }
 
 /**
- * 本次实际领取的 run：并发窗口按**执行目标**算——每个智能体最多
- * `agent.maxConcurrent - 该智能体 running 数`，一次领取总量不超过 `capacity`。
+ * 本次实际领取的 run：并发窗口按**执行目标**算，两者都恒为 1——每个智能体最多一条，
+ * 一次领取总量不超过 `capacity`。
+ *
+ * 为什么智能体窗口恒为 1（不再有可配的 `maxConcurrent`）：一个智能体绑一条运行时连接，
+ * 而宿主调度器按运行时逐个 pump、一次只领一个，所以同一智能体的候选本来就串行；
+ * 「并发上限」这个配置项改变不了任何行为，是双重保险里从不触发的那一道。
  *
  * M42：脚本 run（`agentId=null`）的窗口按**连接**（`runtimeId`）算、每个连接 1 个。
  * 原来它们和「找不到智能体的脏行」共用 `null` 这个键，等于**全系统脚本共用一个窗口**：
@@ -85,12 +89,11 @@ export function pickClaims(view: View, runtime: Runtime, capacity: number, now: 
   const picked: RunRow[] = []
   for (const run of claimCandidates(view, runtime.id, now)) {
     if (picked.length >= capacity) break
-    // 执行目标窗口：智能体按 maxConcurrent，脚本 / 脏行（agentId=null）按连接固定 1 个
+    // 执行目标窗口：智能体与脚本 / 脏行（agentId=null）都是一次一个
     const withinWindow =
       run.agentId === null
         ? (runningByConnection.get(run.runtimeId) ?? 0) < 1
-        : (runningByAgent.get(run.agentId) ?? 0) <
-          (view.agents.get(run.agentId)?.maxConcurrent ?? 1)
+        : (runningByAgent.get(run.agentId) ?? 0) < 1
     if (!withinWindow) continue
     // 线程闸门：同一个线程同时只跑 `thread.concurrency` 条（缺省 1）
     const threadId = run.threadId

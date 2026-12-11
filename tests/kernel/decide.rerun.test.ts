@@ -74,7 +74,6 @@ const agent: Agent = {
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
-  maxConcurrent: 2,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -265,7 +264,10 @@ describe('kernel/decide task.rerun', () => {
   it('已完成的任务 → conflict；执行中 → conflict（先停止再重排）', () => {
     const completed = rerun(
       view({
-        stages: [stage(), stage({ id: 'st-done', position: 9, builtin: 'done', entryMode: 'none', agentId: null })],
+        stages: [
+          stage(),
+          stage({ id: 'st-done', position: 9, builtin: 'done', entryMode: 'none', agentId: null }),
+        ],
         tasks: [task({ currentStageId: 'st-done' })],
       }),
     )
@@ -406,7 +408,16 @@ describe('kernel/decide task.reask', () => {
     expect(
       reask(
         view({
-          stages: [gateStage(), stage({ id: 'st-done', position: 9, builtin: 'done', entryMode: 'none', agentId: null })],
+          stages: [
+            gateStage(),
+            stage({
+              id: 'st-done',
+              position: 9,
+              builtin: 'done',
+              entryMode: 'none',
+              agentId: null,
+            }),
+          ],
           tasks: [task({ currentStageId: 'st-done' })],
         }),
       ).reject?.code,

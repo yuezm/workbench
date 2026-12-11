@@ -99,13 +99,12 @@ const normalizeRuntime = (runtime: LegacyRuntime): Runtime => ({
 
 /**
  * 规整智能体行的执行配置：M27 之前的事实只有身份与系统提示词（执行配置放在运行时上），
- * 这里按「模型默认 / 可写 / 并发 1 / 无工作目录 / 无环境变量」归一，重建与增量同口径。
+ * 这里按「模型默认 / 可写 / 无工作目录 / 无环境变量」归一，重建与增量同口径。
  */
 const normalizeAgent = (agent: Agent): Agent => ({
   ...agent,
   model: agent.model ?? null,
   reasoningEffort: agent.reasoningEffort ?? null,
-  maxConcurrent: agent.maxConcurrent ?? 1,
   permissionMode: agent.permissionMode ?? 'workspace-write',
   workdir: agent.workdir ?? null,
   env: agent.env ?? {},

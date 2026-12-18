@@ -208,7 +208,7 @@ status: active
 
 ### TC-AIW-029
 
-- **SPEC 规则**：TaskActivity：运行与反馈混排、事件流渲染（text/thinking/tool 折叠）、随 `run.events` 失效重取、errorCode 文案、用量/退出码/耗时
+- **SPEC 规则**：TaskActivity：运行与反馈混排（同毫秒反馈在运行前）、事件流渲染（text/thinking/tool 折叠）、随 `run.events` 失效重取、errorCode 文案、用量/退出码/耗时
 
 - **层级**：单元
 

@@ -388,10 +388,19 @@ function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
   )
 }
 
-/** 活动流条目：运行与反馈按时间同序排列（同毫秒按 id，稳定可测） */
+/**
+ * 活动流条目：运行与反馈按时间同序排列。
+ *
+ * 同毫秒时反馈在前、运行在后——`task.move` 的人工跳转留痕与它触发的 run、`task.comment{rerun}`
+ * 的反馈与它接上的 run 都共用同一个 now，反馈是这一轮的起因，不能交给随机 id 决定先后；
+ * 同类的同毫秒条目再按 id 稳定可测。
+ */
 type ActivityItem =
   | { kind: 'run'; at: string; id: string; run: Run; turn: number }
   | { kind: 'comment'; at: string; id: string; comment: TaskComment }
+
+/** 同毫秒时的类别次序：反馈在前（起因），运行在后（结果） */
+const ACTIVITY_KIND_RANK: Record<ActivityItem['kind'], number> = { comment: 0, run: 1 }
 
 /** 同任务内 run 的轮次（1 基）：按 createdAt、同毫秒按 id 排，与活动流顺序一致 */
 function sortRuns(runs: readonly Run[]): Run[] {
@@ -416,7 +425,12 @@ function mergeActivity(runs: readonly Run[], comments: readonly TaskComment[]): 
       comment,
     })),
   ]
-  return items.sort((a, b) => a.at.localeCompare(b.at) || a.id.localeCompare(b.id))
+  return items.sort(
+    (a, b) =>
+      a.at.localeCompare(b.at) ||
+      ACTIVITY_KIND_RANK[a.kind] - ACTIVITY_KIND_RANK[b.kind] ||
+      a.id.localeCompare(b.id),
+  )
 }
 
 export interface TaskActivityProps {

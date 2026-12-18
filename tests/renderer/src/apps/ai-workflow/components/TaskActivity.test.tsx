@@ -522,7 +522,30 @@ describe('TaskActivity', () => {
     expect(items[1]).toHaveTextContent('我改好了')
   })
 
-  it('运行与反馈按 createdAt 混排（同毫秒按 id），空的日期字段不参与排序', () => {
+  it('同毫秒：反馈排在运行前（人工跳转留痕列在它触发的修复第 1 轮之前）', () => {
+    // task.move 的留痕评论与它触发的第 1 轮 run 共用同一个 now；这串 id 恰好让旧实现
+    // 按 id 兜底时把运行排到了反馈前面。
+    const comment = makeComment({
+      id: 'd06e2442-0f4e-4ad5-817b-702f6a45e67f',
+      author: 'agent',
+      text: '人工跳转：「待办」→「修复」（自然去向：实现）。',
+      createdAt: '2026-12-18T11:47:23.701Z',
+    })
+    const run = makeRun({
+      id: '5f23b8f6-f2ff-4367-9989-9b39589c3fa8',
+      createdAt: '2026-12-18T11:47:23.701Z',
+      output: '第 1 轮产出',
+    })
+    kernel.setView('run.events', { runId: run.id }, [])
+    render(<TaskActivity runs={[run]} comments={[comment]} stages={stages} />)
+
+    const list = screen.getByRole('list', { name: '上下文' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items[0]).toHaveTextContent('人工跳转：「待办」→「修复」（自然去向：实现）。')
+    expect(items[1]).toHaveTextContent('第 1 轮')
+  })
+
+  it('运行与反馈按 createdAt 混排，空的日期字段不参与排序', () => {
     const early = makeRun({ id: 'r1', createdAt: '2026-11-03T00:00:00Z' })
     const late = makeRun({ id: 'r2', createdAt: '2026-11-03T00:20:00Z', status: 'failed' })
     render(

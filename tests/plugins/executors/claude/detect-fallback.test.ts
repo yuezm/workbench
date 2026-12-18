@@ -3,13 +3,6 @@ import { describe, expect, it, vi } from 'vitest'
 import { detectClaude } from '@workbench/executor-claude/detect'
 import { fakeSdk } from '../../support/fake-sdk'
 
-/**
- * claude detect 的「候选清单缺席」回退（覆盖率补口）。
- *
- * 生产里候选清单来自 `plugins/shared/cli-catalog`，其中一定有 claude；插件对清单只做一次
- * 查找，查不到时按命令名约定回退（`detect.ts` 的 `?? { command, label }`）。本文件整体
- * 替换清单来模拟「清单缺席」——不改变插件行为，只验证它的独立可测性。
- */
 vi.mock('@workbench/plugins-kit/cli-catalog', () => ({
   CLI_CANDIDATES: [{ command: 'dsh', label: 'DeepSeek Harness' }],
 }))

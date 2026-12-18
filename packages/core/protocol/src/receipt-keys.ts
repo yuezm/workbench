@@ -1,21 +1,5 @@
-/**
- * 回执键的唯一真相源（M24）。
- *
- * 同一份事实原来写了三处：提示词文案（`kernel/prompt`）、解析器白名单
- * （`plugins/shared/receipt-block`）、协议校验（`protocol/validate` 的 `checkReceipt`）。
- * M14 加键时改了后两处、漏了解析器——提示词让模型写 `findings` /
- * `addresses`，执行器却把整块判成「不是回执」，评审硬门整条断路，而且不报错。
- *
- * 现在键集合、每键口径、形状示例、上限文案只在这里定义一次：
- * - `kernel/prompt` 按可用键生成提示词段落（不再手写文案）；
- * - `plugins/shared/receipt-block` 用 `RECEIPT_KEYS` 做解析白名单；
- * - 测试断言「文案 / 解析 / 校验」三处键集合逐键一致，漂移会直接红。
- *
- * 这里只描述契约，不描述阶段：哪些键在哪个阶段真的有出口，由
- * `kernel/prompt` 的 `taskReceiptKeys` 决定（非闸门阶段念 `verdict` 只是噪音）。
- */
+/** 回执键、提示词顺序与解析白名单共用此定义，避免三处漂移。 */
 
-/** 回执块可携带的键，也是解析白名单的顺序（与提示词展示顺序一致）。 */
 export const RECEIPT_KEYS = [
   'ask',
   'notices',
@@ -33,12 +17,6 @@ export const RECEIPT_KEYS = [
 
 export type ReceiptKey = (typeof RECEIPT_KEYS)[number]
 
-/**
- * 单键说明：`text` 是一句口径（提示词里跟在键名后面），`shape` 是该键的 JSON 形状示例。
- *
- * 用 `Record<ReceiptKey, …>` 而不是数组：加键时类型检查强制补文案，
- * 少写一条就编译不过。
- */
 export interface ReceiptKeyDoc {
   text: string
   shape: string
@@ -98,14 +76,9 @@ export const RECEIPT_KEY_DOCS: Record<ReceiptKey, ReceiptKeyDoc> = {
   },
 }
 
-/** 条数与字长上限（一次说清，不散落在各键文案里）。 */
 export const RECEIPT_LIMITS_LINE =
   '上限：`ask` / `notices` / `resolves` / `events` / `notes` 各 100 项，`findings` / `addresses` 各 200 项，`spawn` 32 项，`checks` 32 条，`deliverables` 的 `commits` 20 项 / `files` 40 项 / `gates` 32 条，`options` 最多 20 项；`title` ≤200、`text` / `evidence` ≤2000、`summary` ≤200、`claim` / `requiredAction` / `note` ≤500、`key` ≤32 字。'
 
-/**
- * 任何阶段都可能用到的出口（不含阶段专属的 `notes` / `verdict` / `checks` /
- * `findings` / `addresses`）。
- */
 export const BASE_RECEIPT_KEYS: readonly ReceiptKey[] = [
   'ask',
   'notices',
@@ -115,8 +88,5 @@ export const BASE_RECEIPT_KEYS: readonly ReceiptKey[] = [
   'spawn',
 ]
 
-/**
- * 聊天轮的键：没有阶段、不挂线程，所以没有闸门判定、评审回应与线程笔记。
- * 留全量只是噪音，还会诱导模型在没有出口的键上乱填。
- */
+/** 聊天轮没有阶段与线程，只开放通用出口，避免诱导模型填无效键。 */
 export const CHAT_RECEIPT_KEYS: readonly ReceiptKey[] = BASE_RECEIPT_KEYS

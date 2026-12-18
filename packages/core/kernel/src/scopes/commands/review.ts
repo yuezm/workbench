@@ -33,6 +33,5 @@ export function exportReview(
         : '报告不存在: ' + input.reportId,
     )
   }
-  // 零事实：命令只表达「人要导出」，产物在宿主侧，事实日志里不留痕
   return done([])
 }

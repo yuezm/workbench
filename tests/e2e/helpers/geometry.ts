@@ -1,24 +1,4 @@
-/**
- * 界面几何审计（人工验收前的「对齐 / 溢出 / 遮挡」自动检查）。
- *
- * 由来：`check:ui` 只做静态类名检查（圆角、色值、对比度、字阶），**看不见布局结果**；
- * 「这一行图标和文字没对齐」「弹窗被裁掉一半」「两栏左边缘差 2px」这类问题只能靠人眼，
- * 于是反复漏到人工验收。这里把「人眼能看出的几何错」变成可复现的断言。
- *
- * 判据（只保留**明确是缺陷**的几类，避免把设计选择当 bug）：
- *
- * - `h-scroll`       文档出现横向滚动（整页宽于视口）
- * - `offscreen`      元素越出视口，且祖先链里没有可滚动容器（滚也看不到）
- * - `clipped`        元素被 `overflow:hidden|clip` 祖先裁掉（祖先该方向不可滚动）
- * - `row-misaligned` 横向 flex + `align-items:center` 的行里，子元素垂直中心线不一致
- * - `overlap`        两个可交互元素互相遮挡（点不到 / 点错）
- * - `text-overflow`  文本撑出容器（`overflow:visible` 时会压到相邻元素上）
- * - `tiny-target`    可交互元素小于 24×24（点不准）
- *
- * 审计脚本以**字符串**形式注入页面：`tsconfig.node.json` 的 `lib` 不含 DOM，
- * 写成 TS 回调会因 `document` / `getComputedStyle` 未定义而类型报错（仓库既有做法见
- * `tests/e2e/agent-dialog.spec.ts` 的尺寸断言）。
- */
+/** 静态类名检查看不见布局缺陷；审计脚本须以字符串注入，避免 node 侧类型缺少 DOM。 */
 import type { Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
@@ -298,12 +278,7 @@ new Promise((resolve) => {
 })
 `
 
-/**
- * 审计器自检探针：四个**已知缺陷**的最小复现（居中行错位 / 被裁切 / 按钮重叠 / 点击目标过小）。
- *
- * 用页面自己的 CSS 引擎渲染，所以量的就是真几何。审计结果为空时，先跑探针——
- * 「零问题」必须能区分「界面干净」与「检测逻辑失效」，否则这条用例就是新的假绿来源。
- */
+/** 用已知缺陷探针区分审计器失效与界面干净，避免假绿。 */
 export const GEOMETRY_PROBE_SCRIPT = String.raw`
 (() => {
   document.getElementById('__audit_probe')?.remove()

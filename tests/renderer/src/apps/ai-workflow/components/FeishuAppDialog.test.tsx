@@ -5,12 +5,7 @@ import type { LarkAdminAction, LarkProfileView } from '@workbench/protocol/ipc'
 import type { WorkbenchApi } from '@workbench/contract-api'
 import { FeishuAppDialog } from '@workbench/client-app-ai-workflow/components/FeishuAppDialog'
 
-/**
- * 本机飞书应用管理弹窗：一张 profile 表 + 新建 / 登录 / 删除。
- *
- * 缺口集中在「lark-cli 只回 ok:false 不给原因」与「设备码没回来」这两条失败路径——
- * 真实环境里 CLI 报半截结果很常见，弹窗必须给出可读文案而不是空白。
- */
+/** lark-cli 常只回 ok:false 或缺设备码，失败路径也须给出可读文案。 */
 const originalBridge = window.workbench
 
 let larkMock: ReturnType<typeof vi.fn<(action: LarkAdminAction) => Promise<unknown>>>

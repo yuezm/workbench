@@ -8,12 +8,7 @@ import {
   type SopTemplate,
 } from '@workbench/client-app-ai-workflow/model/sop-templates'
 
-/**
- * 开箱 SOP 模板（纯数据 + 纯函数）。
- *
- * 两件事守住：① `draftFromTemplate` 把阶段名换成合法下标；② 内置模板本身是
- * 「能保存的工作流」——用内核的 `validateStageSet` 复核一遍，避免模板与阶段校验漂移。
- */
+/** 内置模板须经内核阶段校验，防止模板与校验规则漂移。 */
 
 const fixture = (): SopTemplate => ({
   id: 'fixture',
@@ -54,7 +49,6 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '做甲',
-        // M58：agent 阶段缺省快档（不做闸门也不等人）
         minTier: 'quick',
         judge: null,
       },
@@ -69,7 +63,6 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '看乙',
-        // M58：人动手的阶段只有 full 档才停得下来
         minTier: 'full',
         judge: null,
       },
@@ -83,7 +76,6 @@ describe('draftFromTemplate', () => {
         spawnPolicy: null,
         acceptance: [],
         instructions: '等丙',
-        // M58：`none` 也是人动手的落点
         minTier: 'full',
         judge: null,
       },
@@ -201,7 +193,6 @@ describe('SOP_TEMPLATES', () => {
     for (const template of SOP_TEMPLATES) {
       const draft = draftFromTemplate(template)
       // 模板不替用户绑定智能体；校验前给每个阶段补一个不同的占位 agentId：
-      // M34 要求闸门的判定者 ≠ 被验阶段的执行者，模板自己不绑人，这里只要结构合法
       const bound: StageInput[] = draft.stages.map((stage, index) =>
         stage.entryMode === 'agent' ? { ...stage, agentId: `agent-${index}` } : stage,
       )
@@ -264,7 +255,6 @@ describe('SOP_TEMPLATES', () => {
     const review = dev!.stages.find((stage) => stage.name === '代码评审')
     expect(review?.entryMode).toBe('agent')
     expect(review?.gate).toEqual({ maxFails: 3, onFail: '编码实现' })
-    // M34：编码实现的判据搬进紧接着的评审闸门；执行阶段自己不带验收
     const impl = dev!.stages.find((stage) => stage.name === '编码实现')
     expect(impl?.acceptance ?? []).toEqual([])
     expect(review?.acceptance ?? []).toContain('`pnpm verify:all` 退出码 0')
@@ -317,7 +307,6 @@ describe('SOP_TEMPLATES', () => {
     )
     expect(run?.spawnPolicy).toBe('agent')
     expect(run?.onReject).toBe('测试设计')
-    // M34：执行阶段不带验收（判据在后面的闸门上），也不再设阶段内轮次
     expect(run?.acceptance ?? []).toEqual([])
   })
 
@@ -333,7 +322,6 @@ describe('SOP_TEMPLATES', () => {
     const template = SOP_TEMPLATES.find((item) => item.id === 'testing-qa')!
     const regression = template.stages.find((stage) => stage.name === '回归验证')
     expect(regression?.gate).toEqual({ maxFails: 2, onFail: '缺陷定级' })
-    // M34：缺陷定级的判据搬进紧随其后的闸门，逐条核对
     const triage = template.stages.find((stage) => stage.name === '缺陷定级')
     expect(triage?.acceptance ?? []).toEqual([])
     expect(regression?.acceptance ?? []).toContain('每条缺陷都有可复现的步骤与期望 / 实测对照')

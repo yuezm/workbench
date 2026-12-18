@@ -37,7 +37,6 @@ const workflow: WorkflowWithStages = {
   description: '',
   createdAt: 't',
   stages: [
-    // M56：内置「待办」带类别键——改描述的入口按阶段语义给，不再是随便一个 entryMode=none 的阶段
     { ...stage('s0', '待办', 0, 'none'), builtin: 'todo' },
     stage('s1', '执行', 1, 'agent'),
     { ...stage('s-done', '已完成', 2, 'none'), builtin: 'done' },
@@ -612,7 +611,6 @@ describe('TaskDetailPage', () => {
   })
 
   it('有子任务时渲染子任务区（进度 + 点进详情）', async () => {
-    // M53：完成看阶段类别（停在「已完成」列即为完成），不再看是否归档
     const withDone: WorkflowWithStages = {
       ...workflow,
       stages: [...workflow.stages, { ...stage('s-done', '已完成', 2, 'none'), builtin: 'done' }],

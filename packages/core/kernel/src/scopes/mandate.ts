@@ -30,19 +30,16 @@ import { runAccessOf } from './task-effects'
 export interface GrantInput {
   id: string
   task: Task
-  /** 命中的规则（proactive 任务可能有多个） */
   ruleIds: string[]
   strength: Strength
   basis: AdmissionBasis
   by: MandateBy
   policyVersion: number
   grantedAt: string
-  /** 阶段的闸门语义参与权限折算（闸门阶段恒 `full`，与 M27 一致） */
   stage: Pick<WorkflowStage, 'judge'> | null
   agent: Pick<Agent, 'permissionMode'> | null
 }
 
-/** 按任务的落点与智能体配置算出范围：只填已知项，其余留 `null`。 */
 export function grantMandate(input: GrantInput): Mandate {
   const access: Access =
     input.agent === null
@@ -75,7 +72,6 @@ export function grantMandate(input: GrantInput): Mandate {
   }
 }
 
-/** 撤销：已撤销的幂等返回原行（重放/重试不该产生第二条撤销事实）。 */
 export function revokeMandate(mandate: Mandate, reason: MandateRevokedReason, at: string): Mandate {
   if (mandate.revokedAt !== null) return mandate
   return { ...mandate, revokedAt: at, revokedReason: reason }
@@ -91,7 +87,6 @@ const fail = (reason: string): Revalidation => ({ ok: false, reason })
 
 const RANK: Record<Strength, number> = { inferred: 1, explicit: 2 }
 
-/** 触发来源是否还在策略里；不在就说得清楚是「谁」不在了。 */
 function sourcePolicyOf(authority: Authority, source: string): Authority['sources'][number] | null {
   for (const policy of authority.sources) {
     if (policy.id === source) return policy
@@ -99,19 +94,6 @@ function sourcePolicyOf(authority: Authority, source: string): Authority['source
   return null
 }
 
-/**
- * 恢复新一轮之前判授权是否仍成立（A2）。
- *
- * `authority === null`（兼容模式）恒过：没有准入配置就没有可失效的依据。其余按 `basis`：
- *
- * - `manual`：恒过（人建的，只有人能撤）。
- * - `addressed` / `followup`：来源仍在、身份仍在名单；`followup` 额外承认
- *   「名单外点名」格被设成 explicit 的来源。
- * - `table`：按今天的准入表重判，强度不得低于原强度。
- * - `bot`：机器人仍在名单，且来源仍是自动接单（`auto`）。
- *
- * 失败原因用一句话说明，直接进 `mandate.revalidated.reason` 给人看。
- */
 export function revalidateMandate(mandate: Mandate, authority: Authority | null): Revalidation {
   if (mandate.legacy) return OK
   if (mandate.by.kind === 'manual') return OK
@@ -145,10 +127,7 @@ export function revalidateMandate(mandate: Mandate, authority: Authority | null)
   }
 }
 
-/**
- * 准入拒绝原因的中文文案（查表，不走 switch）：五个原因码全列在这里，
- * 即使当前只有前三条会走到拒绝路径——文案表跟着协议走，不跟着某一条调用链走。
- */
+/** 五个原因码全部列出，文案随协议而非调用链演进。 */
 const REASON_TEXT: Record<AdmissionReason, string> = {
   'not-listed': '身份已不在允许范围',
   'mode-off': '来源已不再接受推断候选',
@@ -171,12 +150,7 @@ export interface GrantFactsInput {
   env: Environment
 }
 
-/**
- * 建任务时顺带授予：`mandate.granted` 与 `task.created` 在同一批事实里。
- *
- * 只对**本次新建**的任务授予；复用任务 / 派生任务 / 交接任务各自有来源，不在这里补发
- * （存量任务一律 `legacy`，不伪造因果）。
- */
+/** 只给本次新建任务授予；复用、派生、交接任务有各自来源，不补发或伪造因果。 */
 export function grantFacts(input: GrantFactsInput): FactDraft<'mandate.granted'>[] {
   return input.tasks.map((task) => {
     const stage =
@@ -204,7 +178,6 @@ export function grantFacts(input: GrantFactsInput): FactDraft<'mandate.granted'>
   })
 }
 
-/** 阶段绑定的智能体（只取权限字段）；阶段没有智能体或行缺失时为 null。 */
 function agentOfStage(view: View, stageId: string): Pick<Agent, 'permissionMode'> | null {
   const stage = view.stages.get(stageId)
   if (stage === undefined || stage.agentId === null) return null

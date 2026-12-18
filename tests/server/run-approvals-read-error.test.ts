@@ -1,9 +1,5 @@
 // @vitest-environment node
-/**
- * `readRunApprovals` 的降级分支：定位到日志文件后、读取/解压阶段抛错时，审计缺失
- * 不该拖垮任务详情。这里通过局部 mock `node:fs/promises` 让 `readFile` 抛错来触达 catch，
- * 其余 fs 能力（readdir/stat）保留真实实现，先正常定位到文件。
- */
+/** 审计日志读取或解压失败不得拖垮任务详情。 */
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

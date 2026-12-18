@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 交接三处钩子的集成用例（M7 T5）：成功流转 / 向前拖拽 / 直接完成触发交接，
- * 打回与拖回不触发，同一 `(任务, 阶段)` 只交接一次，阶段保存时校验目标。
- *
- * 纯内核：只构造 `View` 假数据与 `Environment` 计数器，不起 DB。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -272,7 +266,6 @@ describe('kernel/decide 派单——直接完成', () => {
     })
   })
 
-  // M50：派单卡落回源话题，同一批里完成源任务不能把话题归档——否则审查 run 落在已归档话题里
   it('源任务有话题 → 派单卡同批挂进同一话题，且本批不产 thread.closed', () => {
     const source: Task = task({ threadId: 'th-1' })
     const row: ThreadRow = {
@@ -308,7 +301,6 @@ describe('kernel/decide 派单——直接完成', () => {
     ])
     expect(created.threadId).toBe('th-1')
     expect(attached.thread.taskIds).toEqual(['task-1', created.id])
-    // M53：派单产物不挂父任务 → 它也进 rootTaskIds（链条平铺）
     expect(attached.thread.rootTaskIds).toEqual(['task-1', created.id])
   })
 
@@ -402,7 +394,6 @@ describe('kernel/decide 派单——拖拽', () => {
       env(),
     )
 
-    // M22：拖回更前阶段是人工跳转（自然去向不是它），留一条评论；仍不交接
     expect(typesOf(decision.facts)).toEqual(['task.moved', 'task.comment_added'])
   })
 
@@ -495,7 +486,6 @@ describe('kernel/decide 派单——阶段保存校验', () => {
       env(),
     )
 
-    // M18：内置阶段也各产一条 stage.created，这里按交接两列定位用户阶段
     const created = payloadsOf<{ stage: WorkflowStage }>(decision.facts, 'stage.created')
       .map((payload) => payload.stage)
       .find((item) => item.handoffs.length > 0)

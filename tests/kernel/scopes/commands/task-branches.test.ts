@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * 任务命令（`scopes/commands/task.ts`）的两处边界：父任务没有当前阶段时挂子任务、
- * 以及「补回执」在阶段 / 智能体 / 运行时缺失时的拒绝口径。
- *
- * 补回执的拒绝必须说清楚是哪一环缺了（阶段无效 vs 没配智能体），否则看板上只能看到
- * 一句「命令失败」，人不知道该去改配置还是改数据。
- */
+/** 缺环节的拒绝须指出缺阶段、智能体还是运行时，避免界面只给笼统失败。 */
 import { describe, expect, it } from 'vitest'
 import type { Agent, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * SSE 事件流：推给每个在线客户端，写失败的那个只踢掉自己。
- *
- * 用假 sink 断言协议字节（`retry:` / `data:` / `: ping`），不需要真 socket；
- * 心跳定时器注入假实现，避免用例挂住进程。
- */
 import { describe, expect, it, vi } from 'vitest'
 import {
   HEARTBEAT_MS,

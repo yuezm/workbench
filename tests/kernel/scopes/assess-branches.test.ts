@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 研判（A3，`scopes/assess.ts`）的提示词与建轮边缘臂。
- *
- * 覆盖面：提示词里「规则没写 prompt / 事件没正文 / 没有链接 / 一条启用规则都没有」这几支，
- * 以及建轮时缺智能体、缺运行时、运行时停用、智能体没配工作目录。
- */
 import { describe, expect, it } from 'vitest'
 import type { Agent, Runtime } from '@workbench/protocol/entities'
 import type { Authority } from '@workbench/protocol/authority'

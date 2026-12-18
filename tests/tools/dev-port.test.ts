@@ -1,8 +1,5 @@
 // @vitest-environment node
-/**
- * dev 脚手架的端口探测（R9）：两个 `scripts/dev.mjs` 同时跑会共写 `.scratch/dev-data`
- * 与 `out/server`，旧实例的 server 还会因为抢不到端口卡在启动上。启动前先探一次。
- */
+/** 两个 dev 实例会共写数据与产物，启动前需探端口避免旧实例卡住。 */
 import { createServer, type Server } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { portInUse } from '../../scripts/dev-port.mjs'

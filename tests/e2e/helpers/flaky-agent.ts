@@ -1,14 +1,4 @@
-/**
- * 「先失败、后成功」的假智能体 CLI（E2E 用）：失败 → 原地重跑 → 成功这条核心流程
- * 需要同一条命令在不同轮次给出不同结果。
- *
- * 计次落在 `<dir>/attempts.txt`（每次启动自增）：第 1..failTimes 次退出码 1（失败），
- * 之后的轮次退出码 0，并在输出末尾附回执块（闸门判定用）。
- *
- * 与 `fake-agent.ts` 一样走 `command` 执行器插件：命令是本机可执行文件、参数模板为空，
- * 提示词只经 stdin 传给子进程，不进 argv（Windows 下 `.cmd` 只能走 stdin）。
- * 脚本不读时钟、不联外网，只读写自己的计次文件。
- */
+/** 用 attempts.txt 计次让同一命令先失败后成功，支持原地重跑用例。 */
 import { chmodSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -64,12 +54,7 @@ function scriptSource(stateDir: string, options: FlakyAgentOptions): string {
   ].join('\n')
 }
 
-/**
- * 在 `dir` 下写好「先失败后成功」的假智能体，返回**启动器绝对路径**。
- *
- * Windows 用 `.cmd`（`command` 执行器固定包装成 `cmd.exe /c <脚本> <参数>`），
- * POSIX 用带执行位的 `.sh`；启动器写死本机 node 绝对路径（子进程环境是干净的）。
- */
+/** Windows 经 .cmd 包装；子进程环境干净，启动器写死本机 node 绝对路径。 */
 export function writeFlakyAgent(dir: string, options: FlakyAgentOptions = {}): string {
   const scriptPath = path.join(dir, 'flaky-agent.mjs')
   writeFileSync(scriptPath, scriptSource(dir, options), 'utf8')

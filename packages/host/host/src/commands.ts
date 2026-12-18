@@ -1,13 +1,4 @@
-/**
- * 命令路由（M5 D3）：renderer 只能发命令，宿主在这里做「校验 → 幂等 → 编排 → 落事实」。
- *
- * 大部分命令直接 `effects.dispatch` 交给内核决策；只有两类需要宿主编排：
- * 1. 需要执行器探测的 `runtime.create / runtime.update / runtime.probe`（副作用先做，再落事实）；
- * 2. 删除前必须取消活跃 run 的 `task.remove / workflow.remove / chat.remove`（进程不成孤儿）。
- *
- * 幂等：`store.commandFacts` 命中即返回原结果（不重复探测、不重复产事实）。
- * 读只走 `query`：DB 视图交给 store，宿主视图（插件注册表/CLI 探测/执行器模型目录）由装配根注入。
- */
+/** 需要执行器探测或删除前取消活跃 run 的命令才由宿主编排，其余交 effects.dispatch。 */
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import type { Store } from '@workbench/host-store/index'
@@ -36,61 +27,40 @@ import type { ProjectAgentsInit } from './project-agents'
 import type { ReviewReport } from '@workbench/protocol/review'
 import { isDeclaredAppEvent } from '@workbench/app-events'
 
-/** 运行时配置的默认值（来自执行器插件 manifest；内核不写产品名）。 */
 export interface ExecutorDefaults {
   executorKey: string
   command: string
   profile: string
 }
 
-/** 只读宿主视图：由装配根注入（插件注册表 / CLI 探测 / 执行器模型目录 / 磁盘插件目录）。 */
 export type HostViewResolver = (
   view: HostViewId,
   params: Record<string, string> | undefined,
 ) => unknown
 
-/**
- * 插件命令的宿主依赖（M7）：磁盘目录（kind / 声明的能力 / config 默认值）、
- * 当前视图行、secret 读写。内核不认识插件目录，因此这些判断只能由宿主做。
- */
+/** 内核不认识插件目录，磁盘能力与 secret 读写只能由宿主判断。 */
 export interface PluginCommandDeps {
-  /** 按 id 取磁盘上的插件条目；不存在返回 null */
   entry(id: string): { manifest: PluginManifest; builtin: boolean } | null
-  /** 按 id 取 `plugins.all` 的视图行（设置改完后回给 UI）；不存在返回 null */
   view(id: string): PluginView | null
-  /** 写 secret：`null` 表示删除；失败抛错（不落日志） */
   writeSecrets(pluginId: string, secrets: Record<string, string | null>): void
 }
 
 export interface CommandRouterDeps {
   store: Store
-  /** 唯一写入口（effects.dispatch）：提交事实并触发提交后分发 */
   dispatch: (input: unknown) => DispatchResult
-  /** 执行器端口工厂（未知 executorKey 返回 null） */
   executors: { forRuntime(runtime: Runtime): ExecutorPort | null }
-  /** 执行器默认值（key 缺省取注册表首项；未知 key 抛可读错误） */
   executorDefaults: (key: string | undefined) => ExecutorDefaults
-  /** 宿主视图解析（只读，不写库、不发失效） */
   hostView: HostViewResolver
-  /** 插件命令依赖（M7）；未注入时 `plugin.set` 返回 unsupported */
   plugins?: PluginCommandDeps
-  /**
-   * 生成项目根的 `AGENTS.md`（M53）。装配根注入 `ensureProjectAgents`；未注入时不生成。
-   *
-   * 做成依赖而不是直接 import：写盘要碰文件系统，宿主测试不该真的往 `D:/work` 这类
-   * 夹具路径里落文件。
-   */
+  /** 依赖注入以免测试真的写盘；未注入时不生成。 */
   projectAgents?: (projectPath: string, projectName: string) => ProjectAgentsInit
   /** 诊断出口（装配根传 `log`）：自动生成 AGENTS.md 失败时留痕，不打断命令 */
   warn?: (message: string) => void
-  /** 幂等键生成器（默认随机 UUID；测试可注入确定性值） */
   newCommandId?: () => string
 }
 
 export interface CommandRouter {
-  /** 唯一写入口：校验命令 → 幂等 → 编排 → 提交；返回事实摘要 + 实体值。 */
   dispatch(command: unknown): Promise<IpcDispatchResult<unknown>>
-  /** 唯一读入口：视图 id / 参数校验后读 DB 视图或宿主视图。 */
   query(view: unknown, params?: unknown): Promise<unknown>
 }
 
@@ -121,7 +91,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return port
   }
 
-  /** 按 manifest 默认值补全运行时草稿（创建前探测用；不落库）。 */
   const draftRuntime = (
     input: {
       executorKey?: string
@@ -137,8 +106,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     executorKey: input.executorKey ?? defaults.executorKey,
     command: input.command?.trim() || defaults.command,
     profile: input.profile?.trim() || defaults.profile,
-    // 参数模板也要进草稿：`command` 的 probe 要验它，且创建时原样落库——
-    // 早先这里写死空串，等于「新建时填的参数模板被静默丢掉」，只有编辑才存得进去
     argsTemplate: input.argsTemplate?.trim() ?? '',
     enabled: true,
     createdAt: '',
@@ -152,7 +119,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return port.probe(runtime)
   }
 
-  /** 探测并入账（`runtime.probed` 是独立命令；这里只负责写事实）。 */
   const saveProbe = (
     runtimeId: string,
     probe: Awaited<ReturnType<typeof probeRuntime>>,
@@ -174,13 +140,13 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     store.query('workflows.all').find((workflow) => workflow.id === id) ?? null
   const taskById = (id: string) => store.query('task.byId', { taskId: id })
 
-  /** 删除/移除前先取消活跃 run（避免投影删掉 run 后进程成孤儿；M4 行为不变）。 */
+  /** 删除前必须取消活跃 run，否则投影删掉 run 后进程成孤儿。 */
   const cancelRuns = (runs: ReadonlyArray<{ id: string }>): void => {
     for (const run of runs) {
       try {
         deps.dispatch({ type: 'run.cancel', runId: run.id })
       } catch {
-        // run 在查询与取消之间刚好结束：删除本身不因此失败（内核拒绝终态取消）
+        // run 可能在查询与取消之间刚好结束，内核拒绝终态取消，删除不因此失败。
       }
     }
   }
@@ -209,7 +175,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     }
   }
 
-  /** 命令对应的实体值（调用方通常用它选中新建/更新的行）。 */
   const valueOf = (command: Command, facts: readonly Fact[]): unknown => {
     switch (command.type) {
       case 'workflow.create':
@@ -235,7 +200,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
       }
       case 'project.create':
       case 'project.update': {
-        // M10：返回整行（UI 用它选中新建 / 改过的项目）
         const id =
           command.type === 'project.update' ? command.id : entityIdOf(facts, 'project.created')
         return id === null
@@ -264,28 +228,23 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
           : (store.query('conversations.all').find((item) => item.id === id) ?? null)
       }
       case 'rules.replace':
-        // 整批保存后立刻返回新版本与规则清单（IPC 可直接刷新，不必再发一次 rules.all）
+        // 整批保存后直接返回新快照，免得 IPC 再发一次查询。
         return store.query('rules.all')
       case 'rule.trigger': {
-        // 手动运行：内核产 `task.created`（origin='rule'），返回值与 task.create 同口径
         const id = entityIdOf(facts, 'task.created')
         return id === null ? null : taskById(id)
       }
       case 'task.comment': {
-        // M7.5：返回追加的评论行（UI 仍以 `comments.byTask` 为准，这里只保证契约有值）
         const fact = facts.find((item) => item.type === 'task.comment_added')
         return fact === undefined ? null : (fact.payload as { comment: TaskComment }).comment
       }
       case 'plugins.replace':
-        // 整批保存后立刻返回新快照（IPC 可直接刷新，不必再发一次 plugins.settings）
         return store.query('plugins.settings')
       case 'plugin.set':
-        // 编排命令：返回值在 `setPlugin` 里按 views 现算
         return null
       // 只改状态 / 只入账、没有可回传实体的命令：显式登记成 null，不靠 `default` 吞掉。
       // 新增一条命令却忘了在这里登记时，下面的穷尽断言会直接编译报错（`command` 在这里已是
       // never）；`v8 ignore` 只豁免覆盖率——这一支在产品路径上不可达，不该靠写测试把它「覆盖」掉。
-      // M47：`thread.open` 的 id 由调用方从 `thread.opened` 事实里取（hub 就是这么做的）。
       case 'workflow.remove':
       case 'agent.remove':
       case 'runtime.remove':
@@ -324,18 +283,10 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return deps.dispatch(command).facts
   }
 
-  /**
-   * 新项目落地后补一份默认 `AGENTS.md`（M53）。
-   *
-   * 只在 `project.created` 出现时动作：改项目（`project.update`）可能是指向一个已有仓库，
-   * 往别人的根目录塞文件不是「改项目」该有的副作用。
-   *
-   * 失败**不阻断**：事实已入账，没有 AGENTS.md 时一切照旧；诊断走 `warn` 出口。
-   */
+  /** 仅新建项目时补 AGENTS.md，不能给更新指向的既有仓库塞文件；失败不阻断。 */
   const initAgentsOfCreated = (facts: readonly Fact[]): void => {
     const ensure = deps.projectAgents
     if (ensure === undefined) return
-    // `entityIdOf` 给 null 时下面这个比较恒不成立，无需另写一条分支
     const id = entityIdOf(facts, 'project.created')
     const project = store.query('projects.all').find((item) => item.id === id)
     if (project === undefined) return
@@ -343,7 +294,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     if (result.error !== null) deps.warn?.('AGENTS.md 未生成: ' + result.error)
   }
 
-  /** 编排：创建运行时（先探测通过才落库）。 */
   const createRuntime = async (
     command: Extract<Command, { type: 'runtime.create' }>,
   ): Promise<IpcDispatchResult<unknown>> => {
@@ -373,7 +323,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return { facts: summarize(facts), value: runtimeById(runtimeId) }
   }
 
-  /** 编排：更新运行时（保存后重探，探测结论入账）。 */
   const updateRuntime = async (
     command: Extract<Command, { type: 'runtime.update' }>,
   ): Promise<IpcDispatchResult<unknown>> => {
@@ -392,7 +341,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return { facts: summarize(facts), value: runtimeById(command.id) }
   }
 
-  /** 编排：只探测（「测试」按钮），探测结论单独入账。 */
   const probeOnly = async (
     command: Extract<Command, { type: 'runtime.probe' }>,
   ): Promise<IpcDispatchResult<unknown>> => {
@@ -437,7 +385,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     )
     return { facts: summarize(facts), value: { path: target } }
   }
-  /** manifest 的非 secret 默认值（新插件还没有设置行时用它当 seed）。 */
   const defaultPluginConfig = (manifest: PluginManifest): PluginSetting['config'] => {
     const config: PluginSetting['config'] = {}
     for (const field of manifest.config ?? []) {
@@ -447,13 +394,6 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     return config
   }
 
-  /**
-   * 编排：改一条插件设置（M7）。
-   *
-   * 步骤：磁盘条目 → 当前快照 → seed（新插件按 manifest 默认值）→ 合并 patch →
-   * 宿主侧语义校验（授权 ⊆ 声明能力、secret 键 ⊆ 声明的 secret 字段）→
-   * `plugins.replace` 整批落事实 → 写非投影 secret 表 → 返回该插件视图行。
-   */
   const setPlugin = (
     command: Extract<Command, { type: 'plugin.set' }>,
   ): IpcDispatchResult<unknown> => {
@@ -504,7 +444,7 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
       if (!validated.ok) throw new StoreError('invalid_input', validated.message)
       const parsed = validated.command
 
-      // 幂等：同一 commandId 的重复提交返回原事实，不再探测、不再决策
+      // 同一 commandId 重放直接返回原事实，不重复探测或决策。
       const replay = store.commandFacts(parsed.commandId)
       if (replay !== null) {
         return { facts: summarize(replay), value: valueOf(parsed, replay) }
@@ -524,7 +464,7 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
       const validated = validateQuery(view, params)
       if (!validated.ok) throw new StoreError('invalid_input', validated.message)
       if ((HOST_VIEW_IDS as readonly string[]).includes(validated.view)) {
-        // 宿主视图的参数全是字符串 id（`QueryParams` 里的数字只出现在 DB 侧聚合视图）
+        // 宿主视图参数全是字符串 id；数字只出现在 DB 侧的聚合视图。
         return deps.hostView(
           validated.view as HostViewId,
           validated.params as Record<string, string> | undefined,

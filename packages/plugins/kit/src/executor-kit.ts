@@ -1,28 +1,12 @@
-/**
- * 执行器骨架：把「跑一个一次性命令 / 起一个长驻子进程」的共用部分收成一份。
- *
- * 为什么放在 `shared`：四个执行器（`dsh` / `claude` / `hermes` / `command`）都要经
- * `sdk.process` 解析可执行文件、spawn、按超时杀进程树、收 stdout/stderr，这些逻辑
- * 与协议无关；插件之间禁止互相 import，于是它只能住在这里。
- *
- * 与 `shared/` 其它文件的差别：本文件有副作用，但副作用**只经 `sdk` 能力面**
- * （`resolve` / `spawn` / `killTree`），不 import node 内置与 `host/**`——边界与
- * 纯函数文件同一条，能力门控仍由 `createSdk` 按 manifest 做。
- *
- * 不抛异常：解析不到可执行文件、spawn 抛错、超时、非零退出都归一进返回值。
- */
+/** 四个执行器共用的进程骨架；插件间禁止互引故收在这里，副作用只经 sdk，所有失败归一进返回值。 */
 import type { Sdk, Spawned } from '@workbench/capabilities/types'
 import { extractSemver, tail } from './text'
 
-/** `collect` / `readCliVersion` 的调用参数 */
 export interface CollectOptions {
-  /** 超时：到点杀进程树，按 `timedOut` 返回（不 reject） */
   timeoutMs: number
-  /** stderr 尾部保留字符数（各插件用 `OUTPUT_TAIL_LIMIT`） */
   tailLimit: number
 }
 
-/** 一次性命令的收集结果（非零退出也算「拿到结果」） */
 export interface Collected {
   stdout: string
   stderr: string
@@ -31,30 +15,15 @@ export interface Collected {
   spawnError: Error | null
 }
 
-/** 启动结果：拿到子进程与拿到可读错误互斥，调用方只需判一次 */
 export type Started = { process: Spawned } | { error: string }
 
-/** 错误归一成可读文本（插件内通用，不依赖 node util） */
 export const errMsg = (error: unknown): string =>
   error instanceof Error ? error.message : String(error)
 
-/**
- * Windows 下 `.cmd/.bat` 需要经 shell 启动。
- *
- * 纯扩展名判断，与宿主 `needsShell` 同判据：插件拿不到 `process.platform`，
- * 只按 resolve 返回的路径形态判。
- */
+/** Windows 下 .cmd/.bat 须经 shell；插件只看 resolve 路径形态，不读 process.platform。 */
 export const needsShell = (file: string): boolean => /\.(cmd|bat)$/i.test(file)
 
-/**
- * 启动子进程；解析不到可执行文件或 spawn 抛错时返回 error。
- *
- * `cwd` 为 undefined 时交给宿主/进程默认目录（不传空串，避免 ENOENT）。
- *
- * `env` 是**增量**：一律以 `envMode: 'inherit'` 交给宿主，由宿主在进程环境之上叠加它。
- * 执行器只该往这里放自己那几个键（权限模式、会话根、智能体配置的变量）——早期按
- * 「整体替换」传下去时，Windows 上的子进程会丢掉 `PATHEXT`，连 `git` 都解析不出来。
- */
+/** cwd 为 undefined 时不要传空串以免 ENOENT；env 是叠加在继承环境上的增量，整体替换会丢 PATH/PATHEXT。 */
 export function startProcess(
   sdk: Sdk,
   command: string,
@@ -66,8 +35,7 @@ export function startProcess(
   if (!resolved.path) return { error: resolved.error ?? `找不到可执行文件：${command}` }
 
   try {
-    // 宿主原件的签名保证返回句柄；这里仍判一次空值：spawn 的实现者换成别的宿主时，
-    // 拿到空句柄的调用方会在下一行解引用崩掉，兜成可读错误比崩便宜
+    // 宿主签名保证有句柄；仍判空，避免宿主实现异常时在下一行解引用崩溃。
     const process_ = sdk.process.spawn(resolved.path, args, {
       cwd,
       env,
@@ -81,12 +49,7 @@ export function startProcess(
   }
 }
 
-/**
- * 跑一个一次性命令并收集输出（`--version` / `--probe` / `--list-models` 共用）。
- *
- * 环境给 `{}` 而不是省略，语义是「没有自己的增量」，宿主按 `envMode: 'inherit'` 补基线：
- * 探针命令同样需要完整的 `PATH` / `PATHEXT` 才能解析 CLI 与它拉起的子进程。
- */
+/** 环境传 {} 表示无自有增量；探针同样需要宿主补全 PATH/PATHEXT 才能解析 CLI。 */
 export async function collect(
   sdk: Sdk,
   command: string,
@@ -123,7 +86,7 @@ export async function collect(
 
   return await new Promise<Collected>((resolve) => {
     let settled = false
-    // 先声明定时器再声明 finish：两者互相引用，靠闭包在调用时才解析
+    // finish 引用 timer、timer 回调引用 finish，函数调用时才解析闭包。
     const timer = setTimeout(() => {
       timedOut = true
       if (child.pid !== undefined) sdk.process.killTree(child.pid)
@@ -160,7 +123,6 @@ export async function collect(
   })
 }
 
-/** 读 CLI 版本号（取输出中第一段 semver）；失败返回 null */
 export async function readCliVersion(
   sdk: Sdk,
   command: string,
@@ -169,6 +131,6 @@ export async function readCliVersion(
 ): Promise<string | null> {
   const collected = await collect(sdk, command, args, options)
   if (collected.spawnError || collected.timedOut) return null
-  // 版本串里可能还有括号日期（`v0.22.5 (2026.9.24)` 也满足 semver 形状），只取第一段
+  // 输出里的括号日期也形似 semver，只取第一段版本。
   return extractSemver(collected.stdout)
 }

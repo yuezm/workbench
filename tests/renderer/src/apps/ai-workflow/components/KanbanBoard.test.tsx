@@ -125,7 +125,6 @@ describe('KanbanBoard', () => {
   })
 
   it('混入其它工作流的任务时不显示（tasks 是项目下全部任务）', () => {
-    // M10：视图给的是项目下全部任务，看板只认本工作流的
     const foreign: Task = {
       ...task,
       id: 't9',
@@ -404,7 +403,6 @@ describe('KanbanBoard', () => {
       parentTaskId: 't1',
       currentStageId: 's0',
     }
-    // M53：完成看阶段类别（停在「已完成」列即为完成），不再看是否归档
     const childDone: Task = {
       ...task,
       id: 't3',
@@ -508,7 +506,6 @@ describe('KanbanBoard 列内顺序', () => {
 })
 
 describe('KanbanBoard 列头类别', () => {
-  /** 四件套内置阶段 + 一个自己添加的阶段（M18 的规范顺序） */
   const withBuiltins = (): WorkflowWithStages => ({
     ...wf,
     stages: [

@@ -15,20 +15,13 @@
  *   方括号段是给人看的窗口标注，不是模型名的一部分，解析时剥掉。
  */
 
-/** 末尾的显示后缀（`[1m]` / `[200k]` 之类）：只剥最后一组方括号，且括号内非空。 */
 const DISPLAY_SUFFIX_RE = /\s*\[[^\]]+\]\s*$/
 
-/**
- * 去掉模型 id 末尾的显示后缀（`deepseek-v4.1-flash[1m]` → `deepseek-v4.1-flash`）。
- *
- * 单独导出：保存智能体配置时要按同一口径归一，只在一处做会让「存进去的串」与
- * 「发出去的串」不一致。
- */
+/** 保存与发送共用同一归一，否则存进去与发出去的 id 会不一致。 */
 export function stripModelDisplaySuffix(value: string): string {
   return value.replace(DISPLAY_SUFFIX_RE, '').trim()
 }
 
-/** 解析 provider/model 形式的模型 id；格式不对返回 null（由调用方报错） */
 export function parseModelId(value: string): { provider: string; id: string } | null {
   const trimmed = stripModelDisplaySuffix(value)
   const index = trimmed.indexOf('/')
@@ -47,14 +40,8 @@ export function parseModelId(value: string): { provider: string; id: string } | 
   return { provider, id }
 }
 
-/**
- * 归一后的模型 id 串（`provider/id`，两侧不带显示后缀与空白）。
- *
- * 存进智能体配置的就是这个形态：解析、比较、展示三处读同一个串，避免
- * 「存 `auto%2F…[1m]`、发 `auto/…`」这类漂移。
- */
+/** 解析、比较与展示共用归一形态，避免存储与发送的模型 id 漂移。 */
 export function normalizeModelId(value: string): string | null {
   const parsed = parseModelId(value)
-  // `parseModelId` 已经剥过后缀并保证两侧非空，这里只做拼装
   return parsed === null ? null : `${parsed.provider}/${parsed.id}`
 }

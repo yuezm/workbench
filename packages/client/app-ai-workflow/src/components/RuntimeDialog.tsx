@@ -31,20 +31,12 @@ function focusControl(form: HTMLFormElement, label: string): void {
 const ARGS_TEMPLATE_HINT = 'JSON 数组，占位符 {model}/{effort}/{cwd}/{context}/{prompt}'
 
 export interface RuntimeDialogProps {
-  /** 编辑目标；不传 = 新建 */
   runtime?: Runtime | null
-  /** 新建预填（检测清单「使用」带入名称与命令） */
   initial?: RuntimeInput | null
   onSubmit: (input: RuntimeInput) => Promise<void>
   onCancel: () => void
 }
 
-/**
- * 新建 / 编辑运行时共用的弹窗。
- *
- * 运行时只描述**连接**：用哪个执行器协议、把哪个命令怎么起来。模型、思考强度、
- * 访问权限、工作目录、环境变量都在智能体上配（见 `AgentDialog`），这里不出现。
- */
 export function RuntimeDialog({
   runtime = null,
   initial = null,
@@ -69,8 +61,7 @@ export function RuntimeDialog({
   const [commandError, setCommandError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // 执行器清单来自宿主视图 `runtimes.executors`（注册表顺序）；表单不写死任何执行器名。
-  // 新建时用首项 manifest 的 command/profile 预填，编辑时保留运行时现有值不覆盖。
+  // 从宿主视图取执行器清单，新建按首项 manifest 预填，编辑保留现值
   useEffect(() => {
     let alive = true
     void getKernelStore()
@@ -83,7 +74,6 @@ export function RuntimeDialog({
         if (first === undefined) return
         setExecutorKey((prev) => (prev === '' ? first.key : prev))
         if (editing) return
-        // 只在字段仍为空时预填：检测清单「使用」带入的用户值优先，用户已输入的值也不覆盖
         setCommand((prev) => (prev.trim() === '' ? first.command : prev))
         setProfile((prev) => (prev.trim() === '' ? first.profile : prev))
       })
@@ -100,9 +90,7 @@ export function RuntimeDialog({
 
   const changeExecutor = (key: string): void => {
     setExecutorKey(key)
-    // 新建时切执行器才预填该执行器 manifest 的默认命令/profile；编辑时不动用户的现有配置
     if (editing) return
-    // Select 的选项来自 executors：能选到的 key 一定在清单里（找不到说明 UI 状态不一致）
     const choice = executors.find((item) => item.key === key) as RuntimeExecutorChoice
     setCommand(choice.command)
     setProfile(choice.profile)
@@ -114,15 +102,13 @@ export function RuntimeDialog({
     setNameError(null)
     setCommandError(null)
 
-    // 必填校验放在前端：空名不再交给内核 reject
     if (name.trim() === '') {
       setNameError('名称必填')
       focusControl(ev.currentTarget, '运行时名称')
       return
     }
 
-    // `command` 执行器没有 manifest 默认命令：空命令的探测必失败（命令必填），
-    // 先在这里说清，别让用户去读一句「探测失败：命令必填：…」
+    // command 执行器没有默认命令：先拦住空命令，别让用户撞上探测失败
     if (command.trim() === '') {
       setCommandError('命令必填：填命令名或绝对路径（如 pnpm）')
       focusControl(ev.currentTarget, '运行时命令')
@@ -142,7 +128,6 @@ export function RuntimeDialog({
       if (executorKey !== '') input.executorKey = executorKey
       await onSubmit(input)
     } catch (e) {
-      // 新建会先探测，失败时弹窗保持打开并就地说明原因
       setError(errMsg(e))
     } finally {
       setSaving(false)

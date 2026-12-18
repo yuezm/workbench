@@ -1,10 +1,3 @@
-/**
- * source 插件测试夹具：按 `SourceContext` 形状构造可控上下文（不启动 hub、不读写库）。
- *
- * - `sdk` 用 `fakeSdk` 再补上假 `net`（`Sdk.net` 是 M7 新增的必填能力）；
- * - `emit` 把事件记进 `emitted`，供「通过才产事件、失败零事件」断言；
- * - `logs` 收集插件 `sdk.log` 的调用，供「未配置时说明原因」断言。
- */
 import type { RawEvent } from '@workbench/protocol/inputs'
 import type { Sdk, SourceContext } from '@workbench/capabilities/types'
 import { fakeSdk, type FakeSdk } from '../support/fake-sdk'

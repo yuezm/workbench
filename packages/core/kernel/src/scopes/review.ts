@@ -1,32 +1,4 @@
-/**
- * 评审结论的内核侧逻辑（M14）：定位、建行、逐条处置、覆盖判定。
- *
- * 三件事：
- *
- * 1. **定位（`locateReport`）按阶段图，不按时间序**。修复阶段要的是「把我打回这个阶段的
- *    那次评审」，不是「线程里最后一条 run」。判据：报告所属阶段的 `gate.onFailStageId` 或
- *    `onRejectStageId` 等于任务的当前阶段。命中多个取 `rev` 最大；同任务没有命中时才退回
- *    「该任务最新的报告」；再没有就沿 `handoffFromTaskId` / `parentTaskId` 上溯（链深 8）。
- *    绝不退回「读 `runs.output` 头部」——那正是被截断的老路径。
- *
- * 2. **建行（`reviewFactsOf`）**：回执带 `verdict` 或 `findings[]` 时产 `review.reported`，
- *    `rev` 按 `(taskId, stageId)` 递增，finding `id` 由内核拼成 `<reportId>#<key>`（不接受
- *    智能体自报 id）。判定证据 `checks` 一并入行，闸门不再「读一次就丢」。
- *
- * 3. **闭环（`applyAddresses` + 覆盖判定）**：修复回执的 `addresses[]` 逐条改 finding 状态，
- *    产 `review.addressed`；`fixed` 必须有退出码为 0 的 `checkRef`（本回执的 `checks`，或该
- *    报告此前入行的 `checks`——补轮不重跑门禁，只重贴结论），`rejected` / `deferred` 必须写
- *    理由。当前阶段正是被该报告打回的目标阶段、且仍有 **阻断项**（`blocker` / `high`）
- *    `open` 时**不推进**（硬门），并追加一条任务评论列出漏项；
- *    `medium` / `low` 的 `open` 只留痕，不参与这条判定。
- *
- * 4. **补轮预算（`repairRounds` / `REPAIR_BUDGET`，M55）**：硬门不是无限续命——同一份报告
- *    打回该阶段后最多自动补 3 轮「只交 addresses」，到顶由调用方转成阶段错误（进「已阻塞」
- *    并通知人）。轮次按「报告创建时刻 / 任务最后改动时刻」之后的 run 数派生，人把任务拖回
- *    阶段会推后这个锚点，预算随之重新计。
- *
- * 全部纯函数：不读时钟、不读文件、不查库、不取随机数。
- */
+/** 定位按阶段图并从父链上溯，不读 runs.output；finding id 与评审硬门由内核判定，仅阻断项阻止推进。 */
 import type { GateCheck, GateVerdict, RunRow, Task } from '@workbench/protocol/entities'
 import type { Receipt } from '@workbench/protocol/inputs'
 import type {
@@ -45,12 +17,7 @@ export interface ReviewOutcome {
   facts: FactDraft[]
   /** 有未处置的**阻断**评审条目（硬门）：调用方不得推进阶段 */
   blocked: boolean
-  /**
-   * 本批要交给后续步骤的报告行（新建 / 逐条处置之后的最新版）。
-   *
-   * 为什么带着走：同批产出的 `review.reported` 还没进视图，派下一轮时 `locateReport`
-   * 查不到它——修复轮会因此丢掉 `addresses` 出口与待修复清单（2026-11-21 实测）。
-   */
+  /** 同批新产评审尚未入视图，须携报告交给后续步骤，避免 locateReport 漏掉 addresses 出口与清单。 */
   report?: ReviewReport
 }
 
@@ -73,12 +40,7 @@ export function openFindings(report: ReviewReport): ReviewFinding[] {
   return report.findings.filter((finding) => finding.status === 'open')
 }
 
-/**
- * 仍为 `open` 的**阻断项**（`blocker` / `high`）：硬门、漏项评论、线程待办都只看这一份。
- *
- * `medium` / `low` 是建议项，留痕但不要求处置（`advisoryFindings`）——不参与推进判定，
- * 否则「只关注 P0/P1」的口径会在任何一个 Optional 上报废。
- */
+/** 只有仍 open 的阻断项参与硬门、漏项评论与线程待办；medium/low 仅留痕，不阻推进。 */
 export function blockingFindings(report: ReviewReport): ReviewFinding[] {
   return openFindings(report).filter((finding) => isBlockingSeverity(finding.severity))
 }
@@ -88,25 +50,10 @@ export function advisoryFindings(report: ReviewReport): ReviewFinding[] {
   return openFindings(report).filter((finding) => !isBlockingSeverity(finding.severity))
 }
 
-/**
- * 同一份报告打回同一阶段后，最多再自动补几轮「只交 addresses」的回执（M55）。
- *
- * 为什么要有上限：补轮是给「机器干完了但没交可机读结论」用的窄通道，不是无限续命。
- * 2026-11-21 那次静默的教训反过来用——只补一次会在修复阶段的正常多轮里失效，补到第 3 次
- * 仍失败就不再是执行问题，而是提示词/协议形状问题，该让人看见。
- */
+/** 同一报告最多自动补 3 轮 addresses；它是补可机读结论的窄通道，到顶交人而非无限续命。 */
 export const REPAIR_BUDGET = 3
 
-/**
- * 本轮报告打回该阶段之后，这个阶段已经跑过几轮（含正在结算的这一轮）。
- *
- * 锚点取 `max(报告创建时刻, 任务最后改动时刻)`：
- * - 报告创建时刻 = 打回发生的那一批，之后每一轮都是为它跑的；
- * - 任务最后改动时刻 = 人把任务拖回这个阶段（`task.moved` 自带 `updatedAt`）时会推后锚点，
- *   预算随之重新计——否则「拖回去立刻又进阻塞」会变成新的死循环。
- *
- * 纯派生：不新增列、不新增计数事实，重建后与增量同一结果。
- */
+/** 轮次取报告创建与任务最后改动较晚时刻之后的 run 数；人工拖回会重置预算，纯派生无需计数列。 */
 export function repairRounds(view: View, task: Task, stageId: Id, report: ReviewReport): number {
   const anchor = report.createdAt > task.updatedAt ? report.createdAt : task.updatedAt
   let rounds = 0
@@ -158,12 +105,7 @@ const latestReportOf = (view: View, taskId: Id): ReviewReport | undefined => {
   return found
 }
 
-/**
- * 定位任务要看的评审报告。
- *
- * 顺序：① 打回到当前阶段的报告 → ② 该任务最新报告 → ③ 沿交接 / 父任务上溯同样的 ①②。
- * 上溯链深上限沿用交接口径（8），命中即停；全程不读 `runs.output`、不扫目录。
- */
+/** 定位依次找打回当前阶段的报告、本任务最新报告，再沿交接/父任务上溯；不读 runs.output。 */
 export function locateReport(view: View, task: Task): ReviewReport | undefined {
   let current: Task | undefined = task
   for (let depth = 0; depth < 8 && current !== undefined; depth += 1) {
@@ -175,12 +117,7 @@ export function locateReport(view: View, task: Task): ReviewReport | undefined {
   return undefined
 }
 
-/**
- * 线程当前要呈现的评审报告：优先「还有 open 条目」的报告（那是待办），其次最新。
- *
- * 逐任务走 `locateReport`，因此交接 / 派生出来的线程也能取到上游任务的评审结论
- * （老实现只按 `thread.taskIds` 过滤，交接后整段上下文根本不会出现）。
- */
+/** 线程优先展示仍有 open 项的报告，其次最新；逐任务定位以覆盖交接/派生上游结论。 */
 export function reportForThread(view: View, thread: ThreadRow): ReviewReport | undefined {
   let best: ReviewReport | undefined
   let bestPending = false
@@ -232,12 +169,7 @@ const SEVERITY_WEIGHT: Record<ReviewFinding['severity'], number> = {
   low: 0,
 }
 
-/**
- * 同一 (任务, 阶段) 的上一版报告（不存在返回 undefined）。
- *
- * 报告主键是 `<runId>:<rev>`，runId 每轮不同，所以只能按 (taskId, stageId) 找 `rev` 最大的
- * 那一份，不能靠拼主键。
- */
+/** 报告主键含每轮不同的 runId，本阶段上一版只能按 (taskId, stageId) 取最大 rev。 */
 function previousReport(view: View, taskId: Id, stageId: Id): ReviewReport | undefined {
   let best: ReviewReport | undefined
   for (const report of view.reviewReports.values()) {
@@ -247,15 +179,7 @@ function previousReport(view: View, taskId: Id, stageId: Id): ReviewReport | und
   return best
 }
 
-/**
- * 严重度冻结（M28）：上一版还是 `blocker` / `high` 的条目，新一版不得悄悄降级。
- *
- * 为什么要有它：评审者自己也能改代码时，最容易发生的退化是「上一版给的 P1，这一版自己
- * 改成 P2 然后判 pass」（实测 2026-11-12：P1-2 在第二轮变成 P2-1 并被写成「只记已知缺口」）。
- * 降级不是不能做，但要显式处置（`rejected` / `deferred` + 理由），不能靠重写 severity 抹掉。
- *
- * 已处置（`rejected` / `deferred`）的条目不设下限——那正是「人已同意不修」的出口。
- */
+/** 新报告不得把未显式处置的阻断项降级，防止自评悄悄把 P1 改成 P2；rejected/deferred 解除下限。 */
 function guardSeverity(
   next: ReviewFindingInput['severity'],
   previous: ReviewFinding | undefined,
@@ -265,14 +189,7 @@ function guardSeverity(
   return SEVERITY_WEIGHT[next] < SEVERITY_WEIGHT[previous.severity] ? previous.severity : next
 }
 
-/**
- * 回执 → `review.reported` 的报告行。
- *
- * `rev` 由内核按 `(taskId, stageId)` 递增；`id = '<runId>:<rev>'`。finding 的 `id` 由内核
- * 拼成 `<reportId>#<key>`，`key` 只在本次报告内唯一。
- *
- * M28：同一 `key` 的严重度不得低于上一版（`guardSeverity`），降级要走显式处置。
- */
+/** 由内核递增 rev、拼 finding id 并执行严重度冻结，不接受智能体自报身份或悄悄降级。 */
 export function buildReport(
   view: View,
   run: RunRow,
@@ -329,12 +246,7 @@ function dispositionValid(
   return (address.note?.trim() ?? '') !== ''
 }
 
-/**
- * 把回执的 `addresses[]` 应用到报告行上。
- *
- * 只动**确实存在且仍为 `open`** 的条目：重复处置、未知 id、不满足处置条件的一律跳过
- * （幂等；重放同一条回执不会产生新的状态变化）。返回新的报告行与被关掉的 id 列表。
- */
+/** 只处置仍 open 的已知条目，重复、未知或条件不足的地址一律跳过以保证幂等。 */
 export function applyAddresses(
   report: ReviewReport,
   addresses: readonly FindingAddress[],
@@ -380,15 +292,7 @@ export function blockedCommentText(report: ReviewReport, open: readonly ReviewFi
   )
 }
 
-/**
- * 回执 → 评审相关事实 + 硬门判定。
- *
- * - 本轮带 `verdict` 或 `findings[]` → 产 `review.reported`（建行 / 改版）；
- * - 本轮带 `addresses[]` 且定位到历史报告 → 产 `review.addressed`；
- * - 定位到的报告正打回当前阶段、处置后仍有 `open` 条目 → `blocked = true` 并附一条评论。
- *
- * 非阶段 run、任务不存在、当前阶段不是该报告的打回目标时，不产生硬门（避免误伤）。
- */
+/** 仅在报告打回当前阶段且处置后仍有 open 项时触发硬门并附漏项评论，其它场景不误伤。 */
 export function reviewFactsOf(
   view: View,
   run: RunRow,
@@ -433,7 +337,7 @@ export function reviewFactsOf(
   const open = blockingFindings(applied.report)
   const blocked =
     open.length > 0 && reportTargetsStage(view, applied.report, task.currentStageId ?? '')
-  // 没被硬门挡住时把「本批刚建的报告」优先交出去（M55）：`locateReport` 读的是批处理前的视图，
+  // 没被硬门挡住时把「本批刚建的报告」优先交出去：`locateReport` 读的是批处理前的视图，
   // 打回轮的待修复清单来自上一版 rev，`findingId` 与真正要修的那条对不上
   // （实测清单写 `:2#R6`，阻断项是 `:3#R6`）。硬门分支仍交被处置的那份——那才是漏项清单。
   if (!blocked) return { facts, blocked: false, report: reported ?? applied.report }
@@ -453,10 +357,7 @@ export function reviewFactsOf(
   })
   return { facts, blocked: true, report: applied.report }
 }
-/**
- * 导出用的报告定位：给了 `reportId` 就按 id 取（越权取别的任务的报告也算「不存在」），
- * 否则按修复阶段的定位口径取最新一份。
- */
+/** 导出定位按 reportId 取且越权视作不存在；缺省沿用修复阶段的最新报告定位。 */
 export function findReportForExport(
   view: View,
   taskId: Id,
@@ -476,12 +377,7 @@ const UNSAFE_FILENAME = /[\\/:*?"<>|]+/g
 /** 控制字符（Unicode `Cc`）同样不能进文件名；用属性转义而不是字面量，避免源码里出现控制符。 */
 const CONTROL_CHARS = /\p{Cc}+/gu
 
-/**
- * 「提升为文档」的文件名：`<标题 slug>-<任务 id 前 8>-r<rev>.md`。
- *
- * 带上 `rev` 才能同一任务多版共存（重评不覆盖旧结论）；标题只做可读性，净化后超长截断，
- * 全被净化掉时退回 `review`。id 与 rev 保证唯一，不靠标题。
- */
+/** 导出文件名带任务 id 和 rev 保证多版共存，标题只做可读性，净化后为空回退 review。 */
 export function reviewDocFileName(taskTitle: string, taskId: Id, rev: number): string {
   const slug = taskTitle
     .replace(UNSAFE_FILENAME, '-')
@@ -508,12 +404,7 @@ const findingDocBlock = (finding: ReviewFinding): string[] => {
   return lines
 }
 
-/**
- * 报告 → 可直接进仓库的 markdown（确定性：同一报告同一文本，不含导出时刻）。
- *
- * 为什么把判定与证据写在最前面：这份文档的读者是人和外部单位，先看结论再看清单；
- * 证据（命令 + 退出码）是「为什么这么判」的唯一凭据，不能只留在提示词里。
- */
+/** 导出文本确定性且不含导出时刻；结论与命令/退出码证据置前，便于人与外部单位先读判定。 */
 export function reviewMarkdown(taskTitle: string, report: ReviewReport): string {
   const open = openFindings(report)
   const verdict = report.verdict === null ? '（无判定）' : report.verdict

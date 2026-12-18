@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * webhook 来源插件（M7 T4）：签名 / 时间窗 / 方法 / 路径 / body 形状判定与未配置不监听。
- *
- * 全部用假 net：不监听真实端口、不发真实请求；验签用确定性摘要冒充 HMAC
- * （真 HMAC 由 `host/net.ts` 的实现与其用例覆盖，这里只验证插件把 secret 与
- * `${timestamp}.${body}` 原样交给宿主、以及签名头格式判定）。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { NetRequest } from '@workbench/capabilities/types'
 import {

@@ -1,19 +1,4 @@
 // @vitest-environment node
-/**
- * 规则投影专项（M6 T3）：真实 SQLite 临时库 + 真实内核上的「规则事实 → 投影 → 重建」。
- *
- * 覆盖：
- * 1. `rules.replace` 整批替换 → `rules.replaced` 事实与 `rule_sets` 单行（版本 / 替换时刻 / 规则 JSON）；
- * 2. `event.received` 命中 github 规则 → `task.created` + `run.queued`；同 rule + 同 externalRef
- *    的第二次事件只入账、不重复建任务；
- * 3. `clock.tick` 到 cron 点 → `task.created` + `rule.fired`，`tasks.rule_id` / `external_ref`、
- *    `rule_fires` 行与 `rules.all` 版本一致；同一到点时刻不重复触发；
- * 4. `store.rebuild()` 后 `dumpProjection` 与增量逐表全等（重点 `rule_sets` / `rule_fires` /
- *    `tasks` 新列）。
- *
- * 用 `openDatabase` 打开的真实文件库（不是内存库、不是假 project），内核是真实的
- * `decide` / `project` / `viewSpec`——验证的是「事实 → 投影 → 重建」真实链路。
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -170,7 +155,6 @@ describe('规则投影：rules.replace / event.received / clock.tick', () => {
     const first = store.dispatch(eventInput('issue-1'))
     expect(first.facts.map((fact) => fact.type)).toEqual([
       'event.received',
-      // M6.5：事件归入新线程（opened + 事件引用），任务建好后挂进同一线程
       'thread.opened',
       'thread.event_attached',
       'task.created',
@@ -241,7 +225,6 @@ describe('规则投影：rules.replace / event.received / clock.tick', () => {
     setNow(CRON_AT)
     const tick = store.dispatch({ type: 'clock.tick' })
     expect(tick.facts.map((fact) => fact.type)).toEqual([
-      // M6.5：cron 任务同样建隐式线程并挂进去
       'thread.opened',
       'thread.task_attached',
       'task.created',

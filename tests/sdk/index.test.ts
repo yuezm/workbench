@@ -4,11 +4,6 @@ import type { Capability, PluginManifest } from '@workbench/protocol/manifest'
 import { createSdk } from '@workbench/capabilities'
 import type { NetCapability, SdkHost, Spawned } from '@workbench/capabilities/types'
 
-/**
- * sdk 能力门控（M3 T4 / M4 T6）：`createSdk` 只做「按 manifest 门控 + 原样转发」，
- * 因此这里全部用假宿主原件，不真的 spawn / 读盘 / 读时钟 / 弹通知。
- */
-
 /** 最小子进程句柄：只验证 spawn 透传与返回值，不跑真实进程。 */
 const spawned: Spawned = {
   pid: 4321,
@@ -24,7 +19,6 @@ function manifestOf(capabilities: readonly Capability[], id = 'dsh'): PluginMani
   return { id, kind: 'executor', name: 'dsh', version: '1.0.0', capabilities }
 }
 
-/** 假网络原件（M7）：三个方法都是 spy，断言只关心是否原样转发。 */
 function netOf(): NetCapability {
   return {
     fetch: vi.fn(async () => ({ status: 200, headers: {}, body: 'ok' })),

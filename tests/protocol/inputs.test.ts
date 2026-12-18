@@ -283,7 +283,6 @@ describe('protocol/inputs', () => {
     expect(rejected(host('chat.create', { commandId: 'c1', agentId: 'ag-1', title: 7 }))).toBe(
       'title必须是字符串',
     )
-    // M11：对话可以落到项目上；projectId 可选，给了才校验形状
     expect(validateInput(host('chat.create', { commandId: 'c1', agentId: 'ag-1' })).ok).toBe(true)
     expect(
       validateInput(host('chat.create', { commandId: 'c1', agentId: 'ag-1', projectId: null })).ok,
@@ -307,7 +306,6 @@ describe('protocol/inputs', () => {
     ).toBe('content最长 20000 个字符')
     expect(rejected(host('chat.remove', { commandId: 'c3' }))).toBe('conversationId必填')
     expect(rejected(host('chat.cancel', { commandId: 'c4' }))).toBe('conversationId必填')
-    // M9 归档：conversationId 必填，archived 只收布尔
     expect(rejected(host('chat.archive', { commandId: 'c6' }))).toBe('conversationId必填')
     expect(
       rejected(host('chat.archive', { commandId: 'c6', conversationId: 'cv-1', archived: 'yes' })),

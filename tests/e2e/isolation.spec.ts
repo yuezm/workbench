@@ -1,15 +1,3 @@
-/**
- * 测试环境 ↔ 正式环境的隔离（e2e 不得碰真实飞书）。
- *
- * 起因：`launchApp` 的临时 userData 隔离不到本机 `~/.lark-cli` 的登录态。装过 `lark-cli`
- * 并登录的人跑 `pnpm verify:e2e`，飞书通道会按 legacy 单连接拿到真实 open_id，把种子库里那张
- * `delivery='pending'` 的 ask 卡**真的发到本人飞书**（`card.answer` 还会原地改口）。
- *
- * 三条断言：
- * 1. 测试环境启动后飞书通道是停用态（`plugin_settings` 里落 `enabled:false`）；
- * 2. spec 自己的种子即使把飞书打开，也压不过 `launchApp` 的隔离（覆盖顺序固定）；
- * 3. 端到端证据：一张 pending ask 卡在 e2e 里只投给 `in-app`，投递引用里没有飞书。
- */
 import { expect, test, type Page } from '@playwright/test'
 import path from 'node:path'
 import type { PluginView } from '@workbench/protocol/plugins'

@@ -115,7 +115,6 @@ describe('parseReceiptToolInput', () => {
     expect(block).toEqual(fullReceipt)
   })
 
-  // M34：`acceptance` 已从回执键里删除，工具通道同样整键忽略，同块其它键照常生效
   it('废弃的 acceptance 键被忽略，不连累同块 verdict', () => {
     expect(
       parseReceiptToolInput(

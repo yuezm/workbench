@@ -5,16 +5,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { seedChannelIsolation } from '../../support/channel-isolation'
 
-/**
- * e2e 启动封装（服务器形态）：每个用例起一个独立服务进程 + 一个 Chromium 页面。
- *
- * 隔离靠数据目录：`WORKBENCH_DATA_DIR` 指向一次性临时目录（库、产物、插件、密钥全在里面），
- * 端口用 `WORKBENCH_PORT=0` 由系统分配——用例之间、用例与本机常驻实例之间互不干扰，
- * 也不会读写 `~/.workbench`。
- *
- * 另外在启动前把外部通道（飞书）停用：临时数据目录隔离不到 `~/.lark-cli` 的真实登录态，
- * 不停用就会把测试库里的 ask 卡真的发到本人飞书（见 `tests/support/channel-isolation.ts`）。
- */
+/** 每个用例使用独立数据目录和系统分配端口，并在启动前停用可能联系真人的外部通道。 */
 export interface LaunchedApp {
   browser: Browser
   page: Page

@@ -16,7 +16,6 @@
 import type { CardContext } from '@workbench/protocol/channels'
 import type { Card } from '@workbench/protocol/entities'
 
-/** 卡片状态色（`header.template`）：各状态一个语义色，与工作台一致。 */
 export const FEISHU_CARD_TEMPLATES = {
   ask: 'blue',
   notice: 'grey',
@@ -24,13 +23,12 @@ export const FEISHU_CARD_TEMPLATES = {
   resolved: 'grey',
 } as const
 
-/** 按钮回传值：`card` 是工作台卡片 id，`choice` 是选项下标（内核按它落 `card.answer`）。 */
+/** 按钮回传：card 是工作台卡片 id，choice 是选项下标。 */
 export interface FeishuClickValue {
   card: string
   choice: number
 }
 
-/** 一个可点选项的按钮（Card 2.0：`behaviors[0].type='callback'` 才回调服务端）。 */
 export interface FeishuOptionButton {
   tag: 'button'
   text: { tag: 'plain_text'; content: string }
@@ -42,7 +40,6 @@ export interface FeishuOptionButton {
 export type FeishuCardElement =
   { tag: 'markdown'; content: string } | { tag: 'hr' } | FeishuOptionButton
 
-/** 渲染结果（Card 2.0 根结构）。 */
 export interface FeishuCard {
   schema: '2.0'
   config: { update_multi: boolean; enable_forward: boolean }
@@ -50,7 +47,6 @@ export interface FeishuCard {
   body: { elements: FeishuCardElement[] }
 }
 
-/** 一个选项按钮：回传值只含卡片 id 与下标，别的一律不带（答案由内核判定）。 */
 export function optionButton(cardId: string, label: string, index: number): FeishuOptionButton {
   return {
     tag: 'button',
@@ -61,17 +57,11 @@ export function optionButton(cardId: string, label: string, index: number): Feis
   }
 }
 
-/** 答复来源的注释（M43）：谁在哪答的，读卡的人需要知道。 */
 function answeredNote(card: Card): string {
   return card.answeredBy === 'ui' ? '（在工作台答复）' : ''
 }
 
-/**
- * 卡片上下文的文字行（M54）：第一行「项目 / 任务 / 会话」，第二行「阶段 / 智能体」。
- *
- * 只摆有值的那几项：缺的项不占位（`项目 ` 这种半截标签比没有更糟），整行都没有就不出现。
- * 这里不做判定——谁该答仍看连接配置的名单，`CardContext` 只用于展示。
- */
+/** 只输出有值的上下文项，不占位；这些文字只用于展示，不参与拍板权限判断。 */
 export function contextLines(context: CardContext | null): string[] {
   if (context === null) return []
   const rows: [string, string | null][][] = [
@@ -95,7 +85,6 @@ export function contextLines(context: CardContext | null): string[] {
     .filter((line) => line !== '')
 }
 
-/** 已答 / 已关的结论文案：按钮消失，改写成一行可读的结论。 */
 function outcomeText(card: Card): string {
   if (card.status === 'answered') {
     const chosen = card.options[card.optionIndex ?? -1] ?? '（选项已失效）'
@@ -104,18 +93,10 @@ function outcomeText(card: Card): string {
   return card.kind === 'notice' ? '**已处理**' : '**已关闭，不用再决定**'
 }
 
-/**
- * 卡片 → 飞书卡片 JSON（M43：一律按卡片**当前状态**渲染；M54：带上归属上下文）。
- *
- * 通道不再自己记「我点了什么」：点完只回报答案，随后宿主把内核里的最新卡片行送回来，
- * 这里照它渲染。于是「在飞书答的」和「在工作台答的」在同一张卡上看起来一致。
- *
- * `context` 由宿主给（`host/card-context.ts`）：读不到是 null，此时卡片与改动前完全一样。
- */
+/** 一律按宿主送回的最新卡片状态渲染；无上下文时按无归属展示。 */
 export function renderCard(card: Card, context: CardContext | null = null): FeishuCard {
   const elements: FeishuCardElement[] = []
   const open = card.status === 'open'
-  /** 要人点一下的卡：业务提问（`ask`）与停机接手（`stall`）同一口径，都出按钮 */
   const actionable = card.kind === 'ask' || card.kind === 'stall'
   const lines = contextLines(context)
   if (lines.length > 0) elements.push({ tag: 'markdown', content: lines.join('\n') })
@@ -131,7 +112,7 @@ export function renderCard(card: Card, context: CardContext | null = null): Feis
   }
   return {
     schema: '2.0',
-    // 同一个 message_id 上原地更新（`im messages patch`），转发与多端同步都由平台处理
+    // 同一条消息原地更新，转发与多端同步交给平台。
     config: { update_multi: true, enable_forward: false },
     header: {
       title: { tag: 'plain_text', content: card.title },

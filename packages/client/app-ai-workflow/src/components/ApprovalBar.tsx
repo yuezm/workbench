@@ -4,32 +4,16 @@ import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { groupNotices, isNoticeCard } from '../model/cards'
 
-/** 卡片的落点：只有挂任务的卡才有落点（任务详情），其余整行禁用 */
 const targetOf = (card: Card): 'task' | null => (card.taskId !== null ? 'task' : null)
 
 const TARGET_LABEL: Record<'task', string> = { task: '任务' }
 
 export interface ApprovalBarProps {
-  /** 全部 open 卡（`cards.open` 视图），由页面读取后下传 */
   cards: Card[]
-  /** 点条目 → 跳到该卡的落点（任务详情 / 会话），处理动作在落点内做 */
   onOpen: (card: Card) => void
 }
 
-/**
- * 顶部通知条：**只列标题**，不展示正文与选项。
- *
- * 卡片正文可能很长（智能体写出来的问题背景、事实清单、多个候选项），塞在顶栏会挤掉工作区；
- * 而回答又需要上下文。所以这里只做「有人在等你」的信标：一行标题 + 落点与选项数，
- * 点进任务详情（或会话）后再看正文、再选（见 `ApprovalCards`）。
- *
- * 两栏口径不同：
- * - 「待审批」一张卡一行，**不合并**——两个决定不能挤成一行；
- * - 「通知」按落点 + 文案合并，同一句知会重复 N 次只占一行（`×N`），点进落点整组关掉。
- *
- * 无 open 卡时整块不渲染。`cards.open` 读失败的文案不在这里展示：条子在没有卡时整块消失，
- * 把错误挂在条子里等于「有错误但没有地方显示」，那条错误统一由页面级错误条播报。
- */
+/** 顶栏只列标题：正文与选项留在任务详情；待审批逐卡列，通知按落点与文案合并 */
 export function ApprovalBar({ cards, onOpen }: ApprovalBarProps): ReactElement | null {
   if (cards.length === 0) return null
 
@@ -78,14 +62,12 @@ export function ApprovalBar({ cards, onOpen }: ApprovalBarProps): ReactElement |
   )
 }
 
-/** 一行一张卡 / 一组通知：标题单行截断，尾随计数与落点；整行可点 */
 function Row({
   card,
   note,
   onOpen,
 }: {
   card: Card
-  /** 尾随的次要徽标：待审批是「N 项待选」，合并后的通知是「×N」 */
   note: string | null
   onOpen: (card: Card) => void
 }): ReactElement {
@@ -112,7 +94,6 @@ function Row({
   )
 }
 
-/** 段落标题 + 计数徽标（两栏样式一致，只换标题色调） */
 function SectionHead({
   label,
   count,

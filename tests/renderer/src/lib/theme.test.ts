@@ -14,11 +14,7 @@ import {
   useTheme,
 } from '@workbench/client-ui-kit/theme'
 
-/**
- * matchMedia 替身：主题模块只缓存首个 MediaQueryList，
- * 所以这里让每次调用返回同一个「可改状态」的对象，
- * 既能读当前 matches，也能手动派发 change 事件。
- */
+/** 主题模块只缓存首个 MediaQueryList，替身须复用同一可改对象。 */
 interface MediaStub {
   matches: boolean
   listeners: Set<(event: MediaQueryListEvent) => void>

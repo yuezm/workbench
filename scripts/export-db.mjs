@@ -1,7 +1,4 @@
 #!/usr/bin/env node
-// 只读导出 ai-workflow 数据库的全部业务表为 JSON。
-// 用法: node scripts/export-db.mjs --db <数据库文件> --out <输出文件>
-// 输出确定（表按名排序、行按主键排序、无时间戳），供 M1 前的对账与回滚。
 // 只读连接不写主库；WAL 库会生成/更新 -wal、-shm 侧车（允许）。
 import { existsSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'

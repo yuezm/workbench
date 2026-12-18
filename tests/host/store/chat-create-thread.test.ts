@@ -1,12 +1,5 @@
 // @vitest-environment node
-/**
- * BUG 回归：飞书发「你好，你是谁」回「没派出去：话题不存在: <uuid>」。
- *
- * 现场链路是 hub 先 `thread.open` 建话题、再 `chat.create{threadId}` 把会话挂上去；
- * 两条命令各自都对，但 `chat.create` 的视图切片里没有 `threads`——内核看到的是空表，
- * 于是刚建好的话题被判 `not_found`。只走 decide 单测（`tests/kernel/decide.chat.test.ts`
- * 手搓 view）永远发现不了，必须用真实 `viewSpec` + 真实投影走一遍 store。
- */
+/** 回归：chat.create 的视图切片须含 threads，否则同请求先建的话题被判不存在。 */
 import { describe, expect, it } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'

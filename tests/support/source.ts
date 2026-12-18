@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 源码扫描夹具（`tests/architecture.test.ts` 用）。
- *
- * `tests/kernel/purity.test.ts` 里那套「剥离注释与字面量」的扫描逻辑是逐字符状态机，
- * 与本文件同源；跨层 / 真相源断言需要读全仓源码，故抽到 `tests/support/` 复用，
- * 避免每个断言各写一遍、各错一遍。
- */
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
@@ -25,11 +18,7 @@ export interface Stripped {
 
 const toPosix = (path: string): string => path.split(sep).join('/')
 
-/**
- * 单次扫描剥离注释与字面量。必须一遍扫完：先按行剥注释会把字符串里的 `//`
- * （URL 之类）当成注释，把同一行后面的代码一起吞掉，造成漏报。
- * 替换只填空格、保留换行，所以行号不偏移；模板字符串整体按字符串处理。
- */
+/** 必须单遍扫描：按行先剥注释会吞掉字符串中 URL 后半行代码。 */
 export function stripLiterals(code: string): Stripped {
   const withoutComments: string[] = []
   const withoutStrings: string[] = []
@@ -122,21 +111,12 @@ export function caseLabels(code: string): string[] {
   return [...new Set(labels)]
 }
 
-/**
- * 对象字面量的字符串键（`'x': …`，出现在行首缩进后），按出现顺序去重。
- *
- * 用于「表驱动分派」：`decide.ts` 用 handler 表而不是 `switch`，键和 `case` 标签一样
- * 要与协议白名单一一对应。
- */
+/** 用于核对表驱动分派键与协议白名单一一对应。 */
 export function tableKeys(code: string): string[] {
   const keys = [...code.matchAll(/^\s+'([^']+)':/gm)].map((match) => match[1])
   return [...new Set(keys)]
 }
 
-/**
- * 递归读出某个根目录下的 `.ts` / `.tsx` 源文件（跳过测试文件）。
- * 返回顺序按目录遍历顺序，便于失败信息稳定复现。
- */
 export function readSources(root: string, skip: RegExp = /\.test\.tsx?$/): SourceFile[] {
   const files: SourceFile[] = []
   const walk = (dir: string): void => {

@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 服务器配置：全部从环境变量读，唯一的安全硬条件是「非回环必须带 token」。
- *
- * 这些用例不碰真实文件系统（token 文件 IO 注入），也不起服务——配置错了就该在启动
- * 第一秒抛出可读错误，而不是等浏览器来敲门才发现没有鉴权。
- */
+/** 非回环监听必须带 token，配置错误须在启动时抛错。 */
 import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'

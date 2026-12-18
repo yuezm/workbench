@@ -11,10 +11,6 @@ import {
   type WorkerClaim,
 } from '@workbench/protocol/worker'
 
-/**
- * 远端 Worker 协议形状（M7 架构位）：只测纯函数编解码，不碰网络与进程。
- * 帧的两个方向分开：worker → 宿主走 `parseWorkerFrame`，宿主 → worker 走 `encodeWorkerFrame`。
- */
 const claim: WorkerClaim = {
   runId: 'run-1',
   leaseId: 'run-1:1',

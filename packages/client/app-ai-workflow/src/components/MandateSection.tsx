@@ -38,18 +38,11 @@ const byLabel = (mandate: Mandate): string => {
   return `${mandate.by.source} · ${mandate.by.identity.id}`
 }
 
-/**
- * 任务详情 → 授权（A2）：这个任务凭什么被执行、范围多大、哪版策略、撤没撤。
- *
- * 只读 `mandates.byTask`；撤销入口仍是「停止执行」（`task.stop` 会在同一批事实里撤销授权），
- * 界面不另造一条写入路径。没有授权行时说明是「兼容模式 / 历史任务」，而不是显示一片空白。
- */
 export function MandateSection({
   taskId,
   scopeLabel,
 }: {
   taskId: string
-  /** 范围里的工作流 / 阶段名（看板已知，内核只存 id） */
   scopeLabel: string
 }): ReactElement {
   const state = useKernelViewState('mandates.byTask', { taskId })

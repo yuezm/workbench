@@ -1,13 +1,4 @@
-/**
- * M4 审批 E2E（T10）：等待期零进程 / 回答续接 / 重复回答拒绝 / 卡片投递状态。
- *
- * 种子用真实 `openDatabase` + `createStore` 写「waiting run + open card + process_registry 空」，
- * 应用启动后走与生产完全相同的对账 / 通道补投路径；断言一律读临时 userData 里的库文件，
- * 不依赖真 CLI、不依赖外网、不动真实 %APPDATA%。
- *
- * 等待期断言：`lease_id` / `lease_until` / `deadline_at` / `usage_json` 为空、`process_registry`
- * 无行、`run_events` 不增——即「挂起期间没有子进程、没有 Token 消耗」。
- */
+/** 用真实存储与补投路径验证审批等待期零进程、回答续接且重复回答被拒。 */
 import { expect, test, type Page } from '@playwright/test'
 import path from 'node:path'
 import type { WorkbenchApi } from '@workbench/contract-api'

@@ -20,12 +20,7 @@ import {
   type NormalizedStage,
 } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
-/**
- * 草稿阶段列表（M18）：内置阶段的补齐 / 规范排序 / 下标重映射。
- *
- * 这里守住三件事：① 四个内置阶段恒在、顺序固定；② 老数据按内置名认领（保留 id 与配置）；
- * ③ 任何插入 / 排序都要把出口表里 `goto` 的下标一起重映射——不然界面看不出异常，流转会指错阶段。
- */
+/** 插入或排序时须同步重映射出口表中的 goto 下标，否则流转指向错误阶段。 */
 
 /** 一个自己添加的阶段（只是名字 + 进入方式，字段形状与草稿一致） */
 const user = (name: string, extra: Partial<StageInput> = {}): NormalizedStage => ({
@@ -53,7 +48,6 @@ describe('emptyStage / builtinStageDraft', () => {
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
-      // M58：新阶段的最低档位缺省 quick（所有档都能进）
       minTier: 'quick',
       judge: null,
       script: null,
@@ -272,11 +266,6 @@ describe('insertUserStage', () => {
   })
 })
 
-/**
- * 规范顺序的草稿（待办 → 用户阶段 → 已阻塞 → 已完成 → 已取消），用户阶段的下标恰好从 1 起。
- *
- * 直接拼而不走 `withBuiltinStages`：那个函数会重映射下标，这里要按下标精确断言。
- */
 const draft = (...stages: readonly StageInput[]): StageInput[] => [
   builtinStageDraft('todo'),
   ...stages,
@@ -427,13 +416,7 @@ describe('remapExits（出口表下标重映射的公共入口）', () => {
   })
 })
 
-/**
- * 出口对象在「读到下标」与「重映射该下标」之间被外部改写（同一份数组对象被另一处写入，
- * 老数据 / 外部进程直接写库都会出现）：第一次读得到 2，之后变空。
- *
- * 这让 `remapExits` 里的重映射函数真的收到 null —— 也就是三个上层函数（规范排序 / 删除 /
- * 插入）各自那个「下标为空 → 原样留空」的防御臂。
- */
+/** 模拟读取下标后被并发改写，使重映射收到 null 以覆盖各函数的兜底。 */
 function exitTurningNull(): StageExitInput {
   let reads = 0
   const exit = { on: 'done', do: 'goto' } as StageExitInput

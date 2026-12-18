@@ -31,10 +31,6 @@ const listing = (
   entries,
 })
 
-/**
- * 只装 listDirs 的桥接：本组件除了列目录不碰内核（读写都走父级的 dispatch），
- * 所以其余动词直接拒绝——真的被调到就是用例写错了。
- */
 function stubBridge(listDirs: (path?: string) => Promise<DirListing>): void {
   const api: WorkbenchApi = {
     dispatch: <C extends Command>(): Promise<CommandDispatchResult<C>> =>
@@ -45,7 +41,6 @@ function stubBridge(listDirs: (path?: string) => Promise<DirListing>): void {
     onNotice: () => () => {},
     listDirs,
     info: () => Promise.reject(new Error('本组件不用 info')),
-    // M45：飞书连接管理面板与本组件无关，被调到就算用例写错了
     lark: () => Promise.reject(new Error('本组件不用 lark')),
     notify: () => {},
   }

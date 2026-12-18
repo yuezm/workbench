@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 删除线程的宿主侧清理（M17）：库里删 run / task / thread 行，磁盘上同步清掉
- * `<artifacts>/threads/<threadId>/`（index.md 与 runs/*）——那些就是这个线程的执行记录。
- *
- * 用真实内核端口（decide / project / viewSpec）而不是假内核：这条路径的价值就在
- * 「事实 → 投影 → 视图」与磁盘清理一起成立，假内核会把事实与投影的对应关系盖住。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

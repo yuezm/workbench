@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 装配根的「宿主视图 + 命令编排」：router.query/dispatch 打到装配根注入的接缝上。
- *
- * 这些分支只在真装配里存在（视图要读插件目录、执行器注册表、会话日志；命令要写 secret 表），
- * 所以用真库 + 真插件目录跑，而不是给每个依赖写 mock。
- */
+/** 这些分支依赖真插件目录、执行器注册表与库，只在真装配中可达。 */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

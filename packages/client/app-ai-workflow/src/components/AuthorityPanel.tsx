@@ -16,7 +16,6 @@ import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
 import { Segmented } from '@workbench/client-ui-kit/segmented'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/** 面板里的一行来源策略：两个名单在界面上是「一行一个」，保存时再拆成数组。 */
 interface SourceDraft {
   id: string
   allowed: string
@@ -85,15 +84,6 @@ const draftFrom = (view: AuthorityView | null): { mode: ModeDraft; sources: Sour
   }
 }
 
-/**
- * 设置 → 规则 → 准入（A1）：谁可以让它干活、以什么强度、要不要先观察。
- *
- * 读 `authority.current`，写走 `rules.replace`（与规则同一条版本线）：
- * - `compat` 保存时发 `authority: null`（显式清除，回兼容模式）；
- * - 其余模式发整块 `Authority`，名单按「一行一个」拆开，空行忽略。
- *
- * 不在本地推导命中：`compat` 之外的判定全在内核（`scopes/admission`），这里只编辑配置。
- */
 export interface AuthorityPanelProps {
   view: AuthorityView | null
   busy: boolean
@@ -107,8 +97,7 @@ export function AuthorityPanel({ view, busy, onSave }: AuthorityPanelProps): Rea
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
-  // 视图被整批替换（含别处保存）时由调用方换 key 重挂，草稿随新配置重建：
-  // 不在 effect 里 setState（会级联渲染），也不在这里合并新旧草稿。
+  // 视图被整批替换时靠换 key 重挂，不在 effect 里 setState 或合并新旧草稿
 
   const configured = view !== null && view.mode !== 'compat'
   const dirty = mode !== initial.mode || JSON.stringify(sources) !== JSON.stringify(initial.sources)
@@ -156,7 +145,6 @@ export function AuthorityPanel({ view, busy, onSave }: AuthorityPanelProps): Rea
               receiveAll: source.receiveAll,
               admission: { ...source.admission },
             })),
-            // 研判智能体与攒批参数暂不在界面里编辑（A3 落地时接上）
             assessorAgentId: view?.assessorAgentId ?? null,
             assessBatch: view?.assessBatch ?? 8,
             assessWindowMs: view?.assessWindowMs ?? 5000,

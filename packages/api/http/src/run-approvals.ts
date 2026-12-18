@@ -1,46 +1,21 @@
-/**
- * 沙箱提权记录（`run.approvals`，宿主侧只读实现）。
- *
- * 数据只在 dsh 的会话日志里：`<sessionRoot>/<cwd 槽>/<sessionId>/session.v4.jsonl.zstd`
- * 中的 `approval/asked` / `approval/decided` 事件。运行时对这些请求的回答是自动的
- * （dsh 桥接层恒回 `allowed-once`），所以 UI 侧原本完全看不到；这里把日志读出来
- * 拼成一条条记录，**不写库、不进事件流、不改协议**（与 Multica 把 approval 落成
- * 审计事件同一条思路：可以自动放行，但不能无声）。
- *
- * 边界：只读、只在 query 时读、任何读取/解压/解析失败都降级成空数组——
- * 审计缺失不该拖垮任务详情。
- */
+/** 只读 dsh 会话日志里的 approval 事件供审计：自动放行不写库、不进事件流；任何读取/解析失败降级为空数组，不影响任务详情。 */
 import { readdirSync, statSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
 import { zstdDecompressSync } from 'node:zlib'
 import type { RunApproval } from '@workbench/protocol/views'
 
-/** dsh 会话日志的固定文件名（v4 格式） */
 const LOG_FILE = 'session.v4.jsonl.zstd'
-/** zstd 帧魔数（小端）：一个日志文件由多帧首尾相接地追加而成 */
 const ZSTD_MAGIC = [0x28, 0xb5, 0x2f, 0xfd] as const
-/** 单次解析的文件上限；超过就放弃（审计视图不值得为一个大日志占内存） */
+/** 文件过大就放弃：审计视图不值得为超大日志占内存。 */
 const MAX_FILE_BYTES = 32 * 1024 * 1024
-/** 解压后文本上限：坏帧 / 异常输入不能把宿主内存拖垮 */
+/** 解压上限防止坏帧或异常输入拖垮宿主内存。 */
 const MAX_DECODED_BYTES = 64 * 1024 * 1024
-/** 返回给 UI 的记录上限 */
 export const MAX_APPROVALS = 50
-/** 理由文本上限（模型自由文本，展示层只截一段） */
+/** 理由是模型自由文本，展示只取前 500 字。 */
 const MAX_REASON_CHARS = 500
 
-/**
- * 按 zstd 帧结构切出每帧的压缩长度（RFC 8878）。
- *
- * 必须自己算帧边界，不能只看魔数：压缩数据内部会偶然出现同样的 4 字节（实测 1MB 日志里
- * 魔数命中 705 次恰好都是真实帧，但这不是可依赖的保证）。更要命的是不同 Node 版本对
- * `zstdDecompressSync(尾部缓冲)` 的语义不同——Node 22 只解第一帧，Electron 的 Node 24
- * 会把「从这里到文件末尾」的所有帧都解出来，于是按魔数对每个起点解一次会变成 O(n²)：
- * 705 帧累积解出 1GB 垃圾、耗时 1.5s，把主进程堆和事件循环一起拖死。
- *
- * 切出精确边界后每帧单独解压，两版本行为一致（1MB 日志 705 帧约 26ms）。
- * 遇到半帧 / 坏帧（block 越界）即停止，保留前面已解析的完整帧。
- */
+/** 必须按 zstd 帧边界逐帧解：魔数可能是压缩数据巧合，且 Node 22/24 对尾部多帧解压语义不同，会退化成 O(n²)。坏帧即停保留已解帧。 */
 function frameLengths(raw: Buffer): number[] {
   const lengths: number[] = []
   let pos = 0
@@ -97,12 +72,7 @@ function frameLengths(raw: Buffer): number[] {
   return lengths
 }
 
-/**
- * 解压由多帧拼成的会话日志。
- *
- * 逐帧单解（输入恰好一帧），跨 Node 版本行为一致；坏帧跳过，不拖垮调用方。
- * 解压总量超过 `MAX_DECODED_BYTES` 时提前停止，返回已解出的部分。
- */
+/** 逐帧单解以跨 Node 版本一致；坏帧跳过，解压总量超过 MAX_DECODED_BYTES 时提前停止并返回已解部分。 */
 export function decodeSessionLog(raw: Buffer): string {
   if (raw.length === 0) return ''
   const chunks: Buffer[] = []
@@ -115,7 +85,7 @@ export function decodeSessionLog(raw: Buffer): string {
       if (decoded > MAX_DECODED_BYTES) break
       chunks.push(out)
     } catch {
-      // 单个坏帧跳过，不影响其它完整帧
+      // 单个坏帧跳过，不影响其它完整帧。
     }
     offset += length
   }
@@ -130,10 +100,7 @@ interface RawApprovalRecord {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-/**
- * 把会话日志文本解析成提权记录：`approval/asked` 建条目，`approval/decided` 补结果。
- * 只有 decided 没有 asked 的记录跳过（缺工具与理由，描述不了发生了什么）。
- */
+/** asked 建条目、decided 补结果；只有 decided 没有 asked 的记录缺工具与理由，直接跳过。 */
 export function parseApprovals(text_: string): RunApproval[] {
   const byId = new Map<string, RunApproval>()
   for (const line of text_.split('\n')) {
@@ -173,7 +140,6 @@ export function parseApprovals(text_: string): RunApproval[] {
     .slice(0, MAX_APPROVALS)
 }
 
-/** 在会话根下按 `<槽>/<sessionId>/session.v4.jsonl.zstd` 找该会话的日志文件。 */
 export function locateSessionLog(root: string, sessionId: string): string | null {
   if (sessionId === '') return null
   let entries: string[]
@@ -189,17 +155,13 @@ export function locateSessionLog(root: string, sessionId: string): string | null
     try {
       if (statSync(candidate).isFile()) return candidate
     } catch {
-      // 该槽没有这个会话：继续找下一个
+      // 该槽没有这个会话：继续找下一个。
     }
   }
   return null
 }
 
-/**
- * 读一个 run 的提权记录；`sessionId` 为空（从未建立会话）时直接返回空。
- * 所有失败都降级成空数组。读文件与解压都是异步的：这条视图会在每个 `run.` 事实到来时
- * 被重取，同步阻塞主进程事件循环会把整个窗口的 IPC 一起卡住。
- */
+/** 无会话或读取失败返回空数组；读盘解压保持异步，因为每个 run. 事实到来时都会重取，同步会卡住 IPC。 */
 export async function readRunApprovals(
   root: string,
   sessionId: string | null,

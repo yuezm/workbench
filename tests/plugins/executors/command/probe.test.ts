@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * `command` 运行时探测（M40 补口）：只验「命令能解析 + 参数模板能解析」，不 spawn。
- *
- * 这条 probe 的存在意义是让 `runtime.create` 走通——脚本阶段的连接必须是
- * `executorKey='command'` 的运行时，没有 probe 就一个都建不出来。
- */
+/** probe 让脚本阶段的 command 运行时能够创建，无需 spawn。 */
 import { describe, expect, it } from 'vitest'
 import type { Runtime } from '@workbench/protocol/entities'
 import type { ExecutorContext, ResolvedExecutable } from '@workbench/capabilities/types'

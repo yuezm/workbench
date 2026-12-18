@@ -76,7 +76,6 @@ const wf: WorkflowWithStages = {
   stages: [stage('s0', '待办', 0, 'none'), stage('s1', '审核', 1, 'user')],
 }
 
-/** 第二条工作流：新建任务弹窗里可以换投递目标（M41），阶段 id 与 `wf` 不重叠 */
 const secondWorkflow: WorkflowWithStages = {
   ...wf,
   id: 'w2',
@@ -87,7 +86,6 @@ const secondWorkflow: WorkflowWithStages = {
   ],
 }
 
-/** 当前项目（M10）：任务都落在它下面，看板与新建任务都依赖它存在 */
 const project: Project = {
   id: 'p1',
   name: '工作台',
@@ -107,7 +105,6 @@ const otherProject: Project = {
   updatedAt: 't',
 }
 
-/** 宿主默认目录（M11）：没有项目时的落点，由 `runtimes.default-workdir` 视图给出 */
 const DEFAULT_PATH = 'C:\\Users\\me\\.workbench'
 
 const task: Task = {
@@ -218,7 +215,6 @@ function seedBase(): void {
   kernel.setView('runtimes.detected', undefined, [])
   kernel.setView('rules.all', undefined, { version: 0, rules: [] })
   kernel.setView('plugins.all', undefined, [])
-  // M36：用量面板的窗口参数带「现在」（无法预先枚举），用按视图 id 的兜底值
   kernel.setViewAnyParams('usage.daily', [])
   kernel.setViewAnyParams('usage.byAgent', [])
 }
@@ -1005,11 +1001,7 @@ describe('AiWorkflowPage', () => {
     )
   })
 
-  /**
-   * 落点（M27）：系统通知 / 通知条点进来之后，除了「进任务详情」还要**定位到那张卡**。
-   * 通知条只给标题，落点不给高亮的话人还得在任务里自己翻——那正是要修的半个问题。
-   * 锚点与高亮由 `ApprovalCards` 打在卡片元素上（`data-card-id` / `data-focused`）。
-   */
+  /** 通知落点须定位并高亮目标卡，否则要进任务手动翻找。 */
   describe('落点与高亮定位', () => {
     /** 卡上出现 `data-focused="true"`：`ApprovalCards` 按 `focusCardId` 找到锚点后打的标记 */
     async function expectFocused(cardId: string): Promise<void> {

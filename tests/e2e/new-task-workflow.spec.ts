@@ -1,11 +1,3 @@
-/**
- * M41 新建任务 E2E：任务像 issue，建的时候就能指定投给哪条工作流。
- *
- * 断言两条链路：
- * 1. UI —— 弹窗里换工作流后起始阶段跟着换、创建后侧栏自动切到那条流程（否则卡片不出现，
- *    人只会当成没建成）、别的流程的看板上看不到这张卡；
- * 2. 落库 —— `tasks.workflow_id` / `current_stage_id` 真的是选中的那条流程与那一列。
- */
 import { expect, test, type Page } from '@playwright/test'
 import path from 'node:path'
 import { createTempUserDataDir, launchApp, type LaunchedApp } from './helpers/launch'

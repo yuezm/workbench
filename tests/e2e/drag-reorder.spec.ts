@@ -31,10 +31,7 @@ async function listOrder(): Promise<string[]> {
     )
 }
 
-/**
- * 真实浏览器里的拖拽排序（渲染层排序走原生 HTML5 拖拽，jsdom 用例只能证明事件接线，
- * 这里用真鼠标证明「拖得动、落得下」）：整行可拖、松手占位、顺序进本地偏好并跨刷新保留。
- */
+/** jsdom 只能证明事件接线，拖拽排序须用真实鼠标验证落点与跨刷新持久化。 */
 test('设置 → 工作流：整行拖拽调顺序，松手后占位并跨刷新保留', async () => {
   await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()

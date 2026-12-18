@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 派单事实用例（M29，M7 交接的重做）：去重、链深、建任务事实、保存校验。
- *
- * 只构造 `View` 假数据，不起 DB；触发条件与目标解析的纯函数用例见
- * `tests/kernel/workflow/stage-handoffs.test.ts`，`decide` 三处钩子的集成用例见
- * `tests/kernel/decide.handoff.test.ts`。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -175,7 +168,6 @@ const handoff = (over: Partial<StageHandoff> = {}): StageHandoff => ({
   ...over,
 })
 
-/** 话题行（M50 用例用）：只填判定要读的字段。 */
 const threadRow = (id: string, taskIds: string[]): ThreadRow => ({
   id,
   source: 'manual',
@@ -192,10 +184,6 @@ const threadRow = (id: string, taskIds: string[]): ThreadRow => ({
   createdAt: CREATED,
 })
 
-/**
- * 两工作流：A（st-a0 配派单）→ B（st-b0 / st-b1，st-b1 是 agent 阶段）。
- * `over` 覆盖 st-a0 的字段，`handoffs` 直接给派单清单。
- */
 const baseView = (handoffs: StageHandoff[] = [handoff()]): View =>
   view({
     workflows: [workflow('wf-a'), workflow('wf-b')],
@@ -469,7 +457,6 @@ describe('kernel/handoff 建任务事实', () => {
     })
     expect(attached).toMatchObject({ taskId: created.id, ruleId: null })
     expect(attached.thread.taskIds).toEqual([created.id])
-    // M53：派单产物不再挂父任务 → 它自己就是一条根（链条平铺，不缩进）
     expect(attached.thread.rootTaskIds).toEqual([created.id])
     // 不回写来源任务：整批只有「新建任务」一条任务事实，且不指向来源任务
     const taskFacts = facts.filter((fact) => fact.type.startsWith('task.'))
@@ -495,7 +482,6 @@ describe('kernel/handoff 建任务事实', () => {
     expect(types).not.toContain('run.queued')
   })
 
-  // M50：话题统一——派单卡落回来源任务的话题，不再每次派单都切一条新话题
   it('缺省 inherit：沿用来源任务的话题，不产 thread.opened', () => {
     const source = task('t-1', { threadId: 'th-1' })
     const seeded: View = {
@@ -509,7 +495,6 @@ describe('kernel/handoff 建任务事实', () => {
 
     expect(facts.map((fact) => fact.type)).toEqual(['thread.task_attached', 'task.created'])
     expect(created.threadId).toBe('th-1')
-    // M53：派单产物不挂父任务 → 它自己也进根清单（链条平铺，不按父任务缩进）
     expect(attached.thread.taskIds).toEqual(['t-1', created.id])
     expect(attached.thread.rootTaskIds).toEqual(['t-1', created.id])
   })

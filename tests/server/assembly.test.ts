@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 装配根（服务端）：真起一套内核 + 宿主 + 插件 + 调度器，验证「能装起来、能读、能关」。
- *
- * 不 mock 任何宿主模块：装配顺序、投影重建、内置阶段补齐、插件目录合并这些行为只有在
- * 真库上跑一遍才算验证过；e2e 覆盖派活与执行，这里只保证服务端形态不装错。
- */
+/** 不 mock 宿主模块，才能在真库上验证装配顺序、投影重建与插件合并。 */
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

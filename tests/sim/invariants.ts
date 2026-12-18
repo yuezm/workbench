@@ -1,9 +1,4 @@
-/**
- * 不变量（sim 用）：只看库里的投影与事实，不依赖内核实现细节。
- *
- * 每条规则都要能独立说清「什么样算坏了」，失败信息带行数/编号，便于把随机序列缩到最小复现。
- * 这里断言的是**系统级**性质：任何一条输入序列跑完都不该出现——与单模块单测的性质测试互补。
- */
+/** 只读投影与事实核对系统级不变量，与单模块性质测试互补。 */
 import type { DatabaseSync } from 'node:sqlite'
 
 export interface Violation {
@@ -102,7 +97,6 @@ export function checkInvariants(db: DatabaseSync): Violation[] {
     })
   }
 
-  // 9. 投递账自洽（M41）：有排期的卡只可能是「失败且未放弃」；已放弃的卡不再排期
   for (const card of rows<{ id: string; delivery: string; given_up: number }>(
     db,
     "SELECT id, delivery, delivery_given_up AS given_up FROM cards WHERE next_delivery_at IS NOT NULL AND (delivery <> 'failed' OR delivery_given_up <> 0)",

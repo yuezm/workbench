@@ -3,24 +3,13 @@ import { Button } from '@workbench/client-ui-primitives/button'
 
 export interface ErrorBoundaryProps {
   children: ReactNode
-  /** 兜底标题；缺省「界面出错了」 */
   title?: string
 }
 
 interface ErrorBoundaryState {
-  /** 捕获到的异常；null = 未出错 */
   error: Error | null
 }
 
-/**
- * 渲染兜底：一处出错不能变成白窗。
- *
- * 之前 renderer 没有任何错误边界：任意组件在渲染期抛错（视图数据形状不合预期、
- * preload 桥接缺方法、第三方组件炸了）都会让 React 卸载整棵树 —— 用户看到的是白窗口，
- * 控制台之外没有任何线索。这里至少给一句人话 + 异常文案 + 重新加载入口。
- *
- * 用 `key={activeId}` 挂在 app 内容槽上，切换 app 会重建边界，出错后可继续用其它 app。
- */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
   state: ErrorBoundaryState = { error: null }
 
@@ -29,7 +18,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    // 只写组件栈，不落业务数据（提示词、正文不进日志）
+    // 只记异常与组件栈，不落提示词、正文等业务数据。
     console.error('[workbench] 渲染失败', error, info.componentStack)
   }
 

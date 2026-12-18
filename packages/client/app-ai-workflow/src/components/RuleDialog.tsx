@@ -34,30 +34,22 @@ import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { stageIdAfterWorkflowChange } from '../model/stage-draft'
 
 export interface RuleDialogProps {
-  /** 打开时的草稿：新建由模板/空白规则生成，编辑传现有规则（id 原样保留） */
   initial: AutomationRule
-  /** true = 新建（标题与预填来自草稿本身） */
   isNew: boolean
-  /** 目标工作流候选；为空时禁用保存并提示先建工作流 */
   workflows: WorkflowWithStages[]
-  /** 任务落点项目候选（M10，可空 = 默认目录）：规则建的任务按它定运行工作目录 */
   projects: Project[]
-  /** 保存成功由父级关闭弹窗；失败抛错，文案就地展示 */
   onSubmit: (rule: AutomationRule) => Promise<void>
   onCancel: () => void
 }
 
-/** 逗号分隔文本 → 去空白后的数组（labels / types 共用） */
 const splitList = (text: string): string[] =>
   text
     .split(',')
     .map((item) => item.trim())
     .filter((item) => item !== '')
 
-/** 前端形状校验能定位的字段 */
 type RuleField = 'name' | 'workflow' | 'cron' | 'parallel'
 
-/** 字段 → 控件的 aria-label：下拉没转发 ref，统一按 aria-label 聚焦 */
 const FIELD_CONTROL: Record<RuleField, string> = {
   name: '规则名称',
   workflow: '规则目标工作流',
@@ -88,14 +80,6 @@ function RuleIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-/**
- * 规则表单弹窗：条件（事件 / cron）、目标工作流与阶段、任务标题来源与标签、
- * 追加提示词、并行/合并/线程字段、启用开关。
- *
- * 前端做四类形状校验（空名 / 未选工作流 / cron 非 5 段 / 并行数越界）：错误挂在对应
- * 字段上（`role="alert"`）并把焦点移过去；其余语义（工作流存在、cron 合法性、字段上限）
- * 交给内核 reject，文案原样展示在弹窗底部，弹窗不关、输入不丢。
- */
 export function RuleDialog({
   initial,
   isNew,
@@ -113,11 +97,7 @@ export function RuleDialog({
   const [cron, setCron] = useState('cron' in initial.when ? initial.when.cron : '')
   const [workflowId, setWorkflowId] = useState(initial.to.workflowId)
   const [stageId, setStageId] = useState(initial.to.stageId ?? '')
-  /**
-   * 项目可空（M10）：老规则没有该字段，空值 = 默认目录（M11 口径），提交时不写这个字段。
-   * 新建规则默认带上第一个项目——否则新规则会批量产出落默认目录的任务（没有项目工作目录）；
-   * 编辑老规则保持原样，不替用户改写归属。
-   */
+  /** 新建默认选首个项目；老规则保持空值，避免保存时改写归属 */
   const [projectId, setProjectId] = useState(
     initial.to.projectId ?? (isNew ? (projects[0]?.id ?? '') : ''),
   )
@@ -147,7 +127,6 @@ export function RuleDialog({
   /** 按钮禁用必须伴随可见原因（点不动又不说为什么，等于静默失败） */
   const disabledHint = noWorkflow ? '先到「工作流」新建一个。' : null
 
-  /** 清掉某个字段的错误：用户一改就不再挂着旧红字 */
   const clearError = (field: RuleField): void => {
     setFieldErrors((prev) => ({ ...prev, [field]: undefined }))
   }
@@ -160,7 +139,6 @@ export function RuleDialog({
     setStageId(stageIdAfterWorkflowChange(next?.stages, stageId))
   }
 
-  /** 形状校验：返回第一个出错的字段与文案（错误要挂在字段上，不丢到底部一句） */
   const validate = (): { field: RuleField; message: string } | null => {
     if (name.trim() === '') return { field: 'name', message: '规则名称不能为空' }
     if (workflowId === '') return { field: 'workflow', message: '请选择目标工作流' }
@@ -247,11 +225,7 @@ export function RuleDialog({
             </p>
           )}
 
-          {/*
-            这一行用 `items-start`，不用 `items-end`：`Field` 是 flex-col 整块，名称字段
-            多一行 hint（+ 可能的错误行），触发方式没有；底对齐会把「触发方式」整块压到
-            与 hint 底边齐平，标签和下拉都低一行——肉眼就是两列没对齐。
-          */}
+          {/* 这一行用 items-start：名称字段 hint 多一行，底对齐会把触发方式下拉压到说明文字底边 */}
           <div className="flex flex-wrap items-start gap-3">
             <Field
               label="规则名称"
@@ -327,7 +301,6 @@ export function RuleDialog({
 
           <div className="grid grid-cols-2 gap-3">
             <Field label="目标工作流" required error={fieldErrors.workflow ?? null}>
-              {/* 空值项（未选）显示 placeholder：placeholder 文案 = 该空值项的标签 */}
               <Select value={workflowId} onValueChange={changeWorkflow}>
                 <SelectTrigger aria-label="规则目标工作流" className="w-full">
                   <SelectValue placeholder="选择工作流" />
@@ -357,7 +330,6 @@ export function RuleDialog({
               </Select>
             </Field>
             <Field label="工作区（可选）">
-              {/* M11：空值 = 不指定项目 → 任务落默认目录（与聊天同口径） */}
               <Select value={projectId} onValueChange={setProjectId}>
                 <SelectTrigger aria-label="规则目标工作区" className="w-full">
                   <SelectValue placeholder="默认目录" />

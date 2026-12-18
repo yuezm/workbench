@@ -6,10 +6,7 @@ import {
   buildPluginEnv,
 } from '@workbench/host/plugins/env'
 
-/**
- * 外部插件子进程环境白名单（M7 D2）：只继承运行 Node 所需的最小集合，
- * 其余 `process.env`（token、代理凭据、私有 registry 等）一律不进入子进程。
- */
+/** 仅继承 Node 所需的最小环境，token 与凭据不得进入插件子进程。 */
 
 const sourceOf = (extra: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv => ({
   PATH: 'C:/bin',

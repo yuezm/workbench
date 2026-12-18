@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 运行命令（`scopes/commands/run.ts`）的几条边界：脚本闸门的失败输出回流、拿不到退出码时
- * 的「没给结论」留痕、出口 `close` 原地结束、无主 run（研判）的领取、以及宿主给聊天 run 兜底。
- *
- * 纯函数 + 显式 `now` / id：不读时钟、不查库，事实即断言对象。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -375,10 +369,7 @@ describe('settleRunByHost：聊天 run 兜底落终态', () => {
 })
 
 describe('receiveRun：阶段行缺 id（脏投影）', () => {
-  /**
-   * 老库里的阶段行 `id` 为空时，任务行也停在 `currentStageId = null`：
-   * 流转照常按出口 `close` 收口，但「下一个阶段」无从查起——不猜、也不拿 null 去查表。
-   */
+  /** 当前阶段为空时照常收口，但不能猜下一阶段或用 null 查表。 */
   it('currentStageId 为 null：不解析目标阶段，按出口 close 直接完成并归档', () => {
     const decision = receive(
       emptyView({
@@ -397,10 +388,6 @@ describe('receiveRun：阶段行缺 id（脏投影）', () => {
 })
 
 describe('receiveRun：老 run 行没有 script 列', () => {
-  /**
-   * M40 之前的 run 行没有 `script` 列（`undefined`）。闸门判定因此走「回执给结论」那一侧，
-   * 但失败回流仍要能写：退出码拿不到时文案不能空着。
-   */
   it('判 fail 且没有退出码：评论里退出码写「未知」，失败输出照样回流', () => {
     const decision = receive(
       emptyView({

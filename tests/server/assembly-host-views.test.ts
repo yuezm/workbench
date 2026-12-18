@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 装配根接给宿主的只读查询（`packages/bundle/base/src/host-views.ts`）。
- *
- * 每个 `case` 与每个「查不到 / 没有字段」的降级分支都直接构造投影行断言：
- * 运行时不存在、run 不存在、任务/阶段/智能体缺失、聊天续接的四种回退。
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

@@ -1,24 +1,4 @@
 // @vitest-environment node
-/**
- * T8 端到端验收：证明「新增一个运行时协议 = 只写插件 + registry 一行」。
- *
- * 验收路径（不 import `src/main/**`、不 import `electron`、不真 spawn 进程）：
- * 1. 假协议插件（`tests/plugins/support/fake-plugin.ts`）实现 `ExecutorPlugin`；
- * 2. 把 `fakePluginEntry` 作为一条 entry 拼进注册表清单，交给**真** `createExecutorRegistry`
- *    （内置 dsh 仍在清单里，说明新协议只是清单多一行）；
- * 3. 内存库 + 真 `createStore`（真 decide/project/viewSpec）+ 真 `createScheduler`
- *    + 真 `createEffects`，命令全部走真实决策路径，`run.queued` 由内核产生；
- * 4. `scheduler.wake()` / `idle()` 后读投影断言：run 挂 fake、两帧按宿主 seq 入账、
- *    终态事实在帧之后；另一条 `executorKey` 的运行时只会取到自己的插件。
- *
- * 断言清单：
- * - `runs.byTask` 的 run `status === 'succeeded'`；`run.byId` 的 `executorKey === 'fake'`；
- * - `run.events` 恰好两帧、`seq` 从 1 单调、`type === 'text'`、文本按插件发送顺序；
- * - `run.frames` 事实全部早于终态事实 `run.succeeded`（终态在帧之后）；
- * - fake 插件 `run` 被调用一次，拿到的是 stage 轮与正确的 `leaseId`；
- * - 同一注册表里 dsh 运行时取到 dsh entry、fake 运行时取到 fake entry，互不串用；
- * - 未注册的 `executorKey` 取端口返回 `null`（调度器据此落 runtime_missing 兜底）。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createEffects, type Effects } from '@workbench/host/effects'
@@ -117,10 +97,6 @@ interface Seeded {
   runId: string
 }
 
-/**
- * 走真实决策路径种一条「运行时 + 智能体 + 两阶段工作流（首阶段 agent）+ 任务」；
- * 任务进入 agent 阶段时内核自己产 `run.queued`，不手工造 run。
- */
 function seedTask(world: World, executorKey: string): Seeded {
   const runtimeFacts = world.effects.dispatch({
     type: 'runtime.create',
@@ -162,7 +138,6 @@ function seedTask(world: World, executorKey: string): Seeded {
       workflow: { id: string }
     }
   ).workflow.id
-  // M18：新任务默认落内置「待办」（不派活）；要起 run 必须显式落到自己添加的阶段
   const stageId = (
     workflowFacts
       .filter((fact) => fact.type === 'stage.created')
@@ -170,7 +145,6 @@ function seedTask(world: World, executorKey: string): Seeded {
       .find((stage) => (stage.builtin ?? null) === null) as WorkflowStage
   ).id
 
-  // M10：任务必须挂在项目下（项目文件夹就是本轮工作目录）。
   // 同一个库里可能 seed 多次：名称与路径都要唯一（内核按项目集判重）。
   const projectLabel = nextCommandId()
   const projectFacts = world.effects.dispatch({

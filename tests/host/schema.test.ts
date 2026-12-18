@@ -30,10 +30,6 @@ import { needsCardsRebuild, rebuildLegacyCards } from '@workbench/host-store/db'
 
 const SAMPLE_AT = '2026-01-01T00:00:00.000Z'
 
-/**
- * 改前（M1 之前的 src/main/ai-workflow/schema.ts，HEAD a2697e7）五张业务表的 DDL 原样抄录。
- * 只用于对照：新 schema 必须逐列、逐索引、逐外键与它一致。
- */
 const PRE_M1_FIVE_TABLE_DDL = `
 CREATE TABLE IF NOT EXISTS runtimes (
   id TEXT PRIMARY KEY,
@@ -94,20 +90,14 @@ CREATE INDEX IF NOT EXISTS idx_stages_workflow ON workflow_stages(workflow_id, p
 CREATE INDEX IF NOT EXISTS idx_tasks_workflow ON tasks(workflow_id);
 `
 
-/**
- * 静态表：DDL 自 M1 起未变（`runtimes` 在 M3 换成 `executor_key`；`tasks` 在 M6 / M7 追加列；
- * `workflow_stages` 在 M7 追加交接两列；`agents` 在 M27 追加执行配置六列；各自单独断言）。
- */
 const STATIC_TABLES = ['workflows']
 
-/** M7 tasks 列（顺序与 DDL 一致）：来源四列 + 线程两列 + 交接两列，时间列仍在末尾。 */
 const TASKS_M7_COLUMNS = [
   'id',
   'title',
   'description',
   'workflow_id',
   'current_stage_id',
-  // M53：v2 的 `status` 换成归档时刻（NULL = 仍在追踪）
   'archived_at',
   'origin',
   'rule_id',
@@ -122,15 +112,12 @@ const TASKS_M7_COLUMNS = [
   'handoff_from_stage_id',
   'handoff_from_run_id',
   'project_id',
-  // M11：闸门预算
   'gate_fails',
-  // M58：档位（只升不降）
   'tier',
   'created_at',
   'updated_at',
 ]
 
-/** M29 workflow_stages 列（顺序与 DDL 一致）：派单列插在 on_reject_stage_id 之后，旧 M7 两列仍保留。 */
 const STAGES_M7_COLUMNS = [
   'id',
   'workflow_id',
@@ -138,32 +125,22 @@ const STAGES_M7_COLUMNS = [
   'position',
   'entry_mode',
   'agent_id',
-  // M40：阶段脚本（JSON 文本；null = 不是脚本阶段）
   'script_json',
-  // M32：出口表 / M29：派单（M34 起旧七列已物理删除）
   'exits_json',
   'handoffs_json',
   'subtask_stage_id',
   'on_children_settled',
   'spawn_policy',
-  // M9：阶段要干什么
   'instructions',
-  // M20/M34：验收条目（JSON 数组文本；只有闸门阶段可非空）
   'acceptance_json',
-  // M26：阶段单轮运行超时（NULL = 用全局缺省 60 min）
   'run_timeout_ms',
-  // M32：判定者（JSON 文本；null = 不判定）
   'judge_json',
-  // M55：进入喊人（1 = 移进本阶段时开一张停机卡）
   'notify_on_park',
-  // M58：最低档位（任务档位低于它时跳过本阶段）
   'min_tier',
-  // M18：内置阶段键（null = 自己添加的阶段）
   'builtin',
   'created_at',
 ]
 
-/** M3 runtimes 列（顺序与 DDL 一致）：`protocol_family` 被 `executor_key` + `args_template` 取代。 */
 const RUNTIMES_M3_COLUMNS = [
   'id',
   'name',
@@ -176,7 +153,6 @@ const RUNTIMES_M3_COLUMNS = [
   'created_at',
 ]
 
-/** M27 起运行时不再携带的执行配置列（搬到 agents 上）。 */
 const RUNTIMES_M27_REMOVED_COLUMNS = [
   'permission_mode',
   'model',
@@ -185,8 +161,6 @@ const RUNTIMES_M27_REMOVED_COLUMNS = [
   'max_concurrent',
 ]
 
-/** M27 agents 列（顺序与 DDL 一致）：身份五列之后追加执行配置五列，时间列仍在末尾。
- *  并发上限（`max_concurrent`）已随「窗口恒为 1」删除，不再出现。 */
 const AGENTS_M27_COLUMNS = [
   'id',
   'name',
@@ -293,7 +267,6 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     expect(columnShape(current, 'agents').map((column) => column.split('|')[0])).toEqual(
       AGENTS_M27_COLUMNS,
     )
-    // M1 的智能体五列（名 / 类型 / NOT NULL / 默认值 / 主键）逐列原样保留
     const byName = new Map(
       columnShape(current, 'agents').map((shape) => [shape.split('|')[0], shape] as const),
     )
@@ -307,7 +280,6 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     expect(byName.get('permission_mode')).toBe("permission_mode|TEXT|1|'workspace-write'|0")
     expect(byName.get('workdir')).toBe('workdir|TEXT|0|null|0')
     expect(byName.get('env_json')).toBe("env_json|TEXT|1|'{}'|0")
-    // M59：并发上限列与补列语句都不存在（窗口恒 1，配了也不生效）
     expect(byName.has('max_concurrent')).toBe(false)
     expect(AGENTS_M27_ADD_COLUMN_SQL).not.toHaveProperty('max_concurrent')
   })
@@ -372,7 +344,6 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     )
     for (const shape of columnShape(legacy, 'tasks')) {
       const name = shape.split('|')[0]
-      // M53：`status` 已被 `archived_at` 取代（进 LEGACY_TASK_COLUMNS，重建时物理删掉）
       if ((LEGACY_TASK_COLUMNS as readonly string[]).includes(name)) continue
       expect(byName.get(name), name).toBe(shape)
     }
@@ -396,11 +367,9 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     )
     for (const shape of columnShape(legacy, 'workflow_stages')) {
       const name = shape.split('|')[0]
-      // M34 起旧去向两列已物理删除：它们不再出现在新表里
       if ((LEGACY_STAGE_COLUMNS as readonly string[]).includes(name)) continue
       expect(byName.get(name), name).toBe(shape)
     }
-    // M34 删掉的两列各带一条自引用外键：其余外键与唯一约束不变（id / seq 会重排，只比语义）
     const fkKey = (shape: string): string => shape.split('|').slice(2).join('|')
     expect(foreignKeyShape(current, 'workflow_stages').map(fkKey)).toEqual(
       foreignKeyShape(legacy, 'workflow_stages')
@@ -433,7 +402,6 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     // 必须列全部在位，否则重建判定会把这张表当成老库
     expect(STAGES_REQUIRED_COLUMNS.every((column) => columns.includes(column))).toBe(true)
     expect(LEGACY_STAGE_COLUMNS).toContain('gate_max_fails')
-    // M34：轮次上限列已删除，重建时按废弃列清掉
     expect(LEGACY_STAGE_COLUMNS).toContain('max_rounds')
   })
 
@@ -445,11 +413,8 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     // name | type | notnull | default | pk
     expect(shapeOf('acceptance_json')).toBe("acceptance_json|TEXT|1|'[]'|0")
     expect(shapeOf('max_rounds')).toBeUndefined()
-    // M40：脚本列进入必须列清单（旧库缺它即重建一次）
     expect(shapeOf('script_json')).toBe("script_json|TEXT|1|'null'|0")
-    // M55：进入喊人列（INTEGER 0/1，默认 0 = 不喊）也进了必须列清单
     expect(shapeOf('notify_on_park')).toBe('notify_on_park|INTEGER|1|0|0')
-    // M58：最低档位列（默认 quick = 所有档都能进）也进了必须列清单
     expect(shapeOf('min_tier')).toBe("min_tier|TEXT|1|'quick'|0")
     expect(STAGES_REQUIRED_COLUMNS).toHaveLength(13)
   })
@@ -595,7 +560,6 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
 
     expect(SCHEMA_VERSION).toBe(2)
     for (const table of STATIC_TABLES) {
-      // M58：`workflows` 加过默认档位列，逐列比对时跳过它（新列形状由 M58 的用例单独断言）
       const added = table === 'workflows' ? ['default_tier'] : []
       const strip = (shapes: string[]): string[] =>
         shapes.filter((shape) => !added.includes(shape.split('|')[0]))

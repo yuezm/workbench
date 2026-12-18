@@ -1,15 +1,4 @@
 // @vitest-environment node
-/**
- * T3 运行/聊天投影专项：
- *
- * - 一段随机（固定种子）run/chat 事实序列，经 store 的实时写入路径落投影；
- * - `rebuild()` 清空九表后按 seq 重放同一批事实，逐表与增量投影全等（含 `run_events`）；
- * - `run_events` 的 `(run_id, seq)` 冲突直接报错、事务回滚、不覆盖历史；
- * - `run.removed` 删除 run 行时按 `run_id` 联删事件，且不影响其它 run。
- *
- * 事实由假内核的 `decide` 逐次吐出（store 只认真实 `project`），因此这条用例覆盖的是
- * 「dispatch 实时投影」与「rebuild 重放」两条独立路径。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { project } from '@workbench/kernel/scopes/project'

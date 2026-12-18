@@ -12,29 +12,20 @@ import type { Fact } from '@workbench/kernel/core/types'
 
 /** 批次上限：超过立即 flush（与 SPEC-host 的 500 条一致）。 */
 export const MAX_FACTS_PER_BATCH = 500
-/** 批次窗口：16 ms。 */
 export const BATCH_WINDOW_MS = 16
 
 export interface FactFeedOptions {
-  /** 定时器注入（测试用假时钟）；默认宿主 setTimeout/clearTimeout。 */
   setTimeout?: (callback: () => void, ms: number) => unknown
   clearTimeout?: (handle: unknown) => void
-  /** 批次窗口毫秒；默认 16。 */
   windowMs?: number
-  /** 单批事实上限；默认 500。 */
   maxPerBatch?: number
 }
 
 export interface FactFeed {
-  /** 提交后调用：事实进批次（异步 flush）。 */
   publish(facts: readonly Fact[]): void
-  /** 聊天流旁路：立即推送。 */
   stream(event: KernelEvent): void
-  /** 订阅推送；返回退订。 */
   subscribe(listener: (event: KernelEvent) => void): () => void
-  /** 立即 flush 未发送的批次（测试与退出前用）。 */
   flush(): void
-  /** 停表并清空订阅。 */
   stop(): void
 }
 

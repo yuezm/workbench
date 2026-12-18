@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 回执工具 server 的协议契约：真起一个 node 子进程，按 MCP stdio 一条一条说话。
- *
- * 这个 server 是独立进程，import 不到主进程代码，键集合是手写副本——这里对着
- * `RECEIPT_KEYS` 断言它的 `tools/list`，防「提示词加了键、server 没跟上」的漂移。
- */
+/** server 独立进程只能手写键副本，须对照协议键集防漂移。 */
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'

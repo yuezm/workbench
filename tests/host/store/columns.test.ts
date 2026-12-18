@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * 列描述符护栏（#4）：`host/store/columns` 与 `host/schema` 的 DDL 必须逐列一致。
- *
- * 这两份表述服务不同目的（描述符管编解码，DDL 管约束与外键），因此不能合成一份；
- * 但「列名与顺序」必须一致，否则写侧绑参个数对不上、读侧 SELECT 拿到 undefined。
- * 断言用真实库的 `PRAGMA table_info`，不扫源码文本——DDL 改了就一定被抓到。
- */
+/** 列描述符与 DDL 原因不同不能合并，但列名与顺序必须一致，否则绑参错位或读侧得到 undefined。 */
 import { describe, expect, it } from 'vitest'
 import { PROJECTION_TABLES } from '@workbench/kernel/core/types'
 import { SCHEMA_SQL } from '@workbench/host-store/schema'
@@ -196,11 +190,7 @@ describe('columns：编解码成对且往返一致', () => {
   })
 })
 
-/**
- * 兜底分支：投影边界收的是「事实携带的行」，历史行与脏行都会到这里——空值、坏的 JSON、
- * 甚至运行时类型不符合契约的值。这些分支不该只看成防御代码：它们是「一条脏行不能把整张
- * 视图读挂」的实现。
- */
+/** 一条脏行或坏 JSON 不得拖垮整张视图读取。 */
 describe('columns：脏行 / 历史行的兜底', () => {
   /** 取某列在绑定值里的位置（按描述符顺序）。 */
   const indexOf = (shape: (typeof TABLE_SHAPES)[keyof typeof TABLE_SHAPES], prop: string): number =>

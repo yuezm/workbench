@@ -38,7 +38,6 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   ...over,
 })
 
-/** 终态阶段（M53）：完成由「进入内置已完成」表达，归档是另一条事实。 */
 const doneStage = stage({ id: 'st-done', name: '已完成', position: 2, builtin: 'done' })
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
@@ -198,7 +197,6 @@ describe('kernel/timeline', () => {
       fact(1, 'task.created', { task: task() }),
       fact(2, 'task.moved', { task: task({ currentStageId: 'st-2' }), from: 'st-1', to: 'st-2' }),
       fact(4, 'task.created', { task: task({ id: 't-2' }) }),
-      // M10：归默认目录的整行更新同样归任务时间线
       fact(5, 'task.updated', { task: task({ projectId: null }) }),
     ]
 
@@ -317,7 +315,6 @@ describe('kernel/timeline', () => {
       fact(14, 'task.created', { task: task() }),
       fact(15, 'task.moved', { task: task(), from: 'st-2', to: 'st-1' }),
       fact(16, 'task.finished', { outcome: 'done', task: task({ currentStageId: doneStage.id }) }),
-      // M53：close 出口同批产 finished + archived，两条都归任务时间线
       fact(17, 'task.archived', { task: task({ archivedAt: 'archived-at' }) }),
       fact(18, 'task.removed', { task: task() }),
     ]
@@ -563,7 +560,6 @@ describe('kernel/timeline', () => {
           taskId: null,
         },
       }),
-      // M7：插件设置快照同样没有实体 scope
       fact(3, 'plugins.replaced', {
         pluginSettings: { id: 'current', version: 1, replacedAt: AT, settings: [] },
       }),

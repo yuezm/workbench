@@ -1,13 +1,4 @@
-/**
- * `why` 时间线：从一个实体的相关事实出发，沿 `cause` 链向上补齐前置事实。
- *
- * 纯函数、无 IO；只接受宿主交来的事实序列（未排序也可以，输出总是按 seq 升序）。
- * 迁移导入根 `snapshot.imported` 是基线而不是因果链的一环——它被标成「迁移导入」，
- * 不向上追溯，也不伪造来由。
- *
- * 可追溯实体在 M2 扩到运行与对话：`run` 是运行类事实的主体，`conversation` / `message`
- * 是聊天事实的主体（`message.appended` 同时命中它所属的对话，方便从对话视角看整段历史）。
- */
+/** 沿 cause 链补前置事实并按 seq 排序；迁移导入快照是基线，不向上追溯也不伪造来由。 */
 import type { FactType, SnapshotImportedPayload } from '@workbench/protocol/facts'
 import type { Fact, Id, Seq } from '../core/types'
 
@@ -93,9 +84,9 @@ function refsOf(fact: AnyFact): EntityRef[] {
     case 'project.created':
     case 'project.updated':
     case 'project.removed':
-      // M10：项目事实归到项目时间线（任务由 task.created 的 projectId 关联，不在这里串）
+      // 项目事实归到项目时间线（任务由 task.created 的 projectId 关联，不在这里串）
       return [{ scope: 'project', id: fact.payload.project.id }]
-    // M53 之前「完成 = 归档」的单一事实 `task.completed` 也在这里：只为重建老库保留读取
+    // 只为重建老库保留读取旧事实 `task.completed`（彼时「完成 = 归档」）
     case 'task.created':
     case 'task.updated':
     case 'task.moved':
@@ -105,7 +96,7 @@ function refsOf(fact: AnyFact): EntityRef[] {
     case 'task.removed':
     case 'task.completed':
     case 'task.comment_added':
-      // M7.5：上下文 / 反馈归到任务的时间线（评论行自带 taskId）
+      // 上下文 / 反馈归到任务的时间线（评论行自带 taskId）
       return [
         {
           scope: 'task',
@@ -114,7 +105,7 @@ function refsOf(fact: AnyFact): EntityRef[] {
         },
       ]
     case 'task.children_settled':
-      // M8：子任务全部结束的审计事实归到父任务时间线。
+      // 子任务全部结束的审计事实归到父任务时间线。
       return [{ scope: 'task', id: fact.payload.parentTaskId }]
     case 'run.queued':
     case 'run.claimed':
@@ -171,10 +162,10 @@ function refsOf(fact: AnyFact): EntityRef[] {
       // 合并事件归到被合并的 run 的时间线
       return [{ scope: 'run', id: fact.payload.run.id }]
     case 'event.skipped':
-      // M42：跳过只影响「补跑账」，不挂业务实体（事件本身也不是 scope）
+      // 跳过只影响「补跑账」，不挂业务实体（事件本身也不是 scope）
       return []
     case 'rule.replayed': {
-      // M42：补跑归到它建出的任务；目标失效（taskId=null）时只在 cause 链上可见
+      // 补跑归到它建出的任务；目标失效（taskId=null）时只在 cause 链上可见
       const taskId = fact.payload.taskId
       return taskId === null ? [] : [{ scope: 'task', id: taskId }]
     }
@@ -196,10 +187,10 @@ function refsOf(fact: AnyFact): EntityRef[] {
       return []
     case 'review.reported':
     case 'review.addressed':
-      // M14：评审报告归到它所属的任务（时间线上「谁在什么时候评的、改了哪几条」）。
+      // 评审报告归到它所属的任务（时间线上「谁在什么时候评的、改了哪几条」）。
       return [{ scope: 'task', id: fact.payload.report.taskId }]
     case 'stage.errored':
-      // M55：阶段走不动要人接手——归到任务（时间线能回答「它为什么在已阻塞」）。
+      // 阶段走不动要人接手——归到任务（时间线能回答「它为什么在已阻塞」）。
       return [{ scope: 'task', id: fact.payload.task.id }]
     case 'conversation.created':
     case 'conversation.updated':
@@ -220,10 +211,7 @@ const toEntry = (fact: Fact): TimelineEntry => {
   return { fact, imported, label: imported ? IMPORT_ROOT_LABEL : null }
 }
 
-/**
- * 某实体的 `why` 链：命中该实体的事实 + 它们沿 `cause` 指向前置事实的整条链，
- * 去重后按 seq 升序返回。`cause` 指向的事实不在入参序列里时链条就此截断（不补猜测）。
- */
+/** 返回命中事实及其 cause 链，去重后按 seq 升序；前置事实不在入参中即截断，不补猜测。 */
 export function timeline(facts: Fact[], scope: TimelineScope, id: Id): TimelineEntry[] {
   const bySeq = new Map<Seq, Fact>()
   for (const fact of facts) bySeq.set(fact.seq, fact)

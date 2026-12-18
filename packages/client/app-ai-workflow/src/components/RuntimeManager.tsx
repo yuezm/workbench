@@ -17,16 +17,11 @@ import { RuntimeStatusBadge } from './RuntimeStatusBadge'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 打开弹窗时记录：编辑目标（null = 新建）与新建预填（仅在新建时有意义） */
 interface DialogState {
   runtime: Runtime | null
   initial: RuntimeInput | null
 }
 
-/**
- * 新建运行时的默认值：执行器与 command/profile 由弹窗从 executors 清单首项 manifest 取；
- * 执行配置（模型 / 权限等）在智能体上，这里只有名字。
- */
 function newRuntimeInput(): RuntimeInput {
   return { name: '' }
 }
@@ -91,15 +86,6 @@ function ScanIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-/**
- * 运行时页：检测清单 + 已配置清单。
- *
- * 运行时 = 本机执行环境实例（协议族 + CLI 启动方式 + 执行策略）；清单同时展示
- * 持久化的最近探测结论与实时负载，新建/编辑共用一个弹窗。
- *
- * 清单/负载读内核视图（写操作成功后由事实失效自动重取）；探测清单与执行器清单
- * 是宿主视图，按需 `query` 一次。
- */
 export function RuntimeManager(): ReactElement {
   const runtimesState = useKernelViewState('runtimes.all')
   const statusesState = useKernelViewState('runtimes.statuses')
@@ -107,19 +93,14 @@ export function RuntimeManager(): ReactElement {
   const statuses: Record<string, RuntimeStatus> = Object.fromEntries(
     (statusesState.data ?? []).map((status) => [status.runtimeId, status]),
   )
-  /** 执行器清单（只读，注册表顺序）：用于把角标的 key 映射成展示名 */
   const [executors, setExecutors] = useState<RuntimeExecutorChoice[]>([])
   const [detected, setDetected] = useState<DetectedRuntime[]>([])
-  /** 首次进入即自动扫描，所以初始为扫描中 */
   const [detecting, setDetecting] = useState(true)
   const [error, setError] = useState<string | null>(null)
   /** 检测清单自己的错误：与清单/操作错误分开，避免并发加载互相覆盖 */
   const [detectError, setDetectError] = useState<string | null>(null)
-  /** 非空 = 弹窗打开中 */
   const [dialog, setDialog] = useState<DialogState | null>(null)
-  /** 正在探测的运行时 id（各行按钮状态互相独立） */
   const [probingId, setProbingId] = useState<string | null>(null)
-  /** 展开失败详情的运行时 id */
   const [expandedProbeId, setExpandedProbeId] = useState<string | null>(null)
   /** 正在删除的运行时 id：删除期间按钮禁用并说明原因，避免连点删两次 */
   const [deletingId, setDeletingId] = useState<string | null>(null)
@@ -136,8 +117,7 @@ export function RuntimeManager(): ReactElement {
     }
   }, [])
 
-  // 进入该页即取执行器清单，并自动识别本机已安装的 CLI。
-  // 放到下一个宏任务再发请求：让 effect 只负责触发，不在渲染阶段同步改状态。
+  // effect 只负责触发：放下个宏任务请求，避免渲染阶段同步改状态
   useEffect(() => {
     let alive = true
     const timer = setTimeout(() => {
@@ -157,7 +137,6 @@ export function RuntimeManager(): ReactElement {
     }
   }, [scan])
 
-  /** 「重新扫描」：先进入扫描中再复用 scan 的收尾逻辑 */
   const rescan = (): void => {
     setDetecting(true)
     void scan()
@@ -191,11 +170,7 @@ export function RuntimeManager(): ReactElement {
     }
   }
 
-  /**
-   * 重新探测一次：`runtime.probe` 是宿主编排命令（M5 D3）——宿主用执行器端口探测、
-   * 落 `runtime.probed` 事实并返回结论；前端不再自己拼 probe 载荷。
-   * 列表由 `runtime.probed` 事实失效自动重取。
-   */
+  /** 重新探测走宿主编排命令；列表靠 runtime.probed 失效自动重取 */
   const runProbe = async (id: string): Promise<void> => {
     setProbingId(id)
     try {
@@ -208,11 +183,9 @@ export function RuntimeManager(): ReactElement {
     }
   }
 
-  /** 执行器键 → 展示名；清单里没有（插件被移除等）就显示原始 key */
   const executorLabel = (key: string): string =>
     executors.find((choice) => choice.key === key)?.label ?? key
 
-  /** 检测清单的「使用」：带入名称、命令与执行器（重名时加命令后缀），其余字段保持默认 */
   const prefill = (d: DetectedRuntime): void => {
     const taken = items.some((r) => r.name === d.label)
     setDialog({
@@ -235,7 +208,6 @@ export function RuntimeManager(): ReactElement {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* 自动识别本机已安装的运行时 */}
       <Panel className="flex animate-rise flex-col gap-3 p-5">
         <div className="flex items-center gap-2">
           <ScanIcon className="text-brand" />
@@ -306,7 +278,6 @@ export function RuntimeManager(): ReactElement {
       />
       <FormError message={detectError} />
 
-      {/* 已配置运行时 */}
       <Panel className="flex animate-rise flex-col gap-3 p-5 [animation-delay:80ms]">
         <div className="flex items-center gap-2">
           <ListIcon className="text-muted-foreground" />
@@ -367,8 +338,7 @@ export function RuntimeManager(): ReactElement {
                     )}
                   </div>
 
-                  {/* 启动头只展示运行时真正配置的部分：profile 是 dsh 的形态，
-                      其它执行器留空，不要再拼 `--stdio` 这类插件内部参数 */}
+                  {/* 运行头只展示运行时真正配置的字段：profile 仅 dsh 有，不拼插件内部参数 */}
                   <span className="truncate font-mono text-sm text-muted-foreground">
                     {r.command}
                     {r.profile ? ` --profile ${r.profile}` : ''}

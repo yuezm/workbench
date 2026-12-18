@@ -10,26 +10,15 @@ const textareaCls = 'min-h-20 resize-y'
 export interface TaskCommentFormProps {
   value: string
   onChange: (value: string) => void
-  /** 「同时让智能体接着做」的勾选值（只有 `canRerun` 时生效） */
   rerun: boolean
   onRerunChange: (value: boolean) => void
   /** 当前阶段是否交给智能体：不是的话勾选框禁用，反馈只作上下文 */
   canRerun: boolean
   busy: boolean
-  /** 后端拒绝文案 */
   error: string | null
   onSubmit: (event: FormEvent) => void
 }
 
-/**
- * 任务反馈输入（任务详情页底部，像 issue 的评论框）：
- *
- * - 只收集文本与「是否接着跑」的意图，提交由上层 dispatch `task.comment`；
- * - 勾选框只在「交给智能体」的阶段可用：其它阶段反馈只进上下文，不排运行；
- * - 空反馈不靠「按钮灰着不响」表达：按钮可点，点了就地报「写点内容再发送」并把焦点
- *   移回输入框（静默禁用和静默 return 是同一个毛病，用户看不出为什么没反应）；
- * - 提交中禁用全部输入，错误 / 提示就地展示。
- */
 export function TaskCommentForm({
   value,
   onChange,

@@ -1,13 +1,4 @@
-/**
- * 视图装载与查询。
- *
- * - `loadView`：按 `kernel.viewSpec(input)` 给出的投影表切片装载只读视图，外加活跃 run 的
- *   任务集合（内核判断「执行中」只认它）；内核不查库。`run_events` 不进 `View`（只在
- *   写入/重建时经 `project` 落库）。
- * - `queryView`：`query(view, params)` 的读路径，行 → 协议行类型（`protocol/entities`）。
- *
- * 两张读路径都逐列写死 SELECT，不 `SELECT *`：列名变更必须在这里同步。
- */
+/** 按 viewSpec 装载只读切片供内核决策；不查询 run_events，读路径列清单由描述符生成。 */
 import type { DatabaseSync } from 'node:sqlite'
 import { nextRuleFires, previewEvent } from '@workbench/kernel/scopes/rules'
 import type {
@@ -59,20 +50,12 @@ import { lastSeq } from './facts'
 import { StoreError } from './errors'
 import { TABLE_SHAPES, fromRow, runEventPayloadCodec, selectList } from './columns'
 
-/**
- * 读路径的两个助手：**列清单**与**行映射**都来自列描述符（`./columns`）。
- *
- * 这里不再有第二份列清单，也不再由 `mapX` 各自兜缺省——历史行里 `'null'` / 空串这类
- * 归一由描述符的 codec 统一负责，写侧与读侧因此不可能再各写一套。
- */
 const columnsOf = (table: ProjectionTable): string => selectList(TABLE_SHAPES[table])
 
-/** 一行 → 契约对象；枚举收窄由调用点的 `T` 决定，运行时不做校验。 */
 const rowOf = <T>(table: ProjectionTable, row: object): T => fromRow<T>(TABLE_SHAPES[table], row)
 
 interface ActiveRunRow {
   id: string
-  /** 聊天 run 不挂任务；阶段 run 才有 */
   task_id: string | null
   stage_id: string | null
   status: string
@@ -88,23 +71,18 @@ const mapRuntime = (row: object): Runtime => rowOf<Runtime>('runtimes', row)
 
 const mapTask = (row: object): Task => rowOf<Task>('tasks', row)
 
-/** `projects` 行 → `Project`：逐列直取（无 JSON 列）。 */
 const mapProject = (row: object): Project => rowOf<Project>('projects', row)
 
-/** `threads` 行 → `ThreadRow`：四个 JSON 列还原，其余逐列直取（`sessions` 不落行）。 */
 const mapThread = (row: object): ThreadRow => rowOf<ThreadRow>('threads', row)
 
-/** `task_comments` 行 → `TaskComment`：逐列直取（无 JSON 列）。 */
 const mapTaskComment = (row: object): TaskComment => rowOf<TaskComment>('task_comments', row)
 
-/** `runs` 行 → `RunRow`：JSON 列还原、布尔列从 0/1 还原，其余逐列直取。 */
 const mapRun = (row: object): RunRow => rowOf<RunRow>('runs', row)
 
 const mapConversation = (row: object): Conversation => rowOf<Conversation>('conversations', row)
 
 const mapMessage = (row: object): Message => rowOf<Message>('messages', row)
 
-/** `cards` 行 → `Card`：`options_json` 还原为 `string[]`，枚举列按契约收窄。 */
 const mapCard = (row: object): Card => rowOf<Card>('cards', row)
 
 /** `delivery_refs_json` → `Record<通道键, CardChannelRef>`：解析失败按空对象（投影不因坏值崩）。 */
@@ -122,7 +100,6 @@ const readWorkflows = (db: DatabaseSync): Workflow[] =>
       .all() as unknown as object[]
   ).map(mapWorkflow)
 
-/** 阶段按 (workflow_id, position) 排；调用方按 workflow 分组后顺序即稳定。 */
 const readStages = (db: DatabaseSync): WorkflowStage[] =>
   (
     db
@@ -174,7 +151,6 @@ const readTaskComments = (db: DatabaseSync): TaskComment[] =>
       .all() as unknown as object[]
   ).map(mapTaskComment)
 
-/** 某任务的上下文 / 反馈：按追加顺序（`createdAt` 升序，同毫秒按 rowid）。 */
 const readTaskCommentsByTask = (db: DatabaseSync, taskId: string): TaskComment[] =>
   (
     db
@@ -193,10 +169,6 @@ const readRuns = (db: DatabaseSync): RunRow[] =>
       .all() as unknown as object[]
   ).map(mapRun)
 
-/**
- * 投影行 → IPC 运行行：调度列不外露（与 M1 的 `Run` 字段一致）。
- * `taskId` 由调用方传入（`runs.byTask` 的 SQL 已按 `task_id = ? AND purpose='stage'` 过滤）。
- */
 const toRun = (row: object, taskId: string): Run => {
   const run = mapRun(row)
   return {
@@ -214,7 +186,6 @@ const toRun = (row: object, taskId: string): Run => {
     sessionId: run.sessionId,
     usage: run.usage,
     durationMs: run.durationMs,
-    // M28：本轮实际权限（闸门阶段被内核抬到 full），任务详情据此显示「这一轮跑成了什么」
     access: run.access,
     startedAt: run.startedAt,
     endedAt: run.endedAt,
@@ -222,10 +193,7 @@ const toRun = (row: object, taskId: string): Run => {
   }
 }
 
-/**
- * 任务的历史运行（`purpose='stage'`，按创建顺序）。
- * 聊天 run 不挂任务；即便旧数据里挂了 `task_id` 也不混进阶段看板（与 `RunRow` 的文档口径一致）。
- */
+/** 只列 stage run；旧数据即使聊天 run 挂了 task_id 也不混进阶段看板。 */
 const readRunsByTask = (db: DatabaseSync, taskId: string): Run[] =>
   (
     db
@@ -242,7 +210,6 @@ const readRunById = (db: DatabaseSync, runId: string): RunRow | null => {
   return row === undefined ? null : rowOf<RunRow>('runs', row)
 }
 
-/** 运行事件流：payload 的编解码与写侧共用同一个 codec（./columns）。 */
 const readRunEvents = (db: DatabaseSync, runId: string): RunEvent[] => {
   const rows = db
     .prepare(`SELECT ${columnsOf('run_events')} FROM run_events WHERE run_id = ? ORDER BY seq`)
@@ -256,7 +223,6 @@ const readRunEvents = (db: DatabaseSync, runId: string): RunEvent[] => {
   })
 }
 
-/** 该 run 已有的最大帧 seq（重启后重跑同一 run 时保证全局单调）；没有事件时为 0。 */
 const readLastEventSeq = (db: DatabaseSync, runId: string): number => {
   const row = db
     .prepare('SELECT COALESCE(MAX(seq), 0) AS seq FROM run_events WHERE run_id = ?')
@@ -264,7 +230,6 @@ const readLastEventSeq = (db: DatabaseSync, runId: string): number => {
   return row.seq
 }
 
-/** 各运行时的在跑 / 排队数：只统计 active run 且限定了运行时。 */
 const readRuntimeWorkloads = (db: DatabaseSync): RuntimeWorkload[] => {
   const rows = db
     .prepare(
@@ -283,7 +248,6 @@ const readRuntimeWorkloads = (db: DatabaseSync): RuntimeWorkload[] => {
   return [...byId.values()]
 }
 
-/** 崩溃重启时要落兜底终态的聊天 run：`purpose='chat'` 且仍在 `running`。 */
 const readStaleChatRuns = (db: DatabaseSync): StaleChatRun[] =>
   (
     db
@@ -295,10 +259,6 @@ const readStaleChatRuns = (db: DatabaseSync): StaleChatRun[] =>
       .all() as unknown as Array<{ id: string; lease_id: string | null; turn: number }>
   ).map((row) => ({ id: row.id, leaseId: row.lease_id, turn: row.turn }))
 
-/**
- * 启动对账要检查的 waiting run（M4 D13）：逐列 SELECT，`hasOpenCard` 用 `EXISTS` 子查询
- * 按 `cards.run_id + status='open'` 得出——有 open 卡说明有人可答，对账不能兜底取消。
- */
 const readWaitingRuns = (db: DatabaseSync): WaitingRun[] =>
   (
     db
@@ -325,7 +285,6 @@ const readWaitingRuns = (db: DatabaseSync): WaitingRun[] =>
     hasOpenCard: row.has_open_card === 1,
   }))
 
-/** 会话清单按最近更新排序（与旧仓储 ORDER BY updated_at DESC 一致）。 */
 const CONVERSATION_ORDER = 'ORDER BY updated_at DESC, created_at DESC, rowid'
 
 const readConversations = (db: DatabaseSync): Conversation[] =>
@@ -335,7 +294,6 @@ const readConversations = (db: DatabaseSync): Conversation[] =>
       .all() as unknown as object[]
   ).map(mapConversation)
 
-/** 某项目下的会话（M11）：口径与 `tasks.byProject` 一致，排序同会话清单。 */
 const readConversationsByProject = (db: DatabaseSync, projectId: string): Conversation[] =>
   (
     db
@@ -346,7 +304,6 @@ const readConversationsByProject = (db: DatabaseSync, projectId: string): Conver
       .all(projectId) as unknown as object[]
   ).map(mapConversation)
 
-/** 没有项目的会话（M11）：老事实 / 存量行都归入「默认目录」。 */
 const readConversationsUnassigned = (db: DatabaseSync): Conversation[] =>
   (
     db
@@ -357,12 +314,6 @@ const readConversationsUnassigned = (db: DatabaseSync): Conversation[] =>
       .all() as unknown as object[]
   ).map(mapConversation)
 
-/**
- * M47 话题：全部 `open` 线程，按最后活动倒序。
- *
- * 宿主用它找「这个会话当前属于哪个话题」（飞书入站没有结构证据时的活跃窗口），
- * 界面用它铺话题清单；已收口的话题不出现（要回看得进线程详情）。
- */
 const readOpenThreads = (db: DatabaseSync): ThreadRow[] =>
   (
     db
@@ -374,7 +325,6 @@ const readOpenThreads = (db: DatabaseSync): ThreadRow[] =>
       .all() as unknown as object[]
   ).map(mapThread)
 
-/** M47：某话题下的会话，排序同会话清单（最近更新在前）。 */
 const readConversationsByThread = (db: DatabaseSync, threadId: string): Conversation[] =>
   (
     db
@@ -399,7 +349,6 @@ const readCards = (db: DatabaseSync): Card[] =>
       .all() as unknown as object[]
   ).map(mapCard)
 
-/** 全部 open 卡（顶部待审批条）：只按状态过滤，按创建时间升序。 */
 const readOpenCards = (db: DatabaseSync): Card[] =>
   (
     db
@@ -411,7 +360,6 @@ const readOpenCards = (db: DatabaseSync): Card[] =>
       .all() as unknown as object[]
   ).map(mapCard)
 
-/** 某个 run 的卡片（含已答 / 已关闭，回答续接与审计用），按创建时间升序。 */
 const readCardsByRun = (db: DatabaseSync, runId: string): Card[] =>
   (
     db
@@ -435,10 +383,7 @@ const readMessagesByConversation = (db: DatabaseSync, conversationId: string): M
 const toMap = <T extends { id: string }>(rows: readonly T[]): Map<string, T> =>
   new Map(rows.map((row) => [row.id, row]))
 
-/**
- * 存在活跃 run（`queued` / `running` / `waiting`）的阶段任务 id。
- * `waiting` 已释放并发位但仍算「执行中」；聊天 run 不挂任务，按 `purpose='stage'` 排除。
- */
+/** waiting 已释并发位但仍算执行中；聊天 run 不挂任务，只取 stage run。 */
 const readActiveTaskIds = (db: DatabaseSync): Set<string> => {
   const rows = db
     .prepare(
@@ -450,11 +395,7 @@ const readActiveTaskIds = (db: DatabaseSync): Set<string> => {
   return new Set(rows.map((row) => row.task_id))
 }
 
-/**
- * 项目列表的「执行中」状态：未归档任务里，存在活跃的 stage run
- * （queued / running / waiting，同 `tasks.executing`）或当前阶段是内置「已阻塞」的项目。
- * 只要状态不要数量：项目 id 去重后按 id 升序，默认目录单列 `unassigned`。
- */
+/** 有活跃 stage run 或当前阶段为内置已阻塞都算执行中；默认目录单列 unassigned。 */
 const readExecutingProjects = (db: DatabaseSync): ExecutingProjects => {
   const rows = db
     .prepare(
@@ -481,10 +422,6 @@ const readExecutingProjects = (db: DatabaseSync): ExecutingProjects => {
   return { projectIds: [...projectIds].sort(), unassigned }
 }
 
-/**
- * 当前规则集（`rule_sets` 单行 `id='current'`）：没有 `rules.replaced` 事实时为 null。
- * 装载视图与 `rules.all` 查询共用，避免两处各读一次、口径分叉。
- */
 const readRuleSet = (db: DatabaseSync): RuleSetRow | null => {
   const row = db
     .prepare(`SELECT ${columnsOf('rule_sets')} FROM rule_sets WHERE id = 'current'`)
@@ -493,13 +430,7 @@ const readRuleSet = (db: DatabaseSync): RuleSetRow | null => {
   return rowOf<RuleSetRow>('rule_sets', row)
 }
 
-/**
- * A1 `authority.current`：规则页渲染准入配置的唯一来源。
- *
- * 兼容模式（规则集没有 `authority` 块）报 `mode='compat'`，其余字段取
- * `compatAuthority()` 的缺省值，界面据此提示「准入未开启」；配置了就原样回显，
- * 不做二次归一（写入侧已经归一过，读侧再改会出现「存的和看的不一样」）。
- */
+/** 规则集无 authority 块按 compat 缺省返回；已有配置原样回显，读侧不再归一。 */
 const readAuthorityView = (db: DatabaseSync): AuthorityView => {
   const ruleSet = readRuleSet(db)
   const policyVersion = ruleSet?.version ?? 0
@@ -517,16 +448,8 @@ const readAuthorityView = (db: DatabaseSync): AuthorityView => {
   }
   return { ...authority, policyVersion }
 }
-/**
- * 每条规则最近一次 cron 触发的**计划时刻**（`scheduled_for`，不是 `fired_at`）：
- * 内核拿它做 cron 基线（同一到点时刻只触发一次、停机错过只补最近一次）。
- * ISO 字符串字典序即时间序，`MAX` 可直接用；没有触发记录的规则不出现在 Map 里。
- */
-/**
- * A2 `mandates.byTask` 的单行读取（没有授权返回 null，界面据此显示「历史任务，无授权记录」）。
- *
- * 撤销后仍返回该行：历史要能回答「当时凭什么」，删除只随任务一起发生。
- */
+/** 取 scheduled_for 而非 fired_at 作 cron 基线，停机错过只补最近一次。 */
+/** 撤销后仍返回原行：历史要能回答当时凭什么，只随任务删除。 */
 const readMandateByTask = (db: DatabaseSync, taskId: string): Mandate | null => {
   const row = db
     .prepare(
@@ -543,7 +466,6 @@ const readRuleFiredAt = (db: DatabaseSync): Map<Id, Iso> => {
   return new Map(rows.map((row) => [row.rule_id, row.scheduled_for]))
 }
 
-/** `rules.all` 视图：无规则集时 `{ version: 0, rules: [] }`（与内核「版本从 0 起」同口径）。 */
 const readRuleSetView = (db: DatabaseSync): RuleSetView => {
   const ruleSet = readRuleSet(db)
   return ruleSet === null
@@ -551,10 +473,6 @@ const readRuleSetView = (db: DatabaseSync): RuleSetView => {
     : { version: ruleSet.version, rules: ruleSet.rules }
 }
 
-/**
- * 当前插件设置快照（`plugin_settings` 单行 `id='current'`）：没有 `plugins.replaced` 事实时为 null。
- * 装载视图与 `plugins.settings` 查询共用，避免两处各读一次、口径分叉。
- */
 const readPluginSettings = (db: DatabaseSync): PluginSettingsRow | null => {
   const row = db
     .prepare(`SELECT ${columnsOf('plugin_settings')} FROM plugin_settings WHERE id = 'current'`)
@@ -563,7 +481,6 @@ const readPluginSettings = (db: DatabaseSync): PluginSettingsRow | null => {
   return rowOf<PluginSettingsRow>('plugin_settings', row)
 }
 
-/** `plugins.settings` 视图：无快照时 `{ version: 0, replacedAt: null, settings: [] }`。 */
 const readPluginSettingsView = (db: DatabaseSync): PluginSettingsView => {
   const settings = readPluginSettings(db)
   return settings === null
@@ -571,10 +488,6 @@ const readPluginSettingsView = (db: DatabaseSync): PluginSettingsView => {
     : { version: settings.version, replacedAt: settings.replacedAt, settings: settings.settings }
 }
 
-/**
- * 评审结论行（M14）：`findings` / `checks` / `artifact` 都是 JSON 列，读路径逐列写死 SELECT。
- * 老库没有这张表时由 `schema.ts` 在启动时建齐，这里不做缺表兜底。
- */
 const readReviewReports = (db: DatabaseSync): ReviewReport[] =>
   (
     db
@@ -582,21 +495,7 @@ const readReviewReports = (db: DatabaseSync): ReviewReport[] =>
       .all() as unknown as object[]
   ).map((row) => rowOf<ReviewReport>('review_reports', row))
 
-/**
- * 按需装载的 `tasks` 切片（性能整改：装载 + decide 的 p99 瓶颈）。
- *
- * 视图里只有 `tasks` 会随数据量线性增长（生产是数万行），而绝大多数命令只按 id 取一两个
- * 任务。每次决策都把整表 `mapTask` 一遍（逐行 JSON.parse）是 40ms 量级的固定开销，真正
- * 的内核计算只有几毫秒——瓶颈在装载，不在决策。
- *
- * 这里把 `tasks` 做成惰性 Map，语义与「一次性装载整表」等价：
- * - `get` / `has` 命中缓存直接返回，否则按 id 单行查库并缓存；
- * - 任何全量遍历（`size` / `values` / `keys` / `entries` / `forEach` / 迭代器）才一次性装载整表。
- *
- * 视图在一次 `dispatch` 内同步用完（`loadView` → `decide` → 单事务写入），惰性读不会跨
- * 写事务，快照一致性（`view.seq`）不受影响；全量遍历看到的仍是同一份快照，只是把装载代价
- * 推迟到真正需要整表的那一刻（如 handoff / spawn 的 dedup 扫描、cron 规则的 externalRef 去重）。
- */
+/** tasks 表很大而多数决策只查单行；惰性 Map 在一次同步 dispatch 内保持与全量装载等价的快照。 */
 class LazyTaskMap extends Map<Id, Task> {
   readonly #db: DatabaseSync
   #loaded = false
@@ -668,14 +567,12 @@ class LazyTaskMap extends Map<Id, Task> {
   }
 }
 
-/** 按输入声明的切片装载视图：未声明的表不查，`activeTaskIds` 总是装载。 */
 export function loadView(
   db: DatabaseSync,
   tables: readonly ProjectionTable[],
   artifactsRoot: string | null = null,
 ): View {
   const slice = new Set<ProjectionTable>(tables)
-  // 规则集与插件设置是单行切片：未声明时按「无快照」装载（version 0 / 空清单）。
   const ruleSet = slice.has('rule_sets') ? readRuleSet(db) : null
   const pluginSettings = slice.has('plugin_settings') ? readPluginSettings(db) : null
   return {
@@ -691,10 +588,9 @@ export function loadView(
     messages: slice.has('messages') ? toMap(readMessages(db)) : new Map(),
     cards: slice.has('cards') ? toMap(readCards(db)) : new Map(),
     threads: slice.has('threads') ? toMap(readThreads(db)) : new Map(),
-    // M42：事件投影与「停用规则跳过」的留痕（补跑唯一的数据来源）
     events: slice.has('events') ? toMap(readEvents(db)) : new Map(),
     ruleSkips: slice.has('event_skips') ? readRuleSkips(db) : [],
-    // M15：产物落盘根随视图给内核（只用于拼「任务索引」里的路径，内核不读文件）。
+    // 内核只用落盘根拼任务索引路径，不读取文件。
     artifactsRoot,
     taskComments: slice.has('task_comments') ? toMap(readTaskComments(db)) : new Map(),
     reviewReports: slice.has('review_reports') ? toMap(readReviewReports(db)) : new Map(),
@@ -702,17 +598,14 @@ export function loadView(
     rules: ruleSet?.rules ?? [],
     rulesVersion: ruleSet?.version ?? 0,
     ruleSetReplacedAt: ruleSet?.replacedAt ?? null,
-    // A1：准入配置与规则集同一行；缺该块 = 兼容模式（不做准入判定）
     authority: ruleSet?.authority ?? null,
     ruleFiredAt: slice.has('rule_fires') ? readRuleFiredAt(db) : new Map(),
-    // A2：授权按 taskId 索引（领活前重校验、人工停止撤销都读它）
     mandates: slice.has('mandates') ? readMandates(db) : new Map(),
     pluginSettings: pluginSettings?.settings ?? [],
     pluginSettingsVersion: pluginSettings?.version ?? 0,
   }
 }
 
-/** A2：授权行按 taskId 索引（一任务一行，最新一次授予；撤销覆盖同一行）。 */
 const readMandates = (db: DatabaseSync): Map<Id, Mandate> => {
   const rows = db
     .prepare(`SELECT ${columnsOf('mandates')} FROM mandates ORDER BY granted_at, id`)
@@ -725,7 +618,6 @@ const readMandates = (db: DatabaseSync): Map<Id, Mandate> => {
   )
 }
 
-/** M42：事件投影行（补跑还原入参用）。 */
 const readEvents = (db: DatabaseSync): EventRow[] =>
   (
     db
@@ -745,7 +637,7 @@ const readEvents = (db: DatabaseSync): EventRow[] =>
     receivedAt: String(row['received_at']),
   }))
 
-/** M42：还没补跑的跳过行（按跳过时刻升序，补跑按这个顺序重放）。 */
+/** 未补跑的跳过行按跳过时刻升序，补跑照此顺序重放。 */
 const readRuleSkips = (db: DatabaseSync): RuleSkip[] =>
   (
     db
@@ -781,7 +673,6 @@ const readTasksByWorkflow = (db: DatabaseSync, workflowId: string): Task[] =>
       .all(workflowId) as unknown as object[]
   ).map(mapTask)
 
-/** 某项目下的任务（M10）：按创建顺序；看板再按工作流过滤，并按最近活动倒序铺开。 */
 const readTasksByProject = (db: DatabaseSync, projectId: string): Task[] =>
   (
     db
@@ -791,7 +682,6 @@ const readTasksByProject = (db: DatabaseSync, projectId: string): Task[] =>
       .all(projectId) as unknown as object[]
   ).map(mapTask)
 
-/** 没有项目的任务（M10）：v2 存量与老规则建的任务，界面归入「未归属」。 */
 const readTasksUnassigned = (db: DatabaseSync): Task[] =>
   (
     db
@@ -801,7 +691,6 @@ const readTasksUnassigned = (db: DatabaseSync): Task[] =>
       .all() as unknown as object[]
   ).map(mapTask)
 
-/** 某任务的直接子任务（M8）：按创建顺序；无子任务返回空数组。 */
 const readTasksByParent = (db: DatabaseSync, parentTaskId: string): Task[] =>
   (
     db
@@ -825,10 +714,6 @@ const readThread = (db: DatabaseSync, threadId: string): ThreadRow | null => {
   return row ? mapThread(row) : null
 }
 
-/**
- * 线程内任务：按 `thread.taskIds` 取（已删任务自然跳过），按 `created_at` 排序
- * ——与 `thread.byId` 的契约一致，任务树结构由 `rootTaskIds` / `parentTaskId` 决定。
- */
 const readThreadTasks = (db: DatabaseSync, taskIds: readonly string[]): Task[] => {
   if (taskIds.length === 0) return []
   const placeholders = taskIds.map(() => '?').join(', ')
@@ -843,13 +728,7 @@ const readThreadTasks = (db: DatabaseSync, taskIds: readonly string[]): Task[] =
   ).map(mapTask)
 }
 
-/**
- * 线程会话：每个 `agentId` 最近一次终态 run 的 `sessionId`（不落线程行，按 runs 现算）。
- *
- * 口径与 `kernel/threads` 的 `threadSessions` 一致：只算 `succeeded` / `failed` / `cancelled`
- * 且带 `session_id` 的 run，按 `COALESCE(ended_at, created_at)` → `created_at` → `id` 排序，
- * 后写覆盖先写（最近一次胜出）。
- */
+/** 口径与 kernel/threads 的 threadSessions 一致：只取带 session_id 的终态 run，最近一次胜出。 */
 const readThreadSessions = (db: DatabaseSync, threadId: string): Record<string, string> => {
   const rows = db
     .prepare(
@@ -864,7 +743,6 @@ const readThreadSessions = (db: DatabaseSync, threadId: string): Record<string, 
   return sessions
 }
 
-/** `thread.byId`：线程不存在返回 null；任务与会话都由当前投影现算（不落线程行）。 */
 const readThreadDetail = (db: DatabaseSync, threadId: string): ThreadDetail | null => {
   const thread = readThread(db, threadId)
   if (thread === null) return null
@@ -894,7 +772,6 @@ const readActiveRuns = (db: DatabaseSync, taskId: string): ActiveRun[] =>
       .all(taskId) as unknown as ActiveRunRow[]
   ).map(mapActiveRun)
 
-/** 对话下执行中的聊天 run（同一对话同时只跑一轮，用来看「正在执行」与取消目标）。 */
 const readActiveChatRuns = (db: DatabaseSync, conversationId: string): ActiveRun[] =>
   (
     db
@@ -918,16 +795,7 @@ const readStringParam = (params: unknown, key: string): string => {
   return value
 }
 
-/**
- * M23：工作流各阶段的运行指标（只读派生，不新增表）。
- *
- * 口径都是「能确定算出来的那一种」，不做归因推断：
- * - `runs` = 该阶段的 stage run 条数；
- * - `verdicts` = 该阶段评审报告的闸门结论（pass / fail 分开计数，M34）；
- * - `degraded` = 打 `gate:degraded` 且当前停在该阶段的任务数；
- * - `asks` = 该阶段 run 上发出的 ask 卡数（cards.run_id → runs.stage_id）；
- * - `humanComments` = 按任务**当前**阶段归属的人写评论数（近似：评论没有阶段列）。
- */
+/** 只算可确定派生的指标；humanComments 按任务当前阶段近似，因为评论没有阶段列。 */
 const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMetrics => {
   const stages = db
     .prepare(
@@ -947,7 +815,7 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
       )
       .all() as unknown as Array<{ stageId: string; runs: number }>,
   )
-  // M34：闸门结论按 (阶段, 结论) 分组——一个阶段既有 pass 也有 fail，不能按阶段建 Map
+  // 按 (阶段, 结论) 分组：同一阶段可能既有 pass 也有 fail，不能按阶段建 Map。
   const verdictRows = db
     .prepare(
       `SELECT stage_id AS stageId, verdict, COUNT(*) AS n FROM review_reports
@@ -985,7 +853,6 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
       )
       .all(workflowId) as unknown as Array<{ stageId: string; n: number }>,
   )
-  // M58：按任务档位分组的同一组计数。三张表都要 join `tasks` 才拿得到档位。
   const tierRuns = db
     .prepare(
       `SELECT r.stage_id AS stageId, t.tier AS tier, COUNT(*) AS n
@@ -1010,7 +877,6 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
         GROUP BY r.stage_id, t.tier`,
     )
     .all() as unknown as Array<{ stageId: string; tier: string; n: number }>
-  /** 某阶段某档的计数（缺省 0）：三张按档分组的表各查一次。 */
   const tierCount = (
     rows: readonly { stageId: string; tier: string; n: number }[],
     stageId: string,
@@ -1029,7 +895,6 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
       degraded: degraded.get(stage.id)?.n ?? 0,
       asks: asks.get(stage.id)?.n ?? 0,
       humanComments: human.get(stage.id)?.n ?? 0,
-      // M58：固定三行，缺的补 0（界面直接铺表，不必自己补）
       byTier: WORKFLOW_TIERS.map((tier) => ({
         tier,
         runs: tierCount(tierRuns, stage.id, tier),
@@ -1051,8 +916,7 @@ const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMe
   }
 }
 
-/** `query(view, params)` 的实现：视图 id 与参数形状由 `protocol/views` 固定。 */
-/** 用量窗口：`days` 夹在 1–90，`now` 由调用方给（缺省 = 全部历史，仍不读系统时钟）。 */
+/** days 夹在 1–90；now 由调用方给，缺省统计全部历史，不读系统时钟。 */
 interface UsageWindow {
   cutoff: string | null
 }
@@ -1069,11 +933,7 @@ const readUsageWindow = (params: unknown): UsageWindow => {
   }
 }
 
-/**
- * 用量聚合（M36-E）：只算已结束的 run；`usage_json` 里的四项与成本按 JSON 取值。
- *
- * 缺失计数用 `IS NULL` 判定，不把「执行器没报」折成 0——否则成本合计会悄悄偏小。
- */
+/** 只统计已结束 run；缺失计量保留 NULL，不能折成 0 让成本合计悄悄偏小。 */
 const USAGE_COLUMNS = `COUNT(*) AS rounds,
   COALESCE(SUM(json_extract(usage_json, '$.inputTokens')), 0) AS inputTokens,
   COALESCE(SUM(json_extract(usage_json, '$.outputTokens')), 0) AS outputTokens,
@@ -1140,14 +1000,12 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'workflows.all':
       return readWorkflowsWithStages(db)
     case 'workflow.stage-metrics':
-      // M23：阶段运行指标（只读派生，先放后收的判定依据）
       return readStageMetrics(db, readStringParam(params, 'workflowId'))
     case 'usage.daily':
       return readUsageDaily(db, readUsageWindow(params))
     case 'usage.byAgent':
       return readUsageByAgent(db, readUsageWindow(params))
     case 'rules.preview': {
-      // M36：预演只读规则集与落点（不建线程、不建任务），内核纯函数算结果
       const args = (params ?? {}) as {
         source?: unknown
         type?: unknown
@@ -1189,22 +1047,16 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'task.byId':
       return readTask(db, readStringParam(params, 'taskId'))
     case 'mandates.byTask':
-      // A2：某任务的授权行（一任务一行；没有授权返回 null）
       return readMandateByTask(db, readStringParam(params, 'taskId'))
     case 'thread.byId':
-      // M6.5：线程详情 = 线程行 + 线程任务（按创建顺序）+ 各智能体最近会话 id
       return readThreadDetail(db, readStringParam(params, 'threadId'))
     case 'threads.open':
-      // M47：话题清单（宿主找活跃话题、界面铺列表）
       return readOpenThreads(db)
     case 'conversations.byThread':
-      // M47：话题下的会话（话题页把几段对话按时间拼起来）
       return readConversationsByThread(db, readStringParam(params, 'threadId'))
     case 'comments.byTask':
-      // M7.5：任务上下文 / 反馈（按追加顺序）
       return readTaskCommentsByTask(db, readStringParam(params, 'taskId'))
     case 'reviews.byTask':
-      // M14：任务的评审报告，按 rev 升序（同一任务重评不覆盖旧结论）
       return readReviewReports(db)
         .filter((report) => report.taskId === readStringParam(params, 'taskId'))
         .sort((left, right) => left.rev - right.rev || left.id.localeCompare(right.id))
@@ -1213,10 +1065,8 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'conversations.all':
       return readConversations(db)
     case 'conversations.byProject':
-      // M11：聊天清单按当前项目过滤（与 tasks.byProject 同口径）
       return readConversationsByProject(db, readStringParam(params, 'projectId'))
     case 'conversations.unassigned':
-      // M11：没有项目的会话归入「默认目录」，老行同样落这里（无参数）
       return readConversationsUnassigned(db)
     case 'messages.byConversation':
       return readMessagesByConversation(db, readStringParam(params, 'conversationId'))
@@ -1241,24 +1091,18 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'runs.waiting':
       return readWaitingRuns(db)
     case 'tasks.executing':
-      // M5：看板「执行中」只认内核集合（与 loadView 的 activeTaskIds 同口径）
       return [...readActiveTaskIds(db)]
     case 'projects.executing':
-      // 项目列表的转圈：活跃 stage run（同 tasks.executing）∪ 停在内置「已阻塞」的任务
       return readExecutingProjects(db)
     case 'runtimes.statuses':
       return readRuntimeStatuses(db)
     case 'kernel.seq':
-      // M5：kernelStore 的快照水位（事实日志最大 seq）
       return lastSeq(db)
     case 'authority.current':
-      // A1：规则页回显准入配置；没有该块时报 compat（其余字段给兼容缺省）
       return readAuthorityView(db)
     case 'rules.all':
-      // M6：规则页只读视图（版本 + 当前规则清单）；无规则集时返回空版本
       return readRuleSetView(db)
     case 'plugins.settings':
-      // M7：插件设置快照读视图（版本 + 非密钥设置清单）；无快照时返回空版本
       return readPluginSettingsView(db)
     case 'runtimes.executors':
     case 'runtimes.detected':
@@ -1266,13 +1110,10 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'plugins.all':
     case 'run.approvals':
     case 'runtimes.default-workdir':
-      // 宿主视图（插件注册表 / CLI 探测 / 执行器模型目录 / 磁盘插件目录 / 会话日志提权记录 /
-      // 默认工作目录）由装配根注入，不读投影
       throw new StoreError('invalid_input', `宿主视图不读投影: ${view}`)
   }
 }
 
-/** M5：`runtimes.statuses` = 全部运行时 + 实时负载。没有并发上限（窗口恒 1），这里只给在跑/排队数。 */
 const readRuntimeStatuses = (db: DatabaseSync): RuntimeStatus[] => {
   const workloads = new Map(readRuntimeWorkloads(db).map((item) => [item.runtimeId, item]))
   return readRuntimes(db).map((runtime) => ({

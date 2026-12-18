@@ -1,18 +1,5 @@
 #!/usr/bin/env node
-/**
- * 提交前的闸门：工作区还有没有遗留物。`npm run git:clean`
- *
- * 退出码就是结论（工作台的脚本闸门只认退出码）：
- *   0 = 干净，可以进推送阶段
- *   1 = 有遗留物（未提交、未跟踪、在途操作），停下来等人清
- *   2 = 环境问题（不在 git 仓库 / git 不可用），同样不放行
- *
- * 为什么用退出码而不是让人读输出：闸门结论必须是进程事实，不能是「谁自报通过」。
- *
- * 参数：
- *   --allow-untracked  只忽略未跟踪文件（已跟踪文件的改动仍然拦）
- *   --json             失败时补一段回执块，留痕在任务详情里
- */
+/** 工作区闸门以退出码为结论：0 干净、1 有遗留物、2 环境异常。 */
 import { inspectWorkspace, listSection, problemsOf } from './lib.mjs'
 
 const argv = process.argv.slice(2)

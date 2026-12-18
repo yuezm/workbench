@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 评审（`scopes/review.ts`）：补轮次数的锚点与导出文档里的空证据。
- *
- * 锚点取 `max(报告创建时刻, 任务最后改动时刻)`——报告比任务新时按报告算，反之按任务算
- * （人把任务拖回阶段会推后锚点、预算重新计）。
- */
 import { describe, expect, it } from 'vitest'
 import type { RunRow, Task } from '@workbench/protocol/entities'
 import type { ReviewFinding, ReviewReport } from '@workbench/protocol/review'

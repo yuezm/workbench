@@ -1,10 +1,3 @@
-/**
- * M6.5 线程 E2E：手工任务自动挂隐式线程 → 线程详情页补笔记 → 绑定外部入口 → 归档；
- * 断言覆盖「UI 命令 → 事实 → threads 投影 / thread.byId 视图」整条链路。
- *
- * 种子复用规则 E2E 的基座（运行时停用，任务进入 agent 阶段只入队不执行）；
- * 断言一律读临时 userData 里的库文件，不依赖真 CLI、不动真实 %APPDATA%。
- */
 import { expect, test, type Page } from '@playwright/test'
 import { existsSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
@@ -246,10 +239,6 @@ test('新建任务弹窗：标题 + 描述落到指定起始阶段，agent 阶�
 
   await page.getByRole('button', { name: '看板' }).click()
 
-  /**
-   * 弹窗建一张卡：起始阶段默认首阶段，要别的阶段就显式选。
-   * 列内快速新建已下线（M41），「从指定阶段起卡」只剩这一条路径。
-   */
   const createInStage = async (
     title: string,
     stageName: string,

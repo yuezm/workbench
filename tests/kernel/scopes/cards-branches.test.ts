@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 回答卡片（`scopes/cards.ts#answerFacts`）的两条通道：停机卡与普通问答卡。
- *
- * 停机卡没有等在等的 run，回答只表示「知道了」；回答人（`via` / `byRef`）与附言（`note`）
- * 缺省时不能凭空造出字段——通道回写靠这三列还原「谁在哪里答的」。
- */
 import { describe, expect, it } from 'vitest'
 import type { Card, RunRow } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'
@@ -147,12 +141,7 @@ describe('answerFacts：问答卡', () => {
   })
 })
 
-/**
- * M57：`Card.runId` 可以为空（进入「会喊人」阶段开的停机卡）。
- *
- * 这两条钉的是「脏数据不放行也炸不了」：问答卡按口径永远挂在 waiting 的 run 上，
- * 拿不到 run 时只能按「运行不存在」拒绝；超时扫描也跳过它（没有可续接的那一轮）。
- */
+/** 卡片无 run 时按不存在拒绝，超时扫描也须跳过，脏数据不得抛错。 */
 describe('不挂 run 的卡（M57）', () => {
   it('ask 卡没有 run：按「运行不存在」拒绝，不静默放行', () => {
     const decision = answerFacts(

@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/** 设置页的六个二级栏目 */
 export type SettingsSection =
   'runtimes' | 'agents' | 'workflows' | 'rules' | 'usage' | 'plugins' | 'service'
 
@@ -13,7 +12,6 @@ interface SettingsNavProps {
 interface NavItem {
   value: SettingsSection
   label: string
-  /** 图标路径（24 视框） */
   path: string
 }
 
@@ -35,7 +33,6 @@ const ITEMS: NavItem[] = [
   { value: 'service', label: '服务', path: 'M4 7h16v4H4zM4 14h16v4H4zM7 9h.01M7 16h.01' },
 ]
 
-/** 设置页左侧的二级栏目：运行时 / 智能体 / 工作流 / 规则 / 用量 / 插件（外壳由父级侧栏提供） */
 export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement {
   return (
     <nav aria-label="设置栏目" className="flex flex-col gap-1">

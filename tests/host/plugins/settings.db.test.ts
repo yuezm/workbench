@@ -4,11 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase } from '@workbench/host-store/db'
 import { createPluginSecrets, type SecretCipher } from '@workbench/host/plugins/settings'
 
-/**
- * `plugin_secrets` × 真实 schema（M7 D5）：用 `openDatabase` 建库（不是测试自建 DDL），
- * 验证列名与契约一致、加密往返可读回、重复写入覆盖、删除生效——防止 schema 与
- * `createPluginSecrets` 的列名/主键悄悄漂移。
- */
+/** 用真实 schema 防止插件密钥表的列名与主键漂移。 */
 
 const cipher: SecretCipher = {
   available: () => true,

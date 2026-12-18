@@ -7,13 +7,6 @@ import { createSdkHost } from '@workbench/host/sdk-host'
 import { defaultSpawn } from '@workbench/host/process'
 import type { NetCapability, SpawnFn, Spawned } from '@workbench/capabilities/types'
 
-/**
- * 宿主能力原件（M3 T4 / M4 T6）：`createSdkHost` 用 `host/process.ts` 与 `host/executable.ts`
- * 的现成实现组装 `SdkHost`，本用例只验证「原件接得对 + 缺省值 + 失败不抛」。
- * 命令解析/进程树终止的平台分支由 `tests/main/ai-workflow/runtime/{executable,process}.test.ts`
- * 覆盖，这里不重复；只补 sdk-host 自身的失败语义（含 M4 的 notify 缺省/注入）。
- */
-
 /** 最小子进程句柄：注入假 spawn 时用，不跑真实进程。 */
 const spawned: Spawned = {
   pid: 7777,

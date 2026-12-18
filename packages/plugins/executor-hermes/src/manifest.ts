@@ -1,9 +1,3 @@
-/**
- * hermes 执行器插件清单（`src/plugins/executors/hermes/manifest.ts`）。
- *
- * `config` 是运行时表单的字段来源：hermes 专属字段（command/profile/permissionMode/
- * model/reasoningEffort/workdir）由宿主写入 `Runtime` 行，插件执行时只读该行。
- */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 import { PERMISSION_MODES } from '@workbench/protocol/entities'
 
@@ -13,7 +7,7 @@ export const hermesManifest: PluginManifest = {
   name: 'Hermes Agent',
   version: '1.0.0',
   description: 'Hermes Agent ACP（JSON-RPC over stdio）：探测 / 模型目录 / 执行 / 终止',
-  // 插件只经 `sdk.process.*` 拿子进程与杀进程树能力；没有 fs/net 用法，不声明死能力
+  // 只声明实际使用的 spawn；没有 fs/net 用法，不声明死能力。
   capabilities: ['spawn'],
   config: [
     { key: 'command', label: '命令', type: 'text', required: true, default: 'hermes' },

@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * 规则（`scopes/rules.ts`）：手动触发时的授权、预演缺摘要、补跑只应用本条规则、
- * 定时规则的下一次触发。
- *
- * 补跑的两条硬口径：只重放被跳过的那条规则（其余规则的事件早已处理过，不能重复建任务），
- * 以及按 `skippedAt` 升序——排序方向错了会让「同入口连续事件」建出两个同名线程。
- */
+/** 补跑只应用被跳过规则，并按 skippedAt 升序，否则同入口事件可能建出重复线程。 */
 import { describe, expect, it } from 'vitest'
 import type { Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Authority } from '@workbench/protocol/authority'

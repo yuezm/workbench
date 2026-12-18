@@ -1,13 +1,4 @@
-/**
- * M2 崩溃恢复 E2E（refactor-plan 验收三件事）：
- *
- * 1. 上次崩溃残留的子进程在启动对账时被强杀；
- * 2. 超租约的 running run 由 `clock.tick` 回收（落 `failed{executor_lost}`），不再锁住任务；
- * 3. 恢复后任务可以正常拖动，重启一次投影仍一致（无残留 running / 登记行）。
- *
- * 种子库用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里预置，
- * 应用启动后走与生产完全相同的对账 / 调度路径。
- */
+/** 启动对账须清理残留子进程并回收超租约 run，恢复后任务可继续流转。 */
 import { expect, test, type Page } from '@playwright/test'
 import type { WorkbenchApi } from '@workbench/contract-api'
 import path from 'node:path'

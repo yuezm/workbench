@@ -76,10 +76,7 @@ describe('Workbench 渲染兜底', () => {
   })
 })
 
-/**
- * 落点第一跳（M27）：系统通知 / 通知条点进来，先由 shell 切到目标 app。
- * shell 只负责「切到哪」，落点本身**不清空**——任务 / 会话 / 卡片由 app 自己接着消费。
- */
+/** shell 只切到目标 app，不清空落点，由 app 继续消费任务、会话与卡片。 */
 describe('Workbench 消费落点', () => {
   it('挂载前就有待打开落点：直接打开目标 app', () => {
     pushOpenTarget({ appId: 'app-b', taskId: 't1', cardId: 'card-1' })

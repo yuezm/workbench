@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 知会：把 sdk.notify 变成 SSE 上的一条 `notice`（取代桌面系统通知）。
- *
- * 断言口径：标题为空不推；正文与标题都截断；落点补上 appId（与 `AppPlugin.id` 同名）；
- * 日志只记标题，不记正文。
- */
+/** 标题为空不推送，标题与正文截断，日志只记标题不记正文。 */
 import { describe, expect, it, vi } from 'vitest'
 import type { ServerEvent } from '@workbench/protocol/http'
 import { MAX_NOTICE_CHARS, NOTIFY_APP_ID, createNotifier } from '@workbench/api-http/notify'

@@ -1,14 +1,4 @@
-/**
- * 随机世界（sim）：把「命令 + 宿主输入」的随机序列喂给**真内核 + 真 store + 真 SQLite**。
- *
- * 与逐模块性质测试的分工：性质测试证明单个纯函数在任意坏输入下不破约定；
- * 这里证明**跨模块的状态机**在任意合法序列下不破系统不变量（见 `./invariants`）。
- *
- * 三条自律：
- * 1. 只用确定性随机（`./rng`）与注入的时钟 / id，失败可原样复现；
- * 2. 生成器按库里已有实体取目标，取不到就跳过（不制造无意义的 reject）；
- * 3. `reject` 只记账不断言——随机序列里出现「内核拒绝」是正常结果，不变量只看被接受的路径。
- */
+/** 将随机的命令与宿主输入送入真实内核、store 和 SQLite，只检查被接受路径的系统不变量。 */
 import type { DatabaseSync } from 'node:sqlite'
 import { createStore, type Store } from '@workbench/host-store'
 import { decide } from '@workbench/kernel/decide'
@@ -145,7 +135,6 @@ const list = (
 ): Array<Record<string, string | number | null>> =>
   rows<Record<string, string | number | null>>(world.db, sql, ...params)
 
-/** 看板上的任务（M53：`archived_at IS NULL` = 仍在追踪；归档不是完成） */
 const activeTasks = (world: SimWorld): string[] =>
   list(world, 'SELECT id FROM tasks WHERE archived_at IS NULL ORDER BY id').map((row) =>
     String(row['id']),

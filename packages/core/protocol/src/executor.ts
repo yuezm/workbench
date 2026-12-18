@@ -22,18 +22,9 @@ import type { Receipt } from './inputs'
 
 export type { Receipt } from './inputs'
 
-/**
- * 执行器端口版本：M3 的插件 manifest 与运行时能力探测按它做兼容判断；
- * 端口形状变化时递增（M2 = 1；M3 起执行器由插件实现，宿主只做包装）。
- */
+/** 端口形状变化时递增，manifest 与运行时能力探测按它判断兼容性。 */
 export const EXECUTOR_PORT_VERSION = 2
 
-/**
- * 一条执行步骤（M42 脚本阶段）：同一连接上的另一组 argv，按顺序执行、各自一个退出码。
- *
- * `acceptance` 是 1 基验收序号：执行器把它原样带回 `checks[].acceptance`，内核据此逐条核对
- * 闸门验收（与智能体自报的 `checks` 同一份口径）。
- */
 export interface TurnStep {
   /** 证据标签（落 `checks[].cmd`）；空串 = 执行器用「命令 + 参数」拼 */
   label: string
@@ -43,10 +34,6 @@ export interface TurnStep {
   acceptance?: number
 }
 
-/**
- * 一轮执行的入参：宿主已把「派给谁、在哪跑、什么权限、多久超时」定好，
- * 执行器只负责调起进程、把帧读回、给出回执。
- */
 export interface Turn {
   runId: string
   /** 本次领取凭证 `<runId>:<attempt>`，回执原样带回 */
@@ -58,12 +45,7 @@ export interface Turn {
   prompt: string
   /** 执行目录（项目文件夹 > 智能体工作目录 > 空串 = 宿主默认目录） */
   cwd: string
-  /**
-   * 步骤序列（M42 脚本阶段）：按顺序逐条执行，每条产一条 `checks`；
-   * 缺省（智能体轮）用运行时的 `argsTemplate` 展开成一步。
-   *
-   * 命令本体不在这里：连哪条连接就跑哪个可执行文件（由 `runtime.command` 唯一决定）。
-   */
+  /** 缺省时按运行时的 `argsTemplate` 展开；可执行文件由连接对应的 `runtime.command` 决定。 */
   steps?: readonly TurnStep[]
   /** 全部步骤跑完再判（缺省 true）；false = 首个非 0 退出即停 */
   runAll?: boolean
@@ -77,10 +59,7 @@ export interface Turn {
   env?: Record<string, string>
   /** 上一轮的协议会话 id；首轮为 null */
   resumeSessionId?: string | null
-  /**
-   * 续接被拒后的重试提示词（聊天续接轮专用）：带完整历史的那一份。
-   * 续接轮 `prompt` 只含新消息；协议会话失效时执行器用它重发一次（旧 ChatService 同口径）。
-   */
+  /** 聊天续接被拒时重发完整历史；续接轮 `prompt` 只含新消息。 */
   fallbackPrompt?: string | null
   /** 单轮超时（宿主按 `runTimeoutMs` 传入） */
   timeoutMs: number
@@ -90,35 +69,18 @@ export interface Turn {
   signal: AbortSignal
 }
 
-/**
- * 执行器 → 宿主的运行时通道。
- *
- * 两个方法都是旁路：数据源始终是 `run.frames` / 回执事实，宿主不把旁路当权威。
- */
+/** 两个方法都是旁路数据；权威来源仍是 `run.frames` 与回执事实。 */
 export interface ExecutorIO {
   /** 发一条运行事件；宿主按批入账 `run.frames`，并转 renderer 实时显示 */
   emit(event: RunEvent): void
   /** 协议会话 id 变化；回执缺 `sessionId` 时宿主用它兜底 */
   session?(id: string): void
-  /**
-   * 子进程 pid（M2 T13）：执行器 spawn 后回调一次，宿主写进 `process_registry`，
-   * 崩溃重启时靠它终止残留进程树。不能提供 pid 的执行器可以不调。
-   */
+  /** 子进程 pid，宿主据此在崩溃重启时清理残留进程树；无法提供时省略。 */
   process?(pid: number): void
 }
 
-/**
- * 模型目录项：与 `protocol/entities` 的 `RuntimeModelOption` 同一份（M3 起唯一真相）。
- * 保留别名是因为宿主端口 (`ExecutorPort.models`) 的历史命名。
- */
 export type ExecutorModelOption = RuntimeModelOption
 
-/**
- * 执行器端口：一个运行时协议族一个实现。
- *
- * - `run` 必选：宿主领取后调用，返回回执；异常由宿主归为兜底终态。
- * - `probe` / `models` 可选：只用于运行时配置与表单，不参与调度。
- */
 export interface ExecutorPort {
   probe?(runtime: Runtime): Promise<RuntimeProbe>
   models?(runtime: Runtime): Promise<ExecutorModelOption[]>

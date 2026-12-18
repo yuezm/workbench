@@ -1,17 +1,4 @@
-/**
- * hermes 一轮执行（hermes 专属）：`hermes acp` + ACP over stdio。
- *
- * 时序：spawn → initialize（校验 protocolVersion）→ session/load（续接）或 session/new
- * → session/set_mode + session/set_model → session/prompt → 归一终态。
- *
- * - 不抛异常：spawn 失败、协议错误、RPC 错误、超时、取消都归一成回执。
- * - 取消/超时走 ACP 语义：先发 `session/cancel` 通知，等 `CANCEL_GRACE_MS` 仍未退出就
- *   SIGTERM，再等 `KILL_GRACE_MS` 就 SIGKILL；`turn.signal` abort 走同一条链。
- * - `timeout` 在插件内折成 `Receipt{status:'failed', errorCode:'timeout'}`
- *   （回执状态只有三种终态，timeout 靠 errorCode 区分）。
- * - 续接被拒的重试不在插件里：插件只上报 `resumeRejected` 标志，宿主包装层负责
- *   换新会话 + 完整历史重试一次。
- */
+/** 不抛异常，失败归一为回执；超时/取消走 session/cancel 再杀进程树，timeout 用 errorCode；续接重试由宿主负责。 */
 import type { RunErrorCode, RunEvent, RunUsage } from '@workbench/protocol/entities'
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
@@ -44,24 +31,19 @@ import { connect } from './wire'
 
 export type { HermesOptions } from './process'
 
-/** 一个 run 归一后的终态（插件内部；timeout 尚未折成回执状态） */
 interface HermesRunOutcome {
   status: NormalizedRunStatus
-  /** 最终文本：agent_message_chunk 累计 */
   output: string
   error: string | null
   errorCode: RunErrorCode | null
   exitCode: number | null
   sessionId: string | null
-  /** 续接的会话已失效（宿主据此换新会话重试一次） */
   resumeRejected: boolean
   usage: RunUsage
   durationMs: number
-  /** 工具通道拿到的回执（M24）；null = 模型没调回执工具，交给文本通道 */
   toolReceipt: ReceiptBlock | null
 }
 
-/** 明确的失败（阶段内归一，不再依赖退出码） */
 interface RunFailure {
   code: RunErrorCode
   message: string
@@ -74,7 +56,6 @@ const emptyUsage = (): RunUsage => ({
   cacheWriteTokens: 0,
 })
 
-/** 插件终态 → 回执（timeout 折成 failed + errorCode='timeout'） */
 function toReceipt(turn: Turn, outcome: HermesRunOutcome): Receipt {
   const receipt: Receipt = {
     status: outcome.status === 'timeout' ? 'failed' : outcome.status,
@@ -89,14 +70,12 @@ function toReceipt(turn: Turn, outcome: HermesRunOutcome): Receipt {
   if (outcome.errorCode !== null) receipt.errorCode = outcome.errorCode
   if (outcome.exitCode !== null) receipt.exitCode = outcome.exitCode
   if (outcome.resumeRejected) receipt.resumeRejected = true
-  // 回执块：先按文本通道（最终 output）解析，再用工具通道覆盖——结构化参数优先。
-  // 两条通道都不改终态与 output。
+  // 先按文本通道解析回执，再用工具通道覆盖；结构化参数优先，二者都不改终态与 output。
   applyReceiptBlock(receipt, outcome.output)
   if (outcome.toolReceipt !== null) applyReceiptFields(receipt, outcome.toolReceipt)
   return receipt
 }
 
-/** 失败终态（没有 stopReason 时的归一分支） */
 function failureOutcome(
   base: Omit<HermesRunOutcome, 'status' | 'errorCode' | 'error'>,
   errorCode: RunErrorCode,
@@ -111,15 +90,9 @@ function failureOutcome(
   }
 }
 
-/** 协议版本不匹配的文案（带实际收到的版本，便于排查） */
 const protocolVersionMessage = (actual: number | null): string =>
   `不兼容的协议版本：${actual === null ? '缺失' : String(actual)}（需要 ${ACP_PROTOCOL_VERSION}）`
 
-/**
- * 执行一次任务：返回回执（不抛异常）。
- *
- * `options` 只用于测试覆盖超时/宽限；生产取 `constants.ts` 的缺省。
- */
 export async function executeHermesRun(
   ctx: ExecutorContext,
   turn: Turn,
@@ -151,7 +124,7 @@ export async function executeHermesRun(
     })
   }
 
-  // 执行配置来自智能体（宿主已折算进 Turn）；cwd 空串回落到宿主默认目录
+  // 运行配置来自宿主折算的 Turn；cwd 缺省回落到宿主默认目录。
   const modelSelection = turn.model ?? null
   const cwd = turn.cwd || sdk.paths.cwd
   const launched = startProcess(sdk, runtime.command, ['acp'], cwd, turn.env ?? {})
@@ -170,7 +143,7 @@ export async function executeHermesRun(
     })
   }
   const child = launched.process
-  // pid 是崩溃对账的唯一线索：spawn 成功就立刻上报（拿不到 pid 的平台放弃登记）
+  // pid 是崩溃对账的唯一线索：spawn 成功立即上报。
   if (child.pid !== undefined) io.process?.(child.pid)
 
   const state: HermesRunState = {
@@ -189,7 +162,7 @@ export async function executeHermesRun(
     try {
       io.emit({ ...event, seq })
     } catch {
-      // 订阅方异常不能打断协议读取
+      // 订阅方异常不能打断协议读取。
     }
   }
 
@@ -200,7 +173,7 @@ export async function executeHermesRun(
     },
     onRequest: (method, params) => {
       if (method !== 'session/request_permission') return null
-      // 审批往返：这台机器上是常态 —— 必须回帧，否则对端会一直等
+      // 审批请求必须回帧，否则对端一直等待。
       const decision = decidePermission(params, permissionModeOfAccess(turn.access))
       sdk.log(
         `ACP 审批请求（${decision.tool || '未命名工具'}）：${
@@ -217,7 +190,6 @@ export async function executeHermesRun(
     },
   })
 
-  // 取消/收尾的宽限定时器（超时定时器单独拿：它在首个 await 之前装好，收尾时无条件清）
   const timers: {
     cancelGrace?: ReturnType<typeof setTimeout>
     kill?: ReturnType<typeof setTimeout>
@@ -225,14 +197,13 @@ export async function executeHermesRun(
   let terminating = false
   let timedOut = false
   let cancelled = false
-  // 同步在下面的执行器里赋值；`!` 只让 TS 认这次同步赋值，不引入运行时占位函数
+  // 在下面同步赋值；! 只让 TS 认可，不引入运行时占位函数。
   let signalStop!: () => void
   const stopSignal = new Promise<void>((resolve) => {
     signalStop = resolve
   })
 
-  // 超时定时器在首个 await 之前装好（回调里用到下面才声明的 terminate，闭包内引用合法）：
-  // 句柄是 const，收尾时无条件 clearTimeout，不需要 undefined 分支
+  // 超时定时器在首个 await 前装好且句柄为 const，收尾可无条件清理。
   const timeoutTimer = setTimeout(() => {
     timedOut = true
     terminate()
@@ -244,20 +215,18 @@ export async function executeHermesRun(
     if (timers.kill !== undefined) clearTimeout(timers.kill)
   }
 
-  /** 取消 / 超时的终止链：cancel 通知 → 宽限 → SIGTERM → 宽限 → SIGKILL */
   const terminate = (): void => {
     if (terminating || link.closed()) return
     terminating = true
     if (state.sessionId !== null) link.acp.notify('session/cancel', { sessionId: state.sessionId })
-    // 让等待中的请求立即失败：取消期间到达的 update 仍走通知路径入事件流，
-    // 但终态由本函数的归一结果决定，不会被后续帧改写
+    // 先拒绝等待中的请求；取消期间的 update 仍入事件流，但终态以本函数归一结果为准。
     link.acp.dispose('运行已终止')
-    // 进程已退出时下面两条定时器会被 clearTimers 清掉，因此这里不再重复判断 closed()
+    // 进程已退出时 clearTimers 会清掉下面的定时器，无需重复判断 closed()。
     timers.cancelGrace = setTimeout(() => {
       link.kill('SIGTERM')
       timers.kill = setTimeout(() => {
         link.kill('SIGKILL')
-        // 对端不吐 close 事件时不再等，避免回执悬挂
+        // 对端不吐 close 事件时也必须放行，避免回执悬挂。
         signalStop()
       }, graceKill)
     }, graceCancel)
@@ -268,14 +237,13 @@ export async function executeHermesRun(
     terminate()
   }
 
-  /** 正常/失败收尾：结束 stdin 并 SIGTERM；宽限内没退就 SIGKILL 后不再等 */
   const settle = (): void => {
     clearTimers()
     if (link.closed()) return
     try {
       child.stdin?.end()
     } catch {
-      // 管道已关闭：无需收尾
+      // 管道已关闭：无需收尾。
     }
     link.kill('SIGTERM')
     timers.kill = setTimeout(() => {
@@ -284,7 +252,6 @@ export async function executeHermesRun(
     }, graceKill)
   }
 
-  /** 已被取消/超时/进程已退：这些情况下阶段内错误不再算「明确失败」 */
   const stopping = (): boolean => terminating || link.closed() || link.error() !== null
 
   turn.signal.addEventListener('abort', onAbort, { once: true })
@@ -307,7 +274,6 @@ export async function executeHermesRun(
           handshakeTimeout,
         )
       } catch (error) {
-        // 续接被拒：记标志交给宿主换新会话重试，本次按失败收口
         state.resumeRejected = true
         failure = {
           code: 'run_failed',
@@ -336,8 +302,7 @@ export async function executeHermesRun(
           timeoutMs: requestTimeout,
         })
       }
-      // reasoningEffort：ACP 没有对应方法，`hermes acp` 也不接受 `--reasoning` 参数，
-      // 因此这里不作用（拼 CLI 参数是错的：那会改启动命令而不是会话配置）
+      // ACP 无 reasoningEffort 方法，hermes acp 也无对应启动参数；不能错拼 --reasoning 改启动命令。
       sessionReady = true
     }
   } catch (error) {
@@ -354,8 +319,7 @@ export async function executeHermesRun(
       const result = await link.acp.request(
         'session/prompt',
         { sessionId: state.sessionId, prompt: [{ type: 'text', text: turn.prompt }] },
-        // prompt 的等待上限留一次请求超时的余量：turn 级超时先触发，
-        // 终态归 timeout（而不是被误判成 run_failed）
+        // prompt 等待多留一次请求超时余量，让 turn 超时先触发并归一为 timeout，而非 run_failed。
         timeoutMs + requestTimeout,
       )
       state.result = {
@@ -373,7 +337,6 @@ export async function executeHermesRun(
   }
 
   if (!terminating) settle()
-  // 等进程退出（取消/超时链走到 SIGKILL 时由 signalStop 放行）
   await Promise.race([link.exited, stopSignal])
   clearTimers()
   turn.signal.removeEventListener('abort', onAbort)
@@ -392,7 +355,6 @@ export async function executeHermesRun(
   if (stopReason !== null) {
     const status = mapStopReason(stopReason)
     if (status === 'succeeded') {
-      // max_tokens / max_turn_requests 算成功截断：终态 succeeded，error 只留一句说明
       return toReceipt(turn, {
         ...base,
         status,

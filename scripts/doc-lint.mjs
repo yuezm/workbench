@@ -43,8 +43,7 @@ const RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.ur
 const LEDGER_BASE = RULES.ledgerFile.split('/').pop()
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// 机器台账：floor-guard 按行文本比对历史规则，折行或拆分都会判成 rule-removed。
-// 因此本文件不参与体量、行长、单元格判定；frontmatter / H1 / 链接照查。
+// 机器台账由 floor-guard 逐行比对，折行会误报 rule-removed，故不参与体量、行长与单元格判定。
 const MACHINE_LEDGER = new RegExp(`(^|/)${escapeRe(LEDGER_BASE)}$`)
 const ARCHIVE_DIR = new RegExp(`(^|/)${escapeRe(RULES.archiveDirName)}/`)
 
@@ -112,7 +111,6 @@ for (const abs of files) {
   const lines = raw.split('\n')
   const bytes = statSync(abs).size
 
-  // ---------- frontmatter ----------
   let fm = null
   let bodyStart = 0
   if (lines[0]?.trim() === '---') {
@@ -136,13 +134,11 @@ for (const abs of files) {
       add('error', 'fm-status-invalid', rel, 1, `status=${fm.status} 不在 ${[...STATUS].join('|')}`)
   }
 
-  // ---------- 体量豁免：机器台账与归档件不判体积 ----------
   // 台账被 floor-guard 逐行比对；归档件已完结、不再进评审，长度不构成成本。
   const isLedger = MACHINE_LEDGER.test(rel)
   const isArchived = fm?.status === 'archived' || ARCHIVE_DIR.test(rel)
   const exemptVolume = isLedger || isArchived
 
-  // ---------- 体积（正文行，不含 frontmatter）----------
   const bodyLines = lines.length - bodyStart
   if (!exemptVolume && bodyLines > BUDGET.maxLines)
     add('error', 'size-lines', rel, bodyStart + 1, `正文 ${bodyLines} 行 > 预算 ${BUDGET.maxLines}`)
@@ -164,7 +160,6 @@ for (const abs of files) {
     )
   }
 
-  // ---------- 分册：下限与父索引 ----------
   const partMatch = /-part-\d+\.md$/.test(rel)
   if (partMatch && bodyLines < BUDGET.minPartLines)
     add(
@@ -180,7 +175,6 @@ for (const abs of files) {
     partOwners.get(base).push(rel)
   }
 
-  // ---------- 行扫描（跳过代码块）----------
   let inFence = false
   let prevLevel = 0
   const h1 = []
@@ -238,7 +232,6 @@ for (const abs of files) {
   if (h1.length > 1)
     add('error', 'h1-multi', rel, h1[1], `H1 出现 ${h1.length} 次（第 ${h1.join(', ')} 行）`)
 
-  // ---------- 跨文件逐字重复段落（抄录真相源的气味）----------
   let fence = false
   for (const p of body) {
     if (/^\s*(```|~~~)/.test(p)) {
@@ -253,7 +246,6 @@ for (const abs of files) {
     paragraphOwners.get(t).push(rel)
   }
 
-  // ---------- 链接 ----------
   const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g
   let mm
   while ((mm = linkRe.exec(raw)) !== null) {
@@ -268,7 +260,6 @@ for (const abs of files) {
     }
   }
 
-  // ---------- 生命周期 ----------
   const inArchiveDir = new RegExp(`[\\\\/]${escapeRe(RULES.archiveDirName)}[\\\\/]`).test(abs)
   if (fm?.type === 'plan' && fm?.status === 'archived' && !inArchiveDir) {
     add('warn', 'archive-misplaced', rel, 1, 'plan 标 archived 但不在 archive/ 下')
@@ -399,7 +390,6 @@ if (!existsSync(routerPath)) {
   }
 }
 
-// ---------- 分册治理：按特性命名、母索引登记、§N 节级指针 ----------
 const relOf = (abs) => relative(ROOT, abs).replaceAll('\\', '/')
 const baseOf = (abs) => abs.split(/[\\/]/).pop()
 const isArchivedFile = (abs) => {
@@ -418,7 +408,6 @@ const fmBodyLines = (raw) => {
   return ls.length - start
 }
 
-// 1. 禁新增按大小编号的分册：在用文档里出现 `-part-NN.md` 即报错；归档件不追溯。
 for (const abs of files) {
   const rel = relOf(abs)
   if (!/-part-\d+\.md$/.test(rel)) continue
@@ -426,7 +415,6 @@ for (const abs of files) {
     add('error', 'part-numbered', rel, 1, '按编号硬切的分册已禁用：按特性命名、写进母索引的分册表')
 }
 
-// 2. 配置中的分册族：母索引存在、正文 ≤60 行、每个 `<族>-<特性>.md` 都被母索引链接。
 const families = RULES.splitFamilies ?? []
 const byBasename = (dir) => {
   const map = new Map()
@@ -500,7 +488,6 @@ for (const family of families) {
   }
 }
 
-// 3. 节级指针：`文件名.md §N` 要文件存在且有编号 N 的节；源码注释同查。归档件与机器台账是历史，不追。
 const activeDocs = files.filter((abs) => {
   const rel = relOf(abs)
   return !ARCHIVE_DIR.test(rel) && rel !== 'testing/CONSTRAINTS-HISTORY.md'

@@ -521,7 +521,6 @@ describe('parseReceiptBlock：评审键与废弃的验收自评键（M14 / M34�
     })
   })
 
-  // M34：回执键 `acceptance` 已删除（执行阶段不再自评）。老执行器残留这个键时整键忽略，
   // 同块其它键照常生效——一块里混着废弃键不该让整块失效。
   it('acceptance 键出现即忽略：同块 verdict / checks 仍生效', () => {
     expect(
@@ -546,7 +545,6 @@ describe('parseReceiptBlock：评审键与废弃的验收自评键（M14 / M34�
     expect(parseReceiptBlock(blockOf({ acceptance: [] }))).toBeNull()
   })
 
-  // M34：闸门逐条给证据——`checks[].acceptance` 是 1 基序号，可省略（环境检查）
   it('checks[].acceptance：1–12 的整数原样保留，可省略', () => {
     const checks = [
       { cmd: 'pnpm check', exitCode: 0, acceptance: 1 },
@@ -610,7 +608,6 @@ describe('parseReceiptBlock：评审键与废弃的验收自评键（M14 / M34�
     }
   })
 
-  // M34：`acceptance` 键已从回执口径里删除，老执行器还写它时整块不成立，什么都不写
   it('applyReceiptBlock：只剩废弃的 acceptance 键时不改回执', () => {
     const text = blockOf({ acceptance: [{ no: 1, met: false }] })
     const receipt = receiptOf({ output: text })

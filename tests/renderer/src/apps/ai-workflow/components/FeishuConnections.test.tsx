@@ -21,10 +21,6 @@ import { toast } from '@workbench/client-ui-kit/toast'
 import type { WorkbenchApi } from '@workbench/contract-api'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
-/**
- * 成功提示走轻提示（toast），不走错误条。面板这边的职责只是「把话交出去」：
- * 真实渲染、语义与自动消失由 `components/ui/toast.test.tsx` 覆盖，这里断言文案对得上。
- */
 vi.mock('@workbench/client-ui-kit/toast', () => ({
   toast: vi.fn(),
   ToastHost: (): null => null,

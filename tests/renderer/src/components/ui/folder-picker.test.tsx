@@ -4,10 +4,6 @@ import { describe, expect, it, vi } from 'vitest'
 import type { DirListing } from '@workbench/protocol/http'
 import { FolderPickerDialog } from '@workbench/client-ui-kit/folder-picker'
 
-/**
- * 文件夹选择器（覆盖层组件）：列目录能力由调用方注入，这里直接喂假目录树，
- * 不碰 `window.workbench`——选择器本身不认识桥接。
- */
 const listing = (
   path: string,
   entries: DirListing['entries'] = [],
@@ -19,13 +15,7 @@ const listing = (
   entries,
 })
 
-/**
- * 取 React 提交到 DOM 节点上的 `onClick`。
- *
- * 禁用的表单控件收不到真实点击（React 对 disabled 的 button 直接不派发 click），
- * 而「加载中」的兜底分支只有在 `listing === null` 时才成立——那时按钮必然是禁用的。
- * 要 pin 住这两条防御分支，只能直接调用提交到节点上的真实处理器。
- */
+/** 禁用控件不派发真实 click，须直接调用节点上的处理器才能覆盖加载兜底分支。 */
 function committedOnClick(node: HTMLElement): () => void {
   const key = Object.keys(node).find((name) => name.startsWith('__reactProps$'))
   if (key === undefined) throw new Error('节点上没有 React props：它不是 React 渲染出来的？')

@@ -1,9 +1,3 @@
-/**
- * dsh `--stdio` JSONL 协议帧类型与帧 → 运行事件映射（dsh 专属）。
- *
- * 协议词表（帧 type、字段名、v=1、runtime='dsh'）只在这里出现；通用切行/解析
- * 在 `plugins/shared/jsonl.ts`。
- */
 import type { RunEvent, RunUsage } from '@workbench/protocol/entities'
 import { frameErrorText } from '@workbench/plugins-kit/jsonl'
 import type { ReceiptBlock } from '@workbench/plugins-kit/receipt-fields'
@@ -51,17 +45,13 @@ export interface DshFrame {
   models?: DshModelFrame[]
 }
 
-/** 一个 run 的累计状态（帧流式写入，收尾时归一成回执） */
 export interface DshRunState {
   ready: boolean
   sessionId: string | null
   protocolError: string
   text: string
   usage: RunUsage
-  /**
-   * 工具通道的回执（M24）：模型调了 `workbench.receipt` 才会填。
-   * 与文本通道同时存在时以它为准（结构化参数不会有「取最后一个围栏块」的歧义）。
-   */
+  /** 工具通道回执与文本并存时以结构化为准，避免“取最后围栏块”的歧义。 */
   receipt: ReceiptBlock | null
   result: {
     status: string | undefined
@@ -72,7 +62,6 @@ export interface DshRunState {
   } | null
 }
 
-/** 处理单帧：只翻译已知类型，未知类型忽略 */
 export function handleFrame(
   frame: DshFrame,
   requestId: string,
@@ -107,7 +96,7 @@ export function handleFrame(
       if (frame.content) emit({ type: 'thinking', text: frame.content })
       return
     case 'tool_call': {
-      // M24 工具通道：认得出回执工具就留下结构化回执（参数非法返回 null，保持未给）
+      // 识别到回执工具就保留结构化回执；参数非法返回 null，视为未提供。
       const receipt = parseReceiptToolInput(frame.name, frame.arguments)
       if (receipt !== null) state.receipt = receipt
       emit({

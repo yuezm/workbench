@@ -1,14 +1,4 @@
 // @vitest-environment node
-/**
- * 宿主测试夹具（M3）：把「旧后端形态」的假实现适配成执行器插件。
- *
- * 为什么需要：M2 的 `tests/host/{chat,process-registry}.test.ts` 用
- * `ExecutorBackendOutcome`（多一个 `timeout` 状态、带 requestId/onSpawn）描述执行结果。
- * M3 起执行器是插件、直接返回三值 `Receipt`；这里只在**测试侧**做一次形状适配，
- * 让聊天/进程登记用例仍然按原来的脚本表达「后端返回什么」，不必逐例重写业务断言。
- *
- * 生产路径没有这个适配层：`host/executor.ts` 只做回执归一与续接重试。
- */
 import type { RunErrorCode, RunEvent, Runtime, RunUsage } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
 import type { ExecutorContext, ExecutorPlugin, Sdk } from '@workbench/capabilities/types'

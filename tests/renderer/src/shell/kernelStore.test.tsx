@@ -1,11 +1,3 @@
-/**
- * kernelStore（M5 D8）：
- *
- * - 启动顺序 = 先订阅、后取 `kernel.seq` 快照、再回放 `seq >` 快照的缓冲批次；
- * - 同一窗口只建立一个 transport 订阅；
- * - 事实批次只做失效，视图订阅者按需重取；流事件走旁路；
- * - 写命令补 `commandId`（缺省时），成功后不乐观更新。
- */
 import { describe, expect, it, vi } from 'vitest'
 import { act, render, screen } from '@testing-library/react'
 import type { ReactElement } from 'react'

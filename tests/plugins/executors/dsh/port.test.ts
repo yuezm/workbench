@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 执行器端口等价覆盖（原 `tests/main/ai-workflow/runtime/executor-port.test.ts`）：
- * 插件直接实现 `ExecutorPlugin`，宿主包装层只剩续接重试与文案兜底；这里直接测插件
- * 三条能力（probe/models/run）的等价行为，不再经 `createRuntimeExecutors`。
- */
 import { describe, expect, it } from 'vitest'
 import type { RunEvent, Runtime } from '@workbench/protocol/entities'
 import type { Turn } from '@workbench/protocol/executor'

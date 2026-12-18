@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 包路径生成器（拆分方案 §5）：`@workbench/*` 的解析只认各包 package.json。
- *
- * 生成器坏掉的表现是「加了包但别名没跟上」——跑起来才炸。所以这里既要证明它能产出正确的
- * paths/aliases（含子路径通配与根入口），也要证明它在漂移与非法包结构上会 exit 1。
- */
 import { execFile } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

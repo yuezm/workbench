@@ -3,11 +3,10 @@ import { GripVerticalIcon } from 'lucide-react'
 import { cn } from './cn'
 
 interface SortHandleProps {
-  /** 无障碍名：写成「拖动排序：<对象名>」，让读屏用户知道这一行被拖的是什么 */
+  /** 写成「拖动排序：<对象名>」，让读屏知道拖动对象。 */
   label: string
-  /** 键盘 ↑：到头（首行 / 用户区块首条）时传 undefined，按键不响应也不阻断默认行为 */
+  /** 到头时传 undefined；不拦截按键，也不阻断默认行为。 */
   onMoveUp?: () => void
-  /** 键盘 ↓：同上，到末行时传 undefined */
   onMoveDown?: () => void
   className?: string
 }

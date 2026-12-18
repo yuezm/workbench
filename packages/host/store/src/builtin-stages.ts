@@ -1,16 +1,4 @@
-/**
- * 启动补齐内置阶段（M18）：把每个工作流补成「待办 / 已阻塞 / 已完成 / 已取消」四件套。
- *
- * 只在启动时跑一次，幂等：四个内置阶段都在、位置也符合规范顺序时零事实。
- *
- * 认领口径：已经是内置阶段（`builtin` 有值）的按原键保留；老数据 / 模板里名字恰好叫
- * 「待办」「已阻塞」「已完成」「已取消」的阶段按名字认领成内置阶段（保留 id、配置与任务）；
- * 认领不到的键按默认值补建（进入时停下、无流转目标、无闸门）。
- *
- * 位置由规范顺序决定（待办 → 自己添加的阶段 → 已阻塞 → 已完成 → 已取消），
- * 因此补建后会给位置变了的阶段写一条 `stage.updated`。写路径仍是「追加事实 + 应用投影」，
- * 与命令路径同源；投影重建后结果一致。
- */
+/** 启动时幂等补齐四个内置阶段；旧模板按名字认领，位置按规范顺序调整。 */
 import type { DatabaseSync } from 'node:sqlite'
 import {
   BUILTIN_STAGE_KEYS,
@@ -26,17 +14,13 @@ import { createProjectionWriter } from './projection-apply'
 import { currentProjectionFormat, writeProjectionMeta } from './projection'
 import { queryView } from './views'
 
-/** 补齐事实的作者：启动对账阶段的宿主（与 v2 导入根同口径）。 */
 export const BUILTIN_BACKFILL_ACTOR = { kind: 'host', via: 'reconcile' } as const
 
 export interface BuiltinBackfillResult {
-  /** 补建的内置阶段数 */
   created: number
-  /** 因内置键 / 位置变化而改写的阶段数 */
   updated: number
 }
 
-/** 名称 → 内置键（不是内置名返回 null）。 */
 function builtinKeyOfName(name: string): BuiltinStageKey | null {
   const trimmed = name.trim()
   for (const key of BUILTIN_STAGE_KEYS) {
@@ -45,7 +29,7 @@ function builtinKeyOfName(name: string): BuiltinStageKey | null {
   return null
 }
 
-/** 补建用的内置阶段行：进入时停下等人，与内核 `builtinStageInput` 的默认值一致。 */
+/** 默认值与内核 builtinStageInput 一致：进入时停下等人。 */
 function builtinStageRow(
   workflowId: Id,
   key: BuiltinStageKey,
@@ -71,12 +55,6 @@ function builtinStageRow(
   }
 }
 
-/**
- * 一个工作流的内置阶段补齐计划：按规范顺序排好的行 + 需要补建的键。
- *
- * 纯函数（读投影就行）：`entries` 里既有既有行的改写形态，也有补建行。
- */
-/** 补齐计划的一项：既有行（可能要改键 / 位置）或需要补建的内置阶段。 */
 type PlannedStage =
   | { kind: 'existing'; key: BuiltinStageKey | null; stage: WorkflowStage }
   | { kind: 'create'; key: BuiltinStageKey }
@@ -128,11 +106,7 @@ export function planBuiltinStages(
   return { rows, changed }
 }
 
-/**
- * 补齐全部工作流的内置阶段；返回新建 / 改写的阶段数（0 表示已经是规范形态）。
- *
- * 必须在 `ensureProjection()` 之后调用：读的是投影，写的是事实 + 投影变更。
- */
+/** 必须在 ensureProjection 之后调用：读投影，写事实与投影变更。 */
 export function backfillBuiltinStages(
   db: DatabaseSync,
   kernel: KernelPort,

@@ -5,13 +5,6 @@ import { detectHermes } from '@workbench/executor-hermes/detect'
 import { hermesManifest } from '@workbench/executor-hermes/manifest'
 import type { SdkHost } from '@workbench/capabilities/types'
 
-/**
- * hermes detect 的「候选清单缺席」回退（覆盖率补口）。
- *
- * 生产里候选清单来自 `plugins/shared/cli-catalog`；插件对清单只做一次查找，
- * 查不到时按命令名约定回退（`detect.ts` 的 `?? { command, label }`）。本文件整体替换
- * 清单来模拟「清单缺席」——这不改变插件行为，只验证它的独立可测性。
- */
 vi.mock('@workbench/plugins-kit/cli-catalog', () => ({
   CLI_CANDIDATES: [{ command: 'claude', label: 'Claude Code' }],
 }))

@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * webhook 通道插件（M7 T4）：onCard → POST → delivered 的正向路径、非 2xx / 超时 /
- * 未配置 / 无 net 能力的降级路径。全部用假 net：不发真实请求。
- *
- * 契约口径（任务裁决）：不生成 HMAC，`secret` 只作 `Authorization: Bearer`；
- * 非 2xx / 超时只记日志（不 answer、不抛给 hub）；未配置 url 时通道不投递。
- */
+/** 投递失败只记日志，不回 answer、不抛给 hub；secret 仅作 Bearer。 */
 import { describe, expect, it, vi } from 'vitest'
 import type { CardContext, ChannelContext } from '@workbench/protocol/channels'
 import {
@@ -243,7 +237,6 @@ describe('webhook 通道：未配置不投递', () => {
         now: () => 0,
         notify: () => undefined,
         config: <T = Record<string, unknown>>() => ({ url: URL_CONFIG }) as T,
-        // ChannelSdk.process 必填（M42 起）；webhook 通道不需要子进程，碰到即失败
         process: {
           spawn: () => {
             throw new Error('webhook 通道不使用子进程')

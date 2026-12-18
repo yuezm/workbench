@@ -31,7 +31,6 @@ type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Assert<T extends true> = T
 
-/** M42：补跑相关两条 payload 的形状（编译期断言，运行期只是数组长度对照）。 */
 const replayPayloads: [
   Assert<Equal<FactPayload<'rule.replayed'>, RuleReplayedPayload>>,
   Assert<Equal<FactPayload<'rule.replayed'>['taskId'], string | null>>,
@@ -41,7 +40,6 @@ const replayPayloads: [
 const payloadKeysCover: Assert<Equal<keyof FactPayloads, FactType>> = true
 /** 泛型取出的 payload 类型与具名类型一致。 */
 const payloadIndexing: Assert<Equal<FactPayload<'task.moved'>, TaskMovedPayload>> = true
-/** M10：任务行整行更新（动归属不动阶段），与 `conversation.updated` 同一口径。 */
 const taskUpdatedPayload: Assert<Equal<FactPayload<'task.updated'>, { task: Task }>> = true
 /** runtime 事实一律携带完整行（含 lastProbe），`project` 不做特判。 */
 const runtimePayloads: [
@@ -64,7 +62,6 @@ const runChatPayloads: [
   Assert<Equal<FactPayload<'message.appended'>, MessageAppendedPayload>>,
 ] = [true, true]
 
-/** M4：每条 `card.*` 事实都携带完整 `Card` 行（整行口径，project 只做搬运）。 */
 const cardPayloads: [
   Assert<Equal<FactPayload<'card.opened'>, CardOpenedPayload>>,
   Assert<Equal<FactPayload<'card.updated'>, CardUpdatedPayload>>,

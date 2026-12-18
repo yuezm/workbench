@@ -1,19 +1,8 @@
 #!/usr/bin/env node
-// check-mutation-scope.mjs — 变异门禁的护栏（`pnpm verify:guards` 的一环）。
-//
-// 变异测试是真绿还是假绿，取决于三件事，这里逐条守住：
-//
-// 1. **范围只有一份**：`scripts/mutation-targets.mjs` 是单一来源，`stryker.config.json`
-//    的 `mutate` 必须由它展开。两份各写一遍必然漂——历史上排除名单写成 `src/kernel/...`
-//    而实际路径是 `packages/core/kernel/src/...`，过滤器一个都没命中，等于没排除。
-// 2. **清单不指向不存在的文件**：重命名 / 删文件后没人更新清单，范围会静默变小。
-// 3. **门槛不被悄悄下调**：`break` 是「达不到就不许合并」的红线，只许调高。
-//
-// 退出码：0 = 一致；1 = 不一致（打印差异）。
+// 守住变异评分门槛不被下调，并确保范围单一来源、排除清单不含不存在路径。
 import { existsSync, readFileSync } from 'node:fs'
 import { mutateGlobs, SCAN_EXCLUDE, SCAN_ROOTS } from './mutation-targets.mjs'
 
-/** 变异评分的红线（分数是这个百分数的百分比形式）。 */
 const MIN_BREAK_THRESHOLD = 80
 
 const problems = []

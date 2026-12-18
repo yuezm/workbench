@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * M4-T3 卡片闭环黄金用例：回执 → 卡片事实（建卡 / 同 key 更新 / 信息卡 / 关闭）、
- * 回答校验与续接（全部阻塞卡答完才 `run.queued`）、`card.resolve`、`later` 复查、
- * 派生事件入账与跳数熔断，以及 decide 仍是纯函数。
- *
- * 夹具只装内核判定需要的切片（runs / runs 的 taskId / cards），其余投影表留空。
- */
 import { describe, expect, it } from 'vitest'
 import type { Card, Conversation, RunRow } from '@workbench/protocol/entities'
 import type {

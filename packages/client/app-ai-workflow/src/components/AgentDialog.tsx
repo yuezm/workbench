@@ -30,10 +30,7 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/**
- * 把焦点移到出错的控件：下拉触发器（Radix Select）没转发 ref，统一按 aria-label 从表单里找，
- * 输入框与下拉共用一条路径。
- */
+/** 按 aria-label 聚焦出错控件：Radix Select 触发器不转发 ref */
 function focusControl(form: HTMLFormElement, label: string): void {
   form.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()
 }
@@ -47,7 +44,6 @@ export const RUNTIME_HEALTH_LABEL: Record<RuntimeHealth, string> = {
   unknown: '未检测',
 }
 
-/** 从最近一次探测结论推导健康状态（供下拉与清单状态点共用） */
 export function runtimeHealth(runtime: Runtime): RuntimeHealth {
   if (runtime.lastProbe === null) return 'unknown'
   return runtime.lastProbe.state
@@ -56,14 +52,12 @@ export function runtimeHealth(runtime: Runtime): RuntimeHealth {
 /** 模型下拉里代表「手动输入」的哨兵值（不会发给主进程） */
 const CUSTOM_MODEL = '__custom__'
 
-/** 访问权限的中文名（清单与表单共用一张表，不写两套映射）。 */
 export const PERMISSION_LABEL: Record<PermissionMode, string> = {
   'read-only': '只读',
   'workspace-write': '可写',
   'danger-full-access': '完全访问',
 }
 
-/** 访问权限选项（沙箱基线，越界操作先被拒绝）。 */
 export const PERMISSION_OPTIONS: { value: PermissionMode; label: string }[] = [
   { value: 'read-only', label: PERMISSION_LABEL['read-only'] },
   { value: 'workspace-write', label: PERMISSION_LABEL['workspace-write'] },
@@ -100,7 +94,6 @@ export function parseEnvText(text: string): { env: Record<string, string>; error
   return { env, error: null }
 }
 
-/** 环境变量对象 → 文本（编辑态回显）。 */
 export function formatEnvText(env: Record<string, string>): string {
   return Object.entries(env)
     .map(([key, value]) => `${key}=${value}`)
@@ -108,9 +101,7 @@ export function formatEnvText(env: Record<string, string>): string {
 }
 
 export interface AgentDialogProps {
-  /** 可绑定的运行时；为空时不允许创建 */
   runtimes: Runtime[]
-  /** 打开时的预填值 */
   initial: AgentInput
   /** 新建或编辑：影响标题/按钮文案，编辑时保留原绑定（含不可用运行时）不被清空 */
   mode?: 'create' | 'edit'
@@ -118,15 +109,6 @@ export interface AgentDialogProps {
   onCancel: () => void
 }
 
-/**
- * 新建 / 编辑智能体弹窗：身份 + System Prompt + **执行配置**。
- *
- * 执行配置（模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）是智能体的设置；
- * 运行时只提供连接，所以模型目录按所选运行时向宿主查询（`runtimes.models`）。
- *
- * 校验：名称必填（保存时 trim）、环境变量逐行合法；提交被拒时错误挂在
- * 对应字段上，父级 reject 的文案留在弹窗底部，输入不丢。
- */
 export function AgentDialog({
   runtimes,
   initial,
@@ -146,13 +128,9 @@ export function AgentDialog({
   )
   const [dangerAck, setDangerAck] = useState(false)
   const [workdir, setWorkdir] = useState(initial.workdir ?? '')
-  /** 文件夹选择器是否打开（与项目弹窗共用同一个覆盖层组件） */
   const [pickerOpen, setPickerOpen] = useState(false)
   const [envText, setEnvText] = useState(formatEnvText(initial.env ?? {}))
-  /**
-   * 模型目录按运行时缓存一份：`runtimeId` 与缓存不一致就是「正在读」。
-   * 这样切换运行时不需要在 effect 里同步 setState（不会被 lint 挡，也不会连环渲染）。
-   */
+  /** 模型目录按运行时缓存：切运行时无需在 effect 里同步 setState */
   const [modelsState, setModelsState] = useState<{
     runtimeId: string
     list: RuntimeModelOption[]
@@ -174,12 +152,7 @@ export function AgentDialog({
   const runtimeId = kept?.id ?? usable[0]?.id ?? ''
   const unavailable = runtimes.filter((r) => runtimeHealth(r) === 'unavailable')
 
-  /**
-   * 下拉选项：没有运行时时给一个空值项「无」（迁移前就是这条空值项把触发器写成「无」）。
-   * Radix 在 `value === ''` 时显示 `SelectValue` 的 placeholder，所以 placeholder 与这条
-   * 空值项的文案对齐即可保持观感；有运行时但全都不可用时没有空值项，placeholder 回到
-   * 迁移前的「请选择」。
-   */
+  /** 空值项「无」：Radix 在 value 为空时显示 SelectValue 的 placeholder，文案须与之对齐 */
   const runtimeOptions =
     runtimes.length === 0
       ? [{ value: '', label: '无', disabled: false }]
@@ -331,11 +304,7 @@ export function AgentDialog({
             <DialogTitle>{mode === 'edit' ? '编辑智能体' : '新建智能体'}</DialogTitle>
           </DialogHeader>
           <form className="flex min-h-0 flex-1 flex-col gap-4" noValidate onSubmit={submit}>
-            {/*
-            水平内边距是给焦点环留位：`ring-[3px]` 是向外的 box-shadow，滚动容器按 padding box
-            裁剪，左边缘原本 0 内边距 → 输入框聚焦时左侧那 3px 紫环被切掉（右侧 4px 刚好够）。
-            负外边距抵掉这 8px，字段左右边缘与标题 / 底部按钮对齐，视觉宽度不变。
-          */}
+            {/* 水平内边距给焦点环留位：ring 向外绘制，滚动容器按 padding box 裁剪，否则左环被裁 */}
             <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
               {runtimes.length === 0 && (
                 <div className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">

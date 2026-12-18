@@ -23,6 +23,16 @@
 - 扩张只加两处：新 app = `packages/client/app-<id>/` + shell 的 `registry.ts` 一行；新运行时协议 = `packages/plugins/executor-<id>/` + plugins registry 一行。派活目标始终是智能体，执行器只是协议适配
 - 测试统一放 `tests/`，按层镜像包路径（`packages/api/http/src/http.ts` ↔ `tests/server/http.test.ts`）；包内只放产品代码，夹具 `tests/support/`，E2E `tests/e2e/`（`pnpm verify:e2e -- tests/e2e/api-only.spec.ts` 为纯 API 档）
 
+## 代码注释
+
+注释只写三类，缺省不写：
+
+- 外部链接或文档指针（整条原样保留）
+- 局部 why / 硬约束：代码推不出来、别处也没有承载的，压到一行
+- 工具侧指令与生成标记（`prettier-ignore`、`v8 ignore`、lint 行内指令等）
+
+规格条款、口径复述、批次号（`M\d+`）与迁移/变更记录不进注释：契约归 `docs/specs/`，历史归 git，行为归测试与类型。删掉注释还能从代码推出行为，就不写。
+
 ## 命令分区
 
 `package.json` 只保留 20 条，分四区：**构建**（`dev` / `build` / `build:server` / `build:web`）、**检查**（`verify` 开头的闸门）、**工具型**（`format` / `gen:paths` / `db:export`）、**其他**（`start` / `prepare` / `git:clean` / `git:mr`）。

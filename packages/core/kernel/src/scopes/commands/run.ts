@@ -1,6 +1,3 @@
-/**
- * 运行命令（R2 从 `decide.ts` 拆出，行为不变）。
- */
 import type { RunRow, Task, WorkflowStage } from '@workbench/protocol/entities'
 import { isTaskOver, taskPhaseOf, terminalOutcomeOf } from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
@@ -11,7 +8,6 @@ import type { SettledRun } from '../run'
 import type { GateOutcome } from '../gate-receipt'
 import { gateVerdictOf, noConclusionCommentText, receiptRetryFacts } from '../gate-receipt'
 
-// P0/P2/P3：闸门回执的判定、归因与补救在 `scopes/gate-receipt.ts`（单文件有行数预算）。
 export { gateVerdictOf, noConclusionCommentText, receiptRetryFacts } from '../gate-receipt'
 export type { GateNoConclusion, GateOutcome } from '../gate-receipt'
 import { cardsFromReceipt, expiredCardFacts, resumedRun, stallReminderFacts } from '../cards'
@@ -41,7 +37,6 @@ import { reviewFactsOf } from '../review'
 import { taskTier, tierFloorFromSignals, tierRank } from '../workflow/tier'
 import { blockedTransition, stallSweepFacts } from '../stall'
 
-// M55：硬门收口（补轮预算 / 阶段错误 / 停机卡）在 `scopes/stall.ts`，这里转发保持既有引用面。
 export { addressRepairFacts, stageErroredFacts } from '../stall'
 import {
   batchTaskPhases,
@@ -75,14 +70,12 @@ import { revalidateMandate, revokeMandate } from '../mandate'
 /** 脚本闸门失败回流到返工轮的输出尾部上限（码点）：够看清失败断言与报错栈尾。 */
 const GATE_FAIL_OUTPUT_TAIL = 2000
 
-/** 取文本末尾 `max` 个码点，超长时前加省略标记（保尾部：失败结论通常在最后几行）。 */
 function tailText(value: string, max: number): string {
   const chars = Array.from(value.trim())
   if (chars.length <= max) return chars.join('')
   return '…（前文略）\n' + chars.slice(chars.length - max).join('')
 }
 
-/** 回执派生事件（D8）：每条事件一个 `event.received`，`hops = 父 run.hops + 1`。 */
 function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): FactDraft[] {
   const events = receipt.events ?? []
   if (events.length === 0) return []
@@ -117,16 +110,10 @@ function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): 
   })
 }
 
-/** 闸门放行标记（M11）：预算耗尽后走通过分支时打在任务上的标签，看板可据此筛选。 */
+/** 闸门预算耗尽后仍放行时打在任务上的标签，供看板筛选。 */
 export const GATE_DEGRADED_LABEL = 'gate:degraded'
 
-/**
- * 脚本闸门结算归一（M40）：「进程跑完了、退出码非 0」是业务没过，不是执行出错。
- *
- * `command` 执行器把非 0 退出报成 `failed` + `exit_nonzero`；闸门阶段要把它翻成
- * `succeeded`（业务结论交给 `gateVerdictOf`），否则出口表的 `failed` 边永远走不到。
- * 非闸门脚本阶段不翻：命令跑挂了就是执行出错，走 `errored` 边。
- */
+/** 闸门脚本的非零退出是业务未通过，要归一为 succeeded 才能走出口表；普通脚本仍是执行失败。 */
 function scriptGateSettled(
   run: RunRow,
   receipt: Receipt,
@@ -141,21 +128,9 @@ function scriptGateSettled(
   return settled
 }
 
-/**
- * 该任务在该阶段已经跑过几轮（含刚结算的这一轮）。
- *
- * 实现搬到 `kernel/threads.ts`（M28）：派活（`task-effects`）也要用它决定「第 2 轮起换新会话」，
- * 而 `commands/run.ts` 已经 import `task-effects`，反向 import 会成环。
- * 这里保留出口，既有调用点与用例不必跟着搬家。
- */
 export { stageRoundCount }
 
-/**
- * 闸门放行留痕的文案：预算次数取自闸门配置（脏数据缺省 0）。
- *
- * 单独成函数，是为了让「缺省」这一支能被单测直接覆盖：文案在产品路径上只在
- * 「预算耗尽且闸门配置完整」时拼得出，缺省那一侧永远走不到。
- */
+/** 文案里的预算次数取自闸门配置，脏数据缺省为 0。 */
 export function degradedCommentText(
   stageName: string,
   maxFails: number | null | undefined,
@@ -167,10 +142,7 @@ function withLabel(labels: readonly string[], label: string): string[] {
   return labels.includes(label) ? [...labels] : [...labels, label]
 }
 
-/**
- * 同阶段连续执行失败次数（M58「执行连败」信号）：从最近一轮往前数，遇到成功 / 取消就停。
- * 排队中的轮次跳过——它们还没有结论。
- */
+/** 从最近一轮向前数连续执行失败，遇成功/取消即停并跳过无结论的排队轮次。 */
 export function consecutiveRunFails(view: View, taskId: Id, stageId: Id): number {
   const rows = [...view.runs.values()]
     .filter((run) => run.taskId === taskId && run.stageId === stageId)
@@ -185,7 +157,6 @@ export function consecutiveRunFails(view: View, taskId: Id, stageId: Id): number
   return count
 }
 
-/** 本轮 run 派生的子任务数（M58「拆解膨胀」信号）：`spawn[]` 落地成几条任务。 */
 export function spawnedChildren(view: View, runId: Id): number {
   let count = 0
   for (const task of view.tasks.values()) {
@@ -194,11 +165,6 @@ export function spawnedChildren(view: View, runId: Id): number {
   return count
 }
 
-/**
- * 阶段 run 终态 → 阶段流转事实：成功进下一阶段（无下一阶段则完成），失败按
- * `onReject` 打回；闸门阶段（M11）按 `verdict` 分流，预算耗尽后放行并留痕。
- * 打回原地 / 任务已完成 / 阶段无效 / 任务已删时零事实，取消不推进。
- */
 /** 阶段结算的结果：要落的事实 + 需要立刻入队入口 run 的任务（流转 / 原地重跑）。 */
 interface StageTransition {
   facts: FactDraft[]
@@ -220,7 +186,7 @@ function stageTransitionFacts(
   const flow = workflowWithStages(view, workflow)
   const current = flow.stages.find((stage) => stage.id === task.currentStageId)
   if (!current) return { facts: [] }
-  // M53：任务已经停在终态阶段（完成 / 取消）时，迟到的结算只落 run 终态，不再流转
+  // 任务已经停在终态阶段（完成 / 取消）时，迟到的结算只落 run 终态，不再流转
   if (isTaskOver(taskPhaseOf(current))) return { facts: [] }
   const succeeded = run.status === 'succeeded'
   const verdict = outcome !== undefined && 'verdict' in outcome ? outcome.verdict : undefined
@@ -229,13 +195,7 @@ function stageTransitionFacts(
   const event = succeeded
     ? ({ type: 'RUN_SUCCEEDED', runId: run.id, verdict } as const)
     : ({ type: 'RUN_FAILED', runId: run.id } as const)
-  /**
-   * M58：按可机检信号抬档——**必须在 `moveTask` 之前**。
-   *
-   * 顺序反了的话，回执里声明了受保护路径的这一单已经按旧档解析完出口（跳过了它本该
-   * 进去的闸门），而那恰好是唯一能证明「没搞坏」的检查点。只升不降：算出的下限不高于
-   * 当前档位时不动（降档只有人能发 `task.tier`）。
-   */
+  /** 必须在 moveTask 之前按回执信号抬档，否则会按旧档解析出口而跳过本该进入的闸门。 */
   const raised = tierFloorFromSignals({
     text: `${task.title}\n${task.description}`,
     description: task.description,
@@ -248,7 +208,6 @@ function stageTransitionFacts(
     raised !== null && tierRank(raised.tier) > tierRank(taskTier(task)) ? raised : null
   const base: Task = raising === null ? task : { ...task, tier: raising.tier }
   const moved = moveTask(base, event, flow)
-  /** 抬档留痕：一条事实交代「从哪到哪、凭什么」，事后能回答为什么这单变重了 */
   const tierFacts = (): FactDraft[] =>
     raising === null
       ? []
@@ -268,16 +227,13 @@ function stageTransitionFacts(
   const next = moved.gateExhausted
     ? { ...moved.task, labels: withLabel(moved.task.labels, GATE_DEGRADED_LABEL) }
     : moved.task
-  // M29：派单按触发条件分组——执行成功但被判定挡下是 `failed`，判定缺结论 / 打回原地
-  // 都不算「离开」，一条都不派（与 M7 的「向前完成才交接」等价，但不再靠位置猜）。
   const targetStage =
     next.currentStageId === null ? undefined : flow.stages.find((s) => s.id === next.currentStageId)
-  /** 终态阶段的完成口径（M53）：落到内置「已完成 / 已取消」即完成 */
   const finishOutcome = terminalOutcomeOf(targetStage)
   const leftStage =
     moved.archive === true ||
     (next.currentStageId !== null && next.currentStageId !== task.currentStageId)
-  /** 本次离开命中的派单触发条件；`null` = 没离开，或这次离开本就不派单（取消 / 判定没给结论）。 */
+  /** 本次离开命中的派单触发器；null 表示未离开或该离开不派单（取消/无结论）。 */
   const guard = leftStage
     ? handoffGuardOf(current, {
         kind: 'run',
@@ -302,14 +258,7 @@ function stageTransitionFacts(
     }
     return [hostDraft('task.comment_added', { comment }, now)]
   }
-  /**
-   * 脚本闸门失败 → 返工反馈（P1）：把失败输出尾部落一条任务评论。
-   *
-   * 脚本闸门只给退出码；返工阶段（agent）的「最近一轮产出」刻意跳过脚本轮（`thread-context`），
-   * 拿不到脚本 stdout，提示词里「失败输出原样作为返工反馈」就落不了地。这里把脚本 run 的输出
-   * 尾部压成一条评论，走「反馈记录」资料段进入返工轮。只在脚本闸门「业务未通过且未放行」时产，
-   * 放行（degraded）与评审闸门（findings 另有通路）都不重复。
-   */
+  /** 脚本闸门失败时把输出尾部写成评论，因返工提示词跳过脚本轮拿不到 stdout；仅业务未通过且未放行时产。 */
   const gateFailFacts = (): FactDraft[] => {
     if (current.judge === null || run.script === null) return []
     if (verdict !== 'fail' || moved.gateExhausted === true) return []
@@ -328,10 +277,7 @@ function stageTransitionFacts(
     }
     return [hostDraft('task.comment_added', { comment }, now)]
   }
-  /**
-   * 闸门没给结论时的留痕（M49）：任务停在原地、零流转，界面上看不出为什么。
-   * 只在「确实停在闸门里」时留一句，跟着去向走的情形（errored 出口）不加噪音。
-   */
+  /** 闸门无结论且确实停在此处时留一句说明；因 errored 出口离开时不重复加噪音。 */
   const noConclusionFacts = (retrying: boolean): FactDraft[] => {
     if (leftStage || current.judge === null || noConclusion === undefined) return []
     const comment: TaskComment = {
@@ -344,9 +290,8 @@ function stageTransitionFacts(
     return [hostDraft('task.comment_added', { comment }, now)]
   }
   if (finishOutcome !== null || moved.archive === true) {
-    // M53：完成 = 落到终态阶段（或出口 `close` 直接结束并归档），两者都产 `task.finished`
     const settled: Task = { ...next, updatedAt: now }
-    /** 阶段真变了才产 `task.moved`：`close` 出口原地结束，别在日志里留一条 from===to 的「移动」 */
+    /** 阶段真变了才产 task.moved：close 原地结束，不留 from===to 的移动记录。 */
     const movedStage = settled.currentStageId !== task.currentStageId
     return {
       facts: [
@@ -390,9 +335,7 @@ function stageTransitionFacts(
       enter: next,
     }
   }
-  // 阶段没变 = 没有去向（判定没给结论 / 打回原地 / 停在这里等人）：只留可能的放行留痕
-  // 与「为什么停下」的说明。M34 删掉 `retry` 后不再有「原地重排一轮」这条路径——重跑只能由人触发。
-  // P2/P3：闸门「没给结论 / 回执结构不对」不归人空等——先自动补一轮，补过仍不行就进「已阻塞」。
+  // 闸门没结论或回执结构不对时自动补一轮，仍不行则转已阻塞交人。
   const retry = receiptRetryFacts(view, run, current, noConclusion, now, env)
   return {
     facts: [
@@ -420,7 +363,7 @@ export function claimRun(
   ) {
     return reject('invalid_input', '领取数量必须是 1–8 的整数')
   }
-  // A2：领活前按授权重校验——已撤销的不领（零事实），重校验失败当场撤销并留痕
+  // 领活前重校验授权；已撤销的不领，重校验失败当场撤销并留痕。
   const picked = pickClaims(view, runtime, input.capacity, now)
   const mandateFacts: FactDraft[] = []
   const claimed = picked.filter((run) => {
@@ -456,15 +399,9 @@ export function claimRun(
   ])
 }
 
-/**
- * 本轮超时（M26）：阶段自己配了 `runTimeoutMs` 用它，否则用全局 `limits.runTimeoutMs`。
- *
- * 阶段查找失败（stageId 指向不存在的行 / 聊天 run 没有阶段）一律回落全局缺省——
- * 超时算长一点不会破坏数据，算短了会把还在推理的 run 掐死。
- */
+/** 阶段缺省超时回退全局值；长超时不会破坏数据，短超时会把仍在推理的 run 掐死。 */
 export function stageTimeoutOf(view: View, limits: Limits): (run: RunRow) => number {
   return (run) => {
-    // M40：脚本自己配的超时最优先（脚本轮询类命令通常比阶段短得多）
     const scriptTimeout = run.script?.timeoutMs ?? null
     if (scriptTimeout !== null) return scriptTimeout
     if (run.stageId === null) return limits.runTimeoutMs
@@ -479,7 +416,7 @@ export function heartbeatRun(
   now: Iso,
   env: Environment,
 ): Decision {
-  // 租约不匹配只静默丢弃：心跳由调度器定时发，产 reject 只会变成噪音（D1）
+  // 租约不匹配只在心跳帧静默丢弃；产 reject 会变成持续噪音。
   return done(
     heartbeatFacts(
       view,
@@ -499,7 +436,6 @@ export function recordRunFrames(
   now: Iso,
 ): Decision {
   const run = view.runs.get(input.runId)
-  // run 已终态 / 已删 / 轮次变了：帧无处可写，静默丢弃
   if (!run || run.status !== 'running' || run.turn !== input.turn) return done([])
   return done([
     {
@@ -524,7 +460,6 @@ export function receiveRun(
     return done(rejectedReceiptFacts(run, input.receipt, rejection, now, HOST_SCHEDULER))
   }
   const receiptCards = cardsFromReceipt(view, run, input.receipt, now, env)
-  // M14：评审结论 / 逐条处置 / 硬门判定（阶段图定位，不读 runs.output 摘要）
   const review = reviewFactsOf(
     view,
     run,
@@ -535,7 +470,6 @@ export function receiveRun(
   )
   const derivedEvents = eventFacts(run, input.receipt, now, env)
   const facts: FactDraft[] = [...receiptCards.facts, ...review.facts, ...derivedEvents]
-  // M6：回执派生的 event.received 同样命中规则；M6.5：按父 run 归线程/父任务
   for (const derived of derivedEvents) {
     if (derived.type !== 'event.received') continue
     facts.push(
@@ -548,11 +482,10 @@ export function receiveRun(
       ),
     )
   }
-  // M8：回执 spawn[] → 子任务（父任务 id 由内核从 run.taskId 推导，Agent 自报忽略）
+  // 回执 spawn[] 的子任务父 id 由内核从 run.taskId 推导，不采信 Agent 自报。
   if (input.receipt.spawn !== undefined && input.receipt.spawn.length > 0) {
     facts.push(...spawnFacts(view, run, input.receipt.spawn, now, env, HOST_SCHEDULER))
   }
-  // M6.5：回执 notes[] → 线程笔记（run 没挂线程 / 线程不存在时忽略）
   const receiptNotes = input.receipt.notes
   if (run.threadId !== null && receiptNotes !== undefined && receiptNotes.length > 0) {
     const thread = view.threads.get(run.threadId)
@@ -565,32 +498,25 @@ export function receiveRun(
       }
     }
   }
-  // 回执带 ask：先建卡再挂起等回答，释放租约与并发位，不落终态（D5/D12）
+  // 回执带 ask：先建卡再挂起等待，释放租约与并发位，不落终态。
   if ((input.receipt.ask?.length ?? 0) > 0) {
     facts.push(
       ...waitingFacts(waitingRun(run, input.receipt), receiptCards.cardIds, now, HOST_SCHEDULER),
     )
     return done(facts)
   }
-  // 只有 later（无 ask/notices）时不落终态：回 queued 到点复查，不重建会话（D7）
+  // 只有 later（无 ask/notices）时不落终态：回 queued 到点复查，不重建会话。
   if (input.receipt.later && (input.receipt.notices?.length ?? 0) === 0) {
     facts.push(
       hostDraft('run.queued', { run: resumedRun(run, laterPrompt(), input.receipt.later) }, now),
     )
     return done(facts)
   }
-  // M40：脚本闸门阶段的「跑完了但没过」按 succeeded 落（业务结论交给 verdict）。
-  // 不归一的话 `command` 执行器报的 failed 会让 failed 边永远走不到。
+  // 闸门脚本「跑完但没过」按 succeeded 落，否则 failed 边永远走不到；业务结论交给 verdict。
   const stage = run.stageId === null ? undefined : view.stages.get(run.stageId)
   const settled = scriptGateSettled(run, input.receipt, stage, now)
   facts.push(...settlementFacts(settled, now, HOST_SCHEDULER))
   if (run.purpose === 'stage') {
-    // M14 硬门：评审清单还有未处置条目时不推进阶段——run 照常落终态，漏项由
-    // `reviewFactsOf` 追加的任务评论说明「缺哪几条、怎么回应」。
-    // M55：硬门不再无限续命——预算内自动补一轮「只交 addresses」，预算用完转阶段错误
-    // （进「已阻塞」+ 停机卡喊人），不再零流转地静默停住。
-    // M34：执行阶段不看业务结论（succeeded 即成功）；只有闸门阶段读回执 `verdict`，
-    // 且 `pass` 要逐条覆盖验收条目（见 `gateVerdictOf`）。
     const outcome =
       stage === undefined || stage.judge === null
         ? undefined
@@ -599,23 +525,19 @@ export function receiveRun(
       ? blockedTransition(view, run, review, now, env)
       : stageTransitionFacts(view, settled, outcome, now, env)
     facts.push(...transition.facts)
-    // 进入效果：流转到目标阶段 / 原地重跑后立刻入队下一轮（形成链条）
     if (transition.enter !== undefined) {
-      // M28：阶段流转进入的下一轮开新会话——上一轮正文与待修复清单已在提示词里，
-      // 续接只是把上一阶段全量工具流水再送一遍。
+      // 阶段流转后的下一轮开新会话；上一轮正文与修复清单已在提示词里，续接只会重送全量工具流水。
       facts.push(
         ...entryRunFacts(view, transition.enter, now, env, HOST_SCHEDULER, undefined, {
           roundSession: 'fresh',
           review: review.report,
-          // B：把本批结算 run 的交付 worktree 传给紧随其后的脚本阶段，
-          // 让自测切到真正有改动的树执行，而不是在项目主仓空跑。
+          // 本批交付 worktree 传入紧随的脚本阶段，让自测在真正有改动的树上执行。
           worktree: input.receipt.deliverables?.worktree ?? null,
         }),
       )
     }
     for (const fact of transition.facts) {
-      // M6.5：阶段流转把任务完成时，若线程内任务已全部完成 → 归档线程。
-      // M50：同一批里可能刚派出一张落回本话题的新卡——它还没进视图，归档判定必须把它算成 active。
+      // 线程内任务全部完成才归档；同批新派回本话题的卡尚未入视图，也须算作 active。
       if (fact.type === 'task.finished') {
         const completedTask = (fact.payload as { task: Task }).task
         const thread =
@@ -632,7 +554,7 @@ export function receiveRun(
         )
       }
     }
-    // M8：任务完成 → 父任务 rollup（全部子任务结束才触发；批内去重 + 沿链级联）
+    // 子任务全结束后触发父任务 rollup；批内去重并沿链级联。
     const settledOverrides = batchTaskPhases(view, facts)
     const rolledUp = new Set<Id>()
     for (let round = 0; round < 8; round += 1) {
@@ -669,7 +591,7 @@ export function receiveRun(
   }
   if (run.purpose === 'chat') {
     facts.push(...chatMessageFacts(view, run, settled, now, env))
-    // 续接会话 id 记到对话上：下一轮直接用它续接，避免整段历史重发（D8）
+    // 把续接会话 id 记到对话上，下一轮直接续接，避免整段重发。
     const conversation =
       run.conversationId === null ? undefined : view.conversations.get(run.conversationId)
     if (conversation && settled.sessionId !== null) {
@@ -695,7 +617,6 @@ export function cancelRun(
   if (run.status !== 'queued' && run.status !== 'running' && run.status !== 'waiting') {
     return reject('conflict', '运行已结束，无法取消: ' + input.runId)
   }
-  // 重复取消幂等：已请求过就零事实，等宿主按取消时序落终态
   if (run.cancelRequested) return done([])
   return done([
     ownerDraft(
@@ -716,7 +637,7 @@ export function settleRunByHost(
   if (!run) return reject('not_found', '运行不存在: ' + input.runId)
   const actor = input.status === 'cancelled' ? HOST_CANCEL : HOST_SCHEDULER
   const facts: FactDraft[] = hostSettledFacts(run, input, now, actor)
-  // 聊天 run 由宿主兜底落终态时同样补一条 assistant 消息（中断/取消/超时都要可见）
+  // 聊天 run 即使由宿主兜底终态也补 assistant 消息，确保中断/取消/超时可见。
   if (run.purpose === 'chat') {
     for (const fact of facts) {
       if (fact.type !== 'run.failed' && fact.type !== 'run.cancelled') continue
@@ -728,7 +649,6 @@ export function settleRunByHost(
 }
 
 export function tickClock(view: View, now: Iso, env: Environment): Decision {
-  // 唯一定时器到点：先判整体超时（终态），再看租约过期（放弃 / 重试），然后卡片超时、cron 规则。
   const facts: FactDraft[] = []
   for (const run of view.runs.values()) {
     if (deadlineReached(run, now)) {
@@ -737,15 +657,11 @@ export function tickClock(view: View, now: Iso, env: Environment): Decision {
       facts.push(...abandonedFacts(run, now, env.limits, HOST_TIMER))
     }
   }
-  // M28：等人超过时限的 ask 卡关闭并续接一轮（不让任务挂在「等人拍板」上过夜）
   facts.push(...expiredCardFacts(view, now))
-  // M55：停机卡到点重推（同一张卡版本 +1，通道原地更新；到顶自动停）
   facts.push(...stallReminderFacts(view, now))
-  // M55：静默哨兵——没有活跃 run、也没有开着的卡的会派活阶段，静默够久就收成阶段错误
   facts.push(...stallSweepFacts(view, now, env))
-  // M6：cron 规则到点建任务（同刻只触发一次；停机错过只补最近一次）
   facts.push(...cronTaskFacts(view, now, env, env.timezone))
-  // M6.5：14 天无活动的 open 线程归档（只影响 UI 检索，不改任务/运行）
+  // 14 天无活动的 open 线程归档，仅影响 UI 检索，不改任务或运行。
   facts.push(...inactivityFacts(view, now, HOST_TIMER))
   return done(facts)
 }

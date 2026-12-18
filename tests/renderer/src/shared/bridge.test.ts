@@ -1,9 +1,3 @@
-/**
- * 浏览器桥接：把三动词映射成同源 HTTP + SSE。
- *
- * 这里断言的是「发到哪、带什么、怎么解包、怎么分发」——传输层的细节必须收在这一个文件里，
- * 否则 app 就会重新长出自己的 fetch 调用。
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { API_PATHS } from '@workbench/protocol/http'
 import {

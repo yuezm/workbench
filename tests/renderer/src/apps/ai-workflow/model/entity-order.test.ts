@@ -13,13 +13,6 @@ import {
   useEntityOrder,
 } from '@workbench/client-app-ai-workflow/model/entity-order'
 
-/**
- * 实体显示顺序（智能体 / 工作流）。
- *
- * 这些用例守的是「顺序只影响显示」这条口径：纯函数怎么排、脏存储怎么挡、
- * 上移 / 下移的边界，以及 hook 把两行清单交给同一个 store 后侧栏与设置页看到同一份顺序。
- */
-
 interface Item {
   id: string
 }

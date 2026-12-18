@@ -1,12 +1,5 @@
 // @vitest-environment node
-/**
- * 飞书通道的编排边界（覆盖率补口）：监听中断后的重连排期与「回报送达失败」。
- *
- * 这一层不关心 `lark-cli` 怎么拼 argv（那是 `lark.ts`，由 `feishu.test.ts` 用假进程覆盖），
- * 只关心 `index.ts` 对契约的处理：同一个连接的重连只排一次、dispose 之后不再重连、
- * 回报失败要记日志但不重复发。所以这里把 `createLark` 换成可控替身，
- * 直接按契约触发 `onExit` / `delivered` 的异常分支。
- */
+/** 用可控 lark 替身验证重连去重、dispose 后停止重连及回报失败只记日志。 */
 import { describe, expect, it, vi } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import type { Lark, LarkTarget } from '@workbench/channel-feishu/lark'

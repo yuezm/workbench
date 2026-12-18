@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 项目命令（`scopes/commands/runtime.ts`）的边缘臂：`description` 可省。
- *
- * 表单里不填说明是常态（老 UI / 模板导入都可能是空），落行必须给空串而不是 `undefined`
- * ——投影表的 `description` 列非空。
- */
 import { describe, expect, it } from 'vitest'
 import type { Input } from '@workbench/protocol/inputs'
 import type { Project } from '@workbench/protocol/entities'

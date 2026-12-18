@@ -14,23 +14,15 @@ import type { Runtime } from '@workbench/protocol/entities'
 import { createExecutorPort, type ExecutorPortOptions } from './executor'
 import type { SchedulerExecutors } from './scheduler'
 
-/** 内置执行器插件的一条注册项（`src/plugins/registry.ts` 的导出形状）。 */
 export interface ExecutorPluginEntry {
-  /** 执行器键，等于 manifest.id 与运行时配置的 `executorKey` */
+  /** 必须同时等于 manifest.id 与运行时配置的 executorKey。 */
   key: string
-  /** 展示名（运行时表单/角标用） */
   label: string
   manifest: PluginManifest
   plugin: ExecutorPlugin
 }
 
-/**
- * 按 `runtime.executorKey` 取执行器端口的工厂。
- *
- * - 未知 key 返回 `null`：调度器据此落 `runtime_missing` 兜底终态（M3 D7），
- *   不去猜、也不把配置错误变成进程启动失败。
- * - 每个插件的 sdk 按 manifest 构造一次并缓存（能力门控结果稳定，构造无副作用）。
- */
+/** 未知 key 返回 null，由调度器落 runtime_missing，不能把配置错误变成启动失败。 */
 export function createExecutorRegistry(
   entries: readonly ExecutorPluginEntry[],
   sdkHost: SdkHost,

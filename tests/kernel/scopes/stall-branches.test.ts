@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 阶段走不动的收口（M55，`scopes/stall.ts`）的边缘臂。
- *
- * 这里只钉「提前返回 / 不重复开卡 / 不吃自己产的事实」这些分支：命中之后的正常产物
- * 已由 `scopes/stall.test.ts` 覆盖，重复写一遍只会让断言变脆。
- */
 import { describe, expect, it } from 'vitest'
 import type { Card, RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { ReviewFinding, ReviewReport } from '@workbench/protocol/review'

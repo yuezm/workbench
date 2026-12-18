@@ -16,21 +16,11 @@ import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
 
 export interface ArchivedTasksDialogProps {
   workflow: WorkflowWithStages
-  /** 本工作流已归档的任务（上层已按工作流过滤）；弹窗按最近更新排前 */
   tasks: Task[]
-  /** 点一行进任务详情页；不传时行只读（禁用） */
   onOpenTask?: (task: Task) => void
   onClose: () => void
 }
 
-/**
- * 归档任务清单（看板「归档」区的「查看归档」打开）。
- *
- * 已归档 = `archivedAt` 非空、移出看板，**不等于完成**（M53）：清单里既有做完的、也有取消的、
- * 还有「不想跟了但没做完」的，所以每行的徽标按任务当前阶段的类别渲染（已完成 / 已取消 /
- * 进行中 / 未开始），不是一律「已完成」。点一行进任务详情页看上下文与历史运行，读完回退即回看板。
- * 阶段名从当前工作流的阶段表查，阶段被删时退化为「未知阶段」。
- */
 export function ArchivedTasksDialog({
   workflow,
   tasks,

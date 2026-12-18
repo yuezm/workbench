@@ -1,12 +1,4 @@
-/**
- * 通道插件测试夹具：按 `ChannelContext` 形状构造可控上下文（不启动 hub、不读写库）。
- *
- * - `onCard` 记录订阅者并返回退订函数，`deliver(card, ref)` 模拟 hub 分发（M43：带上这个
- *   通道自己的消息引用）；
- * - `delivered` / `answer` 只是记录回调参数并返回已兑现的 Promise（hub 的真实实现更复杂，
- *   通道插件只依赖回调契约）；
- * - `sdk` 用 `fakeSdk`（notify 调用记进 `sdk.notifyCalls`，文案只作参数）。
- */
+/** 用可控通道上下文隔离 hub 与存储，只记录插件依赖的契约回调。 */
 import type {
   CardContext,
   ChannelAnswerOutcome,
@@ -47,7 +39,6 @@ export const cardOf = (over: Partial<Card> = {}): Card => ({
   ...over,
 })
 
-/** 通道侧回答的参数（M43：带上消息引用与操作人） */
 export interface AnswerCall {
   cardId: string
   optionIndex: number
@@ -59,19 +50,15 @@ export interface ChannelHarness {
   ctx: ChannelContext
   sdk: FakeSdk
   controller: AbortController
-  /** 已订阅的 onCard 处理器（模拟 hub 的分发列表；M54：第三参是归属上下文） */
   handlers: Array<(card: Card, ref: string | null, context: CardContext | null) => void>
   /** 通道回报的 delivered 参数 */
   delivered: DeliveredCall[]
   /** 通道回报的 answer 参数（`answer` 抛错时仍记录，再抛错） */
   answers: AnswerCall[]
-  /** 通道提交的入站文本（M44/M45/M47：`submit` 的调用参数，含平台线索与按连接覆盖的智能体） */
   submits: Array<{ text: string; hints: ChannelSubmitHints; agent?: string }>
-  /** 已订阅的进展处理器（M44） */
   progressHandlers: ChannelProgressHandler[]
   /** 模拟 hub 把一张卡片分发给所有订阅者（与 hub 的同步调用口径一致） */
   deliver(card: Card, ref?: string | null, context?: CardContext | null): void
-  /** 模拟 hub 把一条进展分发给所有订阅者（M44） */
   progress(p: ChannelProgress): void
 }
 

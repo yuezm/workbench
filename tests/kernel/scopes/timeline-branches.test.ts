@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 时间线的实体归属（`scopes/timeline.ts`）：哪些事实挂在项目 / 任务上，哪些只在 cause 链上。
- *
- * 只钉此前没走到的几支：项目三件套、准入结论（不挂实体）、阶段错误（挂任务）。
- */
 import { describe, expect, it } from 'vitest'
 import { timeline } from '@workbench/kernel/scopes/timeline'
 import type { Fact } from '@workbench/kernel/core/types'

@@ -25,7 +25,6 @@ const workflow = (over: Partial<Workflow> = {}): Workflow => ({
   id: 'wf-1',
   name: '研发',
   description: 'd',
-  // M58：投影行恒有默认档位（老事实缺它时由 normalizeWorkflow 补 quick）
   defaultTier: 'quick',
   createdAt: AT,
   ...over,
@@ -48,7 +47,6 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   acceptance: [],
   runTimeoutMs: null,
   notifyOnPark: false,
-  // M58：投影行恒有最低档位（老事实缺它时归一成 quick）
   minTier: 'quick',
   ...over,
 })
@@ -114,7 +112,6 @@ const task = (over: Partial<Task> = {}): Task => ({
   handoffFromTaskId: null,
   handoffFromStageId: null,
   handoffFromRunId: null,
-  // M58：投影行恒有档位（老事实缺它时归一成 quick）
   tier: 'quick',
   createdAt: AT,
   updatedAt: AT,
@@ -324,11 +321,9 @@ describe('kernel/project', () => {
     expect(
       project(fact(12, 'task.archived', { task: task({ archivedAt: 'archived-at' }) })),
     ).toEqual([put('tasks', task({ archivedAt: 'archived-at' }))])
-    // M10：删项目时遗留任务归默认目录 —— 整行更新，阶段不动
     expect(project(fact(20, 'task.updated', { task: task({ projectId: null }) }))).toEqual([
       put('tasks', task({ projectId: null })),
     ])
-    // M7.5：任务上下文 / 反馈是独立投影行（纯追加），任务行不动
     expect(
       project(
         fact(18, 'task.comment_added', {
@@ -350,7 +345,6 @@ describe('kernel/project', () => {
         createdAt: '2026-11-05T00:00:00.000Z',
       }),
     ])
-    // M8：子任务全部结束是审计事实，不写投影
     expect(
       project(
         fact(19, 'task.children_settled', {
@@ -969,7 +963,6 @@ describe('kernel/project：卡片与派生事件（M4）', () => {
           handoffFromTaskId: null,
           handoffFromStageId: null,
           handoffFromRunId: null,
-          // M58：老事实没有档位，归一成 quick
           tier: 'quick',
         },
       },
@@ -1155,7 +1148,6 @@ describe('kernel/project stage 归一（M29 派单）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：老事实归一的幂等性 ————————————————————————————————
 //
 // `normalizeTask` / `normalizeCard` 把老 payload 缺的列补成默认值。漏一个键，重建出来的
 // 投影列就是 `undefined`（写库报错或读成脏行）；示例用例只覆盖人想到的那几个老版本。
@@ -1213,7 +1205,6 @@ const taskRowArb: Arbitrary<Task> = fc
   })
   .map((row) => row as unknown as Task)
 
-/** 随机删掉若干老字段：模拟 M6–M10 各版本遗留的 payload。 */
 const partialTaskRowArb: Arbitrary<Task> = fc
   .tuple(taskRowArb, fc.subarray([...TASK_LEGACY_FIELDS]))
   .map(([row, missing]) => {
@@ -1254,7 +1245,6 @@ describe('老事实归一的性质（fast-check 随机生成）', () => {
         expect(Array.isArray(after.labels)).toBe(true)
         for (const [key, value] of Object.entries(before)) {
           if (value === undefined) continue
-          // M53：派单产物在重建时清掉 parentTaskId（血缘只走 handoffFrom*）
           if (key === 'parentTaskId' && before.origin === 'handoff') {
             expect(after[key]).toBeNull()
             continue

@@ -21,13 +21,6 @@ import type { ProcessCapability } from '@workbench/capabilities/types'
 import { fakeSdk } from '../support/fake-sdk'
 import { cardOf, channelHarness, type ChannelHarness } from './harness'
 
-/**
- * 飞书通道：多连接（M45）。
- *
- * 覆盖「一个通道接多个飞书应用」的三件事：连接配置怎么读、每条连接各自发到什么消息、
- * 以及点击按连接分流。全部走假 CLI，不发真消息、不连真长连接。
- */
-
 type Listener = (chunk: unknown) => void
 
 interface Behavior {

@@ -30,43 +30,23 @@ import { useEntityOrder } from './model/entity-order'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 两个互斥视图：工作台与设置 */
 type View = 'workspace' | 'settings'
 
-/**
- * 任务栏的二级页面：栈式路由（看板 → 任务详情 → 线程详情 → 任务详情 …）。
- * 详情是页面不是弹窗：内容区整块让给详情，返回即出栈；栈空即看板。
- */
+/** 栈式路由：详情是页面不是弹窗，栈空即看板 */
 export type TaskRoute = { kind: 'task'; taskId: string } | { kind: 'thread'; threadId: string }
 
-/**
- * 卡片的落点：挂任务的卡进任务详情，其余的没有落点。
- *
- * 工作台只跑自动化（不再有会话），因此卡片只可能挂任务；`conversationId` 是历史数据的列，
- * 不再参与落点判定——通知条那一行会整行禁用，走不到「点开」。
- */
 export type CardLanding = { kind: 'task'; taskId: string } | { kind: 'none' }
 
-/** 落点判定（纯函数）：有任务就进任务详情，没有就没有落点 */
 export function cardLanding(card: Card): CardLanding {
   return card.taskId !== null ? { kind: 'task', taskId: card.taskId } : { kind: 'none' }
 }
 
-/**
- * 点开一张卡要进入的路由栈：挂任务的卡进任务详情，**没有落点的卡返回 `null`（原地不动）**。
- *
- * 抽成模块级导出函数（与 `cardLanding` 同口径）：两种落点都能直接单测，
- * `openCard` 里不必再留一个只能靠调用方保证的分支。
- *
- * 返回值用 `null` 而不是空数组：空数组是「栈空了，回看板」，那会把正在任务详情里的人
- * 静默踢出来——「没有落点」与「栈为空」必须是两件事。
- */
+/** 无落点返回 null 而非空栈：空栈表示回看板，不能踢出详情 */
 export function trailForCard(card: Card): TaskRoute[] | null {
   const landing = cardLanding(card)
   return landing.kind === 'task' ? [{ kind: 'task', taskId: landing.taskId }] : null
 }
 
-/** 设置区页头：标题 + 一句话说明 */
 function SectionHeader({ title, hint }: { title: string; hint: string }): ReactElement {
   return (
     <header className="mb-4 flex flex-col gap-0.5">
@@ -76,54 +56,22 @@ function SectionHeader({ title, hint }: { title: string; hint: string }): ReactE
   )
 }
 
-/**
- * ai-workflow 工作台（M5 视图化）。
- *
- * - 读：全部走 `useKernelViewState`（项目 / 工作流 / 任务 / 运行记录 / 审批条），
- *   未就绪按空态处理；事实到达后视图自动重取，没有 reload 链与变更订阅。
- * - 写：全部走 `getKernelStore().dispatch`，失败沿用原有文案展示。
- * - 选中项（当前项目 / 当前工作流 / 任务详情路由）仍是 UI 本地状态。
- *
- * 工作台只跑自动化：没有聊天栏目，侧栏是「项目 → 工作流」两级上下文，
- * 内容区是看板 / 任务详情 / 线程详情，卡片在任务里处理。
- *
- * M11：项目提到工作台顶层——任务落在项目上，侧栏顶部常驻项目切换器；
- * 没有项目时落「默认目录」（宿主的 `~/.workbench` / `WORKBENCH_WORKDIR`，数据侧
- * `projectId = null`）。切换项目会换掉看板，因此详情栈不跨项目保留。
- */
 export function AiWorkflowPage(): ReactElement {
   const workflowsState = useKernelViewState('workflows.all')
-  /**
-   * 工作流的显示顺序是渲染层偏好（设置 → 工作流里手动调，见 `model/entity-order.ts`）：
-   * 命中顺序的排前面，没登记过的按原次序追加在末尾。
-   * 首个工作流是默认选中项，因此顺序也决定看板默认落在哪条流程上。
-   */
   const { items: workflows } = useEntityOrder('workflow', workflowsState.data ?? [])
-  /**
-   * 页面依赖的清单一律走 `useKernelViewState`（而不是只看 `.data` 的 `useKernelView`）：
-   * 读失败时 `.data` 只是 `undefined`，界面会退化成「还没有项目 / 尚无工作流」这类空态，
-   * 骗用户去重建一遍。错误必须进页面级错误条，见下面的 `readError`。
-   */
+  /** 用 useKernelViewState：读失败直接给 undefined 会被误当成空数据 */
   const projectsState = useKernelViewState('projects.all')
   const projects = projectsState.data ?? []
-  /** 项目列表的「执行中」状态（含已阻塞）：侧栏只画转圈，不自己扫任务 / run */
   const executingProjectsState = useKernelViewState('projects.executing')
   const executingProjects = executingProjectsState.data
   const executingProjectIds = new Set(executingProjects?.projectIds ?? [])
-  /** 默认目录任务（`projectId = null`）：老数据、老规则建的任务与「默认目录」下的新任务 */
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
-  /**
-   * 选中的目标：项目 id / `DEFAULT_PROJECT_ID` / undefined（还没选）。
-   * 失效（被删 / 还没选）时回落：第一个项目，其次是默认目录，回落值都由视图派生。
-   */
   const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>()
-  /** 选了「默认目录」= 没有项目文件夹，任务按 `projectId = null` 落库 */
   const defaultSelected = selectedProjectId === DEFAULT_PROJECT_ID
   const activeProject = defaultSelected
     ? undefined
     : (projects.find((project) => project.id === selectedProjectId) ?? projects[0])
-  /** 用户选中的工作流：失效（被删/清空）时回落到首个，首个由视图数据派生，不需要 effect */
   const [selectedId, setSelectedId] = useState<string | undefined>()
   const activeId =
     selectedId !== undefined && workflows.some((w) => w.id === selectedId)
@@ -131,38 +79,24 @@ export function AiWorkflowPage(): ReactElement {
       : workflows[0]?.id
   const [error, setError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
-  /** 项目弹窗：`null` = 关闭，`{}` = 新建，`{ project }` = 编辑 */
   const [projectDialog, setProjectDialog] = useState<{ project?: Project } | null>(null)
-  /** 任务栏的详情路由栈：栈顶是当前页面，`[]` = 看板 */
   const [trail, setTrail] = useState<TaskRoute[]>([])
   const [view, setView] = useState<View>('workspace')
   const [section, setSection] = useState<SettingsSection>('runtimes')
-  /**
-   * 要定位并高亮的卡（卡 id）：点顶部通知条、或系统通知落点带 `cardId` 时给。
-   * 卡本体在 `ApprovalCards` 里（任务详情内），由它滚到锚点并闪一下；普通导航
-   * （自己点任务、换项目、返回）一律清空——否则下个页面会带着别人的高亮。
-   */
+  /** 待定位卡片；普通导航必须清空，免得下个页面带着旧高亮 */
   const [focusCardId, setFocusCardId] = useState<string | null>(null)
-  /** 已经处理过的落点序号：同一个落点只消费一次（重放 / StrictMode 双订阅都不重复跳转） */
+  /** 同一落点只消费一次，防重放或 StrictMode 重复跳转 */
   const handledTargetSeq = useRef(0)
 
-  /**
-   * 任务视图按项目取（M10）：`tasks.byProject` 是项目下全部工作流的任务，
-   * 看板自己再按工作流过滤。默认目录不订阅项目视图（那批任务走 `tasks.unassigned`）。
-   */
+  /** 默认目录任务改读 tasks.unassigned，不订阅项目视图 */
   const tasksState = useKernelViewState(
     'tasks.byProject',
     activeProject ? { projectId: activeProject.id } : null,
   )
   const tasks = activeProject === undefined ? unassigned : (tasksState.data ?? [])
-  /** 全部 open 卡：顶部通知条只列标题，卡片本体在任务详情里处理 */
   const cardsState = useKernelViewState('cards.open')
   const openCards = cardsState.data ?? []
-  /**
-   * 写命令失败优先；否则展示读视图的错误（视图查询失败时 store 会给出文案）。
-   *
-   * 用 `find` 而不是一长串 `??`：链条里少写一个视图就少一处静默失败，而这里每个视图都登记在册。
-   */
+  /** 写命令错误优先；每个读视图失败都要露出，不能漏掉一路 */
   const readError =
     [
       workflowsState.error,
@@ -186,18 +120,10 @@ export function AiWorkflowPage(): ReactElement {
     setTrail((current) => [...current, { kind: 'thread', threadId }])
   }
 
-  /**
-   * 点顶部通知条：把人送到卡片所在的任务里处理（正文与选项都在任务详情）。
-   * 没有落点（卡不挂任务）时通知条整行禁用，走不到这里。
-   *
-   * 跳转完把卡 id 交给 `focusCardId`：通知条只给标题，进来必须一眼看到是哪一张在等，
-   * 否则还是得在任务详情里自己翻（这正是「点了通知却还要翻找」的那半个问题）。
-   */
+  /** 点通知条进任务详情，并带卡 id 定位待处理卡 */
   const openCard = (card: Card): void => {
     const next = trailForCard(card)
-    // 没有落点：原地不动（不动视图、不动栈），不是「出栈回看板」。
-    // 通知条对这类卡整行 disabled（ApprovalBar），所以这一支在产品里到不了；留着是为了
-    // 「哪天给线程卡开落点」时不把正在任务详情里的人静默踢出来——届时删掉 ignore 并补 UI 测试。
+    // 无落点原地不动，不是出栈；留着防线程卡以后开落点时踢出详情
     /* v8 ignore next */
     if (next === null) return
     setView('workspace')
@@ -205,21 +131,7 @@ export function AiWorkflowPage(): ReactElement {
     setFocusCardId(card.id)
   }
 
-  /**
-   * 消费 shell 的落点：系统通知被点击（宿主接住 → `bridge.onOpenTarget` → shell store）。
-   *
-   * 工作台没有会话了，落点只有两种：带任务 → 任务详情（并把左侧项目切到任务所属项目，
-   * 否则看板还停在原来的项目上）；什么都没有 → 只切回工作台视图。带 `cardId` 时交给
-   * `focusCardId` 去高亮。
-   *
-   * 用 `useEffectEvent`（而不是把这段放进 effect 主体）：这里连续改多处本地状态，放进
-   * effect 主体就是「effect 里同步 setState」——级联渲染，`react-hooks` v7 判 error；
-   * 而 effect 事件拿到的是**最新一次渲染**的闭包，订阅却只建立一次，不会因为视图刷新而反复重订。
-   *
-   * 项目归属只能问内核（`task.byId` 单次查询，绕开视图缓存）：任务卡可能来自别的项目。
-   * 查询失败**不弹错误条**——任务详情已经从落点打开了，这里只是左侧项目没跟过去，
-   * 报一条读错误反而盖住用户要看的内容。
-   */
+  /** 用 useEffectEvent 避免同步 setState 级联渲染，同时始终使用最新渲染闭包 */
   const consumeOpenTarget = useEffectEvent((target: PendingOpenTarget | null): void => {
     if (target === null || handledTargetSeq.current === target.seq) return
     handledTargetSeq.current = target.seq
@@ -232,24 +144,19 @@ export function AiWorkflowPage(): ReactElement {
       void (async () => {
         try {
           const row = await getKernelStore().query('task.byId', { taskId })
-          // 期间又点了一条通知：这次查询已经过期，别用旧落点的项目盖掉新的
           if (handledTargetSeq.current !== targetSeq) return
-          // 查不到（任务刚被删）按默认目录处理：落点本身已经打开过详情了
           setSelectedProjectId(row?.projectId ?? DEFAULT_PROJECT_ID)
         } catch {
-          // 见上：查不到就留在当前项目，不打断已经打开的详情页
+          // 查询失败保持当前项目，不打断已打开的详情
         }
       })()
     }
 
-    // 落点带卡就定位那一张；没有可定位的东西就清掉高亮，别把上一张的光环带到新页面
     setFocusCardId(cardId ?? null)
-    // 消费即清空：落点是一次性的，留着会在重新挂载 / 重连时被重放一遍
     clearOpenTarget()
   })
 
-  // 订阅一次即可：`subscribeOpenTarget` 会把「还没被消费的落点」先重放一遍，
-  // 因此系统通知先于本组件挂载到达（窗口加载期间点的）也不会漏。
+  // subscribeOpenTarget 会重放未消费落点，挂载前点通知也不漏
   useEffect(() => subscribeOpenTarget(consumeOpenTarget), [])
 
   const back = (): void => {
@@ -263,14 +170,13 @@ export function AiWorkflowPage(): ReactElement {
     setView(next)
   }
 
-  /** 换项目 = 换一批任务：详情栈不跨项目保留（同换视图的理由） */
+  /** 换项目：详情栈不跨项目保留 */
   const selectProject = (id: string): void => {
     setFocusCardId(null)
     setSelectedProjectId(id)
     setTrail([])
   }
 
-  /** Esc 返回上一级：只在详情页生效，新建任务弹窗自己处理 Esc */
   useEffect(() => {
     if (route === undefined || dialogOpen) return
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -291,7 +197,6 @@ export function AiWorkflowPage(): ReactElement {
     })()
   }
 
-  /** 看板「归档」落点（M53）：从看板收起来，可逆、不等于完成 */
   const archiveTask = (id: string): void => {
     void (async () => {
       try {
@@ -303,13 +208,7 @@ export function AiWorkflowPage(): ReactElement {
     })()
   }
 
-  /**
-   * 新建任务：失败时既要挂页面顶部错误条，也要把错误抛回弹窗（`TaskDialog` 就地展示）。
-   * 只 `setError` 不抛的话，弹窗里看不到任何原因，用户只会觉得「点了没反应」。
-   *
-   * 建成后把侧栏工作流切到任务所属的那条（M41）：任务可以投给别的工作流，而看板只显示
-   * 当前工作流的卡，不跟着切就看不到刚建的任务，人只会当成没建成。
-   */
+  /** 失败既挂页面错误条又抛回弹窗，弹窗内才能就地显示原因 */
   const createTask = async (input: TaskInput): Promise<void> => {
     try {
       await getKernelStore().dispatch({ type: 'task.create', commandId: '', input })
@@ -322,11 +221,6 @@ export function AiWorkflowPage(): ReactElement {
     }
   }
 
-  /**
-   * 保存项目（新建 / 更新）：失败时把文案挂到页面顶部错误条，并向上抛给弹窗就地展示，
-   * 弹窗保持可编辑（用户不用重填名字和路径）。
-   * 新建成功后直接用返回值选中它——新项目下还没有任务，回落规则会把它排到最后。
-   */
   const saveProject = async (input: ProjectInput, id?: string): Promise<void> => {
     try {
       if (id === undefined) {
@@ -347,7 +241,6 @@ export function AiWorkflowPage(): ReactElement {
     }
   }
 
-  /** 删除项目：项目下有执行中的任务时内核拒绝，文案同样走页面顶部错误条 */
   const removeProject = async (id: string): Promise<void> => {
     try {
       await getKernelStore().dispatch({ type: 'project.remove', commandId: '', id })
@@ -362,7 +255,6 @@ export function AiWorkflowPage(): ReactElement {
   const active = workflows.find((w) => w.id === activeId)
 
   return (
-    // 两栏：单列侧栏（w-64）+ 内容区，吃满 shell 顶部栏以下的高度
     <div className="flex h-full min-h-0">
       <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-card/60">
         {view === 'workspace' ? (
@@ -383,11 +275,7 @@ export function AiWorkflowPage(): ReactElement {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
-            {/*
-              出口放在设置侧栏顶部：设置视图里没有别的路回工作台，原来那个左下角小图标
-              既不在视线第一屏、也没有文字，等于没有出口。改成带箭头的整行按钮，
-              与底部「设置」入口上下对称。
-            */}
+            {/* 设置出口放顶部：左下图标不在首屏且无文字，等于没有出口 */}
             <Button
               type="button"
               variant="ghost"
@@ -404,7 +292,6 @@ export function AiWorkflowPage(): ReactElement {
           </div>
         )}
 
-        {/* 底部入口只在工作台出现；设置视图的出口在顶部。主题切换器是全局设置，在顶部栏右侧。 */}
         {view === 'workspace' && (
           <div className="border-t border-border p-3">
             <Button
@@ -424,7 +311,6 @@ export function AiWorkflowPage(): ReactElement {
       </aside>
 
       <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-        {/* 顶部通知条：只列 open 卡标题，点击进任务详情处理 */}
         <ApprovalBar cards={openCards} onOpen={openCard} />
 
         {/* 页面级错误条：写命令失败可关掉；读视图错误说明数据没取到，不给关 */}
@@ -439,7 +325,6 @@ export function AiWorkflowPage(): ReactElement {
             <div className="flex min-h-0 flex-1 p-6">
               <section className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
                 {active ? (
-                  // 任务可以建在当前项目，也可以落在默认目录：新建入口始终在
                   <KanbanBoard
                     workflow={active}
                     tasks={tasks}
@@ -468,7 +353,6 @@ export function AiWorkflowPage(): ReactElement {
                 setFocusCardId(null)
                 setTrail([])
               }}
-              // 从通知条 / 系统通知进来时定位那张卡（本任务内的 open 卡）
               focusCardId={focusCardId}
             />
           ) : (
@@ -541,7 +425,6 @@ export function AiWorkflowPage(): ReactElement {
         <TaskDialog
           workflows={workflows}
           defaultWorkflowId={activeId ?? ''}
-          // 默认目录不传 project：弹窗只读展示所属工作区名称
           project={activeProject}
           onSave={createTask}
           onCancel={() => setDialogOpen(false)}
@@ -552,7 +435,6 @@ export function AiWorkflowPage(): ReactElement {
         <ProjectDialog
           project={projectDialog.project}
           onSave={saveProject}
-          // 新建的项目没有可删的东西：只有编辑态给「删除项目」
           onRemove={projectDialog.project === undefined ? undefined : removeProject}
           onCancel={() => setProjectDialog(null)}
         />

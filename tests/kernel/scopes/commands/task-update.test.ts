@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `task.update`（M56）：任务建好之后只允许改描述，而且只在「待办」阶段。
- *
- * 三条口径各有一个用例：改成功（整行事实、标题不动、时间去空白）、重复保存不产事实、
- * 离开待办一律拒（自己添加的阶段 / 内置「已阻塞」各一，文案点名当前阶段）。
- */
 import { describe, expect, it } from 'vitest'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'

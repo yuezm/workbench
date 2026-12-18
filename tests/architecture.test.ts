@@ -1,18 +1,4 @@
 // @vitest-environment node
-/**
- * 架构边界断言（计划 M35-B）。
- *
- * 与 `tests/kernel/purity.test.ts` 同款思路：把「结构事实」写成可判定的断言，
- * 而不是靠 review 记住。这里守的是**跨层**与**真相源**两条边界：
- *
- * - 依赖方向：kernel 只依赖相对路径与 protocol；plugins 不 import host；renderer 不碰 Node/Electron。
- * - 真相源：事实只由 `host/store` 追加；投影表只由 `host/store` 写入（`schema.ts` 里的 `${targetTable}`
- *   是 M2 迁移期 SQL 构造器，按字面表名扫描，不会误判）。
- * - 契约一致：`COMMAND_NAMES + HOST_INPUT_NAMES` 与内核分派分支一致；`INPUT_NAMES` 与
- *   `view-spec` 切片一致；两张 `PROJECTION_TABLES` 一致且都有 DDL；每个事实类型都有投影与时间线分支。
- *
- * 断言本身会 dr 漂：`护栏自检` 用合成样本证明每组检测都能抓出违规（与 purity.test.ts 同款）。
- */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
@@ -33,11 +19,6 @@ import {
   type SourceFile,
 } from './support/source'
 
-/**
- * 服务端与前端已拆成包（拆分 B5/B6）：`src/` 目录整体退役，扫描根改成分层命名空间。
- *
- * 前缀约定（断言文案用）：`server/…`、`client/<包>/…`、`web/…`。
- */
 const API_ROOT = resolve(import.meta.dirname, '../packages/api/http/src')
 const APP_SERVER_ROOT = resolve(import.meta.dirname, '../apps/server/src')
 const CLIENT_ROOT = resolve(import.meta.dirname, '../packages/client')
@@ -63,28 +44,15 @@ const clientSources: SourceFile[] = [
   ...readSources(WEB_ROOT).map((file) => ({ ...file, relative: `web/${file.relative}` })),
 ]
 
-/**
- * kernel 已搬进 `packages/core/kernel`（拆分 B2）。断言文案继续用 `kernel/` 前缀代表这一层，
- * 所以这里读包目录后补回前缀——所有调用点（`under('kernel/')`、`textOf('kernel/decide.ts')`）
- * 都不必跟着改路径。
- */
 const KERNEL_ROOT = resolve(import.meta.dirname, '../packages/core/kernel/src')
 const kernelSources: SourceFile[] = readSources(KERNEL_ROOT).map((file) => ({
   ...file,
   relative: `kernel/${file.relative}`,
 }))
 
-/**
- * 插件已各自成包（`packages/plugins/<包>/src`，拆分 B4）。断言文案继续用 `plugins/<包>/` 前缀，
- * 与拆包前的目录形态一致，调用点不用改。
- */
 const HOST_ROOT = resolve(import.meta.dirname, '../packages/host/host/src')
 const STORE_ROOT = resolve(import.meta.dirname, '../packages/host/store/src')
 
-/**
- * 宿主已拆成 `@workbench/host` + `@workbench/host-store`（拆分 B3）：断言文案沿用 `host/`、
- * `host/store/` 前缀，调用点不用改。
- */
 const hostSources: SourceFile[] = [
   ...readSources(HOST_ROOT).map((file) => ({ ...file, relative: `host/${file.relative}` })),
   ...readSources(STORE_ROOT).map((file) => ({
@@ -135,12 +103,6 @@ const under = (prefix: string): SourceFile[] =>
 /** 仓库内包名前缀：拆分后跨包一律写包名，不再用 `../protocol/x` 这类相对路径。 */
 const WORKSPACE_SCOPE = '@workbench/'
 
-/**
- * 非相对路径、且不是仓库内包的 import 清单（真正的外部依赖 / Node 内置）。
- *
- * 拆分后内核依赖 `@workbench/protocol/*` 是合法的（protocol 是纯契约），所以 `@workbench/`
- * 在这里放行；「内核只准依赖 protocol、不准摸别的仓内包」由下面的用例单独判。
- */
 const thirdPartyImports = (files: readonly SourceFile[]): string[] =>
   files.flatMap((file) =>
     importSpecifiers(stripLiterals(file.text).withoutComments)
@@ -157,10 +119,6 @@ const workspaceImports = (files: readonly SourceFile[]): string[] =>
       .map((entry) => `${file.relative}:${entry.line} 仓内包 import「${entry.specifier}」`),
   )
 
-/**
- * 追加事实的写入点（只允许 `host/store/facts.ts`）。
- * SQL 本身写在字符串字面量里，所以这里保留字符串、只剥注释；注释里的同名字样不算。
- */
 const factWriters = (files: readonly SourceFile[]): string[] =>
   files
     .filter((file) => /INSERT\s+INTO\s+facts\b/i.test(stripLiterals(file.text).withoutComments))
@@ -214,12 +172,6 @@ const hostImportsIn = (files: readonly SourceFile[], prefix: string): string[] =
         .map((entry) => `${file.relative}:${entry.line} 越界 import「${entry.specifier}」`),
     )
 
-/**
- * renderer 不得直接碰 Node 内置、服务端实现或桌面运行时（ESLint 之外的文本兜底）。
- *
- * `electron` 留在清单里是防御性的：服务器形态已经删掉这个依赖，但一旦有人把
- * 「桌面壳」重新引回来，这条断言先红。
- */
 const nodeImportsInRenderer = (files: readonly SourceFile[]): string[] =>
   files
     .filter((file) => file.relative.startsWith('client/') || file.relative.startsWith('web/'))

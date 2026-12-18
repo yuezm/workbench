@@ -1,7 +1,4 @@
 // @vitest-environment node
-/**
- * 规则预演 / 下次触发 两条只读视图（M36-F）：真实 SQLite + 真实内核纯函数。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationRule } from '@workbench/protocol/rules'

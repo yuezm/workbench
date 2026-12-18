@@ -3,12 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { LarkStatusView } from '@workbench/protocol/ipc'
 import { FeishuStatusCard } from '@workbench/client-app-ai-workflow/components/FeishuStatusCard'
 
-/**
- * 飞书状态卡：本机 lark-cli 连的是谁、能不能用、还差哪一步。
- *
- * 缺口都集中在「探测结果缺字段」这一档（`program` / `identity` / `tokenStatus` 为空、
- * `foreign` 里工作区与应用名缺失）——真实环境里 CLI 只报一半时就会这样，卡片不能空着。
- */
+/** 探测缺字段是常态，状态卡须完整渲染而不留空。 */
 const status = (over: Partial<LarkStatusView> = {}): LarkStatusView => ({
   ok: true,
   program: '/usr/local/bin/lark-cli',

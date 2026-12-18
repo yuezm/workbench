@@ -5,7 +5,6 @@ import path from 'node:path'
 /** Windows 下可接受的命令文件后缀（npm 全局安装生成 .cmd shim） */
 export const WINDOWS_EXTENSIONS = ['.exe', '.cmd', '.bat', '.ps1'] as const
 
-/** 常见全局安装目录（不存在则跳过） */
 export function commonGlobalDirs(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
@@ -29,7 +28,6 @@ export function commonGlobalDirs(
   ]
 }
 
-/** 默认扫描目录：PATH 各段 + 常见全局目录 */
 export function defaultScanDirs(
   platform: NodeJS.Platform = process.platform,
   env: NodeJS.ProcessEnv = process.env,
@@ -42,7 +40,6 @@ function isDirectory(dir: string): boolean {
   try {
     return statSync(dir).isDirectory()
   } catch {
-    // 目录不存在或不可访问：跳过
     return false
   }
 }
@@ -53,15 +50,10 @@ function isExecutableFile(file: string, platform: NodeJS.Platform): boolean {
     if (!stat.isFile()) return false
     return platform === 'win32' || (stat.mode & 0o111) !== 0
   } catch {
-    // 文件不存在：不算命中
     return false
   }
 }
 
-/**
- * 在给定目录里找命令对应的可执行文件。
- * Windows 命中 `<cmd>.exe|.cmd|.bat|.ps1` 任一；POSIX 要求可执行位。
- */
 export function findInDirs(
   command: string,
   dirs: string[],
@@ -83,18 +75,11 @@ export function findInDirs(
 }
 
 export interface ResolvedExecutable {
-  /** 绝对路径；找不到为 null */
   path: string | null
-  /** 解析失败原因；成功为 null */
   error: string | null
 }
 
-/**
- * 把命令解析成本机可执行文件的绝对路径。
- *
- * 命令名（如 `dsh`）扫 PATH + 常见全局目录；带路径分隔符的按路径处理，
- * 不做模糊回退（配置了不存在的路径就应明确失败）。
- */
+/** 带路径分隔符的命令按路径解析，不做模糊回退：配置错就该明确失败。 */
 export function resolveExecutable(
   command: string,
   options: {

@@ -1,15 +1,4 @@
-/**
- * 浏览器桥接：把 Web API 契约（`shared/workbench-api.ts`）实现成 HTTP + SSE。
- *
- * 与旧 preload 桥接一一对应：
- * - `dispatch` / `query` / `lark` / `listDirs` / `info` → 同源 `fetch`，应答是 `IpcResponse` 信封；
- * - `subscribe` → 一条 `EventSource`（断线自动重连），事实批次与聊天流都从它进来；
- * - `onNotice` → 同一条 SSE 上的 `notice` 消息（服务端知会），页面自己弹轻提示；
- * - `notify` → 发完就忘：知会失败不该打断 app。
- *
- * 为什么不用 `window.workbench` 之外的入口：app 只认契约，传输细节（信封解包、SSE 解析、
- * 错误文案）全部收在这一个文件里；换传输时 app 一行不用改。
- */
+/** app 只认 WorkbenchApi 契约；HTTP/SSE 传输细节集中在本模块。 */
 import {
   API_PATHS,
   type DirListing,
@@ -31,7 +20,6 @@ import type { Command } from '@workbench/protocol/commands'
 import type { ViewId, ViewParams, ViewResult } from '@workbench/protocol/views'
 import type { WorkbenchApi } from '@workbench/contract-api'
 
-/** `fetch` 的最小面（测试注入假实现，不需要真网络） */
 export interface FetchResponseLike {
   ok: boolean
   status: number
@@ -48,7 +36,6 @@ export type FetchLike = (
   },
 ) => Promise<FetchResponseLike>
 
-/** `EventSource` 的最小面（只用到 `message` 与 `close`） */
 export interface EventSourceLike {
   addEventListener(type: 'message', handler: (event: { data: string }) => void): void
   close(): void
@@ -56,14 +43,12 @@ export interface EventSourceLike {
 }
 
 export interface BridgeOptions {
-  /** 服务地址前缀；缺省空串（同源） */
   baseUrl?: string
   fetch?: FetchLike
-  /** 注入 EventSource 实现（测试）；缺省用浏览器全局 */
   createEventSource?: (url: string) => EventSourceLike
 }
 
-/** 应答信封解包：失败抛出可读 Error（app 的 catch 直接展示文案，与旧 IPC 一致）。 */
+/** 失败抛 Error，供 app 的 catch 直接展示文案。 */
 async function unwrap<T>(response: Promise<FetchResponseLike>): Promise<T> {
   const result = await response
   let payload: unknown
@@ -102,7 +87,6 @@ export function createWebBridge(options: BridgeOptions = {}): WorkbenchApi {
   const noticeHandlers = new Set<(notice: NoticeEvent) => void>()
   let source: EventSourceLike | null = null
 
-  /** 懒开 SSE：第一次有人订阅时才连（页面什么都没订阅就不该占一条长连接）。 */
   const ensureSource = (): void => {
     if (source !== null) return
     const factory =
@@ -122,7 +106,7 @@ export function createWebBridge(options: BridgeOptions = {}): WorkbenchApi {
       }
       for (const handler of kernelHandlers) handler(parsed)
     })
-    // 断线由 EventSource 自己重连：这里只留一个空处理器，避免浏览器把错误打成未捕获异常
+    // EventSource 自行重连；空处理器只用来吞掉未捕获错误。
     source.onerror = () => undefined
   }
 
@@ -158,18 +142,13 @@ export function createWebBridge(options: BridgeOptions = {}): WorkbenchApi {
     },
     notify: (title, body) => {
       const payload: NotifyRequest = { title, ...(body === undefined ? {} : { body }) }
-      // 发完就忘：知会失败不该让调用方中断
+      // 知会失败不打断调用方。
       void post<unknown>(API_PATHS.notify, payload).catch(() => undefined)
     },
   }
 }
 
-/**
- * 建立会话（浏览器第一次打开页面时由入口调用）。
- *
- * 未配置 token 的服务端（仅回环）也走一次：让它回一个「不需要登录」的成功，入口据此
- * 不再弹登录框。返回 `true` 表示会话可用。
- */
+/** 无 token 时也探测一次，仅回环服务据此免弹登录框。 */
 export async function establishSession(
   token: string | null,
   options: BridgeOptions = {},

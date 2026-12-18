@@ -143,7 +143,6 @@ const runsByTaskParams: Assert<Equal<ViewParams<'runs.byTask'>, { taskId: string
 const runByIdParams: Assert<Equal<ViewParams<'run.byId'>, { runId: string }>> = true
 const runEventsParams: Assert<Equal<ViewParams<'run.events'>, { runId: string }>> = true
 const lastEventSeqParams: Assert<Equal<ViewParams<'run.last-event-seq'>, { runId: string }>> = true
-// M47：话题清单无参数；按话题取会话要 threadId
 const openThreadsNoParams: Assert<Equal<ViewParams<'threads.open'>, undefined>> = true
 const byThreadParams: Assert<Equal<ViewParams<'conversations.byThread'>, { threadId: string }>> =
   true
@@ -172,7 +171,6 @@ describe('protocol/views：T16 新增读视图', () => {
   })
 })
 
-/** M4 卡片视图：`cards.open` 无参数、`cards.byRun` 按 run 取；两者都返回完整 Card 行。 */
 const cardsOpenNoParams: Assert<Equal<ViewParams<'cards.open'>, undefined>> = true
 const cardsByRunParams: Assert<Equal<ViewParams<'cards.byRun'>, { runId: string }>> = true
 const cardsOpenResult: Assert<Equal<ViewResult<'cards.open'>, Card[]>> = true
@@ -187,7 +185,6 @@ describe('protocol/views：M4 卡片视图', () => {
   })
 })
 
-/** M4 D13：启动对账要检查的 waiting run（无参数；`hasOpenCard` 由宿主 join 得出）。 */
 const waitingRunNoParams: Assert<Equal<ViewParams<'runs.waiting'>, undefined>> = true
 const waitingRunResult: Assert<Equal<ViewResult<'runs.waiting'>, WaitingRun[]>> = true
 
@@ -208,7 +205,6 @@ describe('protocol/views：M4 waiting run 视图', () => {
   })
 })
 
-/** M5 客户端视图：执行中集合、负载汇总、内核水位；宿主视图走同一个 query 动词。 */
 const executingNoParams: Assert<Equal<ViewParams<'tasks.executing'>, undefined>> = true
 const statusesNoParams: Assert<Equal<ViewParams<'runtimes.statuses'>, undefined>> = true
 /** `runtimes.statuses` 的负载只给在跑/排队数：并发上限在智能体上，视图里不再带。 */
@@ -263,7 +259,6 @@ describe('protocol/views：M5 客户端视图', () => {
   })
 })
 
-/** M11 项目顶层化：聊天清单按项目过滤 / 未归属（默认目录）。 */
 const convByProjectParams: Assert<
   Equal<ViewParams<'conversations.byProject'>, { projectId: string }>
 > = true

@@ -18,22 +18,18 @@
 import type { Iso } from '@workbench/kernel/core/types'
 import type { Store } from '@workbench/host-store/index'
 
-/** 定时器抽象：默认系统 `setTimeout` / `clearTimeout`，测试注入假实现。 */
 export interface ClockTimer {
   setTimeout(callback: () => void, delayMs: number): unknown
   clearTimeout(handle: unknown): void
 }
 
-/** clock 只依赖 store 的这两个方法（真实 `Store` 结构上满足）。 */
 export type ClockStore = Pick<Store, 'dispatch' | 'nextWakeAt'>
 
 export interface ClockOptions {
   store: ClockStore
-  /** 当前时刻（ISO）：与 store 注入的 `now` 保持一致，测试用假时钟。 */
+  /** 与 store 注入的 now 保持一致（测试用假时钟）。 */
   now: () => Iso
-  /** 每次 tick 之后调用（即使零事实）：T10 接 `scheduler.wake()`。 */
   onTick: () => void
-  /** 定时器注入；缺省用系统实现。 */
   timer?: ClockTimer
 }
 
@@ -41,11 +37,7 @@ export interface Clock {
   start(): void
   stop(): void
   wake(): void
-  /**
-   * 只按当前视图重排下一跳，不立即 tick：run 领取 / 收尾 / 取消后由调度器调用，
-   * 把新出现的 `leaseUntil` / `deadlineAt` / `notBefore` 纳入定时器；否则启动之后
-   * 才出现的 run 永远等不到租约回收与超时。
-   */
+  /** 不 tick，只重排新出现的租约、超时与 notBefore，否则它们永远等不到处理。 */
   rearm(): void
   nextAt(): Iso | null
 }
@@ -69,7 +61,6 @@ export function createClock(options: ClockOptions): Clock {
     handle = null
   }
 
-  /** 一次 tick：dispatch 之后无论成败/是否有事实都回调 onTick。 */
   const tick = (): void => {
     try {
       store.dispatch({ type: 'clock.tick' })
@@ -87,7 +78,6 @@ export function createClock(options: ClockOptions): Clock {
     }
   }
 
-  /** 计算并排下一跳；没有到期时刻就不挂定时器（不空转）。 */
   function schedule(): void {
     cancel()
     scheduledAt = null
@@ -110,7 +100,6 @@ export function createClock(options: ClockOptions): Clock {
       scheduledAt = null
     },
     wake: () => {
-      // 提前唤醒：先取消旧排期，跑一次 tick，再按最新视图重排
       cancel()
       scheduledAt = null
       try {

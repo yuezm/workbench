@@ -46,36 +46,25 @@ import { renderCard } from './render'
 
 export { feishuManifest } from './manifest'
 
-/**
- * 点击监听中断后的重连间隔（毫秒）。
- *
- * 长连接断开要能自愈；但**同一飞书应用全局只允许一处 event bus**（另一个程序占着时
- * `lark-cli` 会以 `failed_precondition` 退出），所以间隔取 30 s：既能在占用方退出后接管，
- * 又不会把日志刷成每 10 秒一条。
- */
+/** 重连间隔 30s：同一应用只允许一条事件总线，太快会刷日志且抢不到占用。 */
 export const WATCH_RESTART_MS = 30_000
 
-/** `--idempotency-key` 的上限是 50 字符（平台约束）。 */
+/** 平台约束：`--idempotency-key` 最长 50 字符。 */
 const IDEMPOTENCY_KEY_LIMIT = 50
 
-/** 拍板人列表的上限（防御超长配置）。 */
 const MAX_ANSWERERS = 50
 
-/** 一个通道最多接多少个飞书连接（防御超长配置；正常用 1~3 个）。 */
 export const MAX_CONNECTIONS = 8
 
-/** 连接名长度上限（进 ref 聚合键，太长只会让日志难读）。 */
+/** 连接名进入 ref 聚合键，限制长度避免日志难读。 */
 const CONNECTION_ID_LIMIT = 24
 
-/** 重连定时器的类型别名（Node 与 DOM 的 setTimeout 返回值不同，这里只要 clearTimeout 认它）。 */
 type StopTimer = ReturnType<typeof setTimeout>
 
-/** 未就绪时的 dispose：通道本来就不投递，调用无副作用且可重复。 */
 const noopDispose = (): void => undefined
 
 const errMsg = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-/** 读一个字符串配置项：非字符串 / 空白一律当「没配」。 */
 const textOf = (raw: Record<string, unknown>, key: string): string | null => {
   const value = raw[key]
   if (typeof value !== 'string') return null
@@ -83,22 +72,16 @@ const textOf = (raw: Record<string, unknown>, key: string): string | null => {
   return trimmed === '' ? null : trimmed
 }
 
-/** 归一化后的通道配置。 */
 export interface FeishuConfig {
-  /** lark-cli 命令名或绝对路径 */
   program: string
-  /** 私聊接收人 open_id（未配置时取 CLI 当前登录人） */
+  /** 私聊接收人；缺省取 CLI 登录人。 */
   user: string | null
-  /** 群 chat_id（配置了优先发群） */
   chat: string | null
-  /** 允许拍板的 open_id（空 = 只认接收人） */
+  /** 允许拍板的 open_id；空名单只认接收人。 */
   answerers: string[]
 }
 
-/**
- * 读取配置：非法值一律按缺省处理（配置坏不该让通道不启动），
- * 只有「谁来拍板」判不出来时才不投递（见 `start`）。
- */
+/** 非法配置按缺省处理；只有无法判定拍板人时才禁止投递。 */
 export function readFeishuConfig(raw: Record<string, unknown>): FeishuConfig {
   const answerers = (textOf(raw, 'answerers') ?? '')
     .split(/[,，;；\s]+/)
@@ -112,36 +95,20 @@ export function readFeishuConfig(raw: Record<string, unknown>): FeishuConfig {
   }
 }
 
-/**
- * 一条飞书连接（M45）：一个 profile = 一个飞书应用 = 一个机器人 = 一条事件总线。
- *
- * `id` 进 `ref` 聚合键（`{"<id>": "<message_id>"}`），所以只允许短 slug；
- * 展示名（`label`）随便写，只用于日志与设置页。
- */
+/** 一个 profile 对应一个飞书应用；id 进入 ref 聚合键，只允许短 slug。 */
 export interface FeishuConnection {
-  /** 连接标识（短 slug，同一通道内唯一） */
   id: string
-  /** 展示名（设置页可读；缺省取 id） */
   label: string
-  /** 实际下发的 CLI 命令（`lark-cli` 或 `lark-cli --profile NAME`） */
   program: string
-  /** lark-cli profile 名（空 = CLI 的当前 profile） */
   profile: string | null
-  /** 私聊接收人 open_id */
   user: string | null
-  /** 群 chat_id（优先于私聊） */
   chat: string | null
-  /** 可拍板人 open_id 名单 */
   answerers: string[]
 }
 
-/**
- * profile 名只允许「字母数字下划线连字符点」，且**不能以 `-` 开头**：它要进 argv，
- * 以 `--` 开头的名字会被 CLI 当成参数（`--profile --evil` 就是注入别的 flag）。
- */
+/** profile 要进 argv，不能以 `-` 开头，否则会被 CLI 当成另一个 flag。 */
 const PROFILE_PATTERN = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,63}$/
 
-/** 连接 id 归一：小写、非法字符换成 `-`、去首尾 `-`、限长；空结果交给调用方兜底。 */
 export function connectionIdOf(raw: string): string {
   const slug = raw
     .trim()
@@ -152,14 +119,12 @@ export function connectionIdOf(raw: string): string {
   return slug
 }
 
-/** 把 profile 拼进 CLI 命令（配置里已经写了 `--profile` 时以配置为准）。 */
 export function programWithProfile(program: string, profile: string | null): string {
   if (profile === null) return program
   if (/(^|\s)--profile(\s|=)/u.test(program)) return program
   return `${program} --profile ${profile}`
 }
 
-/** 把一个可能是数组 / 逗号串的字段读成 open_id 列表。 */
 function listOf(value: unknown): string[] {
   const items = Array.isArray(value)
     ? value.filter((item): item is string => typeof item === 'string')
@@ -170,7 +135,6 @@ function listOf(value: unknown): string[] {
   return unique.slice(0, MAX_ANSWERERS)
 }
 
-/** 对象里读一个非空字符串（数组 / 数字一律当没配）。 */
 function fieldOf(record: Record<string, unknown>, key: string): string | null {
   const value = record[key]
   if (typeof value !== 'string') return null
@@ -178,7 +142,6 @@ function fieldOf(record: Record<string, unknown>, key: string): string | null {
   return trimmed === '' ? null : trimmed
 }
 
-/** 解析 `connections` 配置：JSON 数组；不是数组 / 解析失败一律当「没配」。 */
 export function parseConnections(raw: string | null): Record<string, unknown>[] {
   if (raw === null) return []
   let parsed: unknown
@@ -194,13 +157,7 @@ export function parseConnections(raw: string | null): Record<string, unknown>[] 
   )
 }
 
-/**
- * 读取连接列表（M45）：`connections` 合法就用它，否则把旧字段当成唯一连接。
- *
- * - 非法 profile 名整条丢弃（它要进 argv，宁可少一条连接也不拼出别的参数）；
- * - 同名连接自动加后缀（`ref` 聚合键必须唯一，否则两条连接会互相覆盖消息引用）；
- * - 上限 `MAX_CONNECTIONS`；配置坏不该让通道不启动。
- */
+/** 非法 profile 整条丢弃以防 argv 注入；同名连接加后缀避免 ref 覆盖，坏配置不阻塞启动。 */
 export function readFeishuConnections(raw: Record<string, unknown>): FeishuConnection[] {
   const base = textOf(raw, 'lark') ?? 'lark-cli'
   const items = parseConnections(textOf(raw, 'connections'))
@@ -245,7 +202,7 @@ export function readFeishuConnections(raw: Record<string, unknown>): FeishuConne
 
   if (connections.length > 0) return connections
 
-  // 兼容旧配置（M42–M45）：`lark` / `user` / `chat` / `answerers` 就是唯一连接
+  // 旧平铺字段作为唯一连接兼容读取。
   return [
     {
       id: 'default',
@@ -259,7 +216,6 @@ export function readFeishuConnections(raw: Record<string, unknown>): FeishuConne
   ]
 }
 
-/** 连接配置 → 单连接配置形状（复用 `targetOf` / `answerersOf` 的判定口径）。 */
 const configOfConnection = (conn: FeishuConnection): FeishuConfig => ({
   program: conn.program,
   user: conn.user,
@@ -267,34 +223,25 @@ const configOfConnection = (conn: FeishuConnection): FeishuConfig => ({
   answerers: conn.answerers,
 })
 
-/** 发到哪：配了群发群，否则发私聊（接收人取配置，未配置取登录人）。 */
 export function targetOf(config: FeishuConfig, owner: string | null): LarkTarget | null {
   if (config.chat !== null) return { kind: 'chat', id: config.chat }
   if (config.user !== null) return { kind: 'user', id: config.user }
   return owner === null ? null : { kind: 'user', id: owner }
 }
 
-/**
- * 谁可以拍板：配了名单就用名单；否则只认接收人（配置的接收人 → CLI 登录人）。
- * 发到群里又没配名单 = 空集合 → 通道不投递（群里任何人都替你作答是不可接受的默认）。
- */
+/** 发群却没配名单时返回空集：不能让群里任何人替用户作答。 */
 export function answerersOf(config: FeishuConfig, owner: string | null): string[] {
   if (config.answerers.length > 0) return config.answerers
   const single = config.chat === null ? (config.user ?? owner) : owner
   return single === null ? [] : [single]
 }
 
-/** 幂等键：`wb-<cardId>-v<version>`，超长截断（平台上限 50 字符）。 */
 export function idempotencyKeyOf(card: { id: string; version: number }): string {
   const raw = `wb-${card.id}-v${card.version}`
   return raw.length <= IDEMPOTENCY_KEY_LIMIT ? raw : raw.slice(0, IDEMPOTENCY_KEY_LIMIT)
 }
 
-/**
- * 解析宿主给回的聚合引用（`{"<连接>": "<message_id>"}`）。
- *
- * 解析不出来一律当「这条连接没发过」：宁可新发一条，也不拿别人的消息 id 去改一张卡。
- */
+/** 解析失败按未发送处理：不能把别人的 message_id 当自己的来更新。 */
 export function parseConnectionRefs(raw: string | null): Record<string, string> {
   if (raw === null) return {}
   let parsed: unknown
@@ -311,43 +258,26 @@ export function parseConnectionRefs(raw: string | null): Record<string, string> 
   return refs
 }
 
-/** 一条连接在进程内的状态：它把哪张卡的哪一版发到了哪条消息。 */
 interface ConnectionRuntime {
   conn: FeishuConnection
   lark: Lark
-  /**
-   * 卡片发到哪；`null` = 没有落点（既没配接收人 / 群，也没读到登录人）——
-   * 这种连接照样启用，只是不投递（见 `deliverOne`，日志只记一次）。
-   */
+  /** 没有落点时仍启用连接，只不投递并把提示日志记一次。 */
   target: LarkTarget | null
-  /** 谁能拍板；空集 = 这条连接不投递（发群却没点名，见 `start`） */
   allowed: Set<string>
-  /** cardId → 这条连接最近发出的 (version, message_id)：点击要靠它认「当前这一版」 */
   sent: Map<string, { version: number; ref: string }>
-  /** 点击长连接的重连状态 */
   stream: { stop: (() => void) | null; timer: StopTimer | null }
-  /** 「还没有落点」只提示一次，别每张卡刷一行日志 */
   warnedNoTarget: boolean
 }
 
-/**
- * 是否需要人拍板：`kind` 是内核建卡时写的判据，缺列的老数据按「有没有选项」兜底——
- * 与 `plugins/channels/desktop` 的 `needsAnswer` 同口径，两处各自判一次，
- * 免得把信息卡当提问发出去。
- */
+/** 缺 kind 的旧数据按有无选项兜底，避免把信息卡当提问发出。 */
 const needsAnswer = (card: { kind?: string; options: string[] }): boolean =>
   card.kind === 'ask' ||
   card.kind === 'stall' ||
   (card.kind === undefined && card.options.length > 0)
 
-/**
- * 没有对应消息时回报的投递引用：不需要拍板的卡与「从未发出过的终态卡」在飞书里**不落消息**，
- * 但投递语义是「已送达至少一个通道」，照样要 ack。形状与其他引用一致
- * （`{连接 id → message id}` 的空表），hub 只把它记进 `deliveryRefs`。
- */
+/** 无需落消息仍要 ack 送达，空引用保持与其他连接相同的形状。 */
 const NO_MESSAGE_REFS = '{}'
 
-/** 进程内已送达的卡片版本（同一版本重投不再打扰） */
 interface SentMark {
   version: number
   ref: string
@@ -368,14 +298,12 @@ export const feishuChannel: ChannelPlugin = {
         },
       })
       const config = configOfConnection(conn)
-      // 私聊且没配接收人时，接收人就是这条连接 CLI 的登录人（auth status 读一次）。
-      // 读不到也不当作错误：连接照样起来，只是没有落点（投递时记一次日志、不发送）。
+      // 未配私聊接收人时取 CLI 登录人；取不到只留空落点，连接照常启动。
       let owner = config.user
       if (config.chat === null && owner === null) owner = await lark.owner().catch(() => null)
       const target = targetOf(config, owner)
       const allowed = answerersOf(config, owner)
-      // 只有「发到群里却没点名谁能拍板」才禁用整条连接：群里谁都能替你作答是不可接受的默认。
-      // 「没有落点」不跳过：那种连接只是不发消息，不该整条消失。
+      // 只有发群却没点名拍板人才禁用连接；没有落点只是不发送，连接保留。
       if (target !== null && allowed.length === 0) {
         ctx.sdk.log(`飞书连接「${conn.label}」发群但没配拍板人，跳过这条连接`)
         continue
@@ -400,12 +328,7 @@ export const feishuChannel: ChannelPlugin = {
       runtime.sent.set(card.id, { version: card.version, ref: messageId })
     }
 
-    /**
-     * 给一条连接投递一张卡：`ref` 有值就原地更新，没有就是第一次发。
-     *
-     * 返回这条连接最终指向的消息 id；失败返回 `null`（调用方只记日志，不伪造送达）。
-     * 终态更新失败（卡片超过 14 天 / 机器人不是发送者）不再新发：那张卡已经不等人了。
-     */
+    /** 终态更新失败不再新发（那张卡已不等人）；失败返回 null，由调用方记日志且不伪造送达。 */
     const deliverOne = async (
       runtime: ConnectionRuntime,
       card: Card,
@@ -413,7 +336,6 @@ export const feishuChannel: ChannelPlugin = {
       known: string | null,
     ): Promise<string | null> => {
       const { conn } = runtime
-      // 还没有落点（没配接收人 / 群，也没读到登录人）：这次不发，日志只记一次。
       if (runtime.target === null) {
         if (!runtime.warnedNoTarget) {
           runtime.warnedNoTarget = true
@@ -436,7 +358,7 @@ export const feishuChannel: ChannelPlugin = {
             )
             return known
           }
-          // 卡片超过 14 天 / 机器人不是发送者时平台会拒绝更新：新发一条比留在旧版本强
+          // 卡片超过 14 天或机器人不是发送者时平台拒绝更新；仍需展示的新版本改为新发。
           ctx.sdk.log(
             `飞书卡片更新失败（连接 ${conn.id}，卡片 ${card.id} v${card.version}），改为新发：${errMsg(error)}`,
           )
@@ -447,12 +369,7 @@ export const feishuChannel: ChannelPlugin = {
       return messageId
     }
 
-    /**
-     * 投递一个版本 / 一种状态：逐条连接发或改，最后把**成功的引用**聚合成一个 JSON 交给宿主。
-     *
-     * 一条连接失败不该抹掉另一条已经发出去的消息，所以 ref 按连接记账；全部失败才不回报
-     * （宿主按超时走重投）。
-     */
+    /** 逐连接聚合成功引用：一条失败不抹掉另一条已发消息，全部失败才不 ack。 */
     const deliver = async (
       card: Card,
       ref: string | null,
@@ -462,12 +379,11 @@ export const feishuChannel: ChannelPlugin = {
       const previous = parseConnectionRefs(ref)
       const next: Record<string, string> = {}
       let delivered = false
-      /** 有条连接真的该动这张卡（终态卡从未发过的连接直接跳过，见下） */
       let claimed = false
       for (const runtime of owners) {
         const { conn } = runtime
         const known = previous[conn.id] ?? runtime.sent.get(card.id)?.ref ?? null
-        // 终态只改「这条连接确实发过」的那条消息：没发过就别在飞书里凭空多一张卡
+        // 终态只更新实际发过的消息，不给没发过的连接凭空造卡。
         if (card.status !== 'open' && known === null) continue
         claimed = true
         try {
@@ -484,8 +400,7 @@ export const feishuChannel: ChannelPlugin = {
         }
       }
       if (!delivered) {
-        // 没有一条连接该动这张卡：照旧 ack 送达（in-app 投影已经能看到它），但不落消息。
-        // 发过却全失败的不 ack —— 宿主按重投曲线再来。
+        // 没有需要动的连接仍 ack；实际发送失败则不 ack，让宿主重投。
         if (!claimed) await ctx.delivered(card.id, card.version, NO_MESSAGE_REFS)
         return
       }
@@ -496,12 +411,7 @@ export const feishuChannel: ChannelPlugin = {
       }
     }
 
-    /**
-     * 点击：只回报答案，卡片长什么样交给宿主送回来的卡片状态。
-     *
-     * 校验「点的是这条连接当前版本的那条消息」由通道自己做（聚合 ref 没法逐连接比对）：
-     * 卡片后来更新过版本时，旧消息上的点击不计入（答案必须配当前这一版问题）。
-     */
+    /** 旧消息上的点击不计入：答案必须配当前版本；渲染只跟宿主返回的卡片状态。 */
     const answer = async (
       runtime: ConnectionRuntime,
       event: Record<string, unknown>,
@@ -533,19 +443,13 @@ export const feishuChannel: ChannelPlugin = {
             : `飞书点击未计入（连接 ${conn.id}，卡片 ${clicked.cardId} 已是 ${outcome.status}）`,
         )
       } catch (error) {
-        // 宿主回调抛错（不该发生，但通道不能因此变成一条未处理的 rejection）
         ctx.sdk.log(`飞书点击未计入（连接 ${conn.id}，卡片 ${clicked.cardId}）：${errMsg(error)}`)
       }
     }
 
     let disposed = false
 
-    /**
-     * 监听进程退出：等固定间隔再起一个（长连接断了不该让通道永久哑掉）。
-     *
-     * 「停用之后不再重连」由监听器自己的 stopped 守卫保证（stop 之后它不再回报退出），
-     * 这里不重复判一次——重复守卫是第二位真相源，只会让「谁负责不重连」变得含糊。
-     */
+    /** 长连接退出后延迟重启；是否停用由监听器的 stopped 守卫统一决定，这里不重复判断。 */
     const restartLater = (runtime: ConnectionRuntime, reason: string): void => {
       if (disposed) return
       const stream = runtime.stream
@@ -570,10 +474,7 @@ export const feishuChannel: ChannelPlugin = {
       )
     }
 
-    /**
-     * 只推需要拍板的卡：`notice`（只知会）与老的无选项信息卡一张都不发——IM 里没有「通知栏」
-     * 可落，工作台里已经能看到它。每种状态都照样 ack：投递语义是「已送达至少一个通道」。
-     */
+    /** 只推需要拍板的卡；其余卡在工作台可见，仍照样 ack 送达。 */
     const off = ctx.onCard((card, ref, context) => {
       if (!needsAnswer(card)) {
         void ctx.delivered(card.id, card.version, NO_MESSAGE_REFS)

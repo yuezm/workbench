@@ -15,7 +15,6 @@ import type { Access } from './entities'
 /** 来源种类：只影响缺省值推导，内核不认具体产品名。 */
 export type SourceKey = 'manual' | 'app' | 'webhook' | 'feishu' | 'github'
 
-/** 事件发起者：人、机器人、系统（手工任务 / app 事件 / 执行器派生）。 */
 export const IDENTITY_KINDS = ['human', 'bot', 'system'] as const
 export type IdentityKind = (typeof IDENTITY_KINDS)[number]
 
@@ -27,7 +26,6 @@ export interface EventIdentity {
   addressed: boolean
 }
 
-/** 准入强度：明确请求 vs 推断候选。 */
 export type Strength = 'explicit' | 'inferred'
 
 /** 强度依据：谁因为什么被准入。 */
@@ -37,7 +35,6 @@ export type AdmissionBasis = 'addressed' | 'followup' | 'table' | 'bot' | 'manua
 export const ACCEPT_MODES = ['off', 'observe', 'auto'] as const
 export type AcceptMode = (typeof ACCEPT_MODES)[number]
 
-/** 准入表单元格：明确请求 / 推断候选 / 忽略。 */
 export const ADMISSION_CELLS = ['explicit', 'inferred', 'ignore'] as const
 export type AdmissionCell = (typeof ADMISSION_CELLS)[number]
 
@@ -52,15 +49,10 @@ export const ADMISSION_REASONS = [
 export type AdmissionReason = (typeof ADMISSION_REASONS)[number]
 
 export interface AdmissionTable {
-  /** 名单内、点名：缺省 explicit */
   listedAddressed: AdmissionCell
-  /** 名单内、未点名：缺省 inferred；仅 `receiveAll` 作用域生效 */
   listedUnaddressed: AdmissionCell
-  /** 名单外、点名：缺省 ignore */
   unlistedAddressed: AdmissionCell
-  /** 名单外、未点名：缺省 ignore */
   unlistedUnaddressed: AdmissionCell
-  /** 机器人（另需在 `bots` 名单）：缺省 inferred */
   botAddressed: AdmissionCell
 }
 
@@ -81,9 +73,7 @@ export interface Authority {
   sources: SourcePolicy[]
   /** 研判用的智能体；null = 不做语义研判（A3） */
   assessorAgentId: string | null
-  /** 单批候选上限 */
   assessBatch: number
-  /** 攒批窗口，毫秒 */
   assessWindowMs: number
 }
 
@@ -118,7 +108,7 @@ export const isAdmissionCell = (value: unknown): value is AdmissionCell =>
 export const isIdentityKind = (value: unknown): value is IdentityKind =>
   typeof value === 'string' && (IDENTITY_KINDS as readonly string[]).includes(value)
 
-/** 兼容值：规则集没有 `authority` 块时使用（今日行为）。每次返回独立副本。 */
+/** 规则集缺少 `authority` 块时的兼容值。 */
 export function compatAuthority(): Authority {
   return {
     mode: 'auto',
@@ -129,7 +119,6 @@ export function compatAuthority(): Authority {
   }
 }
 
-/** 名单归一：去空白、去空项、去重、单条截到 `identityId`、总数截到 `identitiesPerSource`。 */
 function normalizeNames(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const seen = new Set<string>()
@@ -159,9 +148,6 @@ export function normalizeAdmissionTable(value: unknown): AdmissionTable {
   }
 }
 
-/**
- * 单条来源策略归一：没有 `id` 就不是一条策略（返回 `null` 由调用方丢弃）。
- */
 export function normalizeSourcePolicy(value: unknown): SourcePolicy | null {
   if (typeof value !== 'object' || value === null) return null
   const raw = value as Record<string, unknown>
@@ -177,10 +163,7 @@ export function normalizeSourcePolicy(value: unknown): SourcePolicy | null {
   }
 }
 
-/**
- * 整块准入配置归一：非法值回落到兼容值，来源按 id 去重（先到先得）并截到上限。
- * 实时写入与投影重建共用这一个函数，避免两条路径对同一份历史得出不同结论。
- */
+/** 实时写入与投影重建共用此归一，避免两条路径对同一份历史得出不同结论。 */
 export function normalizeAuthority(value: unknown): Authority {
   if (typeof value !== 'object' || value === null) return compatAuthority()
   const raw = value as Record<string, unknown>
@@ -222,18 +205,11 @@ function windowOf(value: unknown): number {
   return value
 }
 
-// ---------- 授权（A2） ----------
-
 /** 授权撤销的三种原因：人叫停 / 恢复前重校验失败 / 换版后依据不再成立。 */
 export const MANDATE_REVOKED_REASONS = ['stop', 'revalidate', 'policy'] as const
 export type MandateRevokedReason = (typeof MANDATE_REVOKED_REASONS)[number]
 
-/**
- * 一次授权的范围：任务能做什么、花多少、到什么时候。
- *
- * `access` 是运行期权限的**上限**：`run.access = min(agent.permissionMode, scope.access)`，
- * 也就是说授权只会收紧、不会放宽（`permissionMode` 才是配置侧的原意）。
- */
+/** `access` 是运行期权限上限：只能收紧、不能放宽。 */
 export interface MandateScope {
   workflowId: string
   stageId: string | null
@@ -247,16 +223,10 @@ export interface MandateScope {
   expiresAt: string | null
 }
 
-/** 谁授的：来源里的某个人 / 某个机器人，或本机手工创建。 */
 export type MandateBy =
   { kind: 'identity'; source: string; identity: EventIdentity } | { kind: 'manual'; via: 'ui' }
 
-/**
- * 一张授权（A2）：任务凭它执行。
- *
- * 生命周期只有三种改变：授予（accept）、人叫停、重校验失败（含换版后依据不再成立）。
- * 任务完成**不撤销**授权——历史要能回答「当时凭什么」，`legacy` 标出 A2 之前的存量任务。
- */
+/** 任务完成不撤销授权；`revokedAt` 只记录叫停或重校验失败。 */
 export interface Mandate {
   id: string
   taskId: string
@@ -270,13 +240,10 @@ export interface Mandate {
   grantedAt: string
   revokedAt: string | null
   revokedReason: MandateRevokedReason | null
-  /** 存量任务（A2 之前创建）：不补发授权，只读展示 */
+  /** 存量任务不补发授权，只读展示。 */
   legacy: boolean
 }
 
-// ---------- 研判（A3） ----------
-
-/** 对一条启用规则的判定：命中与否，命中必须带证据。 */
 export interface AssessVerdict {
   ruleId: string
   match: boolean
@@ -284,12 +251,7 @@ export interface AssessVerdict {
   evidence: string | null
 }
 
-/**
- * 一次研判的结论（A3）。
- *
- * `decision` 是**折算后**的结论（覆盖齐、证据足、至少一条命中才算 accept）；
- * `wouldAccept` 记录 `observe` 模式下「本来会接」——自动接单数为 0 的复盘依据。
- */
+/** `decision` 是折算后的结论；`wouldAccept` 记录 `observe` 模式下本来会接的结果。 */
 export interface Assessment {
   id: string
   eventId: string

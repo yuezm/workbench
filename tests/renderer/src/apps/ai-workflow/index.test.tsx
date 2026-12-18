@@ -4,12 +4,6 @@ import { aiWorkflowApp } from '@workbench/client-app-ai-workflow'
 import { AiWorkflowPage } from '@workbench/client-app-ai-workflow/AiWorkflowPage'
 import { installFakeKernel, stopFakeKernel } from '../../../shell/fake-kernel'
 
-/**
- * ai-workflow 的注册入口（`src/index.tsx`）：shell 的 `registry.ts` 靠它把 app 挂进工作台。
- *
- * 这里只守注册契约——id 必须与目录 / 路由一致、名称与图标给得出、component 指向真组件且能渲染一次；
- * 业务行为在各组件自己的用例里。
- */
 describe('ai-workflow 注册入口（index.tsx）', () => {
   beforeEach(() => {
     installFakeKernel()

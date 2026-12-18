@@ -1,13 +1,4 @@
-/**
- * 闸门闭环 E2E：**真实子进程执行 + 闸门判定**。
- *
- * 工作流：`干活`（agent 阶段，兼作闸门）→ `收尾`（none 阶段）。
- * 假智能体在输出末尾带回执块（```json 围栏），给出 `verdict=pass` 与一条退出码 0 的证据；
- * 内核据此判闸门通过，把任务送到「通过时进入」的阶段。
- *
- * 覆盖的是「建任务 → 领取 → 真实 spawn → 回执块解析 → 闸门判定 → 阶段流转 → 任务落新阶段」
- * 这条链路——M11 闸门最核心的一段，此前只有单测覆盖，没有走过真实执行链。
- */
+/** 真实执行器回执块驱动闸门判定并推进阶段，覆盖完整执行链路。 */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
@@ -85,7 +76,6 @@ test('闸门闭环：真实执行带回执块判定 → 任务通过闸门进入
 
   const state = readAgentState(seeded.dbPath)
   const task = state.tasks[0]
-  // M53：完成与否看阶段语义；这条任务走到「收尾」还不是终态，也没被归档
   expect(task.archivedAt).toBeNull()
   // 一次通过：预算没消耗，也没有「闸门放行」的降级标签
   expect(task.gateFailsByStage).toEqual({})

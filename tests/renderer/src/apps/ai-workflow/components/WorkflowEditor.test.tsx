@@ -82,22 +82,13 @@ interface StageSpec {
   onChildrenSettled?: OnChildrenSettled | null
   spawnPolicy?: SpawnPolicy | null
   instructions?: string
-  /** 验收条目（M34：只有闸门阶段能带；非闸门阶段带上内核会拒收） */
   acceptance?: readonly string[]
   /** 判定者（非空 = 判定阶段，出口只有通过 / 未通过 / 出错三行） */
   judge?: { maxFails: number | null }
-  /** M40 脚本配置（entryMode='script' 时配上，与 agentId 互斥） */
   script?: StageScript
-  /** M26 单轮超时（毫秒；缺省 = 用全局缺省） */
   runTimeoutMs?: number | null
 }
 
-/**
- * 造一条既有工作流：`specs` 就是视图里的阶段顺序（内置阶段也写进来）。
- *
- * 默认交给智能体 + 绑定 `ag1`（与旧夹具一致）；内置阶段自己显式给 `entryMode: 'none'`。
- * id 按顺序给 `s0…sN`，因此出口目标用名字写、断言时再按下标核对。
- */
 function workflowOf(specs: StageSpec[]): WorkflowWithStages {
   const ids = specs.map((_, index) => `s${index}`)
   const idByName = new Map(specs.map((spec, index) => [spec.name, ids[index]]))
@@ -137,7 +128,6 @@ function workflowOf(specs: StageSpec[]): WorkflowWithStages {
       acceptance: spec.acceptance ?? [],
       runTimeoutMs: spec.runTimeoutMs ?? null,
       notifyOnPark: false,
-      // M58：投影行恒有最低档位（缺省 quick）
       minTier: 'quick',
       script: spec.script ?? null,
     })),
@@ -438,7 +428,6 @@ describe('WorkflowEditor', () => {
     })
   })
 
-  // M50：派单的话题策略——缺省沿用来源话题，可显式新开
   it('派单行的话题下拉：缺省「沿用来源话题」，改成「新开话题」后回传 thread=new', async () => {
     const other: WorkflowWithStages = {
       id: 'w2',
@@ -562,7 +551,6 @@ describe('WorkflowEditor', () => {
     await user.keyboard('{Escape}')
 
     // 删除这一行 → 整行消失；再加一行 → 触发条件回到本阶段的默认（跑完时）、
-    // 目标阶段落到目标流程第一个会派活的阶段（M53：不再默认落「待办」等人拖）
     await user.click(screen.getByRole('button', { name: '阶段1删除派单1' }))
     expect(screen.queryByRole('combobox', { name: '阶段1派单1目标工作流' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '阶段1新增派单' }))
@@ -1041,14 +1029,11 @@ describe('WorkflowEditor', () => {
       onChildrenSettled: null,
       spawnPolicy: null,
       instructions: '按方案实现',
-      // M20：不展示验收的类型保存时归一为空
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
-      // M58：归一后的最低档位（缺省 quick）
       minTier: 'quick',
       judge: null,
-      // M40：不展示脚本的类型保存时归一为空
       script: null,
     })
   }, 30_000)
@@ -1106,14 +1091,11 @@ describe('WorkflowEditor', () => {
       spawnPolicy: null,
       // 提示词资料段没有副作用，原文保留，切回智能体还能用
       instructions: '按方案实现',
-      // M20：不展示验收的类型保存时归一为空
       acceptance: [],
       runTimeoutMs: null,
       notifyOnPark: false,
-      // M58：归一后的最低档位（缺省 quick）
       minTier: 'quick',
       judge: null,
-      // M40：不展示脚本的类型保存时归一为空
       script: null,
     })
   }, 30_000)
@@ -1317,7 +1299,6 @@ describe('WorkflowEditor', () => {
   })
 
   it('编辑老数据：视图里没有内置阶段时隐式补出，保存带上 builtin 键', async () => {
-    // M18 之前的存量：两个阶段，既没有内置键也没有四件套
     const existing = workflowOf([{ name: '方案' }, { name: '实现' }])
     kernel.setView('agents.all', undefined, [])
     kernel.setView('workflows.all', undefined, [existing])
@@ -1437,7 +1418,6 @@ describe('WorkflowEditor 校验与失败反馈', () => {
           acceptance: [],
           runTimeoutMs: null,
           notifyOnPark: false,
-          // M58：归一后的最低档位（缺省 quick）
           minTier: 'quick',
           judge: null,
         },
@@ -1471,7 +1451,6 @@ describe('WorkflowEditor 校验与失败反馈', () => {
           acceptance: [],
           runTimeoutMs: null,
           notifyOnPark: false,
-          // M58：归一后的最低档位（缺省 quick）
           minTier: 'quick',
           judge: null,
         },
@@ -1770,7 +1749,6 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
 
   it('执行阶段不渲染验收输入框：判据只属于闸门（M34）', async () => {
     const existing = workflowWith([
-      // M34 迁移前的脏数据：执行阶段上还挂着验收条目
       { name: '执行', acceptance: ['pnpm check 退出码 0'] },
       { name: '收尾' },
     ])
@@ -2043,7 +2021,6 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     expect(screen.queryByLabelText('阶段2脚本命令')).toBeNull()
     expect(screen.getByText(/命令：pnpm/)).toBeInTheDocument()
 
-    // M42：步骤列表——一步一条证据，标签可填可不填
     await user.type(screen.getByLabelText('阶段2步骤1标签'), '门禁')
     await user.type(screen.getByLabelText('阶段2步骤1参数'), 'check{Enter}--reporter=dot')
     await user.type(screen.getByLabelText('阶段2脚本工作目录'), 'C:/repo')
@@ -2100,7 +2077,6 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     expect(saved.script).toBeNull()
   })
 
-  /** 一条脚本配置：连接取给定运行时，默认一步（M42） */
   const stageScript = (
     runtimeId: string,
     steps: StageScript['steps'] = [{ label: '门禁', args: ['check'] }],
@@ -2285,7 +2261,6 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
-    // M53：新派单默认落到目标流程第一个会派活的阶段（这里是「收尾」，s1）
     expect(savedStage(onSave.mock.calls[0][0] as WorkflowInput, '自测').handoffs).toEqual([
       { on: 'manual', workflowId: 'w2', stageId: 's1' },
     ])
@@ -2344,7 +2319,6 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     const saved = savedStage(onSave.mock.calls[0][0] as WorkflowInput, '阶段1')
     expect(saved.entryMode).toBe('script')
-    // 提交的脚本里没有命令键：命令只在运行时的连接上（M42：一步空参数）
     expect(saved.script).toEqual({
       runtimeId: 'rt-npm',
       steps: [{ label: '', args: [] }],

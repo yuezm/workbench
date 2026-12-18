@@ -36,10 +36,6 @@ import {
   tableDdl,
 } from '@workbench/host-store/schema'
 
-/**
- * M1/v2 旧库的 `runtimes` DDL 原样：协议族列 + CHECK（M3 换成 `executor_key` + `args_template`）。
- * 用来造真实旧库，验证 open 阶段的一次性物理升级。
- */
 const LEGACY_RUNTIMES_DDL = `
 CREATE TABLE runtimes (
   id TEXT PRIMARY KEY,
@@ -58,10 +54,6 @@ CREATE TABLE runtimes (
   created_at TEXT NOT NULL
 );`
 
-/**
- * M1/v2 旧库的 `runs` DDL 原样：没有 M2 调度列、`task_id` NOT NULL、status 五值。
- * 用来造一个真实旧库，验证 open 阶段的一次性物理升级。
- */
 const LEGACY_RUNS_DDL = `
 CREATE TABLE runs (
   id TEXT PRIMARY KEY,
@@ -89,7 +81,6 @@ const LEGACY_RUNS_DDL_NO_CHECK = LEGACY_RUNS_DDL.replace(
   '  status TEXT NOT NULL,',
 )
 
-/** M1/v2 旧库的 `tasks` DDL 原样：M6 之前的 8 列（无 origin / rule_id / external_ref / labels_json）。 */
 const LEGACY_TASKS_DDL = `
 CREATE TABLE tasks (
   id TEXT PRIMARY KEY,
@@ -106,10 +97,6 @@ const SEED_AT = '2026-01-01T00:00:00.000Z'
 const LEGACY_RUN_COUNT = 15
 const LEGACY_EVENT_COUNT = 30
 
-/**
- * 造一个 M1 结构的文件库：实体五表 + 旧 `runs` + `run_events`，灌 15 条 run / 30 条事件。
- * `runs` DDL 可替换（失败回滚用例用无 CHECK 版本）。
- */
 function seedLegacyDatabase(file: string, runsDdl = LEGACY_RUNS_DDL): void {
   const seeded = new DatabaseSync(file)
   try {
@@ -240,7 +227,6 @@ describe('openDatabase', () => {
       'workflow_stages',
       'workflows',
     ])
-    // commands 是命令幂等表（M5）：与 process_registry 一样是宿主私有非投影表，不进投影白名单
     expect(PROJECTION_TABLES).not.toContain('commands')
     expect(userVersion(db)).toBe(SCHEMA_VERSION)
   })
@@ -288,7 +274,6 @@ describe('openDatabase', () => {
     const seeded = new DatabaseSync(file)
     try {
       seeded.exec(SCHEMA_SQL)
-      // 造一张 M11 形状的旧表：把新列删掉、把旧列加回去
       seeded.exec('ALTER TABLE workflow_stages DROP COLUMN exits_json')
       seeded.exec('ALTER TABLE workflow_stages DROP COLUMN judge_json')
       seeded.exec('ALTER TABLE workflow_stages DROP COLUMN handoffs_json')
@@ -305,7 +290,6 @@ describe('openDatabase', () => {
            VALUES (?, ?, ?, 0, 'none', NULL, 3, ?)`,
         )
         .run('st-1', 'wf-1', '旧阶段', '2026-01-01T00:00:00.000Z')
-      // M34：非闸门阶段上残留的验收条目在升级时作废（judge 为 null 的那一行）
       seeded
         .prepare(
           `INSERT INTO workflow_stages
@@ -336,7 +320,6 @@ describe('openDatabase', () => {
         .prepare('SELECT name, exits_json, judge_json FROM workflow_stages')
         .get() as { name: string; exits_json: string; judge_json: string }
       expect(row).toEqual({ name: '旧阶段', exits_json: '{}', judge_json: '{"maxFails":3}' })
-      // M34：执行阶段（judge=null）的验收条目被清空，闸门阶段的保留
       const acceptance = local
         .prepare('SELECT id, acceptance_json FROM workflow_stages ORDER BY position')
         .all() as unknown as Array<{ id: string; acceptance_json: string }>
@@ -377,7 +360,6 @@ describe('openDatabase', () => {
            VALUES (?, ?, ?, ?, ?)`,
         )
         .run('cv-1', '旧对话', 'ag-1', SEED_AT, SEED_AT)
-      // 回到 M9 之前的表结构（数据行保留）
       seeded.exec('ALTER TABLE workflow_stages DROP COLUMN instructions')
       seeded.exec('ALTER TABLE conversations DROP COLUMN archived_at')
       expect(columnNames(seeded, 'workflow_stages').has('instructions')).toBe(false)
@@ -421,7 +403,6 @@ describe('openDatabase', () => {
            VALUES (?, ?, ?, ?, ?)`,
         )
         .run('cv-1', '旧对话', 'ag-1', SEED_AT, SEED_AT)
-      // 回到 M11 之前的表结构（数据行保留）
       seeded.exec('ALTER TABLE conversations DROP COLUMN project_id')
       expect(columnNames(seeded, 'conversations').has('project_id')).toBe(false)
     } finally {
@@ -459,7 +440,6 @@ describe('openDatabase', () => {
            VALUES (?, ?, ?, ?, ?)`,
         )
         .run('cv-1', '旧对话', 'ag-1', SEED_AT, SEED_AT)
-      // 回到 M47 之前的表结构（数据行保留）
       seeded.exec('ALTER TABLE conversations DROP COLUMN thread_id')
       expect(columnNames(seeded, 'conversations').has('thread_id')).toBe(false)
     } finally {
@@ -499,7 +479,6 @@ describe('openDatabase', () => {
     const seeded = new DatabaseSync(file)
     try {
       seeded.exec(SCHEMA_SQL)
-      // 卡片挂在 run 上：先建运行，再回到 M12 之前的表结构（数据行保留）
       seeded.prepare(`PRAGMA foreign_keys = OFF`).get()
       seeded
         .prepare(
@@ -551,7 +530,6 @@ describe('openDatabase', () => {
       seeded
         .prepare(`INSERT INTO agents (id, name, runtime_id, created_at) VALUES (?, ?, ?, ?)`)
         .run('ag-1', '助手', 'rt-1', SEED_AT)
-      // 回到 M27 之前的 agents 结构（数据行保留）：六列由 open 阶段按默认值补齐
       for (const column of AGENTS_M27_ADDED_COLUMNS) {
         seeded.exec(`ALTER TABLE agents DROP COLUMN ${column}`)
       }
@@ -567,7 +545,6 @@ describe('openDatabase', () => {
       for (const column of AGENTS_M27_ADDED_COLUMNS) {
         expect(columns, column).toContain(column)
       }
-      // M59：并发上限没有列，老库残留的 max_concurrent 重建后不再出现
       expect(columns.has('max_concurrent')).toBe(false)
       // 补列已齐：再次调用是 no-op
       expect(upgradeLegacyAgents(local)).toBe(false)
@@ -588,7 +565,6 @@ describe('openDatabase', () => {
         workdir: null,
         env_json: '{}',
       })
-      // M27：运行时表不再携带执行配置列（新建库按新 DDL 建表，旧库残留列不再被读写）
       expect(columnNames(local, 'runtimes').has('max_concurrent')).toBe(false)
     } finally {
       local.close()
@@ -605,7 +581,6 @@ describe('openDatabase', () => {
       seeded
         .prepare(`INSERT INTO workflows (id, name, created_at) VALUES (?, ?, ?)`)
         .run('wf-1', '旧流程', SEED_AT)
-      // 回到 M58 之前的 workflows 结构（数据行保留）：默认档位由 open 阶段补齐
       for (const column of WORKFLOWS_M58_ADDED_COLUMNS) {
         seeded.exec(`ALTER TABLE workflows DROP COLUMN ${column}`)
       }
@@ -858,7 +833,6 @@ const columnShape = (connection: DatabaseSync, table: string): string[] =>
     >
   ).map((row) => [row.name, row.type, row.notnull, row.dflt_value, row.pk].map(String).join('|'))
 
-/** 造一个 M6 之前的文件库：旧 `tasks`（8 列）+ 它引用的 workflows / workflow_stages。 */
 function seedLegacyTasksDatabase(file: string): void {
   const seeded = new DatabaseSync(file)
   try {
@@ -925,7 +899,6 @@ describe('openDatabase：旧库 runs 结构升级（M2 一次性物理迁移）'
       expect(
         db.prepare(`SELECT ${LEGACY_RUN_BUSINESS_COLUMNS} FROM runs ORDER BY id`).all(),
       ).toEqual(businessBefore)
-      // M2 新列按迁移口径补默认值
       const defaults = db
         .prepare(
           `SELECT purpose, conversation_id, rule_id, rules_version, executor_key, thread_id, cwd,
@@ -1111,7 +1084,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
       const before = new DatabaseSync(file)
       try {
         expect(needsTasksUpgrade(before)).toBe(true)
-        // M7：缺交接两列 → 走物理重建（`origin` 的 CHECK 也要扩成含 handoff）
         expect(needsTasksRebuild(before)).toBe(true)
         for (const column of [
           ...TASKS_M6_ADDED_COLUMNS,
@@ -1137,7 +1109,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
           expect(columns, column).toContain(column)
         }
 
-        // 旧业务列逐列保留（M53：`status` 列已被 `archived_at` 取代，值 NULL = 仍在追踪）
         expect(
           db
             .prepare(
@@ -1237,7 +1208,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
     const file = path.join(root, 'ai-workflow.db')
     try {
       seedLegacyTasksDatabase(file)
-      // 模拟 M6 已升级过的库：来源四列已存在、线程两列缺失。
       const raw = new DatabaseSync(file)
       try {
         raw.exec("ALTER TABLE tasks ADD COLUMN origin TEXT NOT NULL DEFAULT 'manual'")
@@ -1273,7 +1243,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
           thread_id: null,
           parent_task_id: null,
         })
-        // 重建后列结构与新建库 DDL 逐列一致（M6.5 线程两列与 M7 交接两列都在）
         const fresh = new DatabaseSync(':memory:')
         try {
           fresh.exec(SCHEMA_SQL)
@@ -1337,8 +1306,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
     const root = mkdtempSync(path.join(tmpdir(), 'hostdb-tasks-rollback-'))
     const file = path.join(root, 'ai-workflow.db')
     try {
-      // 异常状态：结构已是 M53 口径（没有 `status` / `stage_fails` 这些已废弃列，所以
-      // `needsTasksRebuild` 为 false，走 ALTER 补列路径），但 M6 的来源四列缺；同时造一个
       // 大小写同名残留列 `LABELS_JSON`。SQLite 列名大小写不敏感，补 `labels_json` 时会撞
       // duplicate column，用来验证「后一条 ALTER 失败 → 前面已成功的补列一起回滚」。
       const seeded = new DatabaseSync(file)
@@ -1412,7 +1379,6 @@ describe('openDatabase：旧库 tasks 结构升级（M6 / M6.5 / M7 一次性物
           // current_stage_id 留空：阶段行是弱引用，省掉一层外键准备
           .run('tk-1', '旧任务', '', 'wf-1', null, null, SEED_AT, SEED_AT)
         seeded.exec('UPDATE tasks SET stage_fails = 3')
-        // 表里还有 stage_fails：M34 需要重建一次把它物理删掉
         expect(needsTasksRebuild(seeded)).toBe(true)
       } finally {
         seeded.close()
@@ -1503,10 +1469,6 @@ describe('openDatabase：旧库升级遇外键已关（foreignKeys=false）', ()
   })
 })
 
-/**
- * 卡片 CHECK 重建（M55）、准入列补列（A1）、阶段旧值现算（M34）——这三处都是
- * 「老库结构与新版本不同」的一次性动作，只有造出对应的老结构才走得到。
- */
 describe('openDatabase：一次性升级的边角（cards / rule_sets / stages 旧值）', () => {
   it('needsCardsRebuild：没有 cards 表时判 false（读不到建表 SQL 不等于要重建）', () => {
     const db = new DatabaseSync(':memory:')
@@ -1542,7 +1504,6 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
   it('rebuildLegacyCards：kind 的 CHECK 不含 stall → 重建后放行 stall，外键保持关闭', () => {
     const db = new DatabaseSync(':memory:')
     try {
-      // M12 口径的旧表：kind 只认 ask / notice（M55 才加 stall）
       db.exec(`
         CREATE TABLE cards (
           id TEXT PRIMARY KEY,
@@ -1590,7 +1551,6 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
   it('M57：run_id 仍带 NOT NULL → 重建后放行 NULL，老行原样搬过去', () => {
     const db = new DatabaseSync(':memory:')
     try {
-      // M55 口径的旧表：kind 已放行 stall，但 run_id 还是 NOT NULL（M57 前的形状）
       db.exec(`
         CREATE TABLE cards (
           id TEXT PRIMARY KEY,
@@ -1620,7 +1580,6 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
         run_id: 'r-1',
         kind: 'stall',
       })
-      // 不挂 run 的停机卡现在能落库——M57 的全部目的（老表会 NOT NULL 报错）
       db.prepare(
         `INSERT INTO cards (id, run_id, task_id, title, kind, status, delivery, created_at, updated_at)
          VALUES (?, NULL, ?, ?, 'stall', 'open', 'pending', ?, ?)`,
@@ -1663,7 +1622,6 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
     try {
       db.exec(tableDdl.workflows())
       db.exec(tableDdl.stages())
-      // 回到 M11 形状：出口 / 判定者 / 派单三列物理删掉，四组旧去向列加回来
       db.exec('ALTER TABLE workflow_stages DROP COLUMN exits_json')
       db.exec('ALTER TABLE workflow_stages DROP COLUMN judge_json')
       db.exec('ALTER TABLE workflow_stages DROP COLUMN handoffs_json')

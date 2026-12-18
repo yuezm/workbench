@@ -2,11 +2,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fakeNet, fakeSdk } from '../../plugins/support/fake-sdk'
 
-/**
- * 假能力面（tests/plugins/support/fake-sdk）的契约自检：默认 `net` 必须与宿主缺省兜底
- * 同一文案（`capability_unavailable: net`），避免来源/通道测试把「宿主没有网络原件」
- * 误当成可用能力；`fakeNet` 只覆盖显式注入的项。
- */
+/** 默认 net 缺省文案须与宿主一致，避免把能力不可用误当可用。 */
 
 describe('fakeSdk 缺省 net', () => {
   it('fetch / listen 以 capability_unavailable 失败，verifyHmacSha256 抛同一错误', async () => {

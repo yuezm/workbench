@@ -1,34 +1,11 @@
 #!/usr/bin/env node
-/**
- * 包边界守卫（apps + packages 拆分方案的机器化部分）。
- *
- * 拆分后「依赖方向」不再靠 eslint 里逐个 glob 记住，而是两条可判定的事实：
- *
- * 1. **manifest 边**：`packages/*\/<pkg>/package.json` 里声明的 `@workbench/*` 依赖，
- *    必须落在 ALLOWED 表允许的方向上；`apps/server` / `bundle/base` 的**传递闭包**
- *    不得含任何 `client/*`（服务端是产品本体，Web 只是可选的层）。
- * 2. **源码边**：包内 `src/**` 的相对 import 解析后必须仍在包目录内。跨包只能写包名，
- *    否则 `git mv` 之后照样能从 host 直接摸到 plugins 实现，manifest 声明的边界就成了装饰。
- *
- * 没有包目录时（拆分前的单包状态）脚本输出 0 个包并以 0 退出，可以先接进门禁。
- *
- * 用法：
- *   node scripts/check-packages.mjs           # 人读清单 + 违规以非 0 退出
- *   node scripts/check-packages.mjs --json    # 机器读
- */
+/** 校验 manifest 依赖方向与相对 import 不越包界，保证服务端不依赖 Web。 */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 
 const ROOT = resolve(import.meta.dirname, '..')
 const SCOPE = '@workbench/'
 
-/**
- * 允许的依赖方向（from → 允许的 to 域/包）。
- *
- * - 键可以是域（`core`）或精确包（`core/protocol`）；先查精确包，再落域。
- * - `compiler/runtime` 的实话：client 只能用 `core/protocol` 的类型，不能碰 kernel。
- * - 服务端侧（api/host/app:server/bundle）在 ALLOWED 里**不给 client**：Web 层永远是可插拔的。
- */
 const ALLOWED = {
   core: ['core', 'util'],
   'core/kernel': ['core/protocol', 'core/kernel', 'util'],
@@ -54,7 +31,6 @@ const HEADLESS_SURFACES = ['app:server', 'bundle/base']
 
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
 
-/** 收集仓库里的包：apps/<name>、packages/<domain>/<name>。 */
 function listPackages() {
   const found = []
   const push = (dir) => {
@@ -94,7 +70,6 @@ function listPackages() {
   return found
 }
 
-/** manifest 里指向本仓库其它包的依赖（`@workbench/*`）。 */
 function workspaceDeps(manifest) {
   const out = new Set()
   for (const field of ['dependencies', 'peerDependencies', 'devDependencies']) {
@@ -105,7 +80,6 @@ function workspaceDeps(manifest) {
   return [...out]
 }
 
-/** 域级 key；带 `/` 的是精确包，`app:` 前缀的是应用入口。 */
 const DOMAINS = new Set([
   'core',
   'sdk',
@@ -121,12 +95,7 @@ const DOMAINS = new Set([
 
 const domainOf = (key) => (key.startsWith('app:') ? key : key.split('/')[0])
 
-/**
- * from 允许哪些 to：精确包 key 优先，其次域 key。
- *
- * 表里带 `/` 或 `app:` 的条目按精确包匹配，其余按域匹配——`plugins/registry`
- * 这种「只准摸注册表」的收窄规则才能表达出来。
- */
+/** 精确包 key 优先于域 key，才能表达 plugins/registry 这类收窄规则。 */
 function allows(fromKey, toKey) {
   const table = ALLOWED[fromKey] ?? ALLOWED[domainOf(fromKey)]
   if (!table) return false
@@ -141,7 +110,6 @@ function allows(fromKey, toKey) {
   )
 }
 
-/** 源码里所有相对 import 的说明符。 */
 function relativeImports(file) {
   const text = readFileSync(file, 'utf8')
   const specs = []
@@ -209,7 +177,6 @@ function main() {
     }
   }
 
-  /** 传递闭包（只跟仓库内包的 manifest 边）。 */
   const closure = (startName) => {
     const seen = new Set()
     const queue = [startName]

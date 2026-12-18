@@ -176,7 +176,6 @@ describe('kernel/workflow/builtin-stages builtinStageInput', () => {
       instructions: '',
       acceptance: [],
       judge: null,
-      // M58：内置阶段不参与档位过滤，恒为 `quick`
       minTier: 'quick',
     })
   })

@@ -50,8 +50,6 @@ import { cardOf, channelHarness, type AnswerCall, type ChannelHarness } from './
 
 const inst = (overrides: Partial<Card> = {}): Card => cardOf(overrides)
 
-// ---------------------------------------------------------------- 假 CLI 进程
-
 type Listener = (chunk: unknown) => void
 
 /** 一次 CLI 调用的脚本化结果：`hang` 表示永不结束（超时/长连接用例）。 */
@@ -197,15 +195,12 @@ function larkOf(cli: FakeCli, timeoutMs?: number): Lark {
 
 const okBody = (data: Record<string, unknown>): string => JSON.stringify({ ok: true, data })
 
-// ---------------------------------------------------------------- 配置与渲染
-
 describe('飞书通道 manifest 与注册', () => {
   it('manifest：id/kind/capabilities 符合通道契约（只声明 spawn）', () => {
     expect(feishuManifest.id).toBe('feishu')
     expect(feishuManifest.kind).toBe('channel')
     expect(feishuManifest.name).toBe('飞书')
     expect(feishuManifest.capabilities).toEqual(['spawn'])
-    // M46：标量表单整体撤掉——发到哪 / 谁能拍板都属于「一条连接」，
     // 由设置页的「飞书连接」面板独占（两边写同一个键会互相覆盖，留着只会让人以为填了也生效）。
     expect(feishuManifest.config ?? []).toEqual([])
     expect(channelById('feishu').plugin.start).toBeTypeOf('function')
@@ -404,8 +399,6 @@ describe('飞书通道：卡片渲染', () => {
   })
 })
 
-// ---------------------------------------------------------------- 点击解析
-
 describe('飞书通道：卡片点击解析', () => {
   const event = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
     action_tag: 'button',
@@ -459,8 +452,6 @@ describe('飞书通道：卡片点击解析', () => {
     expect(readClick(event({ operator_id: '   ' }))).toBeNull()
   })
 })
-
-// ---------------------------------------------------------------- lark-cli 适配
 
 describe('飞书通道：lark-cli 适配', () => {
   it('ownerOf：identities.user.openId 在顶层或 data 里都认，缺则 null', () => {
@@ -702,9 +693,6 @@ describe('飞书通道：lark-cli 适配', () => {
   })
 })
 
-// ---------------------------------------------------------------- start 编排
-
-/** 通道回报的聚合引用（M45：`{"<连接>": "<message_id>"}`） */
 const refsOf = (pairs: Record<string, string>): string => JSON.stringify(pairs)
 
 interface Started {
@@ -1005,11 +993,9 @@ describe('飞书通道：点击答复', () => {
     cli.children[0].emitStdout(clickEvent())
     await flushDeliver()
 
-    // M45：多连接时聚合 ref 没法逐连接比对，通道自己校验「是不是当前版本那条消息」，
     // 交回宿主时不再带 ref（带的只有回答人）
     expect(harness.answers).toEqual([{ cardId: 'card-1', optionIndex: 1, byRef: 'ou_me' }])
     expect(logs.join('\n')).toContain('飞书点击已计入')
-    // M43：点击不再自己 patch——宿主把内核里的最新卡片行送回来，那时才改口
     expect(cli.calls.some((call) => call.args.includes('patch'))).toBe(false)
   })
 
@@ -1176,8 +1162,6 @@ describe('飞书通道：监听进程与生命周期', () => {
     expect(harness.handlers).toHaveLength(0)
   })
 })
-
-// ---------------------------------------------------------------- 失败与边界补口
 
 describe('飞书通道：失败与边界', () => {
   const click = (over: Record<string, unknown> = {}): string =>

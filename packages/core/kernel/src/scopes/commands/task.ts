@@ -1,6 +1,3 @@
-/**
- * 任务命令（R2 从 `decide.ts` 拆出，行为不变）。
- */
 import type { Task, WorkflowWithStages } from '@workbench/protocol/entities'
 import {
   BUILTIN_STAGE_NAMES,
@@ -56,7 +53,6 @@ export function createTask(
   if (requested !== null && !stages.some((stage) => stage.id === requested)) {
     return reject('not_found', '起始阶段不属于该工作流: ' + requested)
   }
-  // M8：人工挂子任务——父任务必须存在、同工作流、active（父任务 id 才挂得上）
   const parentId = form.parentTaskId ?? null
   let parent: Task | undefined
   if (parentId !== null) {
@@ -65,21 +61,19 @@ export function createTask(
     if (parent.workflowId !== workflow.id) {
       return reject('invalid_input', '父任务不属于该工作流: ' + parentId)
     }
-    // M53：父任务「结束没有」看阶段语义（完成 / 取消），与归档无关
+    // 父任务是否结束看阶段语义（完成/取消），与归档无关。
     const parentStage =
       parent.currentStageId === null ? undefined : view.stages.get(parent.currentStageId)
     if (isTaskOver(taskPhaseOf(parentStage))) {
       return reject('conflict', '父任务已结束，不能挂子任务: ' + parentId)
     }
   }
-  // M11：项目是聊天与任务共用的顶层上下文；省 / 空 = 默认目录（`projectId` 落 null），
-  // 给了就必须存在（存在性只在视图里判，不靠外键）。
+  // 项目省/空落默认目录（projectId=null）；给了就必须在视图里存在，不靠外键。
   const requestedProjectId = form.projectId?.trim() ?? ''
   if (requestedProjectId !== '' && !view.projects.has(requestedProjectId)) {
     return reject('not_found', '工作区不存在: ' + requestedProjectId)
   }
-  // 子任务与父任务同项目：父任务没有项目（默认目录）时子任务也落默认目录；
-  // 父任务有项目时子任务继承，显式给了别的项目仍拒绝（M8 判定）
+  // 子任务继承父任务项目；父任务无项目则落默认目录，显式指定不同项目仍拒绝。
   let projectId: string | null = requestedProjectId === '' ? null : requestedProjectId
   if (parent !== undefined) {
     if (parent.projectId === null) {
@@ -90,7 +84,7 @@ export function createTask(
       projectId = parent.projectId
     }
   }
-  // 子任务继承父任务线程；没有父线程（或父任务无线程）时新建隐式线程
+  // 子任务继承父任务线程；父任务无线程时新建隐式线程。
   const parentThread = parent?.threadId == null ? undefined : view.threads.get(parent.threadId)
   const thread =
     parentThread ??
@@ -129,22 +123,13 @@ export function createTask(
     ...taskAttachedFacts(attached, task, null, OWNER, now),
     ownerDraft('task.created', { task }, now),
   ]
-  // 进入效果：首阶段是 agent 时立刻入队一条 run（与旧宿主 applyStageEffects 同口径）
   facts.push(
     ...entryRunFacts(view, task, now, env, OWNER, undefined, { thread: attached, turn: 1 }),
   )
   return done(facts)
 }
 
-/**
- * 修改任务描述（M56）：只有停在「待办」的任务能改，且只能改描述。
- *
- * 口径：
- * - 阶段语义不是「未开始」（`todo`）一律拒绝——描述已经进过提示词与运行记录，改了就是
- *   事后改写当年的输入。补上下文走 `task.comment`；
- * - 标题不在本命令的载荷里，协议层连字段都没有（`protocol/validate` 拒收多余键）；
- * - 去空白后与原值相同 → 零事实（重复保存不刷 `updatedAt`）。
- */
+/** 只有未开始的 todo 阶段可改描述；描述进过提示词/运行记录后改写等于篡改输入。 */
 export function updateTask(
   view: View,
   input: Extract<Input, { type: 'task.update' }>,
@@ -155,8 +140,7 @@ export function updateTask(
   const stage = task.currentStageId === null ? undefined : view.stages.get(task.currentStageId)
   // 阶段缺失（脏投影）语义上就是「未开始」：描述还没进过提示词，照样能改
   if (stage !== undefined && taskPhaseOf(stage) !== 'todo') {
-    // 名称取内置阶段表（单一真相源）；这里用括号取值，避免源码里出现表达式 `x` + 点 + `todo`
-    // 这种形状被 floor-guard 的「测试被放松」正则（`skip` / `todo`）误判成放松断言
+    // 用括号下标取内置阶段名（单一真相源），避免属性访问形态被 floor-guard 误判为放松测试。
     const todoName = BUILTIN_STAGE_NAMES['todo']
     return reject('conflict', `只有停在「${todoName}」的任务可以修改描述（当前：${stage.name}）`)
   }
@@ -165,13 +149,7 @@ export function updateTask(
   return done([ownerDraft('task.updated', { task: { ...task, description, updatedAt: now } }, now)])
 }
 
-/**
- * 人工跳转留痕里的「自然去向」文案：`null` = 完成（该阶段没有下一阶段），阶段已不存在时
- * 退「未知阶段」。
- *
- * 单列成导出函数只为让这两条判定能被单测直接覆盖：命令路径进到该处前已经断言当前阶段
- * 属于本工作流，`moveTask` 的返回值因此恒为「当前阶段」或 flow 里的阶段，构造不出另外两支。
- */
+/** 人工跳转的自然去向文案；null 表示完成，阶段已不存在时显示未知阶段。 */
 export function naturalStageLabel(natural: Id | null, flow: WorkflowWithStages): string {
   if (natural === null) return '完成'
   return flow.stages.find((stage) => stage.id === natural)?.name ?? '未知阶段'
@@ -202,12 +180,11 @@ export function moveTaskCommand(
       now,
     ),
   ]
-  // 进入效果：落点阶段的 agent 入口每次进入都重新建 run；原地（from=to）不重建
+  // 进入新的 agent 阶段会重建入口 run；原地移动（from=to）不重建。
   if (moved.currentStageId !== task.currentStageId) {
     facts.push(...entryRunFacts(view, moved, now, env, OWNER))
   }
-  // M22：人工跳转留痕——落点不等于本阶段的自然去向时记一条评论。
-  // 允许跳级/回退是「松绑」的一部分，但没有留痕的松绑收不回来（审计链要完整）。
+  // 落点偏离本阶段自然去向时记评论留痕，否则松绑人工跳级/回退后无法审计。
   if (moved.currentStageId !== task.currentStageId) {
     const natural = moveTask(task, { type: 'RUN_SUCCEEDED', runId: 'manual-move-probe' }, flow).task
       .currentStageId
@@ -223,18 +200,16 @@ export function moveTaskCommand(
       facts.push(hostDraft('task.comment_added', { comment }, now))
     }
   }
-  // M29：人工拖动走 `manual` 触发条件；标了「仅向前」的派单在拖回更前阶段（返工）时不发
   facts.push(
     ...handoffOnExit(view, task, fromStage, 'manual', now, env, OWNER, {
       forward: target.position > fromStage.position,
       runId: null,
     }),
   )
-  // M53：落到终态阶段 = 完成（与自动流转同一套后果：线程归档 + 父任务 rollup）
   const outcome = terminalOutcomeOf(target)
   if (outcome !== null) {
     facts.push(ownerDraft('task.finished', { task: moved, outcome }, now))
-    // M50：同一批里可能刚派出一张落回本话题的新卡——它还没进视图，归档判定要把它算作未结束
+    // 同批新派回本话题的卡尚未入视图，结算判定需把它计作未结束。
     const settled = batchTaskPhases(view, facts)
     settled.set(task.id, outcome === 'cancelled' ? 'cancelled' : 'finished')
     facts.push(
@@ -253,13 +228,7 @@ export function moveTaskCommand(
   return done(facts)
 }
 
-/**
- * 归档 / 取消归档（M53，取代 `task.complete`）。
- *
- * 归档只表达「这条我不想再跟了」：只写 `archivedAt`、零业务后果、可逆。完成不在这里——
- * 完成由任务进入内置「已完成 / 已取消」阶段表达（`task.move`）。
- * 执行中的任务不能归档（先 `task.stop`）；已是目标状态时不产事实（幂等）。
- */
+/** 归档只写 archivedAt、可逆且无业务后果；完成由进入终态阶段表达，执行中不能归档。 */
 export function archiveTaskCommand(
   view: View,
   input: Extract<Input, { type: 'task.archive' }>,
@@ -278,15 +247,7 @@ export function archiveTaskCommand(
   return done([ownerDraft('task.archived', { task: next }, now)])
 }
 
-/**
- * 改档位（`task.tier`，M58）。
- *
- * 「只升不降」只约束**自动抬档**：入口默认值与硬信号把任务抬上去之后，agent 不能自己
- * 降回来（降档等于跳过闸门）。人不受这条约束——本条命令允许降到任意档，事实记
- * `signal='manual'`，事后一眼能看出这单被人调过。
- *
- * 幂等：目标档位与当前相同 → 零事实（不刷 `updatedAt`）。
- */
+/** 只升不降约束自动抬档；人可降到任意档并记 signal='manual'，同档零事实。 */
 export function tierTaskCommand(
   view: View,
   input: Extract<Input, { type: 'task.tier' }>,
@@ -312,13 +273,7 @@ export function tierTaskCommand(
   ])
 }
 
-/**
- * 停止与智能体的当前交互（`task.stop`）：把该任务的活跃 run 逐条置为「请求取消」。
- *
- * 与 `chat.cancel` 同一收尾链路——只产 `run.cancel_requested`，终态由宿主按取消时序落
- * `run.cancelled`；任务本身不动位置（想收尾再走 `task.move` 到「已完成」或 `task.archive` 收纳）。
- * 幂等：已请求过的跳过；没有活跃 run 时零事实（重复点不会报错）。
- */
+/** 只给活跃 run 产 run.cancel_requested，终态由宿主落；不改任务位置，无活跃 run 幂等零事实。 */
 export function stopTask(
   view: View,
   input: Extract<Input, { type: 'task.stop' }>,
@@ -338,7 +293,7 @@ export function stopTask(
       ),
     )
   }
-  // A2：人工停止同时撤销该任务的授权（只有人能撤，任务完成不算撤销）
+  // 人工停止同时撤销授权；任务完成不算撤销。
   const mandate = view.mandates?.get(task.id)
   if (mandate !== undefined && mandate.revokedAt === null) {
     facts.push(ownerDraft('mandate.revoked', { mandate: revokeMandate(mandate, 'stop', now) }, now))
@@ -346,14 +301,7 @@ export function stopTask(
   return done(facts)
 }
 
-/**
- * 重新执行当前阶段（`task.rerun`）：run 失败收口后原地再排一轮。
- *
- * 与 `task.comment{rerun}` 共用进入阶段效果——`turn+1`、线程上下文、会话续接、项目工作
- * 目录都不变，区别只是不追加反馈正文。任务行不动（阶段与闸门预算都保留）：执行器崩了
- * 不等于业务上没过。执行中 / 非 agent 阶段 / 智能体或运行时缺失一律 reject——「点了没
- * 反应」比报错更难查。
- */
+/** 原地重排一轮但不改任务行，保留阶段与闸门预算：执行器崩溃不等于业务未过。 */
 export function rerunTask(
   view: View,
   input: Extract<Input, { type: 'task.rerun' }>,
@@ -385,27 +333,7 @@ export function rerunTask(
   return done(facts)
 }
 
-/**
- * 让闸门补一次回执（R5）：跑完却没给结论时，在同一会话里只补 `verdict` / `checks`。
- *
- * 触发条件（全部满足才排一轮）：
- * - 任务进行中、无活跃 run；
- * - 当前阶段是**智能体闸门**（脚本闸门的结论来自退出码，补回执没有意义）；
- * - 该阶段只跑过一轮（`stageRoundCount <= 1`）——补过一次仍无结论就交给人，不自动循环。
- *
- * 形态是「同阶段新开一轮 run」：复用同一 run 会让第二轮终态归档覆盖第一轮的 `output.md`
- * （评审正文就没了）。提示词换成 `receiptRepairText`，会话强制续接上一轮。
- */
-/**
- * 让阶段补一次回执（R5，2026-11-21 扩成两类）：
- *
- * 1. **闸门**跑完却没给结论：在同一会话里只补 `verdict` / `checks`；
- * 2. **修复阶段**跑完仍有阻断项（blocker / high）没逐条回应：只补 `addresses`，
- *    清单直接内联（不要求重新改代码或重跑验证）。
- *
- * 触发条件（两类共有）：任务进行中、无活跃 run、当前阶段是智能体阶段。
- * 额度按该阶段已跑轮数算：闸门补一次、修复阶段最多补到第 3 轮，之后交给人，不自动循环。
- */
+/** 同阶段新开 run，避免第二轮终态覆盖首轮 output.md；额度耗尽交人，不自动循环。 */
 export function reaskGate(
   view: View,
   input: Extract<Input, { type: 'task.reask' }>,
@@ -428,7 +356,6 @@ export function reaskGate(
   if (stage.entryMode !== 'agent') {
     return reject('conflict', '脚本阶段没有回执可补: ' + stage.name)
   }
-  // 第二类：执行阶段缺评审处置（当前阶段正是被那份报告打回的目标）。
   if (stage.judge === null) {
     const report = locateReport(view, task)
     const targets = report !== undefined && reportTargetsStage(view, report, stage.id)
@@ -470,13 +397,12 @@ export function removeTask(
 ): Decision {
   const task = view.tasks.get(input.id)
   if (!task) return done([])
-  // D13：先逐条删该任务的 run，再删任务；重建与旧 SQL 级联的可见结果一致
+  // 先逐条删 run 再删任务，显式表达外键级联以保证重建一致。
   const facts: FactDraft[] = runsOfTask(view, task.id).map((run) =>
     ownerDraft('run.removed', { runId: run.id }, now),
   )
   facts.push(ownerDraft('task.removed', { task }, now))
-  // 线程内任务删光 → 线程一起删（线程保留一个「没有任务的壳」只会留在检索里）；
-  // 还剩任务时按 M6.5 口径判归档（已删任务视为完成）
+  // 线程内任务删光则删线程，避免空壳留在检索里；仍有任务则按阶段判定归档。
   const thread = threadOfTask(view, task)
   const emptied = removedIfNoTasksLeft(view, thread, task.id, OWNER, now)
   facts.push(
@@ -484,7 +410,7 @@ export function removeTask(
       ? emptied
       : closeIfAllDone(view, thread, now, OWNER, new Map([[task.id, 'finished']]))),
   )
-  // M8：删掉子任务 → 父任务 rollup（删除视为放弃，不阻塞）
+  // 删除子任务触发父任务 rollup；删除视为放弃，不阻塞父任务。
   if (task.parentTaskId !== null) {
     facts.push(
       ...childrenSettledFacts(
@@ -506,7 +432,6 @@ export function commentTask(
   now: Iso,
   env: Environment,
 ): Decision {
-  // M7.5：任务上下文 / 反馈（像 issue 评论一样追加）。
   const task = view.tasks.get(input.taskId)
   if (!task) return reject('not_found', '任务不存在: ' + input.taskId)
   const text = input.text.trim()
@@ -519,7 +444,6 @@ export function commentTask(
     createdAt: now,
   }
   const facts: FactDraft[] = [ownerDraft('task.comment_added', { comment }, now)]
-  // 顺带再跑一轮：任务停在 agent 阶段且没有活跃 run 才会产 run.queued（人写反馈 → 接上一轮会话）
   if (input.rerun === true && !view.activeTaskIds.has(task.id)) {
     facts.push(
       ...entryRunFacts(view, task, now, env, OWNER, undefined, {

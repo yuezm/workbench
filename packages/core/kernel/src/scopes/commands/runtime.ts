@@ -1,9 +1,4 @@
-/**
- * 运行时 / 项目命令（R2 从 `decide.ts` 拆出，行为不变）。
- *
- * 运行时只描述**连接**：执行器键、命令、profile、参数模板、启停。执行期配置
- * （模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）属于智能体，见 `agent.ts`。
- */
+/** 运行时只描述连接；模型、权限、工作目录等执行期配置属于智能体。 */
 import type { Agent, Project, Runtime, Task } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'
 import type { Decision, Environment, FactDraft, Id, Iso, View } from '../../core/types'
@@ -30,7 +25,6 @@ function projectAtPath(view: View, path: string, exceptId: Id): Project | undefi
   return undefined
 }
 
-/** 项目下正在跑的任务（有 queued / running / waiting 的 run）：「执行中」只认 `activeTaskIds`。 */
 function projectActiveTasks(view: View, projectId: Id): Task[] {
   const active: Task[] = []
   for (const task of view.tasks.values()) {
@@ -101,7 +95,6 @@ export function updateRuntime(
   return done([ownerDraft('runtime.updated', { runtime }, now)])
 }
 
-/** 编排命令：探测需要执行器端口，由宿主命令路由处理。 */
 export function probeRuntimeUnsupported(): Decision {
   return reject('unsupported', 'runtime.probe 由宿主编排（探测后落 runtime.probed）')
 }
@@ -123,7 +116,6 @@ export function removeRuntime(
   now: Iso,
 ): Decision {
   const current = view.runtimes.get(input.id)
-  // 旧实现 DELETE 0 行同样静默成功；删除不存在的实体不算非法输入
   if (!current) return done([])
   if (agentUsingRuntime(view, current.id)) {
     return reject('conflict', '运行时被智能体引用，无法删除: ' + current.id)
@@ -188,23 +180,20 @@ export function removeProject(
   now: Iso,
 ): Decision {
   const current = view.projects.get(input.id)
-  // 删除不存在的项目按幂等处理（与 runtime.remove 同口径）
   if (!current) return done([])
   // 只有「执行中」拦删除：跑着的任务失去项目就没了工作目录，先停再删由人来决定
   if (projectActiveTasks(view, current.id).length > 0) {
     return reject('conflict', '工作区下有执行中的任务，无法删除: ' + current.name)
   }
   const facts: FactDraft[] = []
-  // 已完成 / 未开始的任务不随项目消失：同 M11 的会话口径，归到默认目录（`projectId: null`），
-  // 逐条产 `task.updated`，避免任务行留下指向已删项目的悬空弱引用
+  // 未完成任务归默认目录（projectId:null）；逐条产 task.updated，避免悬空引用。
   for (const task of view.tasks.values()) {
     if (task.projectId !== current.id) continue
     facts.push(
       ownerDraft('task.updated', { task: { ...task, projectId: null, updatedAt: now } }, now),
     )
   }
-  // M11：项目下的会话不随项目消失，归到默认目录（`projectId: null`）；
-  // 逐条产 `conversation.updated` 再删项目，重建与增量折出同一行
+  // 会话归默认目录（projectId:null）；先逐条产 conversation.updated 再删项目，保证重建一致。
   for (const conversation of view.conversations.values()) {
     if (conversation.projectId !== current.id) continue
     facts.push(

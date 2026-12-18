@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 插件目录合并与派生（`packages/bundle/base/src/catalog.ts`）。
- *
- * 这些判断原先长在装配根里：内置 + 用户目录合并、授权/启用口径、`plugins.all` 视图行、
- * secret 写入的错误包装。靠真进程只能覆盖「一切正常」那一条，重复 id、未授权、
- * 来源报错、加密不可用这些组合这里直接构造输入逐条断言。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { ExternalPluginEntry, ExternalPluginRejection } from '@workbench/host/plugins/discover'
 import type { SourceStatus } from '@workbench/host/sources'

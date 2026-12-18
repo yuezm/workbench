@@ -308,7 +308,6 @@ describe('protocol/validate', () => {
         }),
       ),
     ).toBe('input.stages[0].onRejectIndex必须在 0 到 49 之间')
-    // M9：阶段要干什么只收字符串，超长整条拒收（不截断）
     expect(
       rejectedMessage(
         cmd('workflow.create', {
@@ -519,7 +518,6 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(withInput({ workdir: longText(1001) }))).toBe(
       'input.workdir最长 1000 个字符',
     )
-    // M59：并发上限不再是契约字段——带它也不报错，值原样忽略
     expect(validateCommand(withInput({ maxConcurrent: 0 }))).toMatchObject({ ok: true })
     expect(validateCommand(withInput({ maxConcurrent: 9 }))).toMatchObject({ ok: true })
 
@@ -615,7 +613,6 @@ describe('protocol/validate', () => {
 
   it('runtime.create / update：执行配置不再属于连接（校验不过问，字段原样透传）', () => {
     // 运行时只描述连接：模型 / 思考强度 / 并发 / 访问权限 / 工作目录写成什么样都不拦
-    // —— 这几项的责任已经迁到 agent.create / agent.update（见上面的执行配置用例）
     const createWithExecutionConfig = cmd('runtime.create', {
       input: {
         name: 'r',
@@ -773,7 +770,6 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(cmd('task.create', { input: { title: 't' } }))).toBe(
       'input.workflowId必填',
     )
-    // M11：projectId 可选（省 = 默认目录），给了才校验形状
     expect(
       validateCommand(cmd('task.create', { input: { title: 't', workflowId: 'wf1' } })).ok,
     ).toBe(true)
@@ -801,7 +797,6 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(cmd('task.move', { id: 't1' }))).toBe('stageId必填')
     expect(rejectedMessage(cmd('task.move', { id: 't1', stageId: '  ' }))).toBe('stageId必填')
     expect(rejectedMessage(cmd('task.archive'))).toBe('id必填')
-    // M58：改档位只认三档之一，理由可选
     expect(rejectedMessage(cmd('task.tier'))).toBe('id必填')
     expect(rejectedMessage(cmd('task.tier', { id: 't1' }))).toBe('tier必填')
     expect(rejectedMessage(cmd('task.tier', { id: 't1', tier: 'urgent' }))).toBe(
@@ -1370,7 +1365,6 @@ describe('validateQuery（M5：query 动词入口）', () => {
     ).toBe(false)
   })
 
-  // M34 删掉 `maxRounds`（阶段内续轮）——协议层不再有这一列；验收的**归属**（只许闸门）
   // 不是形状问题，由内核 `validateStageSet` 在保存时拒收（见 tests/kernel/workflow/stage-validation）。
   it('阶段 acceptance：只挡形状与条数（M34：归属由内核校验）', () => {
     const check = (stages: unknown): boolean =>
@@ -1427,7 +1421,6 @@ describe('validateQuery（M5：query 动词入口）', () => {
     expect(check([stage({ runTimeoutMs: 60_000.5 })])).toBe(false)
   })
 
-  // M34：回执键 `acceptance`（验收自评）已删除。协议层不再认识它，任何形状都不再校验，
   // 内核也不读——执行阶段不给自己下结论，闸门用 `checks[].acceptance` 指向验收条目。
   it('receipt.acceptance：废弃键不再校验（M34 移除验收自评）', () => {
     const receipt = (acceptance: unknown): unknown => ({
@@ -1787,19 +1780,8 @@ describe('protocol/validate 派单形状（M29）', () => {
   })
 })
 
-/**
- * 负向性质：这一组是「故意给错东西」的随机化版本。
- *
- * 逐条手写 `expect(...).toBe('文案')` 能钉住已知的坏输入，但钉不住「我没想到的坏输入」。
- * 这里用 fast-check 生成**任意值**，断言的是校验层的三条不变量：
- * 1. 永远不抛错，且结论二元完备（要么合法命令，要么一句能被界面直接展示的原因）；
- * 2. 合法输入二次校验逐字相同（校验封闭：不补默认值、不裁剪）；
- * 3. 必填键 / 类型 / 形状被破坏时一律拒收，且文案点名到具体键——界面不会弹出一句
- *    「校验未通过」这种查不出原因的废话。
- *
- * 这是 e2e 层「空表单提交」负向用例的等价物：宿主收到 renderer 传来的不可信命令时，
- * 唯一的闸门就是这里。
- */
+/** 任意值都必须永不抛错、二元完备且二次校验稳定，非法输入须点名到键。 */
+// 手写 `expect(...).toBe('文案')` 只能钉住已知坏输入；这里用 fast-check 任意值守校验层不变量。
 describe('protocol/validate 负向性质（fast-check 随机生成非法输入）', () => {
   /** 每条合法命令的顶层 id 键（`commandId` 之外）：必填或可选，但都必须是字符串 id。 */
   const idKeysOf = (command: Command): string[] =>

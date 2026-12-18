@@ -1,19 +1,4 @@
-/**
- * 自动化规则（纯函数，M6）：匹配事件 / cron 到点 / 手动触发 → 建任务。
- *
- * **规则只建任务，不直接派活。** 任务进入阶段后由该阶段的 `entry_mode` 决定交给
- * 智能体、等人、还是停留；外部事件与手工任务因此走同一个工作流引擎。
- *
- * M6.5 起事件归线程：同一 `(source, externalRef)` 的事件进同一线程；线程里已有
- * 未完成任务时默认**复用任务**（在当前阶段追加一轮、run 携带新事件），没有则按规则
- * 目标新建任务。线程当前阶段已有 `queued` run 时改产 `event.merged`（事件追加进
- * `run.eventIds`，不新建 run）。回执派生事件（`originRunId` 非空）按父 run 归线程、
- * 记 `parentTaskId`，总是新建子任务。
- *
- * cron 语义：`clock.tick` 对每条 enabled cron 规则取「上次触发（无则本版 replacedAt）→ now」
- * 之间最近一次到点时刻，只补一次；重复墙钟（秋调）用 `cronLocalKey` 去重。
- * cron / 手动触发拿不到外部入口，按隐式线程处理（`source='manual'`、`externalRef=null`）。
- */
+/** 规则只建任务、不直接派活；事件或手工触发与其它任务共用工作流入口，保证目标阶段统一决定执行方式。 */
 import type { Task } from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
 import type { Input } from '@workbench/protocol/inputs'
@@ -89,12 +74,7 @@ export function ruleMatchesEvent(rule: AutomationRule, event: RuleEvent): boolea
   return rule.enabled && matchesCondition(rule, event)
 }
 
-/**
- * 命中「停用」规则的留痕（M42）：条件命中但规则停用 → 一条 `event.skipped`。
- *
- * 只记账、不建线程/任务；`rule.replay` 在规则恢复后按它补跑。定时规则不参与
- * （没有「被事件跳过」这回事）。
- */
+/** 仅记录被停用规则命中的事件供恢复后补跑，不建线程或任务；定时规则没有事件跳过。 */
 export function skippedRuleFacts(
   view: View,
   event: EventReceivedPayload,
@@ -163,7 +143,7 @@ function buildTask(
     title: truncate(title.trim() || rule.name, 200),
     description: truncate(description, 2_000),
     workflowId: target.workflowId,
-    // M10：规则声明的项目（老规则没有 → null，界面归入「未归属」）
+    // 规则声明的项目（老规则没有 → null，界面归入「未归属」）
     projectId: rule.to.projectId ?? null,
     currentStageId: target.stageId,
     archivedAt: null,
@@ -243,10 +223,6 @@ function implicitThreadTaskFacts(
   return { task, facts }
 }
 
-/**
- * 事件命中规则 → 线程归并 + 建任务 / 复用任务 / 合并事件（同一事件命中多条规则时
- * 逐条处理，不排序；每条规则各自归并，互不合并）。
- */
 export function eventThreadFacts(
   view: View,
   event: EventReceivedPayload,
@@ -283,7 +259,7 @@ export function eventThreadFacts(
   for (const rule of view.rules) {
     if (onlyRuleId !== undefined && rule.id !== onlyRuleId) continue
     if (!ruleMatchesEvent(rule, event)) continue
-    // 目标工作流 / 阶段已删：整条规则跳过（不建线程、不产任何事实，与 M6 同口径）
+    // 目标工作流 / 阶段已删：整条规则跳过（不建线程、不产任何事实）
     const taskTarget = resolveTarget(view, rule.to)
     if (taskTarget === null) continue
     const externalRef = externalRefOf(rule, event)
@@ -315,7 +291,7 @@ export function eventThreadFacts(
     }
 
     // 复用判定：只看视图里既有的 active 任务（排除本批新建），策略缺省 reuse-task。
-    // M50：话题统一后一条话题里会有别的工作流的卡（派单产物），所以候选再收窄两层——
+    // 话题统一后一条话题里会有别的工作流的卡（派单产物），所以候选再收窄两层——
     // 只认同工作流的任务、且不认派单产物；否则同一入口的新消息会给「审查卡」加一轮 run。
     const policy = rule.to.thread?.onExisting ?? 'reuse-task'
     const reusable =
@@ -395,11 +371,7 @@ export function eventThreadFacts(
   return facts
 }
 
-/**
- * cron 到期集合：每条 enabled cron 规则取 `(baseline, now]` 内最近一次到点时刻。
- * `baseline` = 该规则上次触发时刻（无则本版 `replacedAt`）。
- * 返回按规则数组顺序（内核视角不需要再排序）。
- */
+/** 每条启用的 cron 取 (baseline, now] 内最近一次到点；baseline 缺省用本版规则替换时刻。 */
 export function cronDue(
   view: View,
   now: Iso,
@@ -426,10 +398,7 @@ export function cronDue(
   return due
 }
 
-/**
- * cron 触发 → 隐式线程 + 任务 + `rule.fired` 事实。
- * 目标工作流 / 阶段已不存在时只记 `rule.fired`（taskId=null），避免每个 tick 反复重试。
- */
+/** 目标工作流或阶段已不存在时只记 rule.fired（taskId=null），避免每个 tick 反复重试。 */
 export function cronTaskFacts(
   view: View,
   now: Iso,
@@ -467,16 +436,7 @@ export function cronTaskFacts(
   return facts
 }
 
-/**
- * 补跑被停用规则跳过的事件（M42）。
- *
- * 顺序：按 `skippedAt` 升序逐条重放；每条的线程/任务落进**影子视图**，下一条能看见
- * 上一条刚建的线程与任务——否则同一入口的连续事件会各建一个同名线程（`(source,
- * external_ref)` 唯一）。补跑只应用本条规则（`onlyRuleId`），不重复跑其它规则。
- *
- * 每条补跑都产 `rule.replayed`（含 `taskId`，目标失效时 null）：投影把跳过行标成
- * 已补跑，重复提交因此零事实。
- */
+/** 按 skippedAt 在影子视图重放，让连续事件看见刚建的线程/任务且只跑本条规则；重复补跑幂等。 */
 export function replayRule(
   view: View,
   input: Extract<Input, { type: 'rule.replay' }>,
@@ -564,12 +524,7 @@ function applyDrafts(view: View, facts: readonly FactDraft[]): void {
     }
   }
 }
-/**
- * 规则预演（M36-F）：纯函数、零事实。
- *
- * 与真实匹配共用 `matchesCondition` 与 `resolveTarget`，避免「预演说会接、实际不接」。
- * 定时规则不参与（没有事件可言）；停用规则列出但 `enabled:false`。
- */
+/** 预演复用真实匹配与目标解析避免口径漂移；纯函数零事实，不参与无事件的定时规则。 */
 export function previewEvent(
   view: View,
   event: { source: string; type: string; subject: string; summary?: string | null },
@@ -607,7 +562,7 @@ export function previewEvent(
   }
 }
 
-/** 定时规则的下一次触发（M36）：显示用；停用 / 表达式非法 / 已无未来时刻给 null。 */
+/** 定时规则的下一次触发：显示用；停用 / 表达式非法 / 已无未来时刻给 null。 */
 export function nextRuleFires(view: View, now: Iso, timezone: string): RuleNextFire[] {
   return view.rules.map((rule) => {
     if (!rule.enabled || !isCronRule(rule)) {
@@ -639,10 +594,7 @@ export function manualTriggerFacts(view: View, ruleId: Id, now: Iso, env: Enviro
   return { facts: created.facts }
 }
 
-/**
- * 整批规则校验（`rules.replace`）：任一条非法返回错误文案，调用方整批 reject。
- * 形状上限由 `protocol/validate` 已挡一层；这里补语义（引用存在、cron 可解析、id 唯一）。
- */
+/** 任一条非法返回错误文案由调用方整批拒绝；形状检查外再补引用存在、cron 可解析与 id 唯一。 */
 export function validateRuleBatch(
   view: View,
   rules: readonly AutomationRule[],
@@ -669,7 +621,7 @@ export function validateRuleBatch(
         return { error: `规则「${name}」: 起始阶段不属于该工作流: ${rule.to.stageId}` }
       }
     }
-    // M10：规则任务的所属项目必须存在（老规则缺省 → 不校验，任务落在「未归属」）
+    // 规则任务的所属项目必须存在（老规则缺省 → 不校验，任务落在「未归属」）
     if (rule.to.projectId !== undefined && !view.projects.has(rule.to.projectId)) {
       return { error: `规则「${name}」: 工作区不存在: ${rule.to.projectId}` }
     }

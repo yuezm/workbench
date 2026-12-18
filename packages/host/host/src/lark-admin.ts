@@ -1,19 +1,4 @@
-/**
- * `lark-cli` 连接管理（M45）：给设置页的「飞书连接」面板提供**只读探测**与几个可撤销动作。
- *
- * 为什么放在宿主而不是通道插件里：
- * - 通道插件只在启动时读配置、跑长连接，不弹表单、不收用户输入；
- * - 探测要读「本机 CLI 到底连的是哪个应用」，还要把它和**别的 agent 的工作区**比一比
- *   （`HERMES_HOME` / `OPENCLAW_HOME` 会让 CLI 自动绑定过去），这属于宿主的环境知识；
- * - 建 profile / 登录是会改本机状态的动作，经 IPC 由用户显式点，才符合「外部输入不当指令」。
- *
- * 边界：
- * - 所有调用都**剔除别的 agent 的身份变量**（与通道同一份 `LARK_ENV_UNSET` 口径），
- *   于是探测结果就是工作台真实会用的那一套凭据；
- * - app secret 只能从 UI 经 stdin 进来，**不落工作台库、不进日志**：写完就交给 CLI 的
- *   keychain/配置文件，工作台只记得 profile 名；
- * - 一次调用都有超时与输出上限，失败以 `{ ok: false, error }` 表达，不抛给 IPC 层。
- */
+/** 宿主代管本机 CLI：调用剔除其它 agent 身份变量；app secret 只经 stdin，不落库、不进日志。 */
 import type {
   LarkActionResult,
   LarkAdminAction,
@@ -26,7 +11,7 @@ import type { SpawnFn, Spawned } from '@workbench/capabilities/types'
 import { defaultSpawn } from './process'
 import { resolveExecutable } from './executable'
 
-/** 与通道同口径：不继承别的 agent 留下的工作区变量（见 `plugins/channels/feishu/lark.ts`）。 */
+/** 与通道插件同一口径，剔除其它 agent 的工作区变量。 */
 export const LARK_ENV_UNSET = ['HERMES_HOME', 'OPENCLAW_HOME', 'LARK_CHANNEL'] as const
 
 /** 单次 CLI 调用的超时（毫秒）：登录轮询会等用户在浏览器点授权，给足 60 s。 */
@@ -35,35 +20,29 @@ export const LARK_ADMIN_TIMEOUT_MS = 60_000
 /** 输出上限（字节）：CLI 的 JSON 都很小，这个上限只防意外吐日志。 */
 const OUTPUT_LIMIT = 262_144
 
-/** 错误文案里保留的输出尾部（字符）。 */
 const ERROR_TAIL = 400
 
 export interface LarkAdminOptions {
-  /** 子进程启动函数（测试注入假实现） */
   spawn?: SpawnFn
-  /** 宿主环境（缺省 `process.env`；测试注入可控环境） */
   env?: NodeJS.ProcessEnv
-  /** 诊断日志（不记 secret、不记完整输出） */
+  /** 诊断日志不得记录 secret 或完整 CLI 输出。 */
   log?: (line: string) => void
   timeoutMs?: number
 }
 
 export interface LarkAdmin {
   status(): Promise<LarkStatusView>
-  /** 新建 profile（app id + secret 都来自用户；secret 只经 stdin 交给 CLI） */
+  /** app secret 只经 stdin 交给 CLI，不落工作台存储。 */
   addProfile(input: {
     name: string
     appId: string
     secret: string
     brand?: string
   }): Promise<LarkActionResult>
-  /** 设备码登录第一步：拿到验证链接与 device code */
   loginStart(input: { profile?: string; domain?: string }): Promise<LarkLoginStart>
-  /** 设备码登录第二步：用户在浏览器授权后轮询完成 */
   loginPoll(input: { profile?: string; deviceCode: string }): Promise<LarkActionResult>
-  /** 退出登录（清掉该 profile 的 token；配置保留） */
   logout(input: { profile?: string }): Promise<LarkActionResult>
-  /** 删掉本机的一个 profile（CLI 会连带清掉它的 app secret 与 token，不可撤销） */
+  /** 不可撤销：CLI 会连带删除该 profile 的 app secret 与 token。 */
   removeProfile(input: { name: string }): Promise<LarkActionResult>
 }
 
@@ -72,13 +51,11 @@ const errMsg = (error: unknown): string => (error instanceof Error ? error.messa
 const tail = (text: string, limit: number): string =>
   text.length > limit ? `…${text.slice(-limit)}` : text
 
-/** Windows 下 `.cmd` / `.bat` 需要经 shell 启动。 */
 const needsShell = (file: string): boolean => /\.(cmd|bat)$/i.test(file)
 
 /** profile 名只允许安全字符且不能以 `-` 开头（它要进 argv，`--` 开头会被当成参数）。 */
 export const LARK_PROFILE_PATTERN = /^[A-Za-z0-9_.][A-Za-z0-9_.-]{0,63}$/
 
-/** app id 形状（飞书自建应用 `cli_` 开头，lark 国际版同样）；只挡明显非法的输入。 */
 export const LARK_APP_ID_PATTERN = /^[A-Za-z0-9_]{4,64}$/
 
 interface RunResult {
@@ -88,7 +65,6 @@ interface RunResult {
   error: string | null
 }
 
-/** 跑一次 CLI：收集输出，超时/启动失败都折算成 `error`（不抛）。 */
 function run(
   spawn: SpawnFn,
   env: NodeJS.ProcessEnv,
@@ -160,7 +136,6 @@ function run(
   })
 }
 
-/** 解析一段 JSON（对象或数组）；失败返回 null。 */
 function parseJson(text: string): unknown {
   try {
     return JSON.parse(text)
@@ -169,7 +144,6 @@ function parseJson(text: string): unknown {
   }
 }
 
-/** CLI 的错误信封（`{ok:false,error:{message}}`）→ 一句可读文案；成功返回 null。 */
 export function failureOf(text: string): string | null {
   const parsed = parseJson(text)
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return null
@@ -191,7 +165,6 @@ export function reasonLines(text: string): string[] {
     .filter((line) => line !== '' && !line.startsWith('[lark-cli]'))
 }
 
-/** 输出里可能夹着日志与 JSON 帧：整段不是 JSON 时逐行再找一次失败信封。 */
 function errorFrameOf(text: string): string | null {
   const whole = failureOf(text)
   if (whole !== null) return whole
@@ -204,14 +177,7 @@ function errorFrameOf(text: string): string | null {
   return null
 }
 
-/**
- * 非零退出的可读原因。
- *
- * 为什么不能直接贴 stderr：`lark-cli` 会把进度日志打到 stderr（设备码登录时是
- * `[lark-cli] device-flow: token response received`），直接截取开头就会把一句日志
- * 当成失败原因报给用户——既不是错误，也看不出该做什么。顺序是：
- * 失败信封 → 剔掉日志后的剩余行 → 带退出码的兜底建议。
- */
+/** 不能直接贴 stderr：CLI 进度日志会被误报成失败；按错误信封、过滤后原因、退出码兜底取。 */
 export function exitReason(code: number | null, stdout: string, stderr: string): string {
   const frame = errorFrameOf(stdout) ?? errorFrameOf(stderr)
   if (frame !== null) return frame
@@ -222,7 +188,6 @@ export function exitReason(code: number | null, stdout: string, stderr: string):
   return tail(lines.join('\n'), ERROR_TAIL)
 }
 
-/** `config show` 的文本输出（人读格式）→ 工作区 / 应用 / 配置文件路径。 */
 export function parseConfigShow(text: string): {
   workspace: string | null
   appId: string | null
@@ -247,7 +212,6 @@ export function parseConfigShow(text: string): {
   }
 }
 
-/** `whoami` 的对象输出 → 应用与身份。 */
 export function parseWhoami(text: string): {
   appId: string | null
   identity: string | null
@@ -273,7 +237,6 @@ export function parseWhoami(text: string): {
   }
 }
 
-/** `profile list` 的数组输出 → 视图行。 */
 export function parseProfiles(text: string): LarkProfileView[] {
   const parsed = parseJson(text)
   if (!Array.isArray(parsed)) return []
@@ -298,7 +261,6 @@ export function parseProfiles(text: string): LarkProfileView[] {
   return rows
 }
 
-/** 设备码登录输出 → 链接与 device code（字段名取自 `auth login --no-wait --json`）。 */
 export function parseLoginStart(text: string): LarkLoginStart {
   const failure = failureOf(text)
   if (failure !== null) return { ok: false, error: failure }
@@ -321,12 +283,11 @@ export function parseLoginStart(text: string): LarkLoginStart {
   }
 }
 
-/** 组装 `lark-cli [--profile X] …` 的 argv 前缀。 */
 export function profileArgs(profile: string | null): string[] {
   return profile === null ? [] : ['--profile', profile]
 }
 
-/** 动作名集合（IPC 边界校验用；渲染层的 action 是外部输入，不能当已校验数据）。 */
+/** IPC 边界的动作白名单：renderer 的 action 是外部输入。 */
 const ACTIONS = [
   'status',
   'add-profile',
@@ -336,20 +297,11 @@ const ACTIONS = [
   'remove-profile',
 ] as const
 
-/**
- * 动作名守卫：判定的同时把类型收窄到联合值。
- *
- * 有了它，下面的 `switch (action)` 是穷尽的（六个 case 覆盖全部取值），
- * 不需要「不可达的 default」——那条兜底以前既走不到，也让穷尽性失去了类型保证。
- */
+/** 类型守卫收窄联合值，使下方 switch 可穷尽而不需要不可达的 default。 */
 const isActionName = (value: string): value is LarkAdminAction['action'] =>
   (ACTIONS as readonly string[]).includes(value)
 
-/**
- * 校验一条来自 renderer 的动作：只认上表里的动作名，必要字符串字段必须是字符串。
- *
- * 非法输入返回 `null`（调用方回 `{ok:false}`），不抛给 IPC —— 一次坏请求不该让窗口看到异常栈。
- */
+/** 非法输入返回 null 而不抛给 IPC，坏请求不应让窗口看到异常栈。 */
 export function asLarkAction(value: unknown): LarkAdminAction | null {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return null
   const record = value as Record<string, unknown>
@@ -412,7 +364,6 @@ export function asLarkAction(value: unknown): LarkAdminAction | null {
   }
 }
 
-/** 执行一条已校验的动作（IPC 与测试共用这一处分发）。 */
 export async function runLarkAction<A extends LarkAdminAction>(
   admin: LarkAdmin,
   action: A,
@@ -448,7 +399,6 @@ export async function runLarkAction<A extends LarkAdminAction>(
   }
 }
 
-/** 探测 / 动作实现。 */
 export function createLarkAdmin(options: LarkAdminOptions = {}): LarkAdmin {
   const spawn = options.spawn ?? defaultSpawn
   const hostEnv = options.env ?? process.env
@@ -456,14 +406,13 @@ export function createLarkAdmin(options: LarkAdminOptions = {}): LarkAdmin {
   const log = options.log ?? ((line: string): void => console.warn(line))
   const program = 'lark-cli'
 
-  /** 剔除别的 agent 身份后的环境（工作台真正会用的那套） */
   const ownEnv: NodeJS.ProcessEnv = { ...hostEnv }
   for (const key of LARK_ENV_UNSET) delete ownEnv[key]
 
   const call = async (args: string[], stdin?: string): Promise<RunResult> =>
     run(spawn, ownEnv, program, args, stdin, timeoutMs)
 
-  /** 别的 agent 的绑定：把「有别的 agent 身份变量」的宿主环境也跑一次（只为比较） */
+  /** 带其它 agent 身份变量的宿主环境也探一次，仅用于对比。 */
   const foreignOf = async (): Promise<{
     workspace: string | null
     appId: string | null
@@ -631,8 +580,7 @@ export function createLarkAdmin(options: LarkAdminOptions = {}): LarkAdmin {
       const failure = failureOf(result.stdout) ?? failureOf(result.stderr)
       if (failure !== null) return { ok: false, error: failure }
       if (result.code !== 0) {
-        // 退出码非零 ≠ 登录没成：CLI 拿到 token 之后写存储失败 / 抢锁超时也会非零退出。
-        // 复查一次本机状态，token 真的在就当成功，别让人对着一个红条重复点。
+        // 非零退出不等于登录未成功：CLI 可能在拿到 token 后写存储失败；复查 token 再定。
         if (await tokenReadyOf(profile === '' ? null : profile)) return { ok: true }
         return { ok: false, error: exitReason(result.code, result.stdout, result.stderr) }
       }

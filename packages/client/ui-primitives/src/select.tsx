@@ -3,15 +3,7 @@ import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react'
 import { Select as SelectPrimitive } from 'radix-ui'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/**
- * 基座：shadcn/ui v4 select（new-york-v4 基线，Radix Select 2.4）。
- *
- * 复合结构：Select > SelectTrigger > SelectValue + SelectContent > SelectItem。
- * - 触发器 role="combobox"，无障碍名称放在 SelectTrigger 上。
- * - 选中项文案由 SelectItemText 注入 SelectValue；未命中值时显示 placeholder。
- * - 空值项（value=""）在 Radix 2.x 受支持：此时触发器显示 placeholder，
- *   因此把 placeholder 文案与该空值项标签对齐即可保持既有观感。
- */
+/** 空值项 value="" 时触发器显示 placeholder，调用方需对齐两者文案。 */
 function Select({ ...props }: React.ComponentProps<typeof SelectPrimitive.Root>) {
   return <SelectPrimitive.Root data-slot="select" {...props} />
 }

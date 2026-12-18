@@ -75,20 +75,13 @@ export function assessmentOutcome(input: OutcomeInput): OutcomeResult {
   }
 }
 
-// ---------- 研判 run（A3-T3） ----------
-
 export interface AssessPromptInput {
   rules: readonly AutomationRule[]
   events: readonly EventRow[]
   artifactsRoot: string
 }
 
-/**
- * 研判提示词：只放**已校验**的字段（类型 / 对象 / 链接）与规则清单，事件正文只以资料路径出现。
- *
- * 这一段是「研判 run 不派生副作用」的前半：模型看不到可以照做的指令，只看到分类题；
- * 后半在回执校验（只收 `assessments[]`）。
- */
+/** 只放已校验字段与规则，事件正文仅给资料路径，使研判 run 不具备可执行指令。 */
 export function assessPrompt(input: AssessPromptInput): string {
   const rules = input.rules
     .filter((rule) => rule.enabled)
@@ -139,12 +132,7 @@ export interface AssessRunInput {
   env: Environment
 }
 
-/**
- * 建一轮研判：`purpose='assess'`、`taskId=null`、`hops=0`。
- *
- * 缺研判智能体 / 智能体或运行时不在时返回零事实——由调用方按接受模式兜底（A3-T4），
- * 不在这里发明一个默认智能体。批内按到达时间升序、截到 `assessBatch`。
- */
+/** 缺研判智能体或运行时返回零事实，由调用方按接受模式兜底，不发明默认智能体。 */
 export function assessRunFacts(input: AssessRunInput): FactDraft<'run.queued'>[] {
   const authority: Authority | null = input.view.authority ?? null
   if (authority === null || input.events.length === 0) return []

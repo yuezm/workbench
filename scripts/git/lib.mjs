@@ -1,16 +1,9 @@
 #!/usr/bin/env node
-/**
- * 「提交与推送」两个脚本共用的 git 工具：调用、工作区体检、远端 URL 解析。
- *
- * 为什么放在仓库内而不是个人工具目录：每个项目的目标分支、保护规则、提交口径都不一样，
- * 这些配置属于项目本身，交给项目自己的 npm script 表达（`npm run git:clean` / `npm run git:mr`），
- * 换项目就换一份配置，工作台那边只认这两条命令。
- */
+/** 项目分支与保护规则随项目走，所以共用 git 工具留在仓库内供 git:clean/git:mr 调用。 */
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-/** 单次 git 调用：默认失败即抛，`allowFail` 时把退出码交给调用方判断。 */
 export function git(args, { cwd = process.cwd(), allowFail = false } = {}) {
   const result = spawnSync('git', args, { cwd, encoding: 'utf8', windowsHide: true })
   if (result.error) throw new Error(`无法执行 git：${result.error.message}`)
@@ -33,14 +26,6 @@ const IN_PROGRESS = [
   ['rebase-apply', 'rebase / am 未完成'],
 ]
 
-/**
- * 工作区体检：分支、HEAD、upstream、遗留文件分类、在途操作。
- *
- * 分类口径（`--porcelain=v1` 的 XY 两列）：
- * - `??` → 未跟踪（ignored 不算：`.gitignore` 里的东西本来就不该提交）；
- * - X 非 ' ' 且非 '?' → 已暂存；
- * - Y 非 ' ' → 未暂存（工作区改动）。
- */
 export function inspectWorkspace(cwd = process.cwd()) {
   const root = git(['rev-parse', '--show-toplevel'], { cwd }).out
   const gitDir = git(['rev-parse', '--absolute-git-dir'], { cwd, allowFail: true }).out
@@ -106,7 +91,6 @@ export function inspectWorkspace(cwd = process.cwd()) {
   }
 }
 
-/** 遗留 / 在途问题清单：空数组 = 干净。 */
 export function problemsOf(state, { allowUntracked = false } = {}) {
   const problems = []
   if (state.inProgress.length > 0)
@@ -165,7 +149,6 @@ export function parseRemote(url) {
   }
 }
 
-/** push 输出里找 MR 链接（GitLab 打印在 `remote:` 行，也可能直接给一行）。 */
 export function findMergeRequestUrl(text) {
   const current = /https?:\/\/\S+\/-\/merge_requests\/\d+/.exec(text)
   if (current !== null) return current[0]

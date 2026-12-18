@@ -27,30 +27,20 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
 
 const textareaCls = 'min-h-16 resize-y'
 
-/** 页面内一次写操作：进行中禁用全部动作，避免并发提交互相覆盖 */
 type BusyAction = 'note' | 'bind' | 'close' | 'remove'
 
 export interface ThreadDetailPageProps {
   threadId: string
-  /** 返回上一级（看板 / 任务详情） */
   onBack: () => void
-  /** 从线程的任务列表进入任务详情页 */
   onOpenTask: (taskId: string) => void
-  /** 线程被删除后回到上一级（页面数据已不存在，留在原地只会显示「线程不存在」） */
   onRemoved?: () => void
 }
 
-/** 任务树节点：`children` 按 `parentTaskId` 归到父任务下 */
 interface TaskNode {
   task: Task
   children: TaskNode[]
 }
 
-/**
- * 线程任务树（只看 `thread.byId` 给的 `tasks` / `rootTaskIds` 与任务行的 `parentTaskId`）：
- * 根任务按 `rootTaskIds` 顺序，派生子任务缩进一层；数据异常（父任务缺失 / 环）时兜底为根，
- * 不在这里推导任何「什么算子任务」以外的业务规则。
- */
 function taskTree(tasks: Task[], rootTaskIds: string[]): TaskNode[] {
   const byId = new Map(tasks.map((task) => [task.id, task]))
   const childrenOf = new Map<string, Task[]>()
@@ -100,11 +90,9 @@ function TaskTreeItem({
 }: {
   node: TaskNode
   depth: number
-  /** 话题跨多个流程时给的工作流名（只有一个流程的旧话题返回 undefined，省得每行都挂徽标） */
+  /** 仅跨流程话题给任务行挂工作流名，免得单流程时每行都是噪音 */
   workflowLabel?: (task: Task) => string | undefined
-  /** 任务的阶段语义（M53：徽标按阶段类别，不看是否归档） */
   phaseOf: (task: Task) => TaskPhase
-  /** 派单血缘（M53）：承接自哪张工单，行尾小字说明 */
   sourceOf: (task: Task) => string | undefined
   onOpenTask: (taskId: string) => void
 }): ReactElement {
@@ -114,7 +102,6 @@ function TaskTreeItem({
   const workflowName = workflowLabel?.(node.task)
   return (
     <li>
-      {/* 整行都是详情入口：点标题、状态徽标或行内空白都进任务详情 */}
       <button
         type="button"
         aria-label={`打开任务：${node.task.title}`}
@@ -184,7 +171,6 @@ function TaskTreeItem({
   )
 }
 
-/** 笔记：列表 + 追加输入（写命令由 `ThreadContent` 统一发，进行中禁用） */
 function NotesSection({
   thread,
   text,
@@ -247,7 +233,6 @@ function NotesSection({
   )
 }
 
-/** 绑定入口：未绑定时给表单；已绑定只读展示（重复绑定由内核拒绝，界面不提供入口） */
 function BindSection({
   thread,
   source,
@@ -319,13 +304,6 @@ function BindSection({
   )
 }
 
-/**
- * 线程内容（线程行已就绪时渲染）：元信息 / 任务列表 / 笔记 / 绑定入口 / 归档。
- *
- * 只读视图、只发命令：绑定与关闭的合法性（入口键是否被占用等）一律由内核判，
- * 失败文案就地展示；一次只允许一个写操作，进行中禁用全部动作。
- * 任务行是页面跳转入口：任务详情在内容区展开，不再弹窗。
- */
 function ThreadContent({
   thread,
   tasks,
@@ -336,27 +314,20 @@ function ThreadContent({
 }: {
   thread: ThreadRow
   tasks: Task[]
-  /** 工作流 id → 名称：话题跨流程时给任务行加徽标（同名卡才分得清） */
   workflowNames: ReadonlyMap<string, string>
-  /** 全部工作流（含阶段）：任务阶段语义按任务自己的流程查阶段（M53） */
   workflows: WorkflowWithStages[]
   onOpenTask: (taskId: string) => void
   onRemoved?: () => void
 }): ReactElement {
   const [busy, setBusy] = useState<BusyAction | null>(null)
-  /** 笔记失败原因：贴在笔记输入框下方 */
   const [noteError, setNoteError] = useState<string | null>(null)
-  /** 绑定失败原因：字段级 or 表单级（内核拒绝），都留在绑定表单里 */
   const [bindErrors, setBindErrors] = useState<{
     source?: string
     ref?: string
     form?: string
   }>({})
-  /** 归档失败原因：贴在归档按钮旁边 */
   const [closeError, setCloseError] = useState<string | null>(null)
-  /** 删除失败原因：贴在底部动作区（删除是终态动作，弹窗关掉也要留下原因） */
   const [removeError, setRemoveError] = useState<string | null>(null)
-  /** 删除确认弹窗：删除连带任务与执行记录，先问一次 */
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [noteText, setNoteText] = useState('')
   const [bindSource, setBindSource] = useState('')
@@ -365,10 +336,7 @@ function ThreadContent({
   const busyNow = busy !== null
   const closed = thread.status === 'closed'
 
-  /**
-   * 写操作的错误按「哪一块表单」分开存：失败文案要贴在用户刚动过的地方，
-   * 而不是统一丢到页面顶部（在长页面里那等于没提示）。
-   */
+  /** 写操作错误按表单分开存，失败文案贴在用户刚动过的地方，不丢到页顶 */
   const runAction = (
     action: BusyAction,
     task: () => Promise<void>,
@@ -455,10 +423,7 @@ function ThreadContent({
     )
   }
 
-  /**
-   * 删除线程：线程行、线程内任务与它们的执行记录一起消失（内核删 run 行，宿主清落盘归档）。
-   * 成功后立刻出栈——线程已经不存在，留在详情页只会看到「线程不存在」。
-   */
+  /** 删除线程连同任务与执行记录，成功后立刻出栈，避免停在不存在的详情 */
   const deleteThread = (): void => {
     runAction(
       'remove',
@@ -479,9 +444,7 @@ function ThreadContent({
     )
   }
 
-  /** 徽标只读阶段语义：完成不依赖归档（M53） */
   const phaseOf = (task: Task): TaskPhase => phaseOfTask(task, workflows)
-  /** 血缘文案：来源工单还在本话题里就给标题，否则给 id 前 8 位 */
   const titleOf = new Map(tasks.map((task) => [task.id, task.title]))
   const sourceOf = (task: Task): string | undefined =>
     task.handoffFromTaskId === null
@@ -489,10 +452,7 @@ function ThreadContent({
       : (titleOf.get(task.handoffFromTaskId) ?? task.handoffFromTaskId.slice(0, 8))
 
   const roots = taskTree(tasks, thread.rootTaskIds)
-  /**
-   * 话题跨多个流程才显示工作流徽标（M50）：派单卡与来源卡同标题，不标流程就分不清谁是谁；
-   * 只有一条流程的旧话题保持原样，不往每行塞徽标。
-   */
+  /** 话题跨多个流程才给任务行挂工作流徽标，避免单流程旧话题每行塞噪音 */
   const crossFlow = new Set(tasks.map((task) => task.workflowId)).size > 1
   const badgeOf = (task: Task): string | undefined =>
     crossFlow ? workflowNames.get(task.workflowId) : undefined
@@ -655,10 +615,6 @@ function ThreadContent({
   )
 }
 
-/**
- * 线程详情页（M6.5 起是页面，不再是弹窗）：读 `thread.byId`，把线程行与任务列表交给
- * `ThreadContent`；读失败 / 线程不存在在这里收口，写错误在内容区就地展示。
- */
 export function ThreadDetailPage({
   threadId,
   onBack,
@@ -667,7 +623,6 @@ export function ThreadDetailPage({
 }: ThreadDetailPageProps): ReactElement {
   const state = useKernelViewState('thread.byId', { threadId })
   const detail = state.data
-  // M50：话题跨流程时任务行要标所属工作流（派单卡与来源卡同标题）
   const workflows = useKernelView('workflows.all') ?? []
   const workflowNames = new Map(workflows.map((workflow) => [workflow.id, workflow.name]))
   const title = detail === undefined || detail === null ? '线程' : `线程 · ${detail.thread.title}`

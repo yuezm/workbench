@@ -3,14 +3,6 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { Slot } from 'radix-ui'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/**
- * 基座：shadcn/ui v4 button（new-york-v4 基线）。
- *
- * - 变体：default（主操作）/ secondary（次操作）/ outline / ghost（弱操作）/
- *   destructive / link
- * - 尺寸：default / xs / sm / lg / icon（图标按钮）
- * - `asChild` 让按钮外观挂到任意子元素上（Radix Slot）
- */
 const buttonVariants = cva(
   "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {

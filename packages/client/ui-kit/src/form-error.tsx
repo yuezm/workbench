@@ -18,19 +18,12 @@ const closeIcon = (
 )
 
 export interface FormErrorProps {
-  /** 文案；`null` / `undefined` / 空串不渲染（调用方不必自己写条件） */
   message: string | null | undefined
-  /** 关闭按钮：只有可清空的「写命令失败」才给，读视图错误不该被关掉 */
+  /** 仅可清空的写命令错误给关闭按钮；读视图错误不应被关掉。 */
   onDismiss?: () => void
   className?: string
 }
 
-/**
- * 统一的错误条：`role="alert"` + 危险色 token（`text-destructive` / `border-destructive/30` / `bg-destructive/10`）。
- *
- * 全站错误文案只走这一个组件：之前每处各写一遍 `<p className="...red-400/30...">`，
- * 一半忘了 `role="alert"`，读屏与测试都抓不到；样式也散成了调色板外的色值。
- */
 export function FormError({ message, onDismiss, className }: FormErrorProps): ReactElement | null {
   if (message === null || message === undefined || message === '') return null
   return (

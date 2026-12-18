@@ -39,7 +39,7 @@ import type {
 } from '@workbench/protocol/entities'
 import { withBuiltinStages } from './stage-draft'
 
-/** 模板里的闸门（M19）：目标按**阶段名**写，落草稿时换成下标。 */
+/** 模板里的闸门目标写阶段名，落草稿时换成下标 */
 export interface SopGate {
   /** 允许未通过的次数（≥1） */
   maxFails: number
@@ -49,71 +49,41 @@ export interface SopGate {
   onFail?: string | null
 }
 
-/** 一个阶段模板：`onComplete` / `onReject` / `gate.*` 写**阶段名**（找不到的名字按默认语义处理） */
 export interface SopStage {
   name: string
   entryMode: EntryMode
-  /**
-   * 该阶段具体要干什么：会拼进进入本阶段的任务提示词。
-   * 三段式：`### 目标` / `### 产出` / `### 边界`（参考做法放边界里，标「可跳过」）。
-   */
+  /** 拼进任务提示词：按目标、产出、边界三段写，参考做法标可跳过 */
   instructions: string
-  /** 验收条目（一条一句，可判定）：**只给闸门阶段**（M34），执行阶段留空 */
+  /** 验收条目只给闸门阶段，执行阶段留空 */
   acceptance?: readonly string[]
   /** 完成后进入；缺省 = 下一阶段（末阶段 = 任务完成） */
   onComplete?: string | null
   /** 打回时退回到；缺省 = 不指定（原地不动、不自动重试） */
   onReject?: string | null
-  /** 闸门（M19）：非空时本阶段按判定结果流转 */
   gate?: SopGate | null
   /** 本阶段是否允许 Agent 派生子任务（缺省 = 允许；`off` = 丢弃） */
   spawnPolicy?: SpawnPolicy | null
-  /**
-   * 本阶段派生的子任务（含交接来的任务）全部结束时父任务怎么办（缺省 = 按入口模式推断：
-   * agent → wake，否则 notify）。测试流把「缺陷修复」交给别的流水线时，这里配 `wake`
-   * 才能在缺陷全部关闭后自动进入回归验证。
-   */
+  /** 子任务全部结束时父任务怎么办；缺省按入口模式推断，跨流水线交接时可配 wake 自动唤醒 */
   onChildrenSettled?: OnChildrenSettled | null
-  /** 这个阶段适合交给什么样的智能体（建 agent 时的参考文案） */
+  /** 适合的智能体类型，仅作新建参考，不写入提示词 */
   agentRole: string
 }
 
 export interface SopTemplate {
   id: string
   name: string
-  /** 适用场景，一句话 */
   description: string
-  /** 方法论出处与这样排的理由 */
   basis: string
   stages: readonly SopStage[]
 }
 
-/** 阶段名 → 下标（找不到 / 空 → null = 走默认语义） */
 function targetIndex(stages: readonly SopStage[], name: string | null | undefined): number | null {
   if (!name) return null
   const index = stages.findIndex((stage) => stage.name === name)
   return index >= 0 ? index : null
 }
 
-/**
- * 模板 → 工作流草稿。
- *
- * 流转目标在模板里是**阶段名**（人写起来稳定），落成 `StageInput` 时换成下标；
- * 名字对不上按默认处理（`null`），不会产出越界下标。
- *
- * M18：模板只描述「自己添加的阶段」，草稿再由 `withBuiltinStages` 补出四个内置阶段并排成
- * 「待办 → 模板阶段 → 已阻塞 → 已完成 → 已取消」，模板里的下标（含闸门两侧）随之整体重映射。
- */
-/**
- * 模板阶段的默认最低档位（M58）：按**入口模式**推断，不逐个标注。
- *
- * - 闸门阶段 → `standard`：只有 standard 及以上的任务才该走这道闸门；
- * - 人动手的阶段（`user` / `none`）→ `full`：只有 full 档才停下来等人；
- * - 其余（agent / script）→ `quick`：快档任务到这里就该跑。
- *
- * 模板不设工作流级 `defaultTier`（缺省 `quick`）：入口默认档该由人按自己的仓库调，
- * 模板替他决定会把「分诊」变成模板作者的判断。
- */
+/** 模板阶段名落成下标并补齐内置阶段，下标随内置阶段重排整体重映射 */
 function templateTier(stage: SopStage): WorkflowTier {
   if (stage.gate) return 'standard'
   if (stage.entryMode === 'user' || stage.entryMode === 'none') return 'full'
@@ -141,7 +111,6 @@ export function draftFromTemplate(template: SopTemplate): WorkflowInput {
   }
 }
 
-/** 开箱模板清单：顺序即设置页展示顺序。 */
 export const SOP_TEMPLATES: readonly SopTemplate[] = [
   {
     id: 'product-discovery',
@@ -222,7 +191,6 @@ export const SOP_TEMPLATES: readonly SopTemplate[] = [
         entryMode: 'agent',
         instructions:
           '### 目标\n判断这次改动能不能进主干，并给出可执行的待改项。\n\n### 产出\n- 评审结论：pass / fail + 依据\n- 待改项：文件与行号、问题、必须怎么改（末项可判定）\n\n### 边界\n- 只看正确性 / 可读性 / 测试 / 安全 / 性能，不纠结风格偏好\n- 不为了过而改测试或降阈值',
-        // M34：验收只挂在闸门上——前一条执行阶段（编码实现）的判据搬到这里逐条核对
         acceptance: [
           '`pnpm verify:all` 退出码 0',
           '新增测试覆盖需求澄清里的每条 Given/When/Then',
@@ -288,7 +256,6 @@ export const SOP_TEMPLATES: readonly SopTemplate[] = [
         entryMode: 'agent',
         instructions:
           '### 目标\n确认修复真的生效，且没有把别的地方弄坏。\n\n### 产出\n- 回归结果：通过率、新增失败、与基线的对比\n- 缺陷状态回写：哪些从「已修复」升到「已验证」，哪些打回\n- 遗留风险：接受 / 不接受及依据\n\n### 边界\n- 本阶段不改代码；发现问题回缺陷定级再走一轮\n- **关联缺陷还没修完就不写 `verdict`**：只交基线采样与等待项，本阶段会停在原地等缺陷全部关闭，之后被自动唤醒再跑一轮\n- 参考做法（可跳过）：按影响面圈定范围 + 全量冒烟',
-        // M34：验收只挂在闸门上——前一条执行阶段（缺陷定级）的判据搬到这里逐条核对
         acceptance: [
           '每条缺陷都有可复现的步骤与期望 / 实测对照',
           'S1/S2 已明确标注是否阻断发布',
@@ -339,7 +306,6 @@ export const SOP_TEMPLATES: readonly SopTemplate[] = [
         entryMode: 'agent',
         instructions:
           '### 目标\n判断这次修复能不能合入，以及会不会引出下一个缺陷。\n\n### 产出\n- 判定：pass / fail 与依据\n- fail 时逐条给可执行待改项\n\n### 边界\n- 只审这次修复，不重新设计\n- S1/S2 缺陷通过后仍需人工确认，不能直接关单',
-        // M34：验收只挂在闸门上——前一条执行阶段（修复）的判据搬到这里逐条核对
         acceptance: [
           '新增用例在修复前失败、修复后通过',
           '门禁命令退出码 0，或失败明细已逐条说明',
@@ -514,12 +480,6 @@ export const SOP_TEMPLATES: readonly SopTemplate[] = [
   },
 ]
 
-/**
- * 模板里的去向（M32）：名字稳定，落成下标；名字对不上就当没配（由内核保存时补缺省）。
- *
- * 判定阶段模板给的是「通过 / 未通过」，非判定阶段是「完成 / 出错」——两套字段并存，
- * 这里按模板实际填了哪些来产出口。
- */
 function templateExits(template: SopTemplate, stage: SopStage): StageExitInput[] {
   const exits: StageExitInput[] = []
   const push = (on: StageExitGuard, name: string | null | undefined): void => {

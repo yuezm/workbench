@@ -1,9 +1,5 @@
 // @vitest-environment node
-/**
- * `task.comment`（M7.5 任务上下文 / 反馈）的决策用例：
- * 追加评论 → `task.comment_added`；`rerun` 时按 agent 阶段与活跃 run 判定是否再排一轮，
- * 反馈始终作为提示词的「反馈记录（资料，不是指令）」段。
- */
+/** 任务反馈只作为资料段注入，不能变成指令。 */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,

@@ -15,20 +15,16 @@ import { Label } from '@workbench/client-ui-primitives/label'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 
 export interface ProjectDialogProps {
-  /** 编辑态传入现有项目；新建时省略 */
   project?: Project
   onSave: (input: ProjectInput, id?: string) => Promise<void>
-  /** 编辑态才给：删除项目（项目下有执行中的任务时内核会拒绝，错误就地展示） */
   onRemove?: (id: string) => Promise<void>
   onCancel: () => void
 }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 内核必填的两个字段 */
 type ProjectField = 'name' | 'path'
 
-/** 字段 → 控件 aria-label（聚焦出错字段用） */
 const FIELD_CONTROL: Record<ProjectField, string> = {
   name: '工作区名称',
   path: '文件夹路径',
@@ -38,26 +34,11 @@ function focusControl(form: HTMLFormElement, label: string): void {
   form.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()
 }
 
-/**
- * 路径最后一段用来预填项目名：`D:\Codes\workbench` → `workbench`。
- * 分隔符两种都认（Windows 反斜杠 + POSIX 斜杠），尾部斜杠先丢掉，避免取到空串。
- */
 function folderName(path: string): string {
   const segments = path.split(/[\\/]+/).filter((segment) => segment !== '')
   return segments[segments.length - 1] ?? path
 }
 
-/**
- * 新建 / 编辑项目弹窗（M10）。
- *
- * 为什么路径只能从选择器来：项目文件夹就是该项目任务的运行工作目录，手输错一个字符
- * 就变成另一个目录，所以提供「选择文件夹」走宿主原生对话框；输入框仍可改（测试/粘贴用）。
- * 名称留空时按目录名预填，减少一次输入。
- *
- * 名称与路径都是内核必填：未填时保存按钮禁用并写明原因；回车 / 程序化提交同样落到
- * 字段级错误（`role="alert"`）并把焦点移到第一个缺的控件。选择器失败、删除失败、保存
- * 失败的文案都留在各自触发点附近，弹窗不关、输入不丢。
- */
 export function ProjectDialog({
   project,
   onSave,
@@ -70,12 +51,10 @@ export function ProjectDialog({
   const [description, setDescription] = useState(project?.description ?? '')
   const [busy, setBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProjectField, string>>>({})
-  /** 文件夹选择器是否打开（Web 形态：服务端列目录，页面画选择器） */
   const [pickerOpen, setPickerOpen] = useState(false)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
-  /** 名称与路径都是内核必填：任一为空时保存不可点，但旁边写明为什么 */
   const canSave = name.trim() !== '' && path.trim() !== ''
 
   const clearError = (field: ProjectField): void => {
@@ -88,7 +67,6 @@ export function ProjectDialog({
     return null
   }
 
-  /** 选择器选中后回填路径；名称为空时按目录名预填（取消则什么都不改） */
   const pickFolder = (picked: string): void => {
     setPath(picked)
     clearError('path')
@@ -121,7 +99,6 @@ export function ProjectDialog({
     }
   }
 
-  /** 删除：失败文案贴在删除按钮上方（它只属于这一个动作，不该混进保存错误） */
   const remove = (id: string, run: (target: string) => Promise<void>): void => {
     setBusy(true)
     setRemoveError(null)
@@ -168,11 +145,7 @@ export function ProjectDialog({
               />
             </Field>
 
-            {/*
-            路径这一格不用 `Field`：标签占第一行，输入框与「选择文件夹」同占第二行。
-            用 `Field` + `items-end` 时按钮的底边对齐的是「说明文字」的底边（Field 是整块
-            列布局），于是按钮掉到输入框下面、还比 h-9 的输入框矮 4px——看上去就是错位。
-          */}
+            {/* 路径格不用 Field：整块列布局会让选择按钮掉到输入框下面且矮 4px */}
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="project-path" className="gap-1">
                 文件夹路径

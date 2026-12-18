@@ -1,11 +1,4 @@
-/**
- * 输入形状校验：宿主入口在派发前调用，renderer 传入的数据按不可信处理。
- *
- * 两个入口：`validateCommand`（命令，M1 起）与 `validateInput`（命令 + 宿主内部输入，M2）。
- * 纯函数、不抛异常：非法输入返回 `{ ok: false, message }`，由宿主转成 IPC 错误码。
- * 只校验形状（必填 / 类型 / 长度上限 / 数组上限 / 枚举 / 数值范围）；
- * 引用是否存在、名称是否唯一、阶段流转是否合法由 `decide` 判断。
- */
+/** 只校验不可信输入的形状，不抛异常；引用、唯一性与流转由 `decide` 判断。 */
 import { COMMAND_NAMES, type Command, type CommandName } from './commands'
 import { AUTHORITY_LIMITS, ACCEPT_MODES, ADMISSION_CELLS, IDENTITY_KINDS } from './authority'
 import {
@@ -49,10 +42,8 @@ import { THREAD_LIMITS } from './thread'
 import { TASK_COMMENT_LIMITS } from './task-comment'
 import { FINDING_DISPOSITIONS, REVIEW_LIMITS, REVIEW_SEVERITIES } from './review'
 
-/** 校验通过返回收窄后的命令；失败返回首条错误文案。 */
 export type ValidateResult = { ok: true; command: Command } | { ok: false; message: string }
 
-/** `validateInput` 的结果：命令与宿主内部输入共用。 */
 export type ValidateInputResult = { ok: true; input: Input } | { ok: false; message: string }
 
 /** 字段上限（字符数 / 数量）：超限一律拒收，不截断。 */
@@ -64,27 +55,16 @@ export const COMMAND_LIMITS = {
   name: 100,
   title: 200,
   description: 2000,
-  /**
-   * 运行失败文案上限（回执 `error` 与宿主兜底 `error`）：执行器会把 stderr 尾巴
-   * （各插件 `OUTPUT_TAIL_LIMIT = 4000`）连同前缀一起塞进 `error`。
-   *
-   * 用 `description`（2000）会整条拒收回执：dsh 起不来时的 stderr 是 4051 字，回执被判
-   * `invalid_input`，终态进不了库，run 只能等租约过期被兜底成 `executor_lost`，界面再也
-   * 看不到真实原因（2026-11-16 任务 40eb2134 的形状）。
-   */
+  /** 须容纳执行器 stderr 尾巴（约 4000 字）；按 2000 拒收会把真实失败误判为 `invalid_input`。 */
   runError: 8_000,
   systemPrompt: 20_000,
-  /** 阶段「要干什么」正文上限（与系统提示词同量级） */
   stageInstructions: 20_000,
   command: 500,
   profile: 100,
   /** 执行器键（小写 slug，≤64） */
   executorKey: 64,
-  /** 参数模板 JSON 文本上限 */
   argsTemplate: 4000,
-  /** 参数模板最多项数 */
   argsTemplateItems: 20,
-  /** 单个 argv 元素长度上限 */
   argsItem: 500,
   model: 200,
   workdir: 1000,
@@ -96,40 +76,28 @@ export const COMMAND_LIMITS = {
   stageHandoffs: 5,
   /** 单次领取容量上限（1–8）：每个 run 能否领仍由内核的窗口判定 */
   claimCapacity: 8,
-  /** 租约 / 会话 / 幂等键等 id 类字符串 */
   leaseId: 200,
   sessionId: 200,
-  /** 轮次 / 尝试次数等计数的整型上限（防御性，超限即非法） */
   turn: 1_000_000,
-  /** 聊天正文上限（与旧 ChatService 的校验一致） */
   content: 20_000,
   /** 回执里的数组字段（ask / events / notices / resolves）上限 */
   receiptItems: 100,
-  /** 选项文案条数上限 */
   askOptions: 20,
-  /** 卡片补充说明上限（与卡片正文 `text` 同量级） */
   cardNote: 2000,
   /** 事件摘要上限（SPEC-kernel-安全与重建.md：≤200 字） */
   summary: 200,
-  /** 时间戳字符串长度上限（ISO 8601 远小于此） */
   iso: 64,
-  /** token 用量上限（单次运行不会超过） */
   tokens: 1_000_000_000_000,
   /** 单条 `run.frames` 输入的帧数上限（与 `Limits.maxFramesPerBatch` 同值；超出由宿主分包） */
   frames: 500,
-  /** 帧 seq 上限（宿主按 run 全局单调分配，防御性上界） */
   frameSeq: 1_000_000_000,
   /** 事件跳数上限（与 `Limits.maxHops` 同值；超限由内核写 `event.dropped`） */
   maxHops: 8,
-  /** 单条回执 `spawn[]` 上限（M8；超出整块忽略） */
+  /** 单条回执 `spawn[]` 上限；超出整块忽略。 */
   spawnItems: 32,
-  /** 子任务批次号上限（M8） */
   spawnBatchMax: 999,
-  /** 回执 `checks[]` 条数上限（M11；闸门证据，够覆盖常用命令即可） */
   gateChecks: 32,
-  /** 单条闸门证据命令的文本上限（M11） */
   gateCmd: 500,
-  /** 闸门允许未通过次数上限（M11；防御性上界，正常配 1–10） */
   gateMaxFails: 100,
 } as const
 
@@ -139,7 +107,6 @@ type Check = string | null
 const asRecord = (value: unknown): Obj | null =>
   typeof value === 'object' && value !== null && !Array.isArray(value) ? (value as Obj) : null
 
-/** 必填字符串：非空、不超长。 */
 const text = (value: unknown, label: string, max: number): Check => {
   if (typeof value !== 'string') return `${label}必须是字符串`
   if (value.trim() === '') return `${label}必填`

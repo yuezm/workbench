@@ -1,13 +1,4 @@
-/**
- * 崩溃仿真的写进程：往真实库里连续写，父进程在随机时刻 SIGKILL。
- *
- * 验证两条承诺：
- *   1. 已经应答的写入不丢（`seq` 连续，不会留半截事务的空洞）；
- *   2. 被杀之后重启能自愈（`projection_meta` 落后就重建，不变量仍然成立）。
- *
- * 用 vite 的 SSR loader 加载 TS（仓库没有 ts-node / vite-node，vite 本来就在 devDeps 里）。
- * 每写 10 条命令往 stdout 打一次 `seq=<n>`，父进程据此核对「已确认的不丢」。
- */
+/** 写进程被父进程随机 SIGKILL，用于验证已确认写入不丢与重启自愈。 */
 import { createLoader } from './ts-loader.mjs'
 
 const [dbPath, seedArg] = process.argv.slice(2)

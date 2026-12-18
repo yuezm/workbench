@@ -1,20 +1,9 @@
-/**
- * 来源工单的资料解析（M31）：纯函数，只读视图。
- *
- * 单独成文件是为了打断环——`handoff.ts` 要产事实（依赖 task-effects），
- * 而 task-effects 要拼提示词（需要这里的来源信息）。这里只依赖协议类型。
- */
+/** 来源工单资料解析；独立成文件以打断 handoff → task-effects → 本文件的循环依赖。 */
 import type { Task } from '@workbench/protocol/entities'
 import type { Id, View } from '../core/types'
 import type { HandoffSource } from './prompt'
 
-/**
- * 本次运行的任务是不是一张派单产物；是则返回「来源工单」的资料（M31）。
- *
- * 取哪一轮：`handoffFromRunId` 命中就用它；人工派出的没有 run，退回「来源任务在来源阶段上
- * 最后一条终态 run」（按 `endedAt ?? createdAt` 取最大），再没有就只给任务 / 阶段信息。
- * 只读视图，不读时钟、不读文件，同事实集文本全等。
- */
+/** 本次运行无派单来源 run 时，退回来源任务在来源阶段最后一条终态 run。 */
 export function sourceHandoffOf(view: View, task: Task): HandoffSource | null {
   const sourceTaskId = task.handoffFromTaskId
   if (sourceTaskId === null) return null
@@ -38,7 +27,6 @@ export function sourceHandoffOf(view: View, task: Task): HandoffSource | null {
   }
 }
 
-/** 来源任务在来源阶段上最后一条终态 run（人工派单时用它兜底取结论）。 */
 function latestTerminalRunAt(
   view: View,
   taskId: Id,

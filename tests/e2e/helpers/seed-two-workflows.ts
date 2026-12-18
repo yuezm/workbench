@@ -1,14 +1,4 @@
-/**
- * M41「新建任务可选工作流」的 E2E 种子：两条互不相干的工作流 + 一个项目。
- *
- * 为什么不复用 `seedRulesBase`：它只造一条工作流，而看板默认停在 `workflows[0]`
- * （顺序由 `useEntityOrder` 的渲染层偏好决定，未登记按视图顺序）。往那个夹具里多塞
- * 一条工作流会让一批既有用例的默认看板漂移，所以这里单独建库，只给「弹窗换工作流」用。
- *
- * 阶段全用 `entryMode='none'`：用例只关心任务落在哪条流程的哪一列，不需要运行时与
- * 智能体，也就不起任何子进程。四个内置阶段（待办 / 已阻塞 / 已完成 / 已取消）由内核
- * 自动补齐，种子只提交自己添加的阶段。
- */
+/** 单独建库以免给规则夹具加工作流后改变既有用例的默认看板。 */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
@@ -66,7 +56,6 @@ export async function seedTwoWorkflows(dbPath: string): Promise<TwoWorkflowsSeed
       '回归',
     ])
 
-    // 任务必须挂在项目下（M10），否则看板只看「默认目录」那一批
     store.dispatch({
       type: 'project.create',
       commandId: 'e2e-newtask-project',

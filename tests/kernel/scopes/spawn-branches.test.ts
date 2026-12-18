@@ -1,9 +1,5 @@
 // @vitest-environment node
-/**
- * 子任务汇总（`scopes/spawn.ts`）：本批删掉的子任务按「已放弃」算完成，不阻塞 rollup。
- *
- * 覆盖表里记着 `removed` 的子任务不进终结判定；父任务停在等人阶段时汇总动作是 notify。
- */
+/** 本批删掉的子任务按已放弃算完成，不阻塞父任务 rollup。 */
 import { describe, expect, it } from 'vitest'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import { childrenSettledFacts } from '@workbench/kernel/scopes/spawn'

@@ -12,7 +12,6 @@ const usage: RunUsage = {
   cacheWriteTokens: 4,
 }
 
-/** 运行时只描述连接（M27：执行配置在智能体上） */
 const runtime = (patch: Partial<Runtime> = {}): Runtime => ({
   id: 'rt-1',
   name: '本机 dsh',

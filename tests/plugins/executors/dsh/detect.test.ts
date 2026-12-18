@@ -4,18 +4,6 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * dsh 执行器插件的本机检测（T9 搬家后的用例）。
- *
- * 原 `tests/main/ai-workflow/runtime/detect.test.ts` 的 14 条逐条保留语义：
- * 候选清单/展示名、Windows 后缀与优先级、POSIX 可执行位、多目录取靠前、默认扫描目录、
- * 环境变量缺失兜底、相对路径转绝对路径。变化只有来源——
- * 现在走 `dshPlugin.detect({ sdk })`：扫描目录与命中判定都经 sdk 能力面，
- * `executorKey` / `supported` 由注册表汇总时回填，因此这里断言原始命中（空串 / false）。
- *
- * POSIX 可执行位在 Windows 上无法通过真实 fs 表达，因此只对 statSync 的 mode/isFile
- * 做可控替换，其余走真实实现（与 `tests/host/executable.test.ts` 同一套替身）。
- */
 const { fakeEntries } = vi.hoisted(() => ({
   fakeEntries: new Map<string, { mode: number; isFile: boolean }>(),
 }))
@@ -76,12 +64,6 @@ function fakeFile(filePath: string, mode: number, isFile = true): void {
   fakeEntries.set(filePath, { mode, isFile })
 }
 
-/**
- * 按平台/目录构造宿主能力面并跑 dsh 插件的 detect。
- *
- * 真实生产里 `scanDirs/findInDirs` 由 `host/sdk-host.ts` 注入；这里只替换来源，
- * 命中判定仍走 `host/executable` 的真实实现（Windows 后缀 / POSIX 可执行位）。
- */
 function detectWith(dirs: string[] | undefined, platform: NodeJS.Platform): DetectedRuntime[] {
   const sdkHost: SdkHost = {
     log: () => undefined,

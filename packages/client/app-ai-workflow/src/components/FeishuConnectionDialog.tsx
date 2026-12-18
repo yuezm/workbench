@@ -27,7 +27,6 @@ import {
 } from '../model/feishu-connections'
 
 export interface FeishuConnectionDialogProps {
-  /** 编辑态传入现有连接；新建时省略 */
   connection?: ConnectionDraft
   profiles: readonly LarkProfileView[]
   onSubmit: (connection: ConnectionDraft) => void
@@ -40,19 +39,6 @@ const TARGET_OPTIONS: { value: ConnectionTargetKind; label: string }[] = [
   { value: 'chat', label: '发到群' },
 ]
 
-/**
- * 一条飞书连接的编辑弹窗。
- *
- * 为什么从「面板里一排输入框」改成弹窗：连接是**一条独立配置**（一个 profile + 一个落点 +
- * 一份拍板人名单），在面板里和状态、profile 管理挤在同一屏时，用户分不清哪些格子属于
- * 已有连接、哪些属于新连接。弹窗把「一条连接」收成一个对象，编辑与新增共用同一张表单。
- *
- * 「消息落在哪」用分段控件而不是两个并排输入框：配置里 `chat` 优先于 `user`，
- * 两个都能填时用户无法预判消息会落到群还是私聊。
- *
- * 没有「派给哪个智能体」这一项：飞书只承载需要人拍板的卡（点按钮就是答复），
- * 不在飞书里聊天，因此没有可以派活的对象。
- */
 export function FeishuConnectionDialog({
   connection,
   profiles,

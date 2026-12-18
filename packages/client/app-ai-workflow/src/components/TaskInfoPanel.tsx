@@ -11,7 +11,6 @@ const ORIGIN_LABEL: Record<Task['origin'], string> = {
   spawn: 'Agent 派生',
 }
 
-/** 一个字段：标签 + 值（长 id 截断显示，完整值留在 title） */
 function Meta({
   label,
   value,
@@ -36,21 +35,10 @@ function Meta({
 
 export interface TaskInfoPanelProps {
   task: Task
-  /** 当前阶段名（工作流数据缺失时为 undefined，展示「未知阶段」） */
   stageName: string | undefined
-  /**
-   * 阶段语义（M53）：完成与否只看阶段类别，「状态」这一行不再读归档字段——
-   * 停在「已完成」列的任务当场显示「已完成」，归档与否是另一件事。
-   */
   phase: TaskPhase
 }
 
-/**
- * 任务详情页上部的任务信息：字段表 + 标签。
- *
- * 只读任务行与阶段名，不推导任何业务规则；状态 / 来源的中文文案属于展示映射。
- * 任务说明（初始输入）不在这里：它单独成卡，见 `TaskBrief`。
- */
 export function TaskInfoPanel({ task, stageName, phase }: TaskInfoPanelProps): ReactElement {
   return (
     <section aria-label="任务信息" className="flex flex-col gap-3">

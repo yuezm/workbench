@@ -3,12 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ACCEPTANCE_LIMITS } from '@workbench/protocol/entities'
 import { normalizeAcceptance, sameAcceptance } from '@workbench/kernel/scopes/workflow/acceptance'
 
-/**
- * 验收条目归一（M20）：trim → 丢空 → 去重 → 逐条截断 → 整体截断。
- *
- * 归一是**确定性**的：同一输入同一结果，所以可以进提示词、进事实 payload、进投影 JSON。
- * 越界不报错（写长了是文案问题），只截断——拒绝保存会让「多写一句」变成无法提交。
- */
+/** 超长验收条目只做确定性归一与截断，不拒绝保存。 */
 describe('kernel/workflow/acceptance normalizeAcceptance', () => {
   it('去首尾空白、丢空条目，保持出现顺序', () => {
     expect(normalizeAcceptance(['  pnpm check 退出码 0  ', '', '   ', '不改 schema'])).toEqual([

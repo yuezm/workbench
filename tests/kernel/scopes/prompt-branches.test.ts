@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 补回执提示词（`scopes/prompt.ts#receiptRepairText`）：阶段没有验收条目时不写「## 验收」段。
- *
- * 两种来源都要成立：老阶段行没这一列（`undefined`），以及新阶段行给了空数组。
- */
 import { describe, expect, it } from 'vitest'
 import type { WorkflowStage } from '@workbench/protocol/entities'
 import { receiptRepairText } from '@workbench/kernel/scopes/prompt'

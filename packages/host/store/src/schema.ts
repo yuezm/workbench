@@ -1,29 +1,10 @@
-/**
- * 宿主层 SQLite schema：全库 DDL 的唯一来源（M1 起从 main/ai-workflow 迁入）。
- *
- * 以字符串内嵌（而非 .sql 资源文件），保证 electron-vite 打包后主进程运行时也能拿到。
- * 十三张投影表（实体五表 + runs / run_events / conversations / messages / cards +
- * rule_sets / rule_fires + threads）全部可由事实重建：
- * 实体五表的列名与约束保持 v2 原样（M6 给 `tasks` 追加来源列、M6.5 追加线程两列，都不重建表）；
- * 运行/聊天四表在 M2 变为投影（runs 补调度列、`status` 加 `waiting`、`task_id` 可空；
- * 聊天投影从 `chat_*` 改名为 `conversations` / `messages`）；
- * M4 追加 `cards`（卡片行按 `(id, version)` 演进，投递状态单列）；
- * M6 追加 `rule_sets`（单行 id='current'：版本 + 整批规则）与 `rule_fires`（cron 触发记录，纯追加）；
- * M6.5 追加 `threads`（线程行整行由 `thread.*` 事实携带，`(source, external_ref)` 建索引）。
- * 过渡期 legacy `chat_conversations` / `chat_messages` 已由 T14b 迁成 `snapshot.imported`
- * 事实并删除（`host/store/import` 读旧表 → 写导入根 → 删表），这里不再创建它们。
- * `facts` 只追加，`projection_meta` 记录投影指纹与已折叠的 seq。
- */
+/** DDL 内嵌为字符串以便打包后主进程可读；事实只追加，投影表均可由事实重建。 */
 import { createHash } from 'node:crypto'
 import type { DatabaseSync } from 'node:sqlite'
 
 export const SCHEMA_VERSION = 2
 
-/**
- * `runtimes` 投影：只描述**连接**（执行器键、命令、profile、参数模板、启停、最近探测）。
- *
- * 执行配置（模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量）在 `agents` 上。
- */
+/** 只描述连接；模型/权限/工作目录等执行配置在 agents 上。 */
 const runtimesTable = (name = 'runtimes'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -37,15 +18,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL
 );`
 
-/**
- * `agents` 投影：派活目标 + 执行配置。
- *
- * - `runtime_id` 是连接（`ON DELETE RESTRICT`：被引用的运行时删不掉）；
- * - 执行配置列（`model` / `reasoning_effort` / `permission_mode` / `workdir` / `env_json`）
- *   由 `agent.*` 事实整行携带；`env_json` 存 `Record<string,string>`。
- * - 没有并发上限列：派活的并发窗口恒为 1（智能体一次一条、连接一次一条），
- *   旧库里残留的 `max_concurrent` 列不再读写，投影按 DDL 指纹重建后自然消失。
- */
+/** 并发窗口恒为 1，因此不存并发上限列。 */
 const agentsTable = (name = 'agents'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -109,18 +82,6 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL,
   UNIQUE (workflow_id, position));`
 
-/**
- * `tasks` 投影：M6 追加来源四列（旧库由 `host/db.ts` 用 `ALTER TABLE ADD COLUMN` 补齐），
- * M6.5 追加线程两列（同一机制）。
- *
- * - `origin` = 人手建（`manual`）/ 规则命中（`rule`）/ 交接产物（`handoff`）；存量与手工任务默认 `manual`。
- * - `rule_id` / `external_ref` 记录命中的规则与入口键（同规则去重）；手工任务为 null。
- * - `labels_json` 存 `string[]` 的 JSON（规则声明的标签，展示用，不参与派活）。
- * - `thread_id` = 所属线程（M6.5，手工任务挂隐式线程）；`parent_task_id` = 派生它的父任务。
- *   两者都是弱引用（不设外键），旧行与老事实按 null 归一。
- * - `handoff_from_task_id` / `handoff_from_stage_id` = M7 交接来源任务与阶段（弱引用）。
- * - `project_id` = 所属项目（M10，弱引用；旧行 / 老事实按 null 归一为「未归属」）。
- */
 const tasksTable = (name = 'tasks'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -152,13 +113,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   updated_at TEXT NOT NULL
 );`
 
-/**
- * `projects` 投影（M10，第 16 张表）：与 `Project` 逐列对应，整行由 `project.*` 事实携带。
- *
- * - `name` / `path` 唯一性由内核在决策时校验（视图里比，不靠 SQL 约束）；
- * - `path` 是绝对路径，也是该项目任务的运行工作目录；目录是否存在由宿主与执行器负责；
- * - 不设外键：任务用弱引用指向项目，删项目由内核按「项目下没有任务」把关。
- */
+/** name/path 唯一性由内核校验；任务用弱引用指向项目，不设外键。 */
 const projectsTable = (name = 'projects'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -169,14 +124,6 @@ CREATE TABLE IF NOT EXISTS ${name} (
   updated_at TEXT NOT NULL
 );`
 
-/**
- * `runs` 投影：与 `RunRow` 逐字段对应（整行由事实携带，`project` 只回填 `queueSeq`）。
- *
- * - `task_id` 可空：聊天 run 不挂任务（D8）。
- * - `purpose` 由 `run.queued` 写入；旧存量默认 `'stage'`。
- * - `attempt` = 当前第几次领取（1 基）；`attempts` = 累计失败次数。
- * - `event_ids_json` 存 `eventIds: string[]` 的 JSON；`queueSeq` 是入队事实的 seq。
- */
 const runsTable = (name = 'runs'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -237,14 +184,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   PRIMARY KEY (run_id, seq)
 );`
 
-/**
- * 宿主私有运行进程登记表（M2 T13 / D11，**不进投影白名单 / 指纹**）。
- *
- * 记录「此刻本机为哪些 run 起了子进程」：调度器 spawn 前写占位行（pid 为空）、拿到 pid
- * 后回填、执行结束删除。崩溃重启时 `host/reconcile` 靠它找出需要终止的残留进程树；
- * 它不是业务事实，重建投影（`store.rebuild`）不该清它，因此不登记在
- * `PROJECTION_TABLES` / `tableDdl` / 投影指纹里。
- */
+/** 宿主私有运行态，不是业务事实：不登记在投影白名单/指纹，重建不清理。 */
 const processRegistryTable = (name = 'process_registry'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   run_id TEXT PRIMARY KEY,
@@ -278,22 +218,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL
 );`
 
-/**
- * `cards` 投影（M4，第 10 张表）：与 `Card` 行逐列对应，整行由 `card.*` 事实携带。
- *
- * - `run_id` 是卡片归属，**可空**（M57）：进入「会喊人」阶段开的停机卡没有「在等的那一轮」，
- *   落 NULL；非空时 run 删除按外键联删（宿主 `run.removed` 事实同时清卡片）。M56 及以前这里
- *   是 NOT NULL，于是那条路径只能塞空串、撞外键——`needsCardsRebuild` 按「run_id 可空」判旧库。
- * - `task_id` / `conversation_id` 是展示用的弱引用：阶段 run 挂任务、聊天 run 挂对话，
- *   历史卡片不因任务/对话删除而抹掉归属（不设外键；任务删除时由投影层按 `task_id` 联删，
- *   `run_id` 为 NULL 的卡只能靠这一条清掉）。
- * - `delivery` 单列 =「已送达至少一个通道」；`delivery_ref` 记本版本首个成功通道的 ref。
- * - `kind`（M12）= 通知口径的判据：`ask` 要人作答（阻塞续接），`notice` 只知会（不发系统通知）；
- *   老库补列时默认 `ask`，重建投影按事实归一（`kernel/project.normalizeCard`）。
- * - `options_json` 存 `string[]` 的 JSON；`version` 是投递去重键的一部分。
- * - `delivery_refs_json`（M43）存「按通道的成功投递记录」`Record<通道键, {version,ref,at}>`：
- *   同一张卡进多个通道，回答后要回到每一处原消息改口。 `answered_by_ref` 是回答人（飞书 open_id）。
- */
+/** 停机卡可以没有 run_id；task_id/conversation_id 是弱引用，按任务删除由投影显式清理。 */
 const cardsTable = (name = 'cards'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -322,13 +247,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   updated_at TEXT NOT NULL
 );`
 
-/**
- * `rule_sets` 投影（M6，第 11 张表）：单行 `id='current'`，整批替换语义。
- *
- * - `version` 随 `rules.replaced` +1；`replaced_at` 是该版本生效时刻（cron 规则首次触发的基线）。
- * - `rules_json` 存 `AutomationRule[]` 的 JSON（校验在上游，投影只搬运）。
- * - 单行约束用 `CHECK (id = 'current')` 收口：版本与规则删空后仍保留一行，避免「空集丢版本」。
- */
+/** 单行 id='current'：规则删空仍保留版本，避免空集丢版本。 */
 const ruleSetsTable = (name = 'rule_sets'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY CHECK (id = 'current'),
@@ -338,22 +257,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   authority_json TEXT
 );`
 
-/**
- * `rule_fires` 投影（M6，第 12 张表）：cron 到点触发记录，**纯追加**。
- *
- * - 主键 `id` 由内核生成；重复触发事实撞主键即报错（与 `run_events` 同口径，不覆盖历史）。
- * - `scheduled_for` 是计划时刻（去重与「只补最近一次」的基线），`fired_at` 是实际入账时刻。
- * - `task_id` 是弱引用：目标工作流/阶段已不存在时只记账（null），任务删除后也保留审计；
- *   不设外键（与 `cards.task_id` 同口径）。
- */
-/**
- * `mandates` 投影（A2，第二十张表）：一任务一行，最新一次授予。
- *
- * - 授予与撤销都携带完整 `Mandate` 行，`project` 只做整行 upsert；
- * - `scope_json` / `by_json` / `rule_ids_json` 是 JSON 列，读侧按列形状还原；
- * - `revoked_at` 非空即已撤销，`revoked_reason` 给三种原因之一；
- * - `legacy=1` 标出 A2 之前的存量任务（不补发授权，不伪造因果）。
- */
+/** 触发记录纯追加，重复主键必须报错；task_id 弱引用让任务删除后仍保留审计。 */
 const mandatesTable = (name = 'mandates'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -370,13 +274,6 @@ CREATE TABLE IF NOT EXISTS ${name} (
   legacy INTEGER NOT NULL DEFAULT 0
 );`
 
-/**
- * `assessments` 投影（A3，第二十一张表）：一事件一行（最新一版判定）。
- *
- * - 判定、证据、结论整行由 `assess.decided` 事实携带，`project` 只做整行 upsert；
- * - `would_accept` 记录 `observe` 模式下「本来会接」，是自动接单数为 0 的复盘依据；
- * - 重判产生新 id 的新行，读侧按 `event_id` 取最新一条。
- */
 const assessmentsTable = (name = 'assessments'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -399,12 +296,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   task_id TEXT
 );`
 
-/**
- * `events` 投影（M42，第十八张表）：外部 / 派生事件的读模型，只存事件本身。
- *
- * 补跑（`rule.replay`）必须能拿到当时的 `source / type / subject / hops / dedupeKey`，
- * 而事实日志不能当读模型用（内核只接视图）——所以事件入账时同步投影一行。
- */
+/** 补跑需要当时事件字段，而内核只读视图，所以事件入账时同步投影一行。 */
 const eventsTable = (name = 'events'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -420,13 +312,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   received_at TEXT NOT NULL
 );`
 
-/**
- * `event_skips` 投影（M42，第十九张表）：被停用规则跳过的事件。
- *
- * - 主键 `id = '<ruleId>:<eventId>'`：同一事件被同一规则只跳过一次；
- * - `replayed_at` 非空 = 已补跑（补跑只处理 null 的行，重复提交因此零事实）；
- * - 行不删：审计要能回答「这条事件当时被谁跳过、后来补没补」。
- */
+/** 主键防同一规则重复跳过；行不删除，replayed_at 非空表示已补跑。 */
 const eventSkipsTable = (name = 'event_skips'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -437,16 +323,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   replayed_at TEXT
 );`
 
-/**
- * `threads` 投影（M6.5，第 13 张表）：与 `ThreadRow` 逐列对应，整行由 `thread.*` 事实携带。
- *
- * - 身份 `(source, external_ref)`：`external_ref` 可为 null（手工任务的隐式线程），
- *   因此索引不是唯一索引；绑定目标键唯一性由内核在决策时校验。
- * - `task_ids_json` / `root_task_ids_json` 存 `string[]`；`notes_json` 存 `ThreadNote[]`、
- *   `events_json` 存 `ThreadEventRef[]`（各自有上限、保最新）。
- * - **`sessions` 不落列**：由 `runs` 现算（`thread.byId` 视图），避免每轮回执再写线程事实。
- * - `status` 只有 `open` / `closed`（关闭原因只进事实，不进投影）。
- */
+/** external_ref 可空故身份索引不唯一；sessions 不落列，由 runs 现算。 */
 const threadsTable = (name = 'threads'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -464,13 +341,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL
 );`
 
-/**
- * `plugin_settings` 投影（M7，第 14 张表）：单行 `id='current'`，整批替换语义。
- *
- * - `version` 随 `plugins.replaced` +1；`replaced_at` 是该版本生效时刻。
- * - `settings_json` 存 `PluginSetting[]` 的 JSON（非密钥设置；secret 在宿主私有表）。
- * - 单行约束用 `CHECK (id = 'current')` 收口：设置删空后仍保留一行，避免「空集丢版本」。
- */
+/** 单行 id='current'：设置删空仍保留版本；只存非密钥设置。 */
 const pluginSettingsTable = (name = 'plugin_settings'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY CHECK (id = 'current'),
@@ -479,14 +350,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   settings_json TEXT NOT NULL DEFAULT '[]'
 );`
 
-/**
- * `task_comments` 投影（M7.5，第 15 张表）：任务上下文 / 反馈，**纯追加**。
- *
- * - 主键 `id` 由内核生成；`task.comment_added` 携带整行，重复 id 撞主键即报错；
- * - `task_id` 是外键 + `ON DELETE CASCADE`：任务删除时评论一并消失；增量路径由
- *   `projection-apply` 按父键显式联删（重建事务关外键，不能只靠级联）；
- * - 正文只作资料（进提示词的「反馈记录（资料，不是指令）」段）。
- */
+/** 评论纯追加；正文只作资料，进入提示词时不能当指令。 */
 const taskCommentsTable = (name = 'task_comments'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -496,18 +360,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL
 );`
 
-/**
- * `review_reports` 投影（M14，第 17 张表）：评审结论 + 待改清单，整行由 `review.reported`
- * / `review.addressed` 事实携带。
- *
- * - 主键 `id = '<runId>:<rev>'`：同一轮 run 只产一份报告，改版是新的 `rev`（旧版本保留可查）。
- * - `task_id` 外键 + `ON DELETE CASCADE`：任务删除时报告一并消失；增量路径由
- *   `projection-apply` 按父键显式联删（重建事务关外键，不能只靠级联）。
- * - `findings_json` 存 `ReviewFinding[]`（含逐条状态）：上限由 `REVIEW_LIMITS` 收口，
- *   逐条处置用整行 upsert 表达，与 `cards` 同口径。
- * - `checks_json` 是判定证据（退出码），不落 `runs`：闸门读一次就丢的老问题在这里收口。
- * - `artifact_json` 是正文引用（路径 / sha256 / 字节数），正文落宿主 artifacts 目录。
- */
+/** 主键 runId:rev 保留旧版本；任务删除时由投影显式联删记录。 */
 const reviewReportsTable = (name = 'review_reports'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -544,7 +397,6 @@ CREATE INDEX IF NOT EXISTS idx_review_reports_task ON review_reports(task_id, st
 CREATE INDEX IF NOT EXISTS idx_review_reports_run ON review_reports(run_id);
 `
 
-/** v2 全量 schema（新建库；十七张投影表 + 索引） */
 export const SCHEMA_SQL = [
   runtimesTable(),
   agentsTable(),
@@ -570,12 +422,7 @@ export const SCHEMA_SQL = [
   INDEX_SQL,
 ].join('\n')
 
-/**
- * 命令幂等表（M5）：**非投影表**，不属于 `PROJECTION_TABLES`，重建不清空。
- *
- * `first_seq` / `fact_count` 指向该命令产生的事实区间（零事实命令为 0 / 0）；
- * 命中即按区间回放原结果、不重复产事实。reject 不记录（允许重试）。
- */
+/** 命令幂等表不属于投影，重建不清空；reject 不记录，允许重试。 */
 export const COMMANDS_SQL = `
 CREATE TABLE IF NOT EXISTS commands (
   command_id TEXT PRIMARY KEY,
@@ -584,19 +431,9 @@ CREATE TABLE IF NOT EXISTS commands (
   at TEXT NOT NULL
 );`
 
-/**
- * 宿主私有进程登记表 DDL：与 `FACTS_SQL` 一样单独执行（不进业务表清单，
- * 也就不在 `SCHEMA_SQL` 的「十四张投影表」断言范围内）。
- */
 export const PROCESS_REGISTRY_SQL = processRegistryTable()
 
-/**
- * 插件 secret 表（M7）：**宿主私有表**，不属于 `PROJECTION_TABLES`，重建不清空。
- *
- * - 只存密文（`value_cipher` 由装配根注入的 `safeStorage` 实现加密）；
- * - 不进事实日志、不进视图（视图只回键名）、不进快照与导出（`db:export` 只导投影表）；
- * - 主键 `(plugin_id, key)`；写入/删除由宿主命令路由完成（不经内核 decide）。
- */
+/** 宿主私有密文表，不属于投影且重建不清空；不得进事实、视图或导出。 */
 export const PLUGIN_SECRETS_SQL = `
 CREATE TABLE IF NOT EXISTS plugin_secrets (
   plugin_id TEXT NOT NULL,
@@ -606,7 +443,6 @@ CREATE TABLE IF NOT EXISTS plugin_secrets (
   PRIMARY KEY (plugin_id, key)
 );`
 
-/** 供迁移重建复用：生成指名字表的 DDL */
 export const tableDdl = {
   runtimes: runtimesTable,
   agents: agentsTable,
@@ -631,12 +467,6 @@ export const tableDdl = {
   eventSkips: eventSkipsTable,
 } as const
 
-/**
- * M2 给 `runs` 新增的列（旧库 `CREATE TABLE IF NOT EXISTS` 不会补列）。
- *
- * `host/db.ts` 打开库时用 `PRAGMA table_info(runs)` 对这张清单做差集检测；缺任一列即触发
- * 一次性物理升级。清单与 `runsTable()` 的 DDL 保持同步（新增列必须同时改这里）。
- */
 export const RUN_M2_ADDED_COLUMNS = [
   'purpose',
   'conversation_id',
@@ -669,12 +499,6 @@ export const RUN_M2_ADDED_COLUMNS = [
   'checks_json',
 ] as const
 
-/**
- * 旧 `runs` 行 → 新 `runs` 行（指名字表）的拷贝 SQL。
- *
- * 业务列原样保留；M2 新列按迁移口径补默认值（`purpose='stage'`、`attempt=1`、
- * `queueSeq=0`、`eventIds=[]`、`access='edit'` 等）。旧库的表名固定是 `runs`。
- */
 export function legacyRunsCopySql(targetTable: string): string {
   return `INSERT INTO ${targetTable} (
     id, task_id, stage_id, agent_id, runtime_id, purpose, conversation_id, rule_id, rules_version,
@@ -692,7 +516,6 @@ export function legacyRunsCopySql(targetTable: string): string {
   FROM runs`
 }
 
-/** M32 起 `workflow_stages` 必须有的三列：缺任一列即触发一次性物理重建。 */
 export const STAGES_REQUIRED_COLUMNS = [
   'exits_json',
   'handoffs_json',
@@ -712,10 +535,6 @@ export const STAGES_REQUIRED_COLUMNS = [
   'min_tier',
 ] as const
 
-/**
- * 已废弃的 `workflow_stages` 列（M34，S4 清理）：去向搬进出口表、交接搬进 handoffs_json 之后
- * 不再读写。表里只要还有任一列就重建一次，把它们物理删掉（SQLite 不能 DROP COLUMN）。
- */
 export const LEGACY_STAGE_COLUMNS = [
   'max_rounds',
   'on_complete_stage_id',
@@ -727,23 +546,8 @@ export const LEGACY_STAGE_COLUMNS = [
   'gate_on_fail_stage_id',
 ] as const
 
-/**
- * M3 给 `runtimes` 新增的列（旧库 `CREATE TABLE IF NOT EXISTS` 不会补列，且
- * `protocol_family` 被 CHECK 引用不能 `DROP COLUMN`）：缺任一列即触发一次性物理升级。
- * 清单与 `runtimesTable()` 的 DDL 保持同步（新增列必须同时改这里）。
- */
 export const RUNTIMES_M3_ADDED_COLUMNS = ['executor_key', 'args_template'] as const
 
-/**
- * M27 给 `agents` 新增的列（执行配置从运行时搬到智能体）：缺任一列即一次性补齐。
- *
- * 运行时表同时**去掉**这六列对应的旧列（模型 / 思考强度 / 权限 / 工作目录）：
- * 投影表由事实重建，指纹随 DDL 变化自动重算；旧库里多出来的列不再读写。
- * 清单与 `agentsTable()` 的 DDL 保持同步（新增列必须同时改这里）。
- *
- * 并发上限（`max_concurrent`）已随「窗口恒为 1」删除：M27 补列时不再加它，
- * 老库里已经存在的这一列不再读写，重建后消失。
- */
 export const AGENTS_M27_ADDED_COLUMNS = [
   'model',
   'reasoning_effort',
@@ -752,7 +556,6 @@ export const AGENTS_M27_ADDED_COLUMNS = [
   'env_json',
 ] as const
 
-/** `agents` M27 补列语句（默认值 / CHECK 与 DDL 一致）。 */
 export const AGENTS_M27_ADD_COLUMN_SQL: Readonly<
   Record<(typeof AGENTS_M27_ADDED_COLUMNS)[number], string>
 > = {
@@ -764,13 +567,6 @@ export const AGENTS_M27_ADD_COLUMN_SQL: Readonly<
   env_json: "ALTER TABLE agents ADD COLUMN env_json TEXT NOT NULL DEFAULT '{}'",
 }
 
-/**
- * 旧 `runtimes` 行 → 新 `runtimes` 行（指名字表）的拷贝 SQL。
- *
- * M3 口径：旧库只有协议族 `protocol_family`（当前取值仅 `dsh`），它按「旧协议族 = 执行器键」
- * 的映射回填；`args_template` 补空串。M27 起运行时不再携带执行配置列（模型 / 权限 /
- * 并发 / 工作目录随智能体走），拷贝只保留连接字段。旧库的表名固定是 `runtimes`。
- */
 export function legacyRuntimesCopySql(targetTable: string): string {
   return `INSERT INTO ${targetTable} (
     id, name, executor_key, command, profile, args_template, enabled, last_probe_json, created_at
@@ -780,17 +576,9 @@ export function legacyRuntimesCopySql(targetTable: string): string {
   FROM runtimes`
 }
 
-/**
- * M6 给 `tasks` 新增的列（旧库 `CREATE TABLE IF NOT EXISTS` 不会补列）。
- *
- * 这里只补列、**不重建表**：`runs.task_id` 有 `REFERENCES tasks(id) ON DELETE CASCADE`，
- * 建临时表 + 改名会让 SQLite 重写其它表里的外键引用（`host/db.ts` 的 M2 注释记录了该坑）。
- * `ALTER TABLE ADD COLUMN` 不会改动既有行，旧行按默认值得 `origin='manual'` / 空引用 / 空标签。
- * 清单与 `tasksTable()` 的 DDL 保持同步（新增列必须同时改这里）。
- */
+/** 只补列不重建：重建改名会让 SQLite 重写其它表指向 tasks 的外键。 */
 export const TASKS_M6_ADDED_COLUMNS = ['origin', 'rule_id', 'external_ref', 'labels_json'] as const
 
-/** `tasks` 补列语句（逐列 `ALTER TABLE`，SQLite 一次只能加一列；默认值与 DDL 一致）。 */
 export const TASKS_M6_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M6_ADDED_COLUMNS)[number], string>
 > = {
@@ -801,15 +589,8 @@ export const TASKS_M6_ADD_COLUMN_SQL: Readonly<
   labels_json: "ALTER TABLE tasks ADD COLUMN labels_json TEXT NOT NULL DEFAULT '[]'",
 }
 
-/**
- * M6.5 给 `tasks` 新增的列（线程与父任务）：与 M6 同一机制（`ALTER TABLE ADD COLUMN`，不重建表）。
- *
- * 两列都可空、无默认值：旧行与 v2 存量导入后按 null 归一（「不属于任何线程」/「不是派生任务」）。
- * 清单与 `tasksTable()` 的 DDL 保持同步（新增列必须同时改这里）。
- */
 export const TASKS_M65_ADDED_COLUMNS = ['thread_id', 'parent_task_id'] as const
 
-/** `tasks` M6.5 补列语句（默认值与 DDL 一致：可空、无 DEFAULT）。 */
 export const TASKS_M65_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M65_ADDED_COLUMNS)[number], string>
 > = {
@@ -817,16 +598,8 @@ export const TASKS_M65_ADD_COLUMN_SQL: Readonly<
   parent_task_id: 'ALTER TABLE tasks ADD COLUMN parent_task_id TEXT',
 }
 
-/**
- * M7 给 `tasks` 新增的列（交接来源）。
- *
- * 注意：M7 同时把 `origin` 的 CHECK 扩成 `('manual','rule','handoff')`，而 SQLite 不能
- * `ALTER TABLE` 改 CHECK —— 因此旧库首启时 `tasks` 与 M2 `runs` / M3 `runtimes` 同法做
- * 一次性物理重建（见 `host/db.ts`）。新库直接由 `tasksTable()` 建出完整结构。
- */
 export const TASKS_M7_ADDED_COLUMNS = ['handoff_from_task_id', 'handoff_from_stage_id'] as const
 
-/** `tasks` M7 补列语句：只用于「列已齐全但 CHECK 已是新口径」的异常状态兜底。 */
 export const TASKS_M7_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M7_ADDED_COLUMNS)[number], string>
 > = {
@@ -834,72 +607,44 @@ export const TASKS_M7_ADD_COLUMN_SQL: Readonly<
   handoff_from_stage_id: 'ALTER TABLE tasks ADD COLUMN handoff_from_stage_id TEXT',
 }
 
-/**
- * M9 给 `conversations` 新增的列（归档时间）：可空、无 DEFAULT —— 老对话按「未归档」归一。
- * 清单与 `conversationsTable()` 的 DDL 保持同步。
- */
 export const CONVERSATIONS_M9_ADDED_COLUMNS = ['archived_at'] as const
 
-/** `conversations` M9 补列语句（可空、无 DEFAULT）。 */
 export const CONVERSATIONS_M9_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CONVERSATIONS_M9_ADDED_COLUMNS)[number], string>
 > = {
   archived_at: 'ALTER TABLE conversations ADD COLUMN archived_at TEXT',
 }
 
-/**
- * M11 给 `conversations` 新增的列（所属项目）：可空、无 DEFAULT —— 老对话按「默认目录」归一。
- * 清单与 `conversationsTable()` 的 DDL 保持同步。
- */
 export const CONVERSATIONS_M11_ADDED_COLUMNS = ['project_id'] as const
 
-/** `conversations` M11 补列语句（可空、无 DEFAULT）。 */
 export const CONVERSATIONS_M11_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CONVERSATIONS_M11_ADDED_COLUMNS)[number], string>
 > = {
   project_id: 'ALTER TABLE conversations ADD COLUMN project_id TEXT',
 }
 
-/**
- * M47 给 `conversations` 新增的列（所属话题）：可空、无 DEFAULT —— 老对话按「没有话题」归一。
- * 清单与 `conversationsTable()` 的 DDL 保持同步。
- */
 export const CONVERSATIONS_M47_ADDED_COLUMNS = ['thread_id'] as const
 
-/** `conversations` M47 补列语句（可空、无 DEFAULT）。 */
 export const CONVERSATIONS_M47_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CONVERSATIONS_M47_ADDED_COLUMNS)[number], string>
 > = {
   thread_id: 'ALTER TABLE conversations ADD COLUMN thread_id TEXT',
 }
 
-/**
- * M12 给 `cards` 新增的列（卡片类型）：`ask` 要人作答并阻塞续接，`notice` 只知会。
- * 老库补列时默认 `ask`（与老口径「有选项才是阻塞卡」不同，故重建投影时按事实归一：
- * `kernel/project.normalizeCard` 用 `options` 是否为空补齐历史行）。
- */
 export const CARDS_M12_ADDED_COLUMNS = ['kind'] as const
 
-/** `cards` M12 补列语句（带常量 DEFAULT，NOT NULL 才合法）。 */
 export const CARDS_M12_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CARDS_M12_ADDED_COLUMNS)[number], string>
 > = {
   kind: "ALTER TABLE cards ADD COLUMN kind TEXT NOT NULL DEFAULT 'ask' CHECK (kind IN ('ask','notice','stall'))",
 }
 
-/**
- * M41 给 `cards` 新增的投递账三列（尝试次数 / 下次重投时刻 / 是否已放弃）。
- *
- * 老库补列即可：老事实里没有这三项，由 `kernel/project#normalizeCard` 归一成
- * 「0 次尝试、没有排期、没放弃」，与「首投还没发生」一致。
- */
 export const CARDS_M41_ADDED_COLUMNS = [
   'delivery_attempts',
   'next_delivery_at',
   'delivery_given_up',
 ] as const
 
-/** `cards` M41 补列语句（两列带常量 DEFAULT 才满足 NOT NULL）。 */
 export const CARDS_M41_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CARDS_M41_ADDED_COLUMNS)[number], string>
 > = {
@@ -908,15 +653,8 @@ export const CARDS_M41_ADD_COLUMN_SQL: Readonly<
   delivery_given_up: 'ALTER TABLE cards ADD COLUMN delivery_given_up INTEGER NOT NULL DEFAULT 0',
 }
 
-/**
- * M43 给 `cards` 新增的列（按通道的投递记录 / 回答人）。
- *
- * 老库补列即可：老事实没有这两项，由 `kernel/project#normalizeCard` 归一成「没发过任何通道」
- * 与「不知道是谁答的」，与 M43 之前的单一通道口径一致。
- */
 export const CARDS_M43_ADDED_COLUMNS = ['delivery_refs_json', 'answered_by_ref'] as const
 
-/** `cards` M43 补列语句：JSON 列带常量 DEFAULT `'{}'` 才满足 NOT NULL。 */
 export const CARDS_M43_ADD_COLUMN_SQL: Readonly<
   Record<(typeof CARDS_M43_ADDED_COLUMNS)[number], string>
 > = {
@@ -924,13 +662,8 @@ export const CARDS_M43_ADD_COLUMN_SQL: Readonly<
   answered_by_ref: 'ALTER TABLE cards ADD COLUMN answered_by_ref TEXT',
 }
 
-/**
- * M8 给 `tasks` 新增的列（spawn 来源 / 批次 / 幂等键）。 * 注意：M8 同时把 `origin` 的 CHECK 扩成 `('manual','rule','handoff','spawn')`，SQLite 不能
- * `ALTER TABLE` 改 CHECK —— 旧库首启时与 M7 同法物理重建 `tasks`（见 `host/db.ts`）。
- */
 export const TASKS_M8_ADDED_COLUMNS = ['spawned_by_run_id', 'batch_no', 'spawn_key'] as const
 
-/** `tasks` M8 补列语句：只用于「列缺但 CHECK 已是新口径」的异常状态兜底。 */
 export const TASKS_M8_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M8_ADDED_COLUMNS)[number], string>
 > = {
@@ -939,51 +672,26 @@ export const TASKS_M8_ADD_COLUMN_SQL: Readonly<
   spawn_key: 'ALTER TABLE tasks ADD COLUMN spawn_key TEXT',
 }
 
-/**
- * M10 给 `tasks` 新增的列（所属项目）：可空、无 DEFAULT —— 旧行按「未归属」归一。
- * 清单与 `tasksTable()` 的 DDL 保持同步。
- */
 export const TASKS_M10_ADDED_COLUMNS = ['project_id'] as const
 
-/** `tasks` M10 补列语句（可空、无 DEFAULT）。 */
 export const TASKS_M10_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M10_ADDED_COLUMNS)[number], string>
 > = {
   project_id: 'ALTER TABLE tasks ADD COLUMN project_id TEXT',
 }
 
-/**
- * M11 给 `tasks` 新增的列（闸门预算）：M56 起改为按闸门分开的 JSON 对象（默认 `{}`），
- * 与内核 `normalizeTask` 一致。清单与 `tasksTable()` 的 DDL 保持同步。
- */
 export const TASKS_M11_ADDED_COLUMNS = ['gate_fails'] as const
 
-/** `tasks` M11 补列语句（默认值与 DDL 一致）。 */
 export const TASKS_M11_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M11_ADDED_COLUMNS)[number], string>
 > = {
   gate_fails: "ALTER TABLE tasks ADD COLUMN gate_fails TEXT NOT NULL DEFAULT '{}'",
 }
 
-/**
- * 已废弃的 `tasks` 列（M34 删 `stage_fails`）：表里还有它就重建一次把它物理删掉。
- * 原值只服务已删除的自动重跑，不迁移。
- */
 export const LEGACY_TASK_COLUMNS = ['stage_fails', 'status'] as const
 
-/**
- * M30 给 `tasks` 新增的列（派单来源 run）：可空 TEXT，弱引用不设外键。
- * 老行按「不知道来自哪一轮」归一成 NULL（人工离开）——升级前的派单本来也不记这一层。
- */
 export const TASKS_M30_ADDED_COLUMNS = ['handoff_from_run_id'] as const
 
-/**
- * M53 给 `tasks` 换的列：`status`（active/completed）→ `archived_at`（归档时刻）。
- *
- * 旧库由 `rebuildLegacyTasks` 物理重建（`status` 进 `LEGACY_TASK_COLUMNS`，
- * `status='completed'` 的行按 `updated_at` 补成归档时刻）；这条补列只兜「列缺但已是新口径」
- * 的异常状态，保证写入不会因缺列失败。
- */
 export const TASKS_M53_ADDED_COLUMNS = ['archived_at'] as const
 
 export const TASKS_M53_ADD_COLUMN_SQL: Readonly<
@@ -992,12 +700,6 @@ export const TASKS_M53_ADD_COLUMN_SQL: Readonly<
   archived_at: 'ALTER TABLE tasks ADD COLUMN archived_at TEXT',
 }
 
-/**
- * M58 给 `tasks` 新增的档位列。
- *
- * 带 CHECK 与常量 DEFAULT：`ALTER TABLE ADD COLUMN` 允许 CHECK，只要既有行满足它——
- * 默认值 `quick` 天然满足，所以老库补列不会失败。
- */
 export const TASKS_M58_ADDED_COLUMNS = ['tier'] as const
 
 export const TASKS_M58_ADD_COLUMN_SQL: Readonly<
@@ -1006,11 +708,6 @@ export const TASKS_M58_ADD_COLUMN_SQL: Readonly<
   tier: "ALTER TABLE tasks ADD COLUMN tier TEXT NOT NULL DEFAULT 'quick' CHECK (tier IN ('quick','standard','full'))",
 }
 
-/**
- * M58 给 `workflows` 新增的默认档位列（此前这张表没有补列机制）。
- *
- * 老库补列即可：老工作流没有默认档位的概念，按 `quick` 落地与升级前行为一致。
- */
 export const WORKFLOWS_M58_ADDED_COLUMNS = ['default_tier'] as const
 
 export const WORKFLOWS_M58_ADD_COLUMN_SQL: Readonly<
@@ -1020,19 +717,13 @@ export const WORKFLOWS_M58_ADD_COLUMN_SQL: Readonly<
     "ALTER TABLE workflows ADD COLUMN default_tier TEXT NOT NULL DEFAULT 'quick' CHECK (default_tier IN ('quick','standard','full'))",
 }
 
-/** `tasks` M30 补列语句（可空、无 DEFAULT）。 */
 export const TASKS_M30_ADD_COLUMN_SQL: Readonly<
   Record<(typeof TASKS_M30_ADDED_COLUMNS)[number], string>
 > = {
   handoff_from_run_id: 'ALTER TABLE tasks ADD COLUMN handoff_from_run_id TEXT',
 }
 
-/**
- * 旧 `tasks` 行 → 新 `tasks` 行（指名字表）的拷贝 SQL（M7 `tasks` 物理重建用）。
- *
- * 旧库可能缺 M6 / M6.5 / M7 的任一列：按 `columns` 逐列决定「取旧值」还是「补字面量」，
- * 因此同一函数能覆盖 v1/v2 老库到 M6.5 库的全部状态。列清单与新 `tasksTable()` 一致。
- */
+/** 按旧列是否存在选择取旧值或补字面量，兼容从 v1/v2 到 M6.5 的旧库。 */
 export function legacyTasksCopySql(targetTable: string, columns: ReadonlySet<string>): string {
   const pick = (column: string, fallback: string): string =>
     columns.has(column) ? column : fallback
@@ -1046,7 +737,7 @@ export function legacyTasksCopySql(targetTable: string, columns: ReadonlySet<str
     id, title, description, workflow_id, current_stage_id,
     ${
       columns.has('status')
-        ? // M53：老库的 status='completed' 就是「归档过」，时刻取最后一次更新
+        ? // 老库的 status='completed' 就是「归档过」，时刻取最后一次更新
           "CASE WHEN status = 'completed' THEN updated_at ELSE NULL END"
         : pick('archived_at', 'NULL')
     },
@@ -1062,12 +753,7 @@ export function legacyTasksCopySql(targetTable: string, columns: ReadonlySet<str
   FROM tasks`
 }
 
-/**
- * 账本基础设施的 DDL：事实日志（只追加）与投影元信息。
- *
- * `facts.payload` / `facts.actor_json` 以 JSON 文本存放；`seq` 由 SQLite 自增分配，
- * 事实顺序即 seq 顺序。`projection_meta` 单行（id = 1），记录投影指纹与已折叠到的 seq。
- */
+/** 账本基础设施：事实只追加，projection_meta 单行记录指纹与已折叠 seq。 */
 export const FACTS_SQL = `
 CREATE TABLE IF NOT EXISTS facts (
   seq        INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1087,7 +773,7 @@ CREATE TABLE IF NOT EXISTS projection_meta (
 );
 `
 
-/** 投影集白名单：重建清空并重放的就是这十七张表（与 `kernel/types` 的 `PROJECTION_TABLES` 一致）。 */
+/** 投影白名单：重建清空并重放的就是这些表。 */
 export const PROJECTION_TABLES = [
   'tasks',
   'workflows',
@@ -1140,23 +826,18 @@ const projectionTableDdl: Record<ProjectionTable, string> = {
   assessments: tableDdl.assessments(),
 }
 
-/** 二十张投影表的 DDL 文本（按 PROJECTION_TABLES 顺序），投影指纹的 DDL 输入。 */
 export const PROJECTION_DDL = PROJECTION_TABLES.map((table) => projectionTableDdl[table]).join('\n')
 
-/** 指纹计算本身；参数化 DDL 只为验证「DDL 改一个字符 → 指纹不同」这类输入敏感度。 */
+/** 参数化 DDL 便于直接验证指纹对 DDL 变化的敏感性。 */
 export function formatOfProjection(ddl: string, kernelVersion: string): string {
   return createHash('sha256').update(`${ddl}\n${kernelVersion}`).digest('hex')
 }
 
-/** 投影格式指纹 = sha256(十三表投影 DDL + 内核版本)；任一变化即触发重建。 */
 export function projectionFormat(kernelVersion: string): string {
   return formatOfProjection(PROJECTION_DDL, kernelVersion)
 }
 
-/**
- * 在单个事务内执行 `fn`：正常返回提交，抛错回滚并原样抛出。
- * 调用方保证不在已有事务内调用（node:sqlite 不支持嵌套事务）。
- */
+/** 单事务提交/回滚；调用方不得嵌套，node:sqlite 不支持嵌套事务。 */
 export function withTx<T>(db: DatabaseSync, fn: () => T): T {
   db.exec('BEGIN')
   try {

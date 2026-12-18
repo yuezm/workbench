@@ -13,12 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NET_LIMITS, createNetCapability } from '@workbench/host/net'
 import type { NetReply } from '@workbench/capabilities/types'
 
-/**
- * 宿主网络原件（M7 D7）：`fetch` / `listen` / `verifyHmacSha256`。
- *
- * 全部打真实回环（`127.0.0.1` 临时端口）或假 HTTP 服务，不连外网；`listen` 的端口 0
- * 由系统分配后经 `listener.port` 回读，避免用例之间抢固定端口。
- */
+/** 只打真实回环，不连外网；端口取系统分配避免用例互抢。 */
 
 interface HttpResponse {
   status: number

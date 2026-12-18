@@ -1,11 +1,4 @@
-/**
- * claude 运行时探测（claude 专属判据）：
- * 可执行文件可解析 + `claude --version` 有 semver + `claude --help` 同时列出
- * `--print` 与 `--output-format`（本插件调用的两个必需参数）。
- *
- * 只读：不写库、不改运行时配置、不 spawn 长驻进程（`collect` 超时/结束时杀进程树）；
- * 结论由调用方（IPC/表单）持久化。
- */
+/** 可执行文件可解析、--version 有 semver、--help 同时列出 --print 与 --output-format，才算可用；只读探测。 */
 import type { RuntimeProbe } from '@workbench/protocol/entities'
 import type { ExecutorContext } from '@workbench/capabilities/types'
 import { tail, withStderr } from '@workbench/plugins-kit/text'
@@ -18,10 +11,8 @@ import {
 import { claudeManifest } from './manifest'
 import { collect, errMsg, readCliVersion, type ClaudeOptions } from './process'
 
-/** 能力判定要求的两个 flag（缺任一即判定为不可用 CLI） */
 const REQUIRED_FLAGS = ['--print', '--output-format'] as const
 
-/** 探测：CLI 版本 + `--help` 能力判定；结论由调用方写库 */
 export async function probeClaudeRuntime(
   ctx: ExecutorContext,
   options: ClaudeOptions = {},
@@ -89,7 +80,7 @@ export async function probeClaudeRuntime(
     state: 'ready',
     path: resolved.path,
     cliVersion,
-    // 本插件自有的帧兼容版本（claude 的 stream-json 帧不带版本字段）
+    // Claude 的 stream-json 帧不带版本，使用插件自有兼容版本。
     protocolVersion: CLAUDE_PROTOCOL_VERSION,
     pluginVersion: claudeManifest.version,
     error: null,

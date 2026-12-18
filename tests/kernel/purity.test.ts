@@ -57,11 +57,7 @@ interface Stripped {
   withoutStrings: string
 }
 
-/**
- * 单次扫描剥离注释与字面量。必须一遍扫完：先按行剥注释会把字符串里的 `//`
- *（URL 之类）当成注释，把同一行后面的代码一起吞掉，造成漏报。
- * 替换只填空格、保留换行，所以行号不偏移；模板字符串整体按字符串处理。
- */
+/** 必须单遍扫描：先按行剥注释会吞掉字符串里的 // 及后半行代码。 */
 const strip = (code: string): Stripped => {
   const withoutComments: string[] = []
   const withoutStrings: string[] = []

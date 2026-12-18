@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 派单目标语义校验（`scopes/handoff.ts#validateStageHandoffs`）：不给阶段 = 派到目标工作流的默认落点。
- *
- * 这一支必须放行——「只给工作流、由目标决定落在哪个阶段」是最常见的配置形态。
- */
 import { describe, expect, it } from 'vitest'
 import type { StageInput, Workflow } from '@workbench/protocol/entities'
 import { validateStageHandoffs } from '@workbench/kernel/scopes/handoff'

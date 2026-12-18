@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 卡片上下文（M54）：宿主把「这张卡属于哪件活」从投影里拼出来交给通道。
- *
- * 用假 store（按视图名回答）覆盖：完整上下文、聊天卡、任务消失、查询抛错、全空。
- * 这些用例只锁「拼成什么」与「读不到就退化成 null」——多查出的字段不许变成投递失败。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import type { ViewId } from '@workbench/protocol/views'

@@ -1,13 +1,5 @@
 // @vitest-environment node
-/**
- * 装配根的运行期接线：真起一套装配、真 spawn 执行器、真跑一轮。
- *
- * `assembly.test.ts` 只证明「能装起来、能读、能关」；这里补的是**跑起来之后**才走到的接线：
- * 调度器注入的归档标签 / 帧来源 / 续接提示词、`runtimes.models` 的执行器端口、`info()` 的
- * 在线客户端数、默认日志与工作目录降级、以及用户目录插件的装载。
- *
- * 执行器一律走 `command` 插件 + 本机 node 脚本（与生产同一条 spawn → 帧 → 回执链）。
- */
+/** 用本机 node 脚本走真实 spawn → 帧 → 回执链，覆盖仅启停装配不会触达的运行期接线。 */
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -178,7 +170,6 @@ describe('运行期接线：真跑一轮', () => {
           secondStage?.id || undefined,
     )
 
-    // 归档（M16）：描述标签与帧来源都从真实投影出，output.md 落盘
     const threadId = wb.store.query('task.byId', { taskId: task.value.id })?.threadId
     const outputPath = path.join(
       dataDir,

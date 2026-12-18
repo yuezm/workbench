@@ -1,8 +1,4 @@
 // @vitest-environment node
-/**
- * `nextWakeAt` 的黄金用例（T7）：租约 / 超时 / 退避三类到期的最早未来时刻。
- * 夹具只装 runs 切片；内核不读时钟，`now` 由测试注入。
- */
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { Card, RunRow } from '@workbench/protocol/entities'
@@ -220,7 +216,6 @@ describe('kernel/next-wake', () => {
   })
 })
 
-/** 卡片行（模块级：M41 的重投排期与后面的性质用例共用）。 */
 const card = (over: Partial<Card> = {}): Card => ({
   id: 'card-1',
   runId: 'run-1',
@@ -258,10 +253,7 @@ describe('kernel/next-wake · 卡片重投排期（M41）', () => {
   })
 })
 
-/**
- * M55：停机卡到点要能自己把宿主叫醒（否则任务停住后定时器再也不会醒——
- * 2026-11-24 任务 `8b76d466` 静默挂住就是这个机制）。
- */
+/** 停机卡到期必须唤醒宿主，否则任务会一直静默挂住。 */
 describe('nextWakeAt · 停机卡提醒（M55）', () => {
   const stall = (over: Partial<Card> = {}): Card => ({
     id: 'card-stall',
@@ -304,11 +296,9 @@ describe('nextWakeAt · 停机卡提醒（M55）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：唤醒时刻的完备性 ————————————————————————————————
 //
 // 「下一次唤醒」只有一个正确语义：**所有候选取值的未来最早者**，没有候选就是 null。
 // 漏掉任何一类候选（running 的 deadlineAt、queued 的 notBefore、卡的重投排期、停机卡的
-// 提醒梯度）都会让宿主定时器睡过头——任务停住却没人喊人，正是 M55 那次静默的机制。
 //
 // 所以这里的预言机不复用被测实现：它直接按「候选清单」把每个字段摊开取最小，
 // 实现漏一项、多算一类状态、把过去的时刻也算进来，都会与清单对不上。

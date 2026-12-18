@@ -12,13 +12,6 @@ import {
 import { readFeishuConnections } from '@workbench/channel-feishu'
 import { feishuManifest } from '@workbench/channel-feishu/manifest'
 
-/**
- * 插件 secret 存储与配置合并（M7 D3/D5）。
- *
- * `plugin_secrets` 由 `host/schema.ts` 建表（非投影表）；这里用内存库按契约 DDL 自建，
- * 只验证本模块的读写、加密接口与「值不泄漏」，不重复 schema 用例。
- */
-
 const PLUGIN_SECRETS_DDL = `
 CREATE TABLE IF NOT EXISTS plugin_secrets (
   plugin_id TEXT NOT NULL,
@@ -201,8 +194,6 @@ describe('createPluginSecrets 读写', () => {
     expect(() => secrets.removeSecret('webhook', '')).toThrow(/secret_invalid_key/)
   })
 })
-
-// ---------- 配置合并 ----------
 
 const manifest: PluginManifest = {
   id: 'webhook',

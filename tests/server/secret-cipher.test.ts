@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 插件 secret 的加密原件：AES-256-GCM + 数据目录里的一把主密钥。
- *
- * 断言口径：往返一致、密文带版本前缀、任何篡改都抛错且文案不含内容；
- * 密钥文件不存在时生成 32 字节，空文件（上次崩在写入中间）重新生成。
- */
 import { mkdtempSync, existsSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

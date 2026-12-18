@@ -1,12 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { formatLocalDateTime, formatLocalShort } from '@workbench/client-ui-kit/time'
 
-/**
- * 时刻展示口径：内核存 ISO（UTC），界面给人看本机时区。
- *
- * 一律显式传时区断言，不去改测试进程的 TZ：这些用例在 UTC、东八区和西五区
- * 的 CI 上得出同一组期望值，才算真的钉住了「差 8 小时」这类回归。
- */
+/** 显式传时区而不改进程 TZ，保证用例在不同 CI 时区得出相同期望。 */
 describe('formatLocalDateTime', () => {
   const ISO = '2026-11-03T00:00:00.000Z'
 

@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 停机判据（M55，`core/stall.ts`）：盯谁、跳谁、下一次什么时候醒。
- *
- * 这里只喂**视图切片**，不碰 decide：判据是纯函数，分支全在「哪些 run / 卡 / 阶段算数」上，
- * 所以逐条构造边缘行（别的任务的 run、非终态 run、没有 endedAt 的终态、没有 run 的任务、
- * 停在等人阶段的任务、非开放卡）比跑整条流水线更能钉住口径。
- */
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { Card, RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
@@ -299,7 +292,6 @@ describe('core/stall 下一次唤醒', () => {
   })
 })
 
-// —— 性质测试（fast-check）：判据的完备性 ————————————————————————————————
 //
 // 「谁该被盯」是六条判据的合取（代码注释里逐条列了）：没归档、阶段存在且不是内置、
 // 阶段会派活、没有活跃 run、没有开着的卡、最近一轮已终态并带 endedAt。少算一条就误报，
@@ -382,10 +374,7 @@ const cardRowsArb: fc.Arbitrary<Card[]> = fc
 
 const activeIdsArb = fc.uniqueArray(fc.constantFrom(...TASK_IDS), { maxLength: 2 })
 
-/**
- * 内置阶段被配成「会派活」（脏配置，uiltin 与 ntryMode 冲突）：
- * 判据里必须由 uiltin !== null 拦下，不能靠入口模式顺带挡掉。
- */
+/** 脏配置须由 builtin 判据拦下，不能靠入口模式顺带挡住。 */
 const builtinAgentStage = stage({
   id: 'st-builtin-agent',
   name: '已阻塞',

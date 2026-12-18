@@ -1,10 +1,3 @@
-/**
- * 服务生命周期：装配 → 监听 → 退出，全部可注入。
- *
- * 入口（`index.ts`）只负责调用这里；装配顺序、日志文案、信号处理与退出顺序都放在这里，
- * 单测可以用假装配验证「监听地址从哪来、退出顺序对不对、重复信号会不会把库关两遍」，
- * 不必真跑内核、也不必真发信号。
- */
 import { realpathSync, statSync } from 'node:fs'
 import path from 'node:path'
 import type { ServerConfig } from './config'
@@ -22,15 +15,9 @@ import { listDirectories } from '@workbench/api-http/fs-browse'
 import { startWebServer } from '@workbench/api-http/http'
 import { createNotifier } from '@workbench/api-http/notify'
 
-/** 关服务的收尾宽限与退出总时限：都只为「一定退」服务 */
 export const STOP_DEADLINE_MS = 10_000
 
-/**
- * 在时限内跑完清理：`false` 表示超时。
- *
- * 超时之后并不去中止清理（里面是杀进程、关连接、关库，硬中断只会留半截状态）；
- * 入口拿到 `false` 只记一条日志，随后 `process.exit(0)` 把残留一起带走。
- */
+/** 超时不中止清理，只返回 false 交由入口退出，避免硬中断留下半截状态。 */
 async function withinDeadline(work: Promise<void>, ms: number): Promise<boolean> {
   let timer: NodeJS.Timeout | null = null
   try {
@@ -46,9 +33,7 @@ async function withinDeadline(work: Promise<void>, ms: number): Promise<boolean>
 
 export interface StartedServer {
   port: number
-  /** 实际监听地址（`port=0` 时是系统分配的那个端口） */
   url: string
-  /** 优雅退出：HTTP → 事件流 → 装配层 */
   stop(): Promise<void>
 }
 
@@ -57,11 +42,9 @@ export interface StartServerOptions {
   /** 本次启动是否托管界面（`null` = 纯 API）；缺省用 config.webDir */
   webDir?: string | null
   log?: (line: string) => void
-  /** 装配注入（测试用假装配；生产用 `createWorkbench`） */
   assemble?: (options: WorkbenchOptions) => Promise<Workbench>
 }
 
-/** 监听地址在 URL 里的写法：IPv6 要加方括号 */
 export function displayHost(host: string): string {
   return host.includes(':') ? `[${host}]` : host
 }
@@ -105,8 +88,7 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
     stop: async () => {
       if (stopped) return
       stopped = true
-      // 顺序有讲究：`web.close()` 先停收新连接，但它要等既有连接结束才 resolve；
-      // SSE 是永不自己结束的响应，所以紧接着合上事件流，连接才会收尾。
+      // `web.close()` 等待既有连接，而 SSE 永不结束，必须先关事件流才能让它收尾。
       const httpClosed = web.close()
       events.close()
       await httpClosed
@@ -115,7 +97,6 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
   }
 }
 
-/** token 来源的中文说法（不打印口令本身） */
 function tokenSourceLabel(config: ServerConfig): string {
   if (config.token === null) return '未启用鉴权（仅回环监听）'
   const source: Record<'env' | 'file', string> = {
@@ -128,22 +109,15 @@ function tokenSourceLabel(config: ServerConfig): string {
 export interface RunEntryOptions {
   env?: NodeJS.ProcessEnv
   log?: (line: string) => void
-  /** 配置读取（测试注入） */
   loadConfig?: typeof loadServerConfig
-  /** 服务启动（测试注入） */
   start?: typeof startWorkbenchServer
-  /** 注册信号（测试注入；生产用 `process.on`） */
   onSignal?: (signal: 'SIGINT' | 'SIGTERM', handler: () => void) => void
-  /** 退出（测试注入；生产用 `process.exit`） */
   exit?: (code: number) => void
-  /** 界面托管决策（测试注入；生产用 `resolveWebUi`） */
   resolveUi?: (options: { webDir: string; ui: WebUiMode }) => WebUiResolution
-  /** 退出总时限（测试注入；生产用 `STOP_DEADLINE_MS`） */
   stopDeadlineMs?: number
 }
 
 export interface RunningEntry {
-  /** 收到信号后的退出流程；重复调用只跑一次 */
   stop(signal: string): Promise<void>
 }
 
@@ -194,8 +168,7 @@ export async function runServerEntry(options: RunEntryOptions = {}): Promise<Run
     })
     if (!finished) log(`[workbench] 清理超过 ${stopDeadlineMs}ms，放弃剩余动作直接退出`)
     log('[workbench] 已退出')
-    // 所有句柄都已显式关闭；插件子进程理论上可能留下无法取消的句柄（例如挂住的原生库），
-    // 显式退出保证「收到 SIGTERM 就一定退」，进程管理器不会等超时再 SIGKILL。
+    // 显式退出防止插件残留句柄拖住进程，确保收到 SIGTERM 后一定退出。
     exit(0)
   }
 
@@ -209,7 +182,6 @@ export async function runServerEntry(options: RunEntryOptions = {}): Promise<Run
   return { stop }
 }
 
-/** 启动失败的报告方式：配置错误只说文案，其余带栈（入口的 catch 直接传这个函数） */
 export function reportStartupError(
   error: unknown,
   log: (line: string) => void = (line) => {
@@ -226,34 +198,14 @@ export function reportStartupError(
   process.exitCode = 1
 }
 
-/**
- * 「是否被直接执行」的判据输入。
- *
- * 判据是「进程的入口脚本就是本模块」：`node out/server/index.js` 时成立，被测试 import、
- * 被别的模块 require 时都不成立。以前写成 `require.main === module`，但那两个全局只在
- * 原生 CJS 存在——ESM 里既没有它们，那条守卫也就永远测不到。
- *
- * 两侧都要归一成「Node 实际装载的那个文件」，不能直接比字符串：
- * - 目录形态 `node out/server`：Node 内部按 `out/server/index.js` 装载，但 `process.argv[1]`
- *   原样留着那个目录。只比字符串时守卫为假，进程装上模块就静默退出（exit 0、没有一行日志）。
- * - 软链接形态（`node_modules/.bin/x`）与 Windows 大小写差异：`realpath` 归一。
- */
+/** 两侧须按 Node 实际装载文件归一：目录入口、软链接与 Windows 大小写会让字符串比较误判。 */
 export interface DirectRunRefs {
-  /** 本模块文件的绝对路径（入口传 `fileURLToPath(import.meta.url)`） */
   entry: string
-  /** 进程入口脚本（`process.argv[1]`；某些嵌入场景可能不存在） */
   argv: string | undefined
 }
 
-/** `node <dir>` 时 Node 默认装载的入口文件名（无 `package.json#main` 时的兜底） */
 const DIRECTORY_ENTRY_FILE = 'index.js'
 
-/**
- * 判据要向磁盘问的两件事（可注入：单测只在需要时碰真磁盘）。
- *
- * `realpath` 在路径不存在时返回 `null`——此时回退纯字符串比较，
- * 于是「被 import 的测试用例拿假路径构造 refs」照样可测。
- */
 export interface DirectRunDeps {
   isDirectory?: (target: string) => boolean
   realpath?: (target: string) => string | null
@@ -275,7 +227,6 @@ const realpathOnDisk = (target: string): string | null => {
   }
 }
 
-/** 把一个 argv/entry 路径归一成 Node 实际装载的入口文件路径 */
 function mainFileOf(
   target: string,
   isDirectory: (target: string) => boolean,
@@ -287,7 +238,6 @@ function mainFileOf(
   return realpath(file) ?? file
 }
 
-/** 是否「被直接执行」。 */
 export function isDirectRun(refs: DirectRunRefs, deps: DirectRunDeps = {}): boolean {
   if (refs.argv === undefined) return false
   const isDirectory = deps.isDirectory ?? isDirectoryOnDisk
@@ -297,7 +247,6 @@ export function isDirectRun(refs: DirectRunRefs, deps: DirectRunDeps = {}): bool
   )
 }
 
-/** 直接执行时起服务；被 import 时什么都不做（守卫为假）。 */
 export function startIfDirect(
   refs: DirectRunRefs,
   start: () => Promise<unknown> = runServerEntry,

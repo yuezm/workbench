@@ -9,7 +9,6 @@ export interface ConnectionDraft {
   answerers?: string | string[]
 }
 
-/** 从插件配置里的 `connections` 字段解析连接列表（坏 JSON = 空列表，不让面板炸掉）。 */
 export function connectionsOf(raw: unknown): ConnectionDraft[] {
   if (typeof raw !== 'string' || raw.trim() === '') return []
   let parsed: unknown
@@ -25,13 +24,11 @@ export function connectionsOf(raw: unknown): ConnectionDraft[] {
   )
 }
 
-/** 连接的展示名：label → profile → 「未命名连接」 */
 export function connectionLabel(connection: ConnectionDraft, index: number): string {
   const label = connection.label ?? connection.profile
   return label === undefined || label.trim() === '' ? `连接 ${index + 1}` : label.trim()
 }
 
-/** 连接的接收目标摘要（群 / 私聊 / 跟随登录人）。 */
 export function connectionTarget(connection: ConnectionDraft): string {
   if (typeof connection.chat === 'string' && connection.chat.trim() !== '') {
     return `群 ${connection.chat.trim()}`
@@ -42,17 +39,11 @@ export function connectionTarget(connection: ConnectionDraft): string {
   return '登录人（默认）'
 }
 
-/** 答案人列表：数组或逗号串都认。 */
 export function answerersTextOf(connection: ConnectionDraft): string {
   if (Array.isArray(connection.answerers)) return connection.answerers.join(', ')
   return connection.answerers ?? ''
 }
 
-/**
- * 把表单里的一行转回配置对象（空字段不写，避免占位空串）。
- *
- * 没有「派给哪个智能体」：飞书只承载需要人拍板的卡，点按钮即答复，不在飞书里聊天。
- */
 export function connectionOfForm(form: {
   label: string
   profile: string
@@ -77,7 +68,6 @@ export function connectionOfForm(form: {
   return connection
 }
 
-/** 一条连接的消息落点：群 / 私聊某人 / 跟随登录人（配置里 chat 优先于 user）。 */
 export type ConnectionTargetKind = 'current' | 'user' | 'chat'
 
 export function targetKindOf(connection: ConnectionDraft): ConnectionTargetKind {
@@ -86,7 +76,6 @@ export function targetKindOf(connection: ConnectionDraft): ConnectionTargetKind 
   return 'current'
 }
 
-/** 行内健康度：这条连接的 profile 在本机拿不拿得到 token（只读探测结果，不推导装载规则）。 */
 export interface ConnectionHealth {
   text: string
   cls: string
@@ -99,10 +88,7 @@ const HEALTH_TONES = {
   probing: 'bg-accent text-muted-foreground',
 } as const
 
-/**
- * 连接状态：profile 留空 = 跟随 lark-cli 当前登录（用整体可用性），
- * 指定了 profile 就看本机探测结果里那个 profile 的 token。
- */
+/** 连接状态：profile 留空跟随 lark-cli 当前登录，指定则看该 profile 的 token 探测结果 */
 export function connectionHealthOf(
   connection: ConnectionDraft,
   status: LarkStatusView | null,
@@ -122,12 +108,9 @@ export function connectionHealthOf(
   return { text: '就绪', cls: HEALTH_TONES.ready }
 }
 
-/** 面板顶部整体状态：可用 / 待登录 / 未就绪 / 与别的 agent 撞车 */
 export interface StatusTone {
   text: string
-  /** 文字色 class（用于状态点与文案） */
   textCls: string
-  /** 圆点 class */
   dotCls: string
 }
 

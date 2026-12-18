@@ -143,7 +143,6 @@ describe('rebuild：增量应用与重建等价', () => {
         id: 'wf-a',
         name: '流程 A',
         description: '',
-        // M58：手工任务的默认档位
         defaultTier: 'quick',
         createdAt: SAMPLE_AT,
         stages: [
@@ -153,7 +152,6 @@ describe('rebuild：增量应用与重建等价', () => {
             name: '阶段 1',
             position: 0,
             entryMode: 'none',
-            // M18：自己添加的阶段 builtin 为 null
             builtin: null,
             agentId: null,
             exits: {},
@@ -166,7 +164,6 @@ describe('rebuild：增量应用与重建等价', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
-            // M58：最低档位
             minTier: 'quick',
             script: null,
           },
@@ -176,7 +173,6 @@ describe('rebuild：增量应用与重建等价', () => {
             name: '阶段 2',
             position: 1,
             entryMode: 'none',
-            // M18：自己添加的阶段 builtin 为 null
             builtin: null,
             agentId: null,
             exits: {},
@@ -189,7 +185,6 @@ describe('rebuild：增量应用与重建等价', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
-            // M58：最低档位
             minTier: 'quick',
             script: null,
           },
@@ -217,9 +212,7 @@ describe('rebuild：增量应用与重建等价', () => {
         handoffFromTaskId: null,
         handoffFromStageId: null,
         handoffFromRunId: null,
-        // M11/M56 闸门预算：按闸门分开的 map
         gateFailsByStage: {},
-        // M58：档位（只升不降）
         tier: 'quick',
         createdAt: SAMPLE_AT,
         updatedAt: SAMPLE_AT,
@@ -347,10 +340,6 @@ describe('rebuild：增量应用与重建等价', () => {
 })
 
 describe('M12：cards.kind 投影列与老事实归一', () => {
-  /**
-   * 老库的卡：`Card` 还没有 `kind` 字段（M4–M11 的 `card.opened` 就是这样写的），
-   * 补列后投影里一律是 ALTER 的默认值 `ask`——界面上就表现为「通知混进待审批」。
-   */
   const legacyCardPayload = (over: Partial<Card>): Record<string, unknown> => {
     const payload: Record<string, unknown> = { ...sample.card(over) }
     delete payload.kind

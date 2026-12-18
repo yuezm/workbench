@@ -38,13 +38,7 @@ const truncate = (value: string, max: number): string => {
   return chars.length > max ? chars.slice(0, max).join('') + '…' : chars.join('')
 }
 
-/**
- * 多行正文截断（M14：**保头保尾**）：保留换行（代码块 / 列表不能压成一行），超长时留头部
- * 60% + 尾部 40%，中间标注丢了多少字。
- *
- * 为什么要改：评审报告的形态是「开头给结论、结尾给待改项与复核命令」，单端截断头部必然
- * 丢掉清单收尾与 `checks`——这正是修复阶段只看到 `Verdict: REQUES…` 的成因。
- */
+/** 多行正文保留换行并按头 60%/尾 40% 截断，避免单端截断丢掉结论或尾部的待改项与 checks。 */
 const truncateBlock = (value: string, max: number): string => {
   const chars = Array.from(value.trim())
   if (chars.length <= max) return chars.join('')
@@ -52,11 +46,6 @@ const truncateBlock = (value: string, max: number): string => {
   return [head, `\n…（中间已截断 ${dropped} 字，尾部保留）\n`, tail].join('')
 }
 
-/**
- * 超长正文的头尾切分（保头 `ceil(max*60%)` / 保尾其余）：`max` 小到没有尾部预算时尾部
- * 为空串（不重复头部）。单列成导出函数只为让这条「尾长为 0」的判定能被单测直接覆盖——
- * 产品路径的 `max` 恒取自 `THREAD_LIMITS`（400 / 2000），构造不出尾长为 0 的入参。
- */
 export function headTailSplit(
   chars: readonly string[],
   max: number,
@@ -72,7 +61,7 @@ export function headTailSplit(
 
 const TERMINAL: ReadonlySet<string> = new Set(['succeeded', 'failed', 'cancelled'])
 
-/** 任务阶段语义的中文说法（M53：任务树与执行索引里说人话，不再打印内部枚举值）。 */
+/** 任务阶段语义的中文说法（任务树与执行索引里说人话，不再打印内部枚举值）。 */
 const PHASE_LABEL: Record<TaskPhase, string> = {
   todo: '未开始',
   active: '进行中',
@@ -122,13 +111,7 @@ const laterRun = (a: RunRow, b: RunRow): boolean => {
 /** ISO 时间 → `MM-DD HH:mm`（索引行用；确定性，不做时区换算）。 */
 const shortTime = (iso: string): string => `${iso.slice(5, 10)} ${iso.slice(11, 16)}`
 
-/**
- * 一轮的一句话摘要（索引行用）：脚本轮给结论，智能体轮给正文开头。
- *
- * 脚本轮的 `output` 是整段命令 stdout（实测单轮 88 K 字符），取开头只会拿到
- * 「`> pkg@1 test` / `> node scripts/verify.mjs`」这种启动横幅——既不像结论，也占满摘要位。
- * 脚本轮的结论在退出码与 `error` 里，直接给那两样。
- */
+/** 脚本轮摘要取退出码与 error；stdout 开头往往只是启动横幅，不能代表结论。 */
 function runDigest(run: RunRow): string {
   if (run.purpose === 'stage' && run.agentId === null) {
     // 失败原因的第一行常常就是「退出码 1」，与前面那个码重复；`[command stderr]` 是执行器的分隔标记。
@@ -148,15 +131,7 @@ function runDigest(run: RunRow): string {
   )
 }
 
-/**
- * 线程内最近一条**有产出**的终态 `stage` run（聊天 run 不挂线程）。
- *
- * 取材顺序（M47）：智能体轮（`agentId !== null`）→ 任意非取消轮 → 最新终态。
- *
- * 为什么要分这两层：取消轮没有产出（正文只剩「已取消」），脚本轮的「正文」是命令 stdout
- * （实测 88 K 字符的启动横幅 + 日志），两者当「最近一轮产出」都等于给下一轮一个空骨架。
- * 取消与脚本轮的信息在「执行索引」里都还在，不丢。
- */
+/** 最近产出优先取非取消的智能体终态轮；取消与脚本 stdout 不充当产出，仍留执行索引可回溯。 */
 function latestStageRun(view: View, thread: ThreadRow): RunRow | undefined {
   const runs = settledRunsOf(view, thread).filter((run) => run.purpose === 'stage')
   const rev = [...runs].reverse()
@@ -167,13 +142,7 @@ function latestStageRun(view: View, thread: ThreadRow): RunRow | undefined {
   )
 }
 
-/**
- * 该线程是否已有可参考的历史（决定提示词要不要拼上下文段）。
- *
- * 判据：有事件 / 有笔记 / 多任务 / **已有终态 stage run** / **能定位到评审报告**——
- * 最后两条保证「同一任务重跑、打回重做、阶段流转、交接过来的修复任务」都能看到上一轮，
- * 而不是因为线程（或任务）只有它自己就丢掉上下文。
- */
+/** 有事件、笔记、多任务、终态阶段 run 或可定位评审都算历史，保证单任务重跑/打回仍带上下文。 */
 export function hasThreadHistory(view: View, thread: ThreadRow): boolean {
   return (
     thread.events.length > 0 ||
@@ -187,13 +156,6 @@ export function hasThreadHistory(view: View, thread: ThreadRow): boolean {
 /** 交付物行里最多列几个文件路径（再多只给个数；路径本身是坐标，不截断免得失真） */
 const DELIVERABLE_FILE_HINTS = 4
 
-/**
- * 交付物行（M28）：把上一轮声明的分支 / 基线 / 提交 / 文件 / 门禁压成一行。
- *
- * 没有声明时返回空数组——整行消失，没写 `deliverables` 的历史轮次提示词逐字不变。
- * 下游阶段（合并 / 归档 / 复查）据此直接定位产物，不必再 `git log` / `git worktree list`。
- * 文件给前几条路径而不是只给个数：这段的目的就是「不用再考古」。
- */
 function deliverableLine(run: RunRow): string[] {
   const items = run.deliverables
   if (items === null) return []
@@ -217,20 +179,7 @@ function deliverableLine(run: RunRow): string[] {
   return parts.length === 0 ? [] : [`交付物：${parts.join(', ')}`]
 }
 
-/**
- * 最近一轮产出段：最近一条**有产出**的终态 stage run 的归属 + 正文摘要 + 产物绝对路径。
- *
- * 独立预算（`THREAD_LIMITS.precedingChars`），不参与 `contextChars` 的丢弃循环。
- * 没有终态 run 时返回空串（整段跳过）。
- *
- * M22「按引用交接」：产物目录可用时只给**骨架 + 路径**（`precedingExcerptChars`），
- * 正文让执行器按需打开——摘要单端截断会丢掉结论（结论通常在尾部），给路径反而更准。
- * 宿主没配产物目录时退回原来的长摘要（否则模型既看不到全文、也没有路径可读）。
- *
- * M47：**没有正文时不写产物路径**。取消轮与未落盘的失败轮没有 `output.md`，此前照样
- * 印一条「产物：…/output.md」，执行器打开失败后才回退——实测那一轮的执行器直接放弃读取，
- * 一条读不到的坐标白占了预算。
- */
+/** 最近产出独立预算；有产物给骨架+路径供按需读，缺正文时不写路径，避免不可读坐标占预算。 */
 function precedingBlock(view: View, thread: ThreadRow, currentTaskId: Id | null): string {
   const run = latestStageRun(view, thread)
   if (run === undefined) return ''
@@ -278,13 +227,7 @@ function precedingBlock(view: View, thread: ThreadRow, currentTaskId: Id | null)
     .join('\n')
 }
 
-/**
- * 任务树：根任务按 `rootTaskIds`，子任务按 `parentTaskId` 挂到父下（缩进一层）。
- *
- * `currentTaskId`（跑这一轮的任务）**不进树**：提示词顶部已经有「## 任务：标题」与
- * 「## 阶段：名称」，树里再列一遍就是同一份任务信息出现两遍。它的子任务不受影响——
- * 父不在树里时子任务按顶层渲染，缩进照旧按「树里还有几层可见父任务」算。
- */
+/** 任务树不复述当前任务（顶部已有标题与阶段），其子任务仍按可见父层缩进渲染。 */
 function taskLines(view: View, thread: ThreadRow, currentTaskId: Id | null): Item[] {
   const tasks = new Map<Id, Task>()
   for (const taskId of thread.taskIds) {
@@ -297,7 +240,7 @@ function taskLines(view: View, thread: ThreadRow, currentTaskId: Id | null): Ite
     return stage ? `阶段：${stage.name}` : '无阶段'
   }
   const line = (task: Task, depth: number): Item => {
-    // 任务树与执行索引共用一份中文（M53）：提示词里不出现 `finished` / `cancelled` 这类内部枚举
+    // 任务树与执行索引共用一份中文：提示词里不出现 `finished` / `cancelled` 这类内部枚举
     const phase = taskPhaseOf(
       task.currentStageId === null ? undefined : view.stages.get(task.currentStageId),
     )
@@ -327,12 +270,6 @@ function taskLines(view: View, thread: ThreadRow, currentTaskId: Id | null): Ite
   return lines
 }
 
-/**
- * 每个任务最近一条终态 `stage` run（「任务索引」段的取材）。
- *
- * M52：「最近运行」段删掉后这里只剩一个消费方；保留独立函数是因为取材口径
- * （每任务最新终态）与排序工具（`laterRun`）不该散进渲染代码。
- */
 export function latestRunByTask(view: View): Map<Id, RunRow> {
   const latest = new Map<Id, RunRow>()
   for (const run of view.runs.values()) {
@@ -364,15 +301,7 @@ function noteLines(notes: readonly ThreadNote[]): Item[] {
   }))
 }
 
-/**
- * 当前任务与话题里的其它任务是否分属不同工作流（M50）。
- *
- * 话题统一后，一条话题里会同时有「需求交付」「审查」等不同流程的卡。判定只看视图里的任务行，
- * 不读配置：跨流程时智能体的作业笔记不该被当成下一流程的输入（那是偏见源，不是资料）。
- *
- * `currentTask` 是本批刚建、视图里还查不到的任务行（派单产物与它的入口 run 同批产出）——
- * 缺它就是「不知道当前任务属于哪个流程」，此时不裁。
- */
+/** 仅按任务行判断是否跨工作流；跨流程时不带智能体作业笔记（偏见源），当前任务未知时不裁。 */
 function crossesWorkflow(
   view: View,
   thread: ThreadRow,
@@ -394,11 +323,7 @@ function crossesWorkflow(
   return false
 }
 
-/**
- * 笔记段（M50）：跨流程只带人给的资料（`owner`），智能体的作业笔记不进下一个流程。
- *
- * 被裁掉时留一行说明，避免读者以为「这个话题没有笔记」；没有可裁内容时逐字不变。
- */
+/** 跨流程只带 owner 资料，智能体作业笔记不带入；裁掉时留说明避免误以为无笔记。 */
 function noteSectionOf(thread: ThreadRow, crossWorkflow: boolean): Section {
   const notes = crossWorkflow
     ? thread.notes.filter((note) => note.author === 'owner')
@@ -427,12 +352,7 @@ function eventLines(events: readonly ThreadEventRef[]): Item[] {
   })
 }
 
-/**
- * 「待修复清单」段（M14）：报告行 → 索引文本。
- *
- * 渲染口径收在 `review-text.ts`（修复轮提示词用同一份，避免两处清单对不上）。
- * 与「最近一轮产出」段一样是**独立预算**，不参与 `contextChars` 的丢弃循环。
- */
+/** 待修复清单复用 review-text 同一渲染源，且有独立预算不受 contextChars 丢弃影响。 */
 export function reviewBlock(view: View, thread: ThreadRow): string {
   const report: ReviewReport | undefined = reportForThread(view, thread)
   return report === undefined ? '' : findingsText(report, 3)
@@ -447,19 +367,7 @@ function headerLines(thread: ThreadRow): string[] {
   ]
 }
 
-/**
- * 任务索引段（M15）：**每个任务一行**，指向它最近一轮的产物文件；正文一律不内联。
- *
- * 为什么要有它：会话键下沉到任务后，跨任务的上下文只能靠「索引 + 按需读」——
- * 索引负责告诉模型「谁做过什么、产物在哪」，正文由执行器用 `read` 打开。
- *
- * 三条口径：
- * - 只列**终态** `stage` run（`running` 的轮次没有可读产物，行内只给 `—`）；
- * - 每行给完整 `runId`；路径与读取规则由 `artifactBlock` 在段间给一次（M51，两索引共用）；
- * - 条数与码点双上限（`indexTasks` / `indexChars`），超出折叠成计数并标注，不静默丢。
- * - M51：线程里**只有当前任务**时整段不产出——它唯一那一行与「执行索引」的最新一行同构
- *   （同 runId、同摘要），而「跨任务」这个维度本来就是空的。
- */
+/** 每任务一行指向最近终态阶段产物与完整 runId，正文按需读；条数/码点超限折成计数，不静默丢。 */
 export function indexBlock(view: View, thread: ThreadRow, currentTaskId: Id | null): string {
   const tasks: Task[] = []
   for (const taskId of thread.taskIds) {
@@ -511,7 +419,7 @@ export function indexBlock(view: View, thread: ThreadRow, currentTaskId: Id | nu
     const tag = `[${task.id.slice(0, 8)}]`
     const name = stage === undefined ? '无阶段' : truncate(stage.name, 40)
     const current = task.id === currentTaskId ? ' ←当前' : ''
-    // 没有终态 run 时：有活跃 run 的说「进行中」，其余按阶段语义说（M53：不再读 status）
+    // 没有终态 run 时：有活跃 run 的说「进行中」，其余按阶段语义说（不再读 status）
     const state =
       run === undefined
         ? view.activeTaskIds.has(task.id)
@@ -546,21 +454,7 @@ export function indexBlock(view: View, thread: ThreadRow, currentTaskId: Id | nu
     .join('\n')
 }
 
-/**
- * 执行索引段（M47）：**本线程每一轮终态 `stage` run 一行**，从新到旧。
- *
- * 为什么要有它：「任务索引」每任务只给最近一轮——一个任务跑了 9 轮时，模型只看得到第 9 轮，
- * 「回到第 4 轮看当时怎么改的」没有任何入口，于是它要么凭记忆重做，要么去遍历 `runs/` 目录
- * （后者会被读取规则挡住，等于什么都拿不到）。轮级索引把回溯变成一次 `read`：一行给轮次、
- * 阶段、状态、时刻、`runId` 与一句结论，正文按需打开。
- *
- * 三条口径：
- * - 只列终态且 `purpose === 'stage'`（`running` 没有可读产物，聊天 run 不挂线程）；
- * - 一行一轮、从新到旧，条数 `indexRuns` 与码点 `runsChars` 双上限，超出折叠成计数，不静默丢；
- * - 路径与读取规则由 `artifactBlock` 在段间给一次（M51）；本线程没有任务时「任务索引」整段
- *   消失也不影响它——规则不挂在任何索引段身上。
- * - `turn` 是**任务级**轮次（与界面「轮次」列同源），不是阶段内计数。
- */
+/** 每轮终态阶段 run 一行从新到旧，提供任意历史轮的 runId 与摘要入口；超出预算折成计数，不静默丢。 */
 export function runIndexBlock(view: View, thread: ThreadRow): string {
   const runs = settledRunsOf(view, thread)
     .filter((run) => run.purpose === 'stage')
@@ -599,14 +493,7 @@ export function runIndexBlock(view: View, thread: ThreadRow): string {
     .join('\n')
 }
 
-/**
- * 产物段（M51）：两个索引段共用的**唯一一份**路径与读取规则。
- *
- * 规则按**白名单**写：产物目录里还有几百 KB 的流水与提示词，模型一旦「看目录猜内容」
- * 就会把排查材料当上下文整读，比读不到更贵——所以只点名该读的那一个文件。
- * 此前这段在「任务索引」「执行索引」里各写一遍（同一条路径出现三次、规则两遍），
- * 单看流水账比条目本身还长；合并成一段后两个索引只出条目，没有条目时整段也不出现。
- */
+/** 两索引共用唯一产物路径与读取规则；白名单只点 output.md，避免模型整读目录里的流水与提示词。 */
 export function artifactBlock(view: View, thread: ThreadRow): string {
   const root = view.artifactsRoot ?? null
   return [
@@ -631,12 +518,6 @@ function render(sections: readonly Section[]): string {
   return parts.join('\n')
 }
 
-/**
- * 丢弃循环：按重要性逐段丢弃（段内保新弃旧），直到简报不再超上限。
- *
- * 单独成函数，是为了让「所有段落都已空、但简报仍超上限」这条终止条件能被单测覆盖：
- * 产品路径上它不可达（头部最多几百字，五段清空后必然小于上限），但判定本身要能测。
- */
 export function dropToFit(
   dropOrder: readonly Section[],
   isOver: (dropped: number) => boolean,
@@ -657,22 +538,7 @@ export function dropToFit(
   return dropped
 }
 
-/**
- * 派生线程上下文；线程没有任何可写内容时仍返回元信息段（同事实同文本）。
- *
- * 丢弃顺序按「对下一轮的有用程度」从低到高：事件引用 → 笔记 → 卡片 → 任务树。
- * 段内一律保新弃旧（`byTime` 升序取最旧丢弃）。
- *
- * M52：删掉「最近 3 条终态运行摘要」段——它列的三条永远是「执行索引」的头几条，同轮次、
- * 同 `runId`、少摘要，属于纯重复；轮级回溯统一走执行索引（独立预算，不被这里的丢弃循环砍残）。
- *
- * M15：`currentTaskId` 用于「任务索引」段的排序（当前任务与祖先链优先保留）；M35 起还用于
- * **去重**——顶部「## 任务 / ## 阶段」已经交代过的当前任务不进「### 任务」树、「### 最近一轮产出」
- * 也不再重复它的标题。传 null（不知道当前任务）时两者都保持原样：任务全列、产出段带任务名。
- *
- * M50：`currentTask` 是本批刚建、视图里还没有的任务行（派单产物）；跨流程判定要用它，
- * 否则第一轮（最该裁的那一轮）会因为没有任务行而判成同流程。
- */
+/** 丢弃顺序为事件引用→笔记→卡片→任务树且段内保新；当前任务不重复入树与产出，currentTask 用于识别同批新建的跨流程任务。 */
 export function threadContextText(
   view: View,
   thread: ThreadRow,
@@ -703,9 +569,9 @@ export function threadContextText(
 
   const dropped = dropToFit(dropOrder, (count) => Array.from(build(count)).length > max)
   // 元信息 + 任务段全部丢完后必然小于上限（头部最多几百字），这里正常返回即可。
-  // M14：「待修复清单」与「最近一轮产出」都走独立预算，段序按「下一轮最需要」排。
-  // M15：「任务索引」也是独立预算——它是跨任务查询的唯一入口，不能被笔记 / 事件挤掉。
-  // M51：产物路径与读取规则由 `artifactBlock` 写在两个索引之前、只写一次；两个索引都空时
+  // 「待修复清单」与「最近一轮产出」都走独立预算，段序按「下一轮最需要」排。
+  // 「任务索引」也是独立预算——它是跨任务查询的唯一入口，不能被笔记 / 事件挤掉。
+  // 产物路径与读取规则由 `artifactBlock` 写在两个索引之前、只写一次；两个索引都空时
   // 连这段也不出现（没有可读产物地址，规则就是纯噪音）。
   const index = indexBlock(view, thread, currentTaskId)
   const runsIndex = runIndexBlock(view, thread)

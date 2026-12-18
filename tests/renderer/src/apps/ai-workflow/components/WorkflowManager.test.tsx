@@ -228,7 +228,6 @@ describe('WorkflowManager', () => {
     await screen.findByText('研发')
 
     await user.click(screen.getByRole('button', { name: '编辑' }))
-    // 视图里没有阶段（M18 之前的老数据）：内置四件套隐式补出，名称锁定
     expect(screen.getByLabelText('阶段1名称')).toHaveValue('待办')
     expect(screen.getByLabelText('阶段1名称')).toHaveAttribute('readonly')
     expect(screen.getByRole('button', { name: '阶段4' }).textContent).toContain('已取消')
@@ -516,7 +515,6 @@ describe('WorkflowManager', () => {
             degraded: 1,
             asks: 2,
             humanComments: 3,
-            // M58：按档拆一行（只列有样本的档）
             byTier: [
               { tier: 'quick', runs: 3, verdicts: { pass: 2, fail: 1 }, asks: 2 },
               { tier: 'standard', runs: 1, verdicts: { pass: 1, fail: 0 }, asks: 0 },
@@ -563,11 +561,9 @@ describe('WorkflowManager', () => {
     // 只列出真有数据的阶段：全 0 的阶段不占一行
     expect(within(measured).getByText('阶段1')).toBeInTheDocument()
     expect(within(measured).queryByText('阶段2')).toBeNull()
-    // 一行 = 阶段 + 轮次 / 结论 / 降级 / 问人 / 人评（M34：结论是闸门的通过 / 未通过计数）
     const rows = within(measured).getAllByRole('row')
     expect(Array.from(rows[1].querySelectorAll('td')).map((cell) => cell.textContent)).toEqual([
       '阶段1',
-      // M58：轮次列下方多一行按档拆分（只列有样本的档）
       '4快 3 · 标 1',
       '通过 3 · 未通过 1',
       '1',

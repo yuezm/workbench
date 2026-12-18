@@ -46,7 +46,6 @@ const workflowCreate = (name: string, stages = 2, commandId = `create-${name}`):
 const taskCreate = (title: string, workflowId: string, stageId?: string): Command => ({
   type: 'task.create',
   commandId: `task-${title}`,
-  // M10：假内核不校验项目存在性；这里只保证命令形状合法
   input: { title, workflowId, projectId: 'pj-1', ...(stageId === undefined ? {} : { stageId }) },
 })
 
@@ -76,7 +75,6 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
         id: 'wf-1',
         name: '流程',
         description: '',
-        // M58：手工任务的默认档位
         defaultTier: 'quick',
         createdAt: SAMPLE_AT,
         stages: [
@@ -86,7 +84,6 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
             name: '阶段 1',
             position: 0,
             entryMode: 'none',
-            // M18：自己添加的阶段 builtin 为 null
             builtin: null,
             agentId: null,
             exits: {},
@@ -99,7 +96,6 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
-            // M58：最低档位
             minTier: 'quick',
             script: null,
           },
@@ -121,7 +117,6 @@ describe('dispatch：事实 + 投影 + 元信息原子提交', () => {
             acceptance: [],
             runTimeoutMs: null,
             notifyOnPark: false,
-            // M58：最低档位
             minTier: 'quick',
             script: null,
           },

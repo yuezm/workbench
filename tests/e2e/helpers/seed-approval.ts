@@ -1,16 +1,3 @@
-/**
- * M4 审批 E2E 的种子夹具（纯 Node，不碰 Electron）：
- *
- * 1. 用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里建库；
- * 2. 种运行时 / 智能体 / 两阶段工作流 / 任务，`task.create` 的进入效果产 `run.queued`，
- *    再 `run.claim` 领成 `running`（拿到 leaseId / turn）；
- * 3. `run.receipt{ask}` 让 run 进入 `waiting` 并开一张 `delivery='pending'` 的卡；
- * 4. 把运行时置为停用：回答后续接的 `run.queued` 不会被调度器领取，e2e 能稳定断言
- *    「续接已入队、尚未执行」；等待期本身也不会有任何子进程；
- * 5. 不写 `process_registry`——「等待期无子进程」的断言基线就是空表。
- *
- * 返回 id 与只读复查函数所需的键；所有断言都从库文件读，应用运行中亦可（WAL + busy_timeout）。
- */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
@@ -124,12 +111,10 @@ export async function seedApprovalState(dbPath: string): Promise<ApprovalSeed> {
       'workflow.created',
       '工作流',
     ).workflow
-    // M18：内置「待办」是最前一个阶段（不派活），任务要显式落 `执行` 才会入队
     const workflowView = store.query('workflows.all').find((row) => row.id === workflow.id)
     const execStage = workflowView?.stages.find((stage) => stage.name === '执行')
     if (execStage === undefined) throw new Error('审批种子缺少执行阶段')
 
-    // M10：任务必须挂在项目下（项目文件夹就是本轮工作目录）。
     const projectFacts = store.dispatch({
       type: 'project.create',
       commandId: 'e2e-approval-project',

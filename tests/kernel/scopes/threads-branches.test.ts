@@ -1,8 +1,4 @@
 // @vitest-environment node
-/**
- * 线程收尾（`scopes/threads.ts`）的三条边缘臂：阶段语义缺阶段、本批事实属于别的线程、
- * 任务行已被删（既不在视图里，也本批删掉）。
- */
 import { describe, expect, it } from 'vitest'
 import type { Task } from '@workbench/protocol/entities'
 import type { ThreadRow } from '@workbench/protocol/thread'

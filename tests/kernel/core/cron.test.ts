@@ -154,7 +154,6 @@ describe('kernel/cron 下一次触发（时区墙钟）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：机器穷举的不变量 ————————————————————————————————
 //
 // 示例用例是人挑的边界；性质测试随机生成合法 cron 表达式与时刻，断言内核不变量：
 // ① 解析结果每个字段都落在自己的取值域内；
@@ -230,11 +229,7 @@ const afterIsoArb: Arbitrary<string> = fc
   })
   .map((date) => date.toISOString())
 
-/**
- * 分钟对齐的时刻：`after` 恰好等于某个墙钟分钟。
- * 随机毫秒的时刻几乎撞不上「after 正好是命中时刻」这条边界，
- * 而这条边界正是 `instant > afterMs` 与 `instant >= afterMs` 的分水岭。
- */
+/** 分钟对齐的 after 是 > 与 >= 的分水岭，随机时刻几乎碰不到。 */
 const alignedAfterIsoArb: Arbitrary<string> = fc
   .date({
     min: new Date('2020-01-01T00:00:00.000Z'),
@@ -271,10 +266,7 @@ const wallPlusMinute = (wall: WallClock): WallClock => {
   }
 }
 
-/**
- * 独立预言机：逐分钟扫墙钟，找出 after 之后最早命中的瞬间。
- * 与内核「按天 → 按时 → 按分」的扫描是两条独立路径，结果必须一致。
- */
+/** 逐分钟独立预言机与内核分段扫描是两条路径，结果须一致。 */
 const bruteForceNext = (
   spec: NonNullable<ReturnType<typeof parseCron>>,
   afterIso: string,

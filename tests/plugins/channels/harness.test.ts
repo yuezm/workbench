@@ -2,11 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { cardOf, channelHarness } from './harness'
 
-/**
- * 通道夹具自检：`channelHarness` 的上下文契约（订阅 / 退订、delivered 记录、answer 回调、
- * abort 信号）是通道插件用例的前提；缺省坏掉时插件用例会「碰巧」通过。
- * 与 `tests/plugins/support/fake-sdk.test.ts` 同一口径：夹具缺省也是契约。
- */
+/** 夹具缺省也是契约；缺省损坏时通道用例可能碰巧通过，须单独自检。 */
 describe('channelHarness：通道上下文夹具', () => {
   it('answer 走宿主回调：返回内核的结论（通道只依赖回调契约）', async () => {
     const harness = channelHarness()

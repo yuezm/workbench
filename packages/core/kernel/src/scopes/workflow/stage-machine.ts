@@ -15,23 +15,18 @@ import { firstEnterableStage, taskTier } from './tier'
 export type StageEffect =
   { type: 'createRun'; stageId: string; agentId: string } | { type: 'waitUser' } | { type: 'none' }
 
-/**
- * 阶段流转事件（只含自动流转；手动流转走 moveTaskToStage / archiveTask）。
- *
- * `verdict` 只对判定阶段有意义（M11）：`run.status='succeeded'` 说明执行器跑完了，
- * `verdict` 才说明业务上过没过。缺省 = 没给结论，任务原地停住等人。
- */
+/** verdict 只对判定阶段有意义：run 成功表示执行器跑完，缺 verdict 表示没结论，任务原地等人。 */
 export type StageEvent =
   | { type: 'RUN_SUCCEEDED'; runId: string; verdict?: GateVerdict }
   | { type: 'RUN_FAILED'; runId: string }
 
-/** 流转结果；`gateExhausted` 供调用方打「闸门放行」留痕（M11）。 */
+/** 流转结果；`gateExhausted` 供调用方打「闸门放行」留痕。 */
 export interface MoveResult {
   task: Task
   effects: StageEffect[]
   /** 判定预算耗尽后按配置放行：本次是 fail 但走了通过分支 */
   gateExhausted?: boolean
-  /** 出口 `close`：本单结束并顺手归档（归档只写 `archivedAt`，M53） */
+  /** 出口 `close`：本单结束并顺手归档（只写 `archivedAt`） */
   archive?: boolean
 }
 
@@ -51,13 +46,7 @@ function indexOfStage(workflow: WorkflowWithStages, stage: WorkflowStage): numbe
   return workflow.stages.findIndex((s) => s.id === stage.id)
 }
 
-/**
- * 完成后进入的目标阶段；无下一阶段返回 null（表示任务完成）。
- *
- * M18 起默认只沿「自己添加的进行中阶段」往前走：内置的「已阻塞」是旁路状态，
- * 默认流转跳过它；没有下一阶段时落到内置「已完成」（同样只在当前阶段之后找，
- * 从「已完成」出发再成功即视为任务走完）。
- */
+/** 默认只沿自行添加的进行中阶段向前，跳过内置已阻塞；之后落到已完成。 */
 export function resolveNextStage(
   stage: WorkflowStage,
   workflow: WorkflowWithStages,
@@ -73,16 +62,6 @@ export function resolveNextStage(
   return rest.find((s) => s.builtin == null) ?? rest.find((s) => s.builtin === 'done') ?? null
 }
 
-/**
- * 缺省出口（M32）：落库前把每个触发条件的去向补齐，读到的就是完整形状。
- *
- * - `done` → 下一个自己添加的阶段 / 内置「已完成」/ 没有就 `close`（同一张工单走完）；
- * - `errored` → `await`（停在这里等人，与 M7「打回原地」等价，但现在是显式出口）；
- * - 判定阶段额外补 `passed`（同 `done` 的默认）与 `failed`（`await`）；
- * - 非判定阶段不保留 `passed` / `failed`；终态内置阶段没有出口。
- *
- * 幂等：已经是完整形状时原样返回同一批对象的内容。
- */
 export function completeExits(stages: readonly WorkflowStage[]): WorkflowStage[] {
   return stages.map((stage, index) => {
     if (stage.builtin === 'done' || stage.builtin === 'cancelled') {
@@ -130,14 +109,7 @@ function clearAllGateFails(task: Task): Task {
   return { ...task, gateFailsByStage: {} }
 }
 
-/**
- * 进入阶段：产出新任务态与效果。
- *
- * M56：进入阶段**不重置**闸门预算——预算是按闸门分开的 map，跟着任务走。这样
- * 「闸门 fail → 修复阶段 → 回到闸门」的整链重跑里，各闸门的计数都能保留下来
- * （只有该闸门自己 pass / 耗尽、或人工拖拽 / 完成时才清）。新任务 / 存量导入由
- * `normalizeTask` 归一成 `{}`。
- */
+/** 进入阶段不重置按闸门分记的预算，使打回修复后各闸门计数保留；仅通过、耗尽或人工操作清除。 */
 export function enterStage(
   task: Task,
   stage: WorkflowStage,
@@ -149,17 +121,7 @@ export function enterStage(
   }
 }
 
-/**
- * 执行一条主去向（M32）：`goto` 换阶段、`await` 停住、`close` 归档。
- *
- * - `goto`：目标阶段不存在（脏投影 / 已删）时零流转，宁可不走；否则进入目标阶段（预算照旧带着）；
- *   目标阶段的 `minTier` 高于任务档位时**沿 position 往后找**第一个可进入的阶段（M58）——
- *   缺省出口在保存时就落成了具体 stageId，那个阶段可能刚好被过滤掉，停住会让快档任务走不完；
- * - `await`：不产效果，预算原样留在任务上（判定预算要能累计）；
- * - `close`：本单结束（工单走完），全部预算清空；调用方据此产完成事实并顺手归档（M53）。
- *
- * M34 删掉 `retry`：执行阶段不设轮次，原地再来一轮只能由人触发（拖回阶段 / 重新执行）。
- */
+/** goto 目标缺失则零流转；目标被档位过滤时沿 position 后移找可进入阶段，避免快档任务走不完。 */
 export function applyExit(
   task: Task,
   exit: StagePrimary,
@@ -180,17 +142,7 @@ export function applyExit(
   }
 }
 
-/**
- * 纯函数：根据事件推进任务到新阶段。
- * 不读写数据库、不 spawn；由调用方执行返回的 effects 并持久化 task。
- *
- * 判定阶段（M11）只改「成功」这一支：`RUN_FAILED` 仍走 `errored`，且**不消耗**判定预算
- * ——执行器崩了不等于业务上没过。
- *
- * M56：闸门预算按闸门分开记（`gateFailsByStage`）。判 `pass` 只清当前闸门那一项；
- * `fail` 未达 `maxFails` 只加当前闸门那一项，其余闸门（以及整链重跑时前面的闸门通过）
- * 都动不到它，所以「整链重跑 + 每闸门各自限次」能同时成立。
- */
+/** 执行器崩了不消耗判定预算；闸门预算按阶段分别记，仅当前闸门 pass/fail 改动自身计数。 */
 export function moveTask(task: Task, event: StageEvent, workflow: WorkflowWithStages): MoveResult {
   const current = workflow.stages.find((s) => s.id === task.currentStageId)
   if (!current) {
@@ -229,10 +181,7 @@ export function moveTask(task: Task, event: StageEvent, workflow: WorkflowWithSt
   }
 }
 
-/**
- * 纯函数：看板拖拽 —— 把任务直接放到目标阶段，不套用出口表。
- * 目标不存在或就落在当前阶段时原样返回（归档不拦业务，M53）。人工落位视为重新开始，预算清零。
- */
+/** 人工拖拽直接落目标阶段、不套出口表；落点视为重新开始并清零预算。 */
 export function moveTaskToStage(
   task: Task,
   stageId: string,
@@ -245,16 +194,12 @@ export function moveTaskToStage(
   return enterStage(clearAllGateFails(task), target, workflow)
 }
 
-/**
- * 纯函数：看板拖到「归档」区 —— 只打归档时刻，任务移出看板（M53）。
- *
- * 归档不表达「做完了」（那由阶段语义表达），也不产任何业务后果：可逆、可忽略。
- */
+/** 归档只写时刻、可逆且无业务后果；是否完成由阶段语义表达。 */
 export function archiveTask(task: Task, now: Iso): Task {
   return { ...task, archivedAt: now }
 }
 
-/** 老事实的判定者（M11 的 gate → M32 的 judge）：只保留护栏，去向搬进出口表。 */
+/** 老事实的判定者（gate → judge）：只保留护栏，去向在出口表。 */
 export function legacyJudge(stage: {
   judge?: JudgeConfig | null
   gate?: { maxFails: number } | null
@@ -263,19 +208,13 @@ export function legacyJudge(stage: {
   return stage.gate === undefined || stage.gate === null ? null : { maxFails: stage.gate.maxFails }
 }
 
-/**
- * 老事实的出口表（M32）：四组旧字段 → 主去向。
- *
- * 只搬**显式配过**的去向；没配的留空，由启动补齐（`store.ensureBuiltinStages` 那一步）
- * 按实际顺序补缺省——「下一个阶段」取决于排序，归一阶段算不出来。
- */
 export function legacyExits(stage: {
   exits?: StageExits
   gate?: { onPassStageId: string | null; onFailStageId: string | null } | null
   onCompleteStageId?: string | null
   onRejectStageId?: string | null
 }): StageExits {
-  // M34：`retry` 已删除——老事实 / 旧库里的「原地重跑」归一成「停在这里等人」，
+  // `retry` 已删除——老事实 / 旧库里的「原地重跑」归一成「停在这里等人」，
   // 由人决定改配去向还是手动再跑（不猜用户想改成哪个阶段）。
   if (stage.exits !== undefined) return withoutRetry(stage.exits ?? {})
   const exits: StageExits = {}
@@ -291,13 +230,7 @@ export function legacyExits(stage: {
   return exits
 }
 
-/**
- * 老事实里的 `retry` 出口归一成 `await`（M34）。
- *
- * 类型层已没有这个动作（`STAGE_EXIT_ACTIONS` 只剩三种），但旧库 / 老事实的 JSON 里还留着，
- * 不归一会在重建后写进投影，再被 UI 读成「未知去向」。归一成 `await` 是有意的保守选择：
- * 不替用户猜目标阶段。
- */
+/** 老事实的 retry 出口保守归一为 await，避免重建后 UI 读成未知去向；不替用户猜目标。 */
 function withoutRetry(exits: StageExits): StageExits {
   const result: StageExits = {}
   for (const [guard, exit] of Object.entries(exits) as Array<[StageExitGuard, unknown]>) {

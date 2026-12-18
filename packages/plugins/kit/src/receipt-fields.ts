@@ -1,20 +1,4 @@
-/**
- * 回执字段校验（M24 从 `receipt-block.ts` 抽出）：**fence 文本块与 tool 通道共用**。
- *
- * 两条传输只是「怎么拿到那个 JSON 对象」不同：
- * - 文本通道（`receipt-block.ts`）：从输出里切最后一个 ```json 围栏块；
- * - 工具通道（`receipt-tool.ts`）：从 `tool_call` 帧的 `arguments` 里拿。
- *
- * 拿到对象之后一律走 `receiptFromObject`——字段口径、上限、丢键判据只有一份，
- * 不会出现「文本能过、工具过不了」这种双标准。
- *
- * 与 protocol 的分工（沿用 M4）：本文件是更严的前置过滤（空选项 `ask`、非 ISO `later`、
- * 重复小标的 `findings`、缺 `checkRef` 的 `fixed` …），宿主层 `protocol/validate` 只做
- * 形状兜底。上限常量共用，不在这里另定义一份。
- *
- * R1（2026-11-21）：**逐键容错**。旧口径「任一键不合格整块作废」会把同块的 `ask`
- * 一起丢掉（实测一次闸门卡死），现在坏键只丢它自己并留下原因。
- */
+/** 文本与工具通道共用校验：这里做更严的语义前置过滤，protocol 只兜形状；坏键只丢自身，不连坐同块其它键。 */
 import type { GateCheck, GateVerdict, RunDeliverablesInput } from '@workbench/protocol/entities'
 import { ACCEPTANCE_LIMITS, DELIVERABLE_LIMITS, GATE_VERDICTS } from '@workbench/protocol/entities'
 import type { Ask, RawEvent, Receipt, SpawnTask } from '@workbench/protocol/inputs'
@@ -24,42 +8,30 @@ import { RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { THREAD_LIMITS } from '@workbench/protocol/thread'
 
-/** 回执块可携带的十二个字段；解析结果只含这些键。 */
 export interface ReceiptBlock {
   ask?: Ask[]
   notices?: string[]
   resolves?: string[]
   later?: string
   events?: RawEvent[]
-  /** 派生子任务（M8）：每条 ≤2000 字描述；只作声明，落地由内核决定 */
   spawn?: SpawnTask[]
-  /** 线程笔记（M6.5）：每条 ≤2000 字，只作资料 */
   notes?: string[]
-  /** 闸门判定（M11）：只对闸门阶段有意义；缺省 = 没给结论 */
   verdict?: GateVerdict
-  /** 判定证据（M11）：`{ cmd, exitCode }`；缺省 / 空数组 = 没给证据 */
   checks?: GateCheck[]
-  /** 评审清单（M14）：`id` 由内核拼 `<reportId>#<key>`，小标重复整块忽略 */
   findings?: ReviewFindingInput[]
-  /** 逐条回应（M14）：`fixed` 必带 `checkRef`，其余必带 `note` */
   addresses?: FindingAddress[]
-  /** 阶段交付物（M28）：分支 / 基线 / 提交 / 文件 / 门禁，可只声明部分项 */
   deliverables?: RunDeliverablesInput
-  /** 验收自评（M21）：`no` 是验收段 1 基序号；越界条目由内核丢弃 */
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/** 必填文本：非空、不超长（同 validate 的 `text`）。 */
 const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.trim() !== '' && value.length <= max
 
-/** 可选文本：缺省 / null 视为未提供，空串允许（同 validate 的 `optionalText`）。 */
 const isOptionalText = (value: unknown, max: number): boolean =>
   value === undefined || value === null || (typeof value === 'string' && value.length <= max)
 
-/** 可选字符串：不设上限（同 validate 的 `optionalString`，用于 `events.detail`）。 */
 const isOptionalString = (value: unknown): boolean =>
   value === undefined || value === null || typeof value === 'string'
 
@@ -73,7 +45,7 @@ const parseAskList = (value: unknown): Ask[] | null => {
     if (!isText(entry.title, COMMAND_LIMITS.title)) return null
     if (!isOptionalText(entry.text, COMMAND_LIMITS.description)) return null
     if (!Array.isArray(entry.options)) return null
-    // 空选项的 ask 无法拍板：整块忽略（协议层允许空数组，比分回执块口径更严）
+    // 空选项的 ask 无法拍板；协议层允许空数组，这里更严，只丢弃该键。
     if (entry.options.length === 0 || entry.options.length > COMMAND_LIMITS.askOptions) return null
     for (const option of entry.options) {
       if (!isText(option, COMMAND_LIMITS.title)) return null
@@ -147,17 +119,15 @@ const parseSpawnList = (value: unknown): SpawnTask[] | null => {
 
 const parseLater = (value: unknown): string | null => {
   if (!isText(value, COMMAND_LIMITS.iso)) return null
-  // 内核会把 later 直接当 notBefore：非 ISO 时间整块忽略，不让无效时刻进调度
+  // later 非 ISO 会让调度拿到无效时刻；只丢弃该键。
   return Number.isNaN(Date.parse(value)) ? null : value
 }
 
-/** 闸门判定：只认 `pass` / `fail`，其余（含大小写变体、中文）整块忽略。 */
 const parseVerdict = (value: unknown): GateVerdict | null =>
   typeof value === 'string' && (GATE_VERDICTS as readonly string[]).includes(value)
     ? (value as GateVerdict)
     : null
 
-/** 闸门证据：命令非空且不超长，退出码为 ±1000000 内的整数（同 validate 的 `checkGateCheck`）。 */
 const parseChecks = (value: unknown): GateCheck[] | null => {
   if (!Array.isArray(value) || value.length > COMMAND_LIMITS.gateChecks) return null
   for (const entry of value) {
@@ -165,7 +135,7 @@ const parseChecks = (value: unknown): GateCheck[] | null => {
     if (!isText(entry.cmd, COMMAND_LIMITS.gateCmd)) return null
     if (typeof entry.exitCode !== 'number' || !Number.isInteger(entry.exitCode)) return null
     if (entry.exitCode < -1_000_000 || entry.exitCode > 1_000_000) return null
-    // M34：指向第 n 条验收（1 基），可省略 = 与验收无关的环境检查
+    // acceptance 可省略，表示与验收无关的环境检查；出现时必须是整数。
     if (entry.acceptance !== undefined && entry.acceptance !== null) {
       if (typeof entry.acceptance !== 'number' || !Number.isInteger(entry.acceptance)) return null
       if (entry.acceptance < 1 || entry.acceptance > ACCEPTANCE_LIMITS.maxItems) return null
@@ -174,11 +144,7 @@ const parseChecks = (value: unknown): GateCheck[] | null => {
   return value as GateCheck[]
 }
 
-/**
- * 阶段交付物（M28）：`{ branch?, base?, commits?, files?, gates? }`，可只声明部分项。
- *
- * 形状与宿主层 `checkDeliverables` 同口径；`gates` 与闸门 `checks` 同形，直接复用。
- */
+/** 形状与宿主 checkDeliverables 同口径；gates 与闸门 checks 同形。 */
 const parseDeliverables = (value: unknown): RunDeliverablesInput | null => {
   if (!isRecord(value)) return null
   const textOf = (field: unknown): boolean =>
@@ -199,10 +165,7 @@ const parseDeliverables = (value: unknown): RunDeliverablesInput | null => {
   return value as RunDeliverablesInput
 }
 
-/**
- * 评审清单（M14）：`key` / `severity` / `claim` / `requiredAction` 必填，小标不得重复
- * （重复会让 `<reportId>#<key>` 撞车，逐条闭环就断了）——任一条不合格整块忽略。
- */
+/** 小标 key 不得重复，否则 <reportId>#<key> 撞车导致逐条闭环断裂；任一条非法只丢弃 findings 键。 */
 const parseFindings = (value: unknown): ReviewFindingInput[] | null => {
   if (!Array.isArray(value) || value.length > REVIEW_LIMITS.maxFindings) return null
   const seen = new Set<string>()
@@ -221,10 +184,7 @@ const parseFindings = (value: unknown): ReviewFindingInput[] | null => {
   return value as ReviewFindingInput[]
 }
 
-/**
- * 逐条回应（M14）：`fixed` 必须带 `checkRef`（指向同块里退出码 0 的 `checks`，
- * 交叉核对在内核做），`rejected` / `deferred` 必须写理由——缺一个整块忽略。
- */
+/** fixed 必须带 checkRef（指向同块退出码 0 的 checks，由内核交叉核对）；rejected/deferred 必须写理由。 */
 const parseAddresses = (value: unknown): FindingAddress[] | null => {
   if (!Array.isArray(value) || value.length > REVIEW_LIMITS.maxAddresses) return null
   for (const entry of value) {
@@ -239,23 +199,17 @@ const parseAddresses = (value: unknown): FindingAddress[] | null => {
   return value as FindingAddress[]
 }
 
-/** 被丢掉的一个键：键名 + 一句可读的原因（R1：坏键只丢它自己）。 */
 export interface ReceiptDrop {
   key: (typeof RECEIPT_KEYS)[number]
   reason: string
 }
 
-/** 逐键解析的结果：能用的块（一个键都没成时是 null）+ 被丢掉的键。 */
 export interface ReceiptParse {
   block: ReceiptBlock | null
   dropped: ReceiptDrop[]
 }
 
-/**
- * 被丢键的说明：优先说该键自己的口径（模型照它改就能过），否则给一句通用的。
- *
- * 只用于诊断与人读，不参与校验判定。
- */
+/** 仅用于诊断文案，不参与校验：优先给该键自己的口径，否则通用说明。 */
 function dropReason(key: (typeof RECEIPT_KEYS)[number], value: unknown): string {
   switch (key) {
     case 'verdict':
@@ -281,15 +235,7 @@ function dropReason(key: (typeof RECEIPT_KEYS)[number], value: unknown): string 
   }
 }
 
-/**
- * 回执对象 → 回执块（fence 与 tool 共用）。
- *
- * **逐键容错（R1）**：每个键独立校验，校验不过的键丢掉、其余照收——一个坏
- * `findings[].severity` 不能连坐同块的 `ask`（实测代价是一次闸门卡死）。
- * 未知键与 `null` 值一律忽略；空数组视为未提供。
- *
- * 一个合法键都没有时 `block` 为 `null`，但 `dropped` 仍带原因（工具通道据此回错误）。
- */
+/** 逐键容错：坏键只丢自身，不连坐同块 ask；未知键与 null 忽略，空数组视为未提供；无有效键时 block 为 null。 */
 export function receiptFromObject(parsed: unknown): ReceiptParse {
   if (!isRecord(parsed)) return { block: null, dropped: [] }
 
@@ -297,7 +243,6 @@ export function receiptFromObject(parsed: unknown): ReceiptParse {
   const dropped: ReceiptDrop[] = []
   let fields = 0
 
-  /** 校验失败：丢掉这个键，记一句原因，继续下一个键。 */
   const drop = (key: (typeof RECEIPT_KEYS)[number], value: unknown): void => {
     dropped.push({ key, reason: dropReason(key, value) })
   }
@@ -305,7 +250,6 @@ export function receiptFromObject(parsed: unknown): ReceiptParse {
   for (const key of RECEIPT_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(parsed, key)) continue
     const value = parsed[key]
-    // 缺省 / null 视为未提供（同 protocol 回执校验口径）
     if (value === null || value === undefined) continue
     switch (key) {
       case 'ask': {
@@ -383,7 +327,6 @@ export function receiptFromObject(parsed: unknown): ReceiptParse {
       case 'checks': {
         const checks = parseChecks(value)
         if (!checks) drop(key, value)
-        // 空数组 = 没给证据：不当作有效键，但也不连累同块的 verdict
         else if (checks.length > 0) {
           block.checks = checks
           fields += 1
@@ -423,11 +366,6 @@ export function receiptFromObject(parsed: unknown): ReceiptParse {
   return { block: fields > 0 ? block : null, dropped }
 }
 
-/**
- * 把回执块写进回执：只补十二个字段（fence 与 tool 共用，工具通道优先由调用方决定）。
- *
- * 不改 `output`、不改终态、不抛错。
- */
 export function applyReceiptFields(receipt: Receipt, block: ReceiptBlock): void {
   if (block.ask !== undefined) receipt.ask = block.ask
   if (block.notices !== undefined) receipt.notices = block.notices

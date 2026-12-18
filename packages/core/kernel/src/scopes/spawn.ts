@@ -1,16 +1,4 @@
-/**
- * 任务派生（M8）：Agent 回执 `spawn[]` → 子任务；子任务全部结束 → 父任务 rollup。
- *
- * 纯函数、无 IO。两个入口：
- * - `spawnFacts`：在 `run.receipt` 里把回执声明物化成 `origin='spawn'` 的任务，
- *   父任务 id 由内核从 `run.taskId` 推导（Agent 自报值一律忽略），并走既有
- *   `entryRunFacts` 进入链路；
- * - `childrenSettledFacts`：任务结终态的三个出口调用，判定「全部子任务已结束」后
- *   按父阶段 `onChildrenSettled` 产唤醒 / 通知 / 完成事实；靠「父有活跃 run 或已有
- *   open 的 children-settled 卡」保证只触发一次。
- *
- * v1 不分批：`batch` 只入账 `batchNo`，rollup 按「全部子任务」判定。
- */
+/** 派生父任务 id 只从 run.taskId 推导，不采信 Agent 自报；子任务全结束后按父阶段策略 rollup，幂等只触发一次。 */
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
 import { isTaskOver, taskPhaseOf } from '@workbench/protocol/entities'
 import type { SpawnTask } from '@workbench/protocol/inputs'
@@ -46,14 +34,7 @@ export function spawnDepth(view: View, task: Task): number {
   return depth
 }
 
-/**
- * 父任务的直接子任务（含已结束的；已删除的不在视图里）。
- *
- * **不变量**：`parentTaskId` 只有两种来源写——人工挂子任务（`task.create`，origin=manual）
- * 与 Agent 派生（origin=spawn）。派单产物只记 `handoffFrom*`（M53），投影归一也会把老派单行
- * 的 `parentTaskId` 清成 null——所以这里不需要再按 origin 过滤；真要改这条不变量，先改
- * `normalizeTask` 与 `handoff.ts`。
- */
+/** parentTaskId 只来自人工挂接或 Agent 派生，派单只记 handoffFrom*；改此不变量须同步归一与派单。 */
 export function childrenOf(view: View, parentTaskId: Id): Task[] {
   const children: Task[] = []
   for (const task of view.tasks.values()) {
@@ -70,10 +51,6 @@ function hasChildWithKey(view: View, parentTaskId: Id, key: string): boolean {
   return false
 }
 
-/**
- * 子任务落点阶段：`item.stageId`（须属父工作流）＞ 父阶段 `subtaskStageId` ＞
- * 父任务当前阶段 ＞ 工作流首阶段。返回 null 表示父任务没有可用阶段，跳过该项。
- */
 export function resolveSubtaskStage(
   view: View,
   parent: Task,
@@ -102,12 +79,7 @@ function canSpawn(view: View, parent: Task): boolean {
   return stage?.spawnPolicy !== 'off'
 }
 
-/**
- * 回执 `spawn[]` → 子任务事实（`task.created` + 线程挂载 + 进入效果）。
- *
- * 护栏：父任务必须 active；深度 < 上限；单回执 ≤ 上限；同批 / 既有子任务按
- * `key ?? subject` 去重；落点阶段解析失败跳过；父阶段 `spawnPolicy='off'` 全部丢弃。
- */
+/** 仅对 active 父任务生成，按深度/条数上限与 key??subject 去重；落点解析失败或 spawnPolicy='off' 则跳过。 */
 export function spawnFacts(
   view: View,
   run: { id: Id; taskId: Id | null },
@@ -117,7 +89,7 @@ export function spawnFacts(
   actor: Actor,
 ): FactDraft[] {
   const parent = run.taskId === null ? undefined : view.tasks.get(run.taskId)
-  // M53：父任务「结束没有」看阶段语义（完成 / 取消），与归档无关
+  // 父任务「结束没有」看阶段语义（完成 / 取消），与归档无关
   if (parent === undefined || isTaskOver(phaseOf(view, parent))) return []
   if (!canSpawn(view, parent)) return []
   if (spawnDepth(view, parent) >= (env.limits.maxSpawnDepth ?? SPAWN_MAX_DEPTH)) return []
@@ -140,7 +112,7 @@ export function spawnFacts(
       title: truncate(item.subject.trim(), 200),
       description: truncate(item.summary ?? '', 2_000),
       workflowId: parent.workflowId,
-      // M10：子任务继承父任务的项目（Agent 不能指定项目）
+      // 子任务继承父任务的项目（Agent 不能指定项目）
       projectId: parent.projectId,
       currentStageId: stageId,
       archivedAt: null,
@@ -170,7 +142,7 @@ export function spawnFacts(
   return facts
 }
 
-/** 任务的阶段语义（M53）：结束与否只看阶段类别。 */
+/** 任务的阶段语义：结束与否只看阶段类别。 */
 function phaseOf(view: View, task: Task): TaskPhase {
   return taskPhaseOf(
     task.currentStageId === null ? undefined : view.stages.get(task.currentStageId),
@@ -194,15 +166,7 @@ export function childrenSettledPrompt(children: Task[]): string {
   ].join('\n')
 }
 
-/**
- * 「父任务的子任务全部结束」判定 + 动作事实。
- *
- * - 父任务必须还没结束（阶段语义）；没有任何子任务时零事实；
- * - 子任务阶段语义以 `overrides` 为准（本批刚产出的 `task.finished` / `task.removed`
- *   还没进视图，用覆盖表把它们视为已结束）；
- * - 幂等：父任务已有活跃 run，或已有 open 的 `children-settled` 卡 → 不再触发；
- * - `overrides` 里把已删除的子任务视为完成 —— 删除即放弃，不阻塞 rollup。
- */
+/** 父任务未结束且无活跃 run/open 结算卡才触发；同批终态以 overrides 为准，已删除子任务视作完成。 */
 export function childrenSettledFacts(
   view: View,
   parentTaskId: Id,
@@ -215,7 +179,7 @@ export function childrenSettledFacts(
   if (parent === undefined || isTaskOver(phaseOf(view, parent))) return []
   const children = childrenOf(view, parentTaskId)
   if (children.length === 0) return []
-  // M53：派单产物不再挂 parentTaskId，所以这里只剩真正的派生（spawn）子任务
+  // 派单产物不再挂 parentTaskId，所以这里只剩真正的派生（spawn）子任务
   for (const child of children) {
     const override = overrides?.get(child.id)
     if (override === 'removed') continue
@@ -267,7 +231,7 @@ export function childrenSettledFacts(
       ),
     )
   } else if (action === 'complete') {
-    // M53：父任务「完成」= 落到本工作流的「已完成」阶段（仍在看板，不归档）
+    // 父任务「完成」= 落到本工作流的「已完成」阶段（仍在看板，不归档）
     const doneStage = stagesOfWorkflow(view, parent.workflowId).find(
       (item) => item.builtin === 'done',
     )

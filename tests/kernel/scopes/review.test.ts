@@ -927,7 +927,6 @@ describe('kernel/review 提升为文档（M14 S5）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：逐条处置的不变量 ————————————————————————————————————
 //
 // 示例用例挑的是「一条 fixed + 一条 rejected」这类人工组合；这里随机生成任意状态组合的
 // 清单与任意处置批，断言 `applyAddresses` 的五类不变量：
@@ -1205,11 +1204,6 @@ describe('kernel/review 逐条处置的性质（fast-check 随机生成）', () 
   })
 })
 
-/**
- * 阻断口径（2026-11-21）：`blocker` / `high` 不处置就不推进；`medium` / `low` 只留痕。
- *
- * 口径来自「Optional 留机器可读的痕，但可以不处理」——报告里照旧写，硬门不看它们。
- */
 describe('kernel/review 阻断口径（P0/P1 才拦）', () => {
   const ids = (rows: readonly ReviewFinding[]): string[] => rows.map((row) => row.id)
 

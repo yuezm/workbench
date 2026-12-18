@@ -1,14 +1,4 @@
 // @vitest-environment node
-/**
- * 插件设置专项（M7 T2）：真实 SQLite 临时库 + 真实内核上的
- * 「plugins.replace 事实 → plugin_settings 投影 → 重建」与宿主命令路由的 `plugin.set` 编排。
- *
- * 覆盖：
- * 1. `plugin.set` 新插件按 manifest 默认值建 seed、合入 patch、版本 +1；
- * 2. 授权 ⊆ 声明能力、secret 键 ⊆ 声明的 secret 字段、未知插件；
- * 3. `plugins.replace` 直接 dispatch 的返回值与投影；
- * 4. 增量 vs 重建逐表全等；`plugin_secrets`（非投影表）不被重建清空。
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

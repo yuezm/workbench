@@ -24,19 +24,6 @@ import { viewSpec } from '@workbench/kernel/scopes/view-spec'
 import type { KernelPort } from '@workbench/kernel/core/types'
 import type { Conversation, Message, RunEvent } from '@workbench/protocol/entities'
 
-/**
- * T14b：聊天执行链（scheduler + effects + 命令）端到端用例。
- *
- * 覆盖旧 `ChatService` 的 27 例行为（标题/首轮/续接/续接被拒/并发/取消/事件流/错误文案/
- * emit 失败吞掉）；纯函数 `titleFromContent` / `chatPrompt` 的用例已由
- * `tests/kernel/prompt.test.ts` 承接，dsh 的「输出为空时用流式文本」由
- * `tests/main/ai-workflow/runtime/dsh.test.ts` 承接（执行器负责，宿主不重复）。
- *
- * M5：入口从旧 RPC handler 改为命令（`chat.create` / `chat.send` / `chat.cancel` /
- * `chat.remove`），写路径走统一入口 `effects.dispatch`（提交后分发：`run.queued` 唤醒调度器、
- * `run.cancel_requested` 中止执行）。
- */
-
 const kernel: KernelPort = { decide, project, viewSpec }
 const usage = { inputTokens: 1, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 }
 
@@ -286,7 +273,6 @@ describe('chat：一轮执行（首轮 / 续接 / 错误文案）', () => {
     ])
     expect(conversationOf(conv.id).sessionId).toBe('sess-1')
     expect(chatRuns(conv.id)[0]?.status).toBe('succeeded')
-    // 首轮 prompt 带 systemPrompt + 完整对话记录 + 结尾提示 + 固定的回执块说明（M4 D4）
     expect(script.requests[0]?.turn.prompt).toBe(
       `# 本轮对话\n\n## 系统提示\n\n你是助手。\n\n## 对话记录\n\n用户：你好\n\n### 回答要求\n请回答最后一条用户消息。\n\n${receiptBlockHint(CHAT_RECEIPT_KEYS, 2)}`,
     )
@@ -607,7 +593,6 @@ describe('chat：并发、取消、运行时就绪检查', () => {
     const conv = createConversation(agentId)
     // 空闲对话：没有活跃 run，内核零事实
     expect(() => cancel(conv.id)).not.toThrow()
-    // M5 命令契约：未知对话由内核明确拒绝（旧 RPC 入口静默跳过）
     expect(() => cancel('ghost')).toThrow(/对话不存在/)
   })
 

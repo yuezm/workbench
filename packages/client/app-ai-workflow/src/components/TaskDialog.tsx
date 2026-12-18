@@ -34,17 +34,9 @@ import {
 } from '../model/task-brief'
 
 interface TaskDialogProps {
-  /**
-   * 全部工作流（不只是看板当前那一条）：任务像 issue，投给哪条流程由人在这里指定。
-   * 调用处保证非空——没有工作流时看板整块不渲染，入口也点不出来。
-   */
   workflows: readonly WorkflowWithStages[]
-  /** 默认选中的工作流：看板当前停在哪条流程上，就用它当默认值 */
   defaultWorkflowId: string
-  /**
-   * 当前项目（M11）：`undefined` = 默认目录（类别与聊天同口径，`projectId` 传 null）。
-   * 弹窗只读展示所属工作区名称（不展示路径），选择由侧栏顶层的工作区切换器负责。
-   */
+  /** 当前项目：undefined = 默认目录；只读展示，选择在侧栏顶层 */
   project?: Project
   onSave: (input: TaskInput) => Promise<void>
   onCancel: () => void
@@ -52,25 +44,7 @@ interface TaskDialogProps {
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/**
- * 新建任务弹窗：指定投给哪条工作流、从哪个阶段开始（默认当前看板的工作流 + 首阶段）。
- *
- * 工作流可选（M41）：弹窗不再是「当前看板的附属动作」，任务可以在建的时候直接投到
- * 别的工作流——只换 `TaskInput.workflowId`，协议与内核不变：`workflowId` / `currentStageId`
- * 仍是任务的必填归属，不存在「没有工作流」的任务。
- *
- * 描述可按字段填（M43，见 `model/task-brief.ts`）：默认仍是自由文本，切到「需求」/「BUG」
- * 后按字段录入，提交时**序列化成带 `###` 段头的正文**写进同一个 `description`——协议不动、
- * 详情页照 Markdown 渲染，不把文本 parse 回字段（那就有两套真相源）。
- *
- * 选中值的存法：**只存用户点过的那个**，失效就在渲染期派生回落（`workflow` / `stage`），
- * 不用 effect 同步 state——否则切工作流会多一轮渲染，还会在切回来的路上把旧阶段写回去。
- *
- * 校验与反馈（2026-11-08 修，2026-11 仍适用）：标题是内核的必填项，所以
- * 1. 标题字段带必填标记（红色星号 + 读屏「必填」）；
- * 2. 空标题点「创建」不再静默 return —— 就地给 `role="alert"` 的文案并把焦点移回标题框；
- * 3. 命令被内核拒绝时把文案留在弹窗里（父级只负责页面级提示），弹窗不关、输入不丢。
- */
+/** 只保留用户点过的选择，失效时渲染期派生回落，避免 effect 同步 state */
 export function TaskDialog({
   workflows,
   defaultWorkflowId,
@@ -79,19 +53,13 @@ export function TaskDialog({
   onCancel,
 }: TaskDialogProps): ReactElement {
   const [title, setTitle] = useState('')
-  /** 自由文本模式下的正文（老路径，切到字段组时保留，不丢用户已经写的东西） */
   const [description, setDescription] = useState('')
-  /** 字段组模式下的各字段值，按 `BriefField.key` 存 */
   const [briefValues, setBriefValues] = useState<Record<string, string>>({})
-  /** 默认自由文本：字段化是可选能力，不在用户没要求时改变填写方式 */
   const [briefMode, setBriefMode] = useState<BriefMode>('free')
   const [workflowId, setWorkflowId] = useState(defaultWorkflowId)
-  /** 用户选过的起始阶段；不属于当前工作流时回落到该工作流首阶段 */
   const [chosenStageId, setChosenStageId] = useState('')
   const [saving, setSaving] = useState(false)
-  /** 标题字段级错误（必填） */
   const [titleError, setTitleError] = useState<string | null>(null)
-  /** 表单级错误（命令被拒 / 宿主探测失败 / 描述超长 / 没有可用阶段） */
   const [formError, setFormError] = useState<string | null>(null)
   const titleRef = useRef<HTMLInputElement>(null)
 
@@ -99,11 +67,9 @@ export function TaskDialog({
   const stage =
     workflow?.stages.find((candidate) => candidate.id === chosenStageId) ?? workflow?.stages[0]
 
-  /** 描述正文：自由文本原样，字段组序列化成带段头的文本 */
   const body = briefMode === 'free' ? description.trim() : serializeBrief(briefMode, briefValues)
   const overflow = briefOverflow(body)
   const missing = missingRecommended(briefMode, briefValues)
-  /** 名字像缺陷类的流程给一句「切过去按字段填」的建议；猜不出就不打扰 */
   const suggestion = suggestBriefMode({
     workflowName: workflow?.name ?? '',
     stageName: stage?.name ?? '',
@@ -181,12 +147,10 @@ export function TaskDialog({
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value)
-                // 一改就撤掉错误：错误跟着输入走，不给用户留一条过期红字
                 if (titleError !== null) setTitleError(null)
               }}
             />
           </Field>
-          {/* 描述：填写方式与正文分开两行，先选方式再进去填 */}
           <div className="flex items-center justify-between gap-2">
             <span aria-hidden="true" className="text-xs font-medium text-muted-foreground">
               任务描述

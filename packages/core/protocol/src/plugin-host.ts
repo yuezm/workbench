@@ -1,18 +1,4 @@
-/**
- * 外部插件宿主契约（M7）：用户目录 manifest 的校验与 stdio JSONL 帧。
- *
- * 目录约定：`<userData>/plugins/<kind>/<id>/manifest.json` + `plugin.mjs`（固定入口名）。
- * 本文件只做**纯函数**形状判定（不读盘、不 spawn），装载器 `host/plugins/discover`
- * 负责目录扫描、入口文件检查与内置合并；子进程与帧收发在 `host/plugins/process`。
- *
- * 帧协议 v1（`PLUGIN_HOST_PROTOCOL_VERSION`）：
- * - host → plugin：`welcome`（授权后的能力 + config + secret）、`card`（channel）、`shutdown`；
- * - plugin → host：`hello`（自报 manifest 身份）、`log`、`event`（source）、
- *   `delivered` / `answer`（channel）。
- *
- * 约束：插件自报的 `hello.id/kind/version/capabilities` 必须与磁盘 manifest 逐字段一致，
- * 不一致按宿主侧的 manifest 为准并终止该插件（防止运行期改写授权面）。
- */
+/** 插件自报的 `hello` 身份与能力须与磁盘 manifest 一致，不一致时以 manifest 为准并终止插件。 */
 import type { Card } from './entities'
 import type { CardContext } from './channels'
 import type { RawEvent } from './inputs'
@@ -34,7 +20,7 @@ export const PLUGIN_HOST_PROTOCOL_VERSION = 1
 export const EXTERNAL_PLUGIN_MANIFEST = 'manifest.json'
 export const EXTERNAL_PLUGIN_ENTRY = 'plugin.mjs'
 
-/** M7 开放给外部插件的类别：executor 需要 probe/models/领取往返，另立协议面。 */
+/** 不开放 executor 类别：它需要 probe/models 与领取往返，另立协议面。 */
 export const EXTERNAL_PLUGIN_KINDS = ['source', 'channel'] as const
 
 export type ExternalPluginKind = (typeof EXTERNAL_PLUGIN_KINDS)[number]

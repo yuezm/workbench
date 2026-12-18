@@ -16,11 +16,6 @@ import {
 import type { ExternalPluginEntry } from '@workbench/host/plugins/discover'
 import { fakeSdk } from '../../plugins/support/fake-sdk'
 
-/**
- * 外部插件适配层（M7）：假 spawn + 假流，验证「帧 → SourcePlugin / ChannelPlugin 上下文」
- * 的转发与失败隔离；进程状态机本身由 `process.test.ts` 覆盖，这里不重复。
- */
-
 interface FakeChild {
   spawned: Spawned
   stdout: EventEmitter

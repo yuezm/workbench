@@ -3,11 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { fakePlugin } from './fake-plugin'
 import { fakeSdk } from './fake-sdk'
 
-/**
- * 夹具自检：插件用例只注入自己需要的能力，其余项走 `fakeSdk` 的缺省。
- * 缺省值本身也是契约（未注入 spawn 必须报错而不是静默返回空进程），因此单独断言，
- * 避免夹具缺省坏掉时插件用例「碰巧」通过。
- */
+/** 单独断言夹具缺省也是契约，避免缺省损坏时插件用例碰巧通过。 */
 describe('fakeSdk：缺省能力面', () => {
   it('log / now / paths / config 给无副作用缺省', () => {
     const sdk = fakeSdk()

@@ -15,7 +15,6 @@ import { execFileSync } from 'node:child_process'
 
 export interface SecureDirDeps {
   platform: NodeJS.Platform
-  /** Windows：要授予完全控制权的账号名（取 `USERNAME`；空则跳过） */
   userName: string
   chmodSync(path: string, mode: number): void
   execFileSync(file: string, args: readonly string[]): void
@@ -24,7 +23,6 @@ export interface SecureDirDeps {
 
 export interface SecureDirResult {
   hardened: boolean
-  /** 失败原因（给人看）；成功为 null */
   error: string | null
 }
 
@@ -36,10 +34,7 @@ const WIN_ACL = (userName: string): string[] => [
   'SYSTEM:(OI)(CI)F',
 ]
 
-/**
- * 收紧一个目录（不递归现有子项：`(OI)(CI)` 让新文件继承，旧文件的主体会随下次写入更新；
- * 递归 `icacls /T` 在 node_modules 级别的目录上要几十秒，不值得放在启动路径上）。
- */
+/** 不递归现有子项：继承权限即可，/T 在启动路径上太慢。 */
 export function secureDataDir(
   dir: string,
   overrides: Partial<SecureDirDeps> = {},

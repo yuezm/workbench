@@ -133,8 +133,6 @@ describe('kernel 阶段状态机', () => {
   })
 })
 
-// ---------- 原 tests/shared/stage-machine.test.ts 的 29 例并入（M0 re-export 删除，T16） ----------
-
 function sStage(partial: Partial<WorkflowStage> & { id: string; position: number }): WorkflowStage {
   return {
     workflowId: 'w1',
@@ -263,7 +261,6 @@ describe('stage-machine（shared 用例并入）enterStage', () => {
     const userStage = sStage({ id: 'u', position: 0, entryMode: 'user' })
     const r = enterStage(sTask(null, 'archived-at'), userStage, sWf([userStage]))
     expect(r.task.currentStageId).toBe('u')
-    // M53：归档是人的意图——拖回阶段不等于「取消归档」
     expect(r.task.archivedAt).toBe('archived-at')
     expect(r.effects).toEqual([{ type: 'waitUser' }])
   })
@@ -691,7 +688,6 @@ describe('stage-machine 去向与位置无关（M29 删掉 exitsForward）', () 
   })
 })
 
-// M34 移除 `retry` 出口动作（原「原地重跑预算」三例删除）：出口只剩 goto / await / close，
 // 原地再来一轮只能由人触发（拖回阶段 / 重新执行）。
 describe('stage-machine applyExit 出口只有三种动作（M34 移除 retry）', () => {
   const flow = (): WorkflowWithStages =>
@@ -718,7 +714,6 @@ describe('stage-machine applyExit 出口只有三种动作（M34 移除 retry）
   })
 })
 
-// 老事实的判定者（M11 的 `gate` 列 → M32 的 `judge`）：只搬护栏，去向搬进出口表。
 describe('stage-machine legacyJudge（老 gate 列只搬护栏）', () => {
   it('judge 已给就原样用；只有老 gate 时只取 maxFails；都没有时 null', () => {
     expect(legacyJudge({ judge: { maxFails: 2 }, gate: { maxFails: 5 } })).toEqual({ maxFails: 2 })
@@ -729,7 +724,6 @@ describe('stage-machine legacyJudge（老 gate 列只搬护栏）', () => {
   })
 })
 
-// M34：`retry` 从动作表里删了，但旧库 / 老事实的 JSON 里还留着——归一成 `await`
 // （不替用户猜目标阶段），其余出口原样保留。
 describe('stage-machine legacyExits（M34：老 retry 归一成 await）', () => {
   it('老 exits 里的 retry → await，goto / await / close 原样', () => {
@@ -763,13 +757,11 @@ describe('stage-machine legacyExits（M34：老 retry 归一成 await）', () =>
   })
 })
 
-// —— 性质测试（fast-check）：阶段流转的不变量 ————————————————————————————————————
 //
 // 阶段图是随机的：阶段数、顺序、内置终态、缺省出口、判定护栏都随机生成，任务是「任意
 // 阶段 + 任意归档时刻」。断言：
 // ① `completeExits` 幂等且形状封闭（非终态必有 done/errored，判定阶段才有 passed/failed）；
 // ② `applyExit` 只在目标真实存在且不是当前阶段时才动任务，预算按传入值落下；
-// ③ 脏投影（当前阶段不存在）与自指 goto 一律零流转，与归档标记无关（M53）；
 // ④ 判定预算只在 `verdict='fail'` 时累计，达到 maxFails 才放行；`RUN_FAILED` 不消耗预算。
 // 固定种子，反例可复现（`FC_SEED` 换一批）。
 

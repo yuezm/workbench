@@ -10,11 +10,6 @@ import {
 } from '@workbench/host/plugins/process'
 import type { Spawned, SpawnFn } from '@workbench/capabilities/types'
 
-/**
- * 外部插件子进程宿主（M7 D2）：用假 spawn / 假流覆盖 hello 握手、帧收发、崩溃重拉与停止，
- * **不真起进程**。时间参数全部缩短（hello 20 ms、重拉 1 ms、停止宽限 5 ms）。
- */
-
 const manifest: PluginManifest = {
   id: 'demo',
   kind: 'source',

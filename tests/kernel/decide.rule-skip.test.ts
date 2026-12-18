@@ -1,13 +1,4 @@
 // @vitest-environment node
-/**
- * 规则暂停与补跑（M35-D）。
- *
- * 现状问题：停用规则命中的事件被**静默丢弃**——不建任务、也不留痕，恢复后无法补跑。
- * 这里定三件事：
- * 1. 命中停用规则 → 记 `event.skipped`（不建任务）；
- * 2. `rule.replay` 按 `(ruleId, eventId)` 把跳过的事件补跑一次，第二次零事实；
- * 3. 停用中的规则拒绝补跑（先恢复再补，避免「补了但还是停用」）。
- */
 import { describe, expect, it } from 'vitest'
 import type { Agent, Runtime, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'

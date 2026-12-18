@@ -76,10 +76,6 @@ const probe: RuntimeProbe = {
   checkedAt: seedAt(1),
 }
 
-/**
- * 存量 runs 行的 M2 缺列默认值（T2 口径）：归一只补这些，业务字段（状态/提示词/输出/
- * 用量/时间戳）保留原值。独立写一遍而不是复用实现里的常量，测试才真能钉住口径。
- */
 const RUN_DEFAULTS = {
   purpose: 'stage',
   deliverables: null,
@@ -240,7 +236,6 @@ const expectedRuns = (): RunRow[] => legacyRuns.map(normalizedRun)
 
 /** 造 v2 存量实体五表：含运行时/智能体/工作流/阶段/任务的外键与阶段自引用。 */
 function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
-  // M27：v2 存量里执行配置（模型 / 权限 / 并发 / 工作目录）挂在运行时上，导入只取连接字段
   const runtimes: Runtime[] = [
     {
       id: 'rt-1',
@@ -265,7 +260,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       lastProbe: null,
     },
   ]
-  // M27：执行配置在智能体上，导入读这六列（老库缺列由 upgradeLegacyAgents 补默认值）
   const agents: Agent[] = [
     {
       id: 'ag-1',
@@ -299,7 +293,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       id: 'wf-1',
       name: '默认流程',
       description: '两阶段',
-      // M58：老存量导入后按 `quick` 归一
       defaultTier: 'quick',
       createdAt: seedAt(5),
     },
@@ -311,7 +304,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       name: '待办',
       position: 0,
       entryMode: 'none',
-      // M18：v2 存量没有内置阶段概念，归一为自己添加的阶段（null）
       builtin: null,
       agentId: null,
       exits: { done: { do: 'goto', stageId: 'st-2' } },
@@ -319,7 +311,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       instructions: '',
       acceptance: [],
       runTimeoutMs: null,
-      // M58：老存量没有档位，导入后按 `quick` 归一（所有档都能进）
       minTier: 'quick',
       judge: null,
     },
@@ -336,7 +327,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       instructions: '',
       acceptance: [],
       runTimeoutMs: null,
-      // M58：老存量没有档位，导入后按 `quick` 归一（所有档都能进）
       minTier: 'quick',
       judge: null,
     },
@@ -350,12 +340,10 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       projectId: null,
       currentStageId: 'st-2',
       archivedAt: null,
-      // M6：v2 存量导入后一律是手工任务
       origin: 'manual',
       ruleId: null,
       externalRef: null,
       labels: [],
-      // M6.5：v2 没有线程概念
       threadId: null,
       parentTaskId: null,
       spawnedByRunId: null,
@@ -443,7 +431,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
   }
 
   // 旧表阶段行的 created_at 与导入 at 不同：导入后应统一对齐成 at（行类型里没有该字段）。
-  // 阶段按 M32 口径造（出口表 JSON），M34 起旧的分向列已不在表里。
   const insertStage = db.prepare(
     `INSERT INTO workflow_stages
        (id, workflow_id, name, position, entry_mode, agent_id, exits_json, created_at)
@@ -488,10 +475,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
   return { runtimes, agents, workflows, workflow_stages, tasks }
 }
 
-/**
- * 造存量运行两表：只写 v2 就有的列（M2 新增列走 schema 默认值），
- * 模拟 M1 旧写路径留下的数据。
- */
 function seedRuns(
   db: DatabaseSync,
   runs: readonly LegacyRunSeed[] = legacyRuns,
@@ -546,10 +529,6 @@ function seedRich(db: DatabaseSync): LegacySeed {
   return { ...entities, runs: expectedRuns() }
 }
 
-/**
- * 造一条「投影里遗留的卡片行」：v2 没有卡片事实，这里只验证导入语义会把它清掉
- * （首次迁移清表 / 补迁移后重建）。`run-1` 是 `seedRuns` 已写入的存量 run（外键成立）。
- */
 function seedStrayCard(db: DatabaseSync): void {
   db.prepare(
     `INSERT INTO cards
@@ -577,7 +556,6 @@ function seedStrayCard(db: DatabaseSync): void {
   )
 }
 
-/** 只造实体五表并完成首次迁移（得到「facts 非空」的库，模拟 M1 之后的库）。 */
 function seedMigratedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
   const entities = seedEntities(db)
   importLegacyIfNeeded(db, realKernel, { at: IMPORT_AT })
@@ -597,7 +575,6 @@ const emptyCounts = (): Record<ProjectionTable, number> => ({
   workflow_stages: 0,
   agents: 0,
   runtimes: 0,
-  // M10：v2 没有项目数据；键要补齐以匹配 `ProjectionTable` 全集
   projects: 0,
   runs: 0,
   run_events: 0,
@@ -606,13 +583,9 @@ const emptyCounts = (): Record<ProjectionTable, number> => ({
   cards: 0,
   rule_sets: 0,
   rule_fires: 0,
-  // M6.5：v2 没有线程数据；键要补齐以匹配 `ProjectionTable` 全集
   threads: 0,
-  // M7：v2 没有插件设置；键要补齐以匹配 `ProjectionTable` 全集
   plugin_settings: 0,
-  // M8：v2 没有任务上下文 / 反馈；键要补齐以匹配 `ProjectionTable` 全集
   task_comments: 0,
-  // M14：v2 没有评审报告；键要补齐以匹配 `ProjectionTable` 全集
   review_reports: 0,
   events: 0,
   event_skips: 0,
@@ -647,7 +620,6 @@ describe('importLegacyIfNeeded', () => {
       plugin_settings: 0,
       task_comments: 0,
       review_reports: 0,
-      // M42：事件 / 跳过行不由导入产生
       events: 0,
       event_skips: 0,
       mandates: 0,
@@ -682,7 +654,6 @@ describe('importLegacyIfNeeded', () => {
     const previousEvents = before.run_events as Array<Record<string, unknown>>
     const expectedProjection = {
       ...before,
-      // M32：旧四列不再写入（去向搬进 exits_json），投影里恒为 NULL
       workflow_stages: previousStages.map((row) => ({
         ...row,
         created_at: IMPORT_AT,
@@ -691,14 +662,12 @@ describe('importLegacyIfNeeded', () => {
       run_events: previousEvents.map((row) => ({ ...row, created_at: IMPORT_AT })),
     }
     expect(dumpProjection(db)).toEqual(expectedProjection)
-    // M6：v2 存量任务没有来源概念，导入后一律按手工任务落库
     expect(
       db.prepare('SELECT origin, rule_id, external_ref, labels_json FROM tasks ORDER BY id').all(),
     ).toEqual([
       { origin: 'manual', rule_id: null, external_ref: null, labels_json: '[]' },
       { origin: 'manual', rule_id: null, external_ref: null, labels_json: '[]' },
     ])
-    // M6.5：v2 存量没有线程概念——线程两列按 null 落库（不属于线程、不是派生任务）
     expect(db.prepare('SELECT thread_id, parent_task_id FROM tasks ORDER BY id').all()).toEqual([
       { thread_id: null, parent_task_id: null },
       { thread_id: null, parent_task_id: null },
@@ -1008,7 +977,6 @@ describe('importLegacyIfNeeded', () => {
 })
 
 describe('importLegacyIfNeeded：M2 升级补迁移（facts 非空）', () => {
-  /** M1 之后的库：实体五表已导入成事实，运行两表仍是旧写路径留下的行。 */
   function migratedDb(): DatabaseSync {
     const db = memory()
     seedMigratedEntities(db)
@@ -1175,8 +1143,6 @@ function lastFactSeq(db: DatabaseSync): number {
   return allFacts(db).at(-1)?.seq ?? 0
 }
 
-// ---------- T14b：旧聊天表迁移（chat_conversations / chat_messages → 导入根 → 删表） ----------
-
 /** 按 T14b 之前的旧 DDL 建聊天两表并插一行对话 + 两条消息（schema 已不再创建它们）。 */
 function seedLegacyChat(db: DatabaseSync): { conversationId: string; messageIds: string[] } {
   db.exec(`
@@ -1340,10 +1306,7 @@ describe('importLegacyIfNeeded：旧聊天表迁移（T14b）', () => {
   })
 })
 
-/**
- * 列可空的老库（手工改过 / 别的工具建的表）：`exits_json` / `judge_json` 读回来是 NULL。
- * 新 DDL 里这两列是 NOT NULL，但读侧仍要能兜住 NULL——读取是「不信任库里的形状」的那一侧。
- */
+/** 老库可留下 NULL 列，读侧不能信任库里的形状。 */
 describe('importLegacyIfNeeded：阶段列可空的老库', () => {
   it('exits_json / judge_json 为 NULL：导入按空出口 / 不判定归一', () => {
     const root = mkdtempSync(join(tmpdir(), 'import-null-stages-'))

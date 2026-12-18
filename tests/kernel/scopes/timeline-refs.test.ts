@@ -1,14 +1,5 @@
 // @vitest-environment node
-/**
- * 事实 → 时间线归属的全表（行为层，补 `tests/architecture.test.ts` 的静态检查）。
- *
- * `architecture.test.ts` 只证明「timeline.ts 里有每个事实类型的 case 标签」——那是对源码
- * 文本的检查，把 `case 'run.succeeded':` 改成 `case '':` 它一个字都看不出来。变异测试正是
- * 这么暴露的：timeline.ts 里大半 `case` 的字符串字面量被替换成空串后测试全绿。
- *
- * 这里给每个事实类型喂一条最小事实，断言它命中哪些实体范围。新增事实类型而忘了在图里
- * 表态，第一条用例就红。
- */
+/** 静态检查看不出 case 标签被替换为空串，须逐事实类型验证时间线归属。 */
 import { describe, expect, it } from 'vitest'
 import type { FactPayload, FactType } from '@workbench/protocol/facts'
 import { FACT_TYPES } from '@workbench/protocol/facts'
@@ -29,14 +20,12 @@ interface Sample {
 const NOBODY: Refs = []
 
 const SAMPLES: Sample[] = [
-  // —— 工作流 / 阶段 ——
   { type: 'workflow.created', payload: { workflow: { id: 'wf-1' } }, refs: [['workflow', 'wf-1']] },
   { type: 'workflow.updated', payload: { workflow: { id: 'wf-1' } }, refs: [['workflow', 'wf-1']] },
   { type: 'workflow.removed', payload: { workflow: { id: 'wf-1' } }, refs: [['workflow', 'wf-1']] },
   { type: 'stage.created', payload: { stage: { id: 'st-1' } }, refs: [['stage', 'st-1']] },
   { type: 'stage.updated', payload: { stage: { id: 'st-1' } }, refs: [['stage', 'st-1']] },
   { type: 'stage.deleted', payload: { stage: { id: 'st-1' } }, refs: [['stage', 'st-1']] },
-  // —— 智能体 / 运行时 ——
   { type: 'agent.created', payload: { agent: { id: 'ag-1' } }, refs: [['agent', 'ag-1']] },
   { type: 'agent.updated', payload: { agent: { id: 'ag-1' } }, refs: [['agent', 'ag-1']] },
   { type: 'agent.removed', payload: { agent: { id: 'ag-1' } }, refs: [['agent', 'ag-1']] },
@@ -44,11 +33,9 @@ const SAMPLES: Sample[] = [
   { type: 'runtime.updated', payload: { runtime: { id: 'rt-1' } }, refs: [['runtime', 'rt-1']] },
   { type: 'runtime.removed', payload: { runtime: { id: 'rt-1' } }, refs: [['runtime', 'rt-1']] },
   { type: 'runtime.probed', payload: { runtime: { id: 'rt-1' } }, refs: [['runtime', 'rt-1']] },
-  // —— 项目 ——
   { type: 'project.created', payload: { project: { id: 'pj-1' } }, refs: [['project', 'pj-1']] },
   { type: 'project.updated', payload: { project: { id: 'pj-1' } }, refs: [['project', 'pj-1']] },
   { type: 'project.removed', payload: { project: { id: 'pj-1' } }, refs: [['project', 'pj-1']] },
-  // —— 任务 ——
   { type: 'task.created', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.updated', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'task.moved', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
@@ -64,7 +51,6 @@ const SAMPLES: Sample[] = [
     refs: [['task', 'tk-1']],
   },
   { type: 'task.children_settled', payload: { parentTaskId: 'tk-1' }, refs: [['task', 'tk-1']] },
-  // —— 运行：状态事实带整行，帧 / 审计 / 删除只带 runId ——
   ...(
     [
       'run.queued',
@@ -84,7 +70,6 @@ const SAMPLES: Sample[] = [
     payload: { runId: 'run-1' },
     refs: [['run', 'run-1']],
   })),
-  // —— 卡片：同时归到卡片与它所属的 run ——
   ...(
     [
       'card.opened',
@@ -102,14 +87,12 @@ const SAMPLES: Sample[] = [
       ['card', 'card-1'],
     ],
   })),
-  // M57：不挂 run 的卡（进入「会喊人」阶段开的停机卡）只归到卡片本身——它没有「等的那一轮」，
   // 硬塞一个 run id 会让时间线指向不存在或不相干的运行。
   {
     type: 'card.opened',
     payload: { card: { id: 'card-2', runId: null } },
     refs: [['card', 'card-2']],
   },
-  // —— 事件：派生事件挂父 run，其余只在 cause 链上出现 ——
   { type: 'event.received', payload: { originRunId: 'run-1' }, refs: [['run', 'run-1']] },
   { type: 'event.merged', payload: { run: { id: 'run-1' } }, refs: [['run', 'run-1']] },
   { type: 'event.dropped', payload: {}, refs: NOBODY },
@@ -117,11 +100,9 @@ const SAMPLES: Sample[] = [
   { type: 'event.denied', payload: {}, refs: NOBODY },
   { type: 'event.skipped', payload: {}, refs: NOBODY },
   { type: 'assess.decided', payload: {}, refs: NOBODY },
-  // —— 授权 ——
   { type: 'mandate.granted', payload: { mandate: { taskId: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'mandate.revoked', payload: { mandate: { taskId: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'mandate.revalidated', payload: { taskId: 'tk-1' }, refs: [['task', 'tk-1']] },
-  // —— 线程 ——
   ...(
     [
       'thread.opened',
@@ -138,16 +119,13 @@ const SAMPLES: Sample[] = [
     payload: { thread: { id: 'th-1' } },
     refs: [['thread', 'th-1']],
   })),
-  // —— 规则 / 插件：没有独立 scope ——
   { type: 'rules.replaced', payload: {}, refs: NOBODY },
   { type: 'rule.fired', payload: {}, refs: NOBODY },
   { type: 'rule.replayed', payload: { taskId: 'tk-1' }, refs: [['task', 'tk-1']] },
   { type: 'plugins.replaced', payload: {}, refs: NOBODY },
-  // —— 评审 / 阶段错误：归到任务 ——
   { type: 'review.reported', payload: { report: { taskId: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'review.addressed', payload: { report: { taskId: 'tk-1' } }, refs: [['task', 'tk-1']] },
   { type: 'stage.errored', payload: { task: { id: 'tk-1' } }, refs: [['task', 'tk-1']] },
-  // —— 对话 / 消息 ——
   {
     type: 'conversation.created',
     payload: { conversation: { id: 'cv-1' } },
@@ -171,7 +149,6 @@ const SAMPLES: Sample[] = [
       ['message', 'msg-1'],
     ],
   },
-  // —— 迁移导入根：按表落到实体范围（`runs` / `run_events` 都归 run） ——
   {
     type: 'snapshot.imported',
     payload: { table: 'tasks', rows: [{ id: 'tk-1' }, { id: 'tk-2' }] },

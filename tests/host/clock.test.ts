@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * host/clock 黄金用例（T8）：唯一 setTimeout 的排期 / 提前唤醒 / 停止 / 诊断，
- * 以及「tick 零事实也回调 onTick」与 store.nextWakeAt 的真实装配。
- * 定时器与当前时刻都用假时钟推进，不依赖真实时间。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RunRow } from '@workbench/protocol/entities'
@@ -363,7 +358,6 @@ describe('host/clock 与 store / kernel 装配', () => {
 
     expect(ticks).toBe(1)
     expect(store.factsSince(0).map((fact) => fact.type)).toEqual(['run.abandoned'])
-    // 退避到期时刻 = 租约过期时刻 + backoffBaseMs（M48 起 15 s，此前是 5 min）：
     // 断言的语义是「nextAt 指向退避到期」，不是「退避一定是 5 分钟」
     expect(clock.nextAt()).toBe('2026-11-04T12:01:15.000Z')
   })

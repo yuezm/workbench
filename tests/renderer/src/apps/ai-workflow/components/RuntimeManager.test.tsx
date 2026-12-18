@@ -720,10 +720,6 @@ describe('RuntimeManager', () => {
     errors.mockRestore()
   })
 
-  /**
-   * 首屏的定时器是「下一个宏任务才发请求」：先让它真的跑起来（查询已挂起），
-   * 再卸载，之后才结算——这才走到 effect 里的 alive 守卫。
-   */
   it('执行器清单在卸载后才返回：迟到的成功被丢弃，不写状态', async () => {
     setup()
     let queried = false

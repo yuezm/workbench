@@ -17,14 +17,12 @@ import type { RunErrorCode } from '@workbench/protocol/entities'
 import type { ExecutorIO, ExecutorPort, Receipt, Turn } from '@workbench/protocol/executor'
 import type { ExecutorContext, ExecutorPlugin } from '@workbench/capabilities/types'
 
-/** 失败兜底归类：插件没给 errorCode 时按状态补一个（成功为 null）。 */
 const errorCodeOf = (receipt: Receipt): RunErrorCode | null => {
   if (receipt.status === 'succeeded') return null
   if (receipt.errorCode !== undefined) return receipt.errorCode
   return receipt.status === 'cancelled' ? 'cancelled' : 'run_failed'
 }
 
-/** 回执归一：补 `leaseId/turn`（插件本应原样带回，漏了就由包装层兜底）。 */
 const normalizeReceipt = (turn: Turn, receipt: Receipt): Receipt => {
   const next: Receipt = {
     ...receipt,
@@ -41,16 +39,10 @@ const normalizeReceipt = (turn: Turn, receipt: Receipt): Receipt => {
 }
 
 export interface ExecutorPortOptions {
-  /** 续接被拒时换新会话重试一次（默认 true） */
   retryOnResumeRejected?: boolean
 }
 
-/**
- * 把一个执行器插件包装成 `ExecutorPort`。
- *
- * `ctx` 由装配根按运行时配置构造（runtime + plugin 专属 sdk）；`probe/models`
- * 缺省时给出可读结论而不是抛错（执行器可以只支持执行，不支持探测）。
- */
+/** probe/models 缺省时返回可读结论而非抛错：执行器可以只支持执行。 */
 export function createExecutorPort(
   plugin: ExecutorPlugin,
   ctx: ExecutorContext,
@@ -78,8 +70,7 @@ export function createExecutorPort(
         !turn.signal.aborted
       if (!shouldRetry) return first
 
-      // 续接已失效：换新会话、带完整历史提示词重试一次（聊天续接轮只发新消息，
-      // 重试必须回退到整段历史的 prompt，否则 CLI 看不到前文——旧 ChatService 同口径）
+      // 续接已失效：换新会话并用完整历史重试，否则 CLI 看不到前文。
       const retryTurn: Turn = {
         ...turn,
         resumeSessionId: null,
@@ -89,7 +80,6 @@ export function createExecutorPort(
       if (second.resumeRejected !== true) return second
       // 取消/超时优先于「续接仍被拒」：不把已取消的轮次改写成 failed
       if (second.status === 'cancelled') return second
-      // 仍被拒：按 failed 落库（重试一次后不再重试）
       return normalizeReceipt(turn, { ...second, status: 'failed', errorCode: 'run_failed' })
     },
   }

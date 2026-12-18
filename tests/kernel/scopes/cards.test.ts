@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `src/kernel/cards.ts` 的决策出口：随 run / 任务结束收卡（`closeCardsOnFinish`）。
- *
- * 重点是「同批新开的卡」这条：它不在视图里（视图是上一轮的快照），只能按行造事实；
- * 而且只有属于**本批**结束的 run / 任务的卡才该收——别的卡照常开着。
- */
 import fc, { type Arbitrary } from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Card, RunRow, Task } from '@workbench/protocol/entities'
@@ -255,7 +249,6 @@ describe('expiredCardFacts（M28：卡片超时）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：随结束收卡的因果 ————————————————————————————————————
 //
 // 示例用例是「一张本批结束 run 的卡 + 一张别的 run 的卡」这类手挑组合。这里随机生成
 // 任意卡片状态 × 任意本批事实，断言五条因果：
@@ -451,8 +444,6 @@ describe('closeCardsOnFinish 的性质（fast-check 随机生成）', () => {
     )
   })
 })
-
-// ---------- M55：停机卡 ----------
 
 const TASK = (over: Partial<Task> = {}): Task => ({
   id: 't-1',

@@ -1,24 +1,5 @@
 #!/usr/bin/env node
-// mutation-scope.mjs — 圈定变异测试的范围。
-//
-// 三种范围，按用途分层：
-//   1) 改动圈定（MR 门禁层）：只变异「本次改动碰过的模块」，成本 ∝ 改动量；
-//   2) 定点复核（迭代层）：显式指定文件；
-//   3) 全量扫描（定期层）：--scan，跑一遍内核 + 校验层，拿总分看是否整体退化。
-//
-// 用法：
-//   node scripts/mutation-scope.mjs                     # 工作区改动（已改 + 已暂存 + 未跟踪）
-//   node scripts/mutation-scope.mjs <文件>...            # 显式指定文件
-//   node scripts/mutation-scope.mjs --scan               # 全量扫描清单
-//   node scripts/mutation-scope.mjs --incremental        # 命中增量缓存
-//   node scripts/mutation-scope.mjs --base <ref>         # 以 <ref> 为基准算改动（CI 里用这个）
-//   MUTATION_BASE=origin/main node scripts/mutation-scope.mjs   # 同上（环境变量写法）
-//
-// 基准解析顺序：--base → MUTATION_BASE → CI 平台变量（GitLab CI_MERGE_REQUEST_DIFF_BASE_SHA /
-// CI_COMMIT_BEFORE_SHA，GitHub GITHUB_BASE_REF）→ 本地工作区。
-// CI 里解析不到基准时**直接失败**（exit 2）：范围算不出来就不能放行，否则门禁就是假绿。
-//
-// 退出码：0 = 无需变异 / 变异测试通过；1 = 变异测试未过阈值或执行失败；2 = 范围不可知。
+// 基准在 CI 中不可知时直接失败，避免范围算错导致门禁假绿。
 import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -54,7 +35,6 @@ const toLines = (text) =>
     .map((line) => line.trim().replace(/\\/g, '/'))
     .filter(Boolean)
 
-/** 递归列出目录下的 .ts（跳过测试文件）。 */
 const walk = (dir) => {
   const out = []
   for (const entry of readdirSync(dir)) {
@@ -65,29 +45,19 @@ const walk = (dir) => {
   return out
 }
 
-/**
- * 解析变异范围的「基准」——CI 里代码已经提交，工作区是干净的，
- * 只有拿 MR 的目标分支当基准才查得到改动。
- *
- * 解析顺序：显式 --base / MUTATION_BASE → CI 平台变量 → 本地工作区。
- * 解析不到基准且处于 CI → 直接报错（范围不可知就不能放行，否则就是假绿）。
- */
 const resolveBase = () => {
   if (cliBase) return { ref: cliBase, source: '--base' }
   if (process.env.MUTATION_BASE) return { ref: process.env.MUTATION_BASE, source: 'MUTATION_BASE' }
-  // GitLab MR 流水线：目标分支的提交
   if (process.env.CI_MERGE_REQUEST_DIFF_BASE_SHA) {
     return {
       ref: process.env.CI_MERGE_REQUEST_DIFF_BASE_SHA,
       source: 'CI_MERGE_REQUEST_DIFF_BASE_SHA',
     }
   }
-  // GitLab 普通流水线：上一次提交
   const before = process.env.CI_COMMIT_BEFORE_SHA
   if (before && !/^0+$/.test(before)) {
     return { ref: before, source: 'CI_COMMIT_BEFORE_SHA' }
   }
-  // GitHub Actions：PR 的目标分支
   if (process.env.GITHUB_BASE_REF) {
     return { ref: `origin/${process.env.GITHUB_BASE_REF}`, source: 'GITHUB_BASE_REF' }
   }
@@ -125,8 +95,8 @@ if (useScan) {
   } else {
     scopeSource = '工作区改动'
     for (const gitArgs of [
-      ['diff', '--name-only', 'HEAD'], // 工作区已改 + 已暂存
-      ['ls-files', '--others', '--exclude-standard'], // 未跟踪
+      ['diff', '--name-only', 'HEAD'],
+      ['ls-files', '--others', '--exclude-standard'],
     ]) {
       for (const file of toLines(git(gitArgs))) changed.add(file)
     }
@@ -136,8 +106,7 @@ if (useScan) {
 const targets = [...changed]
   .filter((file) => file.endsWith('.ts'))
   .filter((file) => !/\.(test|spec)\.ts$/.test(file))
-  // 「值得做变异测试的代码集合」= (kernel/src ∪ protocol/src) − 排除名单（清单在 mutation-targets.mjs）
-  // packages/host、apps/server、packages/client 不在内：IO 密集，变异大多被 mock 吸收，噪音大于信号。
+  // 变异仅圈定 kernel/protocol：host、apps/server、client 的 IO 噪声大于信号。
   .filter((file) => SCAN_ROOTS.some((root) => file.startsWith(root + '/')))
   .filter((file) => !SCAN_EXCLUDE.includes(file))
   .sort()

@@ -12,11 +12,7 @@ import {
   SelectValue,
 } from '@workbench/client-ui-primitives/select'
 
-/**
- * Radix Select 打开时会给 body 加 pointer-events: none（disableOutsidePointerEvents），
- * jsdom 下 userEvent 默认会因此拒绝后续指针交互。关掉这层检查，才能真实模拟
- * 「点外部关闭」「再点触发器收起」这类 Radix 行为。
- */
+/** Radix Select 会锁 body 指针，jsdom 须关掉才能模拟点外部关闭与再次开合。 */
 const setupUser = () => userEvent.setup({ pointerEventsCheck: 0 })
 
 /** 上游复合结构的最小可用组合 */

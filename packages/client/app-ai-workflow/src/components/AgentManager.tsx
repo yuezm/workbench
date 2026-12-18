@@ -17,7 +17,6 @@ import {
   type RuntimeHealth,
 } from './AgentDialog'
 
-/** 状态点配色：可用绿、不可用红、未检测灰 */
 const HEALTH_DOT: Record<RuntimeHealth, string> = {
   ready: 'bg-success',
   unavailable: 'bg-destructive',
@@ -48,30 +47,19 @@ function RobotIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-/** 打开弹窗时记录：编辑目标（null = 新建）与预填值 */
 interface DialogState {
   agent: Agent | null
   initial: AgentInput
 }
 
-/** 智能体页：智能体清单；新建 / 编辑走同一个弹窗表单 */
 export function AgentManager(): ReactElement {
-  // 智能体与运行时都来自内核视图：CRUD 成功后由事实批次失效重取，无需手动 refresh
   const agentsState = useKernelViewState('agents.all')
   const runtimesState = useKernelViewState('runtimes.all')
-  /**
-   * 清单顺序是渲染层偏好（`model/entity-order.ts`）：拖动行（或抓手上的 ↑ / ↓）只改本地顺序，
-   * 不动智能体本身；同一份顺序也决定侧栏与聊天默认智能体先看到谁。
-   */
   const { items: agents, move, moveTo } = useEntityOrder('agent', agentsState.data ?? [])
-  /** 拖拽排序：整行是拖拽源与落点，落点行高亮；松手才落盘一次 */
   const drag = useRowDrag(moveTo)
   const runtimes = runtimesState.data ?? []
-  /** 写操作失败（读错误单独展示在动作错误之前） */
   const [actionError, setActionError] = useState<string | null>(null)
-  /** 正在删除的智能体 id：删除期间该行按钮禁用并说明原因，避免连点删两次 */
   const [removingId, setRemovingId] = useState<string | null>(null)
-  /** 非 null = 弹窗打开中 */
   const [dialog, setDialog] = useState<DialogState | null>(null)
 
   const readError = agentsState.error ?? runtimesState.error
@@ -106,7 +94,6 @@ export function AgentManager(): ReactElement {
 
   const runtimeOf = (id: string): Runtime | undefined => runtimes.find((r) => r.id === id)
   const runtimeName = (id: string): string => runtimeOf(id)?.name ?? id
-  /** 访问权限的中文名（清单只读展示，改在弹窗里） */
   const permissionLabel = (agent: Agent): string => PERMISSION_LABEL[agent.permissionMode]
 
   return (
@@ -117,7 +104,6 @@ export function AgentManager(): ReactElement {
         onDismiss={actionError === null ? undefined : () => setActionError(null)}
       />
 
-      {/* 已配置智能体 */}
       <Panel className="flex animate-rise flex-col gap-3 p-5">
         <div className="flex items-center gap-2">
           <RobotIcon className="text-brand" />

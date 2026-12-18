@@ -1,13 +1,4 @@
-/**
- * 内核测试的底座夹具：空的视图切片与显式注入的环境。
- *
- * 只在「边缘臂」测试里用——它们关心的是某一条分支，不需要把每一张投影表都填满；
- * 需要具体实体的测试仍按各自文件里的 `over` 工厂构造（与既有测试同风格）。
- *
- * 两条自律：视图只装产品代码会读到的切片；时间 / id 一律显式，不读时钟、不取随机数。
- * 限制取内核契约的默认值（`kernel/core/limits`）而不是抄一份数字：抄出来的那份会漂，
- * M48 放宽租约时正是「测试还停在 120 s、覆盖率仍然 100%」。
- */
+/** 边缘臂测试底座：只装实际读取的切片，限制取内核契约默认值以防漂移。 */
 import { DEFAULT_LIMITS } from '@workbench/kernel/core/limits'
 import type { Environment, IdKind, Limits, View } from '@workbench/kernel/core/types'
 

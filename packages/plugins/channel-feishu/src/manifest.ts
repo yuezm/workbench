@@ -26,6 +26,5 @@ export const feishuManifest: PluginManifest = {
   version: '1.4.0',
   description: '只把需要人拍板的事推到飞书，点按钮即答复；不在飞书聊天',
   capabilities: ['spawn'],
-  // 零标量字段：所有可配项都在「飞书连接」面板的一条连接里（见文件头注释）。
   config: [],
 }

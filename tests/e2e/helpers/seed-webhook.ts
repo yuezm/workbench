@@ -1,12 +1,3 @@
-/**
- * M7 webhook 来源 E2E 的种子夹具（纯 Node，不碰 Electron）：
- *
- * 1. 用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里建库；
- * 2. 种一条事件规则：`source='webhook'` / `type='issues.opened'` → 目标工作流（阶段 `none`）；
- * 3. webhook 来源的端口 / 路径 / secret 由 e2e 在应用里经 `plugin.set` 写入
- *    （secret 走 safeStorage 加密，不能在 Node 侧伪造）；
- * 4. 断言读临时 userData 里的库文件：`event.received` 事实与规则任务。
- */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'

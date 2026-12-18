@@ -27,21 +27,10 @@ import { desktopManifest } from './manifest'
 
 export { desktopManifest } from './manifest'
 
-/**
- * 系统通知正文（固定一句指引）。
- *
- * 卡片正文与选项**不进系统通知**：通知条只负责提醒「有人在等你」，
- * 阅读与选择在任务详情里做（正文可能很长，带候选清单，系统通知承载不了也不该承载）。
- */
+/** 通知条只负责提醒；正文与选项留在任务详情里阅读，避免系统通知承载过长内容。 */
 export const NOTIFICATION_BODY = '点开工作台查看并处理'
 
-/**
- * 这条通知点了该去哪儿：卡片本身 + 它挂的任务 / 会话。
- *
- * 抽成导出的纯函数，是因为「落点取哪些字段」是通道自己的决定（缺值不占位，避免渲染层
- * 收到 `null` 还要再判断一次），而它只有一行逻辑，直接单测比经过整个 hub 更快定位问题。
- * `appId` 不在这里：插件不认识产品名，装配根统一补。
- */
+/** appId 由装配根统一补：插件不认识产品名。 */
 export function notifyTargetOf(card: Card): NotifyTarget {
   return {
     cardId: card.id,
@@ -50,10 +39,7 @@ export function notifyTargetOf(card: Card): NotifyTarget {
   }
 }
 
-/**
- * 是否该为这张卡打扰人：`kind` 是内核口径；缺列的老数据按「有没有选项」兜底
- * （与 `kernel/project.normalizeCard` 同口径），免得把信息卡当提问弹出去。
- */
+/** 缺 kind 的旧数据按有无选项兜底，避免把信息卡当提问弹出去。 */
 const needsAnswer = (card: { kind?: string; options: string[] }): boolean =>
   card.kind === 'ask' ||
   card.kind === 'stall' ||
@@ -61,23 +47,21 @@ const needsAnswer = (card: { kind?: string; options: string[] }): boolean =>
 
 export const desktopChannel: ChannelPlugin = {
   async start(ctx: ChannelContext): Promise<() => void> {
-    /** cardId → 已弹过的版本（进程内，重启清零：补投的 pending 卡会再提醒一次） */
+    /** 仅进程内去重：重启或 dispose 后，补投会再次提醒。 */
     const notifiedVersion = new Map<string, number>()
 
     const off = ctx.onCard((card) => {
-      // M43：只对仍 open 的卡弹；终态（answered / resolved）不打扰，但照样 ack，
-      // 让 hub 知道这个通道已经跟上（否则每变一次状态都会再来问一遍）。
+      // 终态不弹，但仍要 ack，避免 hub 反复重问。
       if (
         card.status === 'open' &&
         needsAnswer(card) &&
         notifiedVersion.get(card.id) !== card.version
       ) {
-        // 通知失败同步抛给 hub（不 catch）：本通道记为失败，其余通道继续。
-        // 第三参是落点：点了通知直接进这张卡所在的任务 / 会话并高亮它。
+        // 通知失败同步抛给 hub 处理，不在此捕获。
         ctx.sdk.notify(card.title, NOTIFICATION_BODY, notifyTargetOf(card))
         notifiedVersion.set(card.id, card.version)
       }
-      // 信息卡与同一版本的重复投递：不弹，但投影即送达
+      // 跳过通知仍要 ack：投影已可见，不代表投递失败。
       void ctx.delivered(card.id, card.version, desktopManifest.id)
     })
 

@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * 回执字段校验的**逐键**口径（R1）：一个坏键只丢它自己，不连坐同块的其它键。
- *
- * 这条用例集来自一次真实事故：评审智能体同时给了 `ask`（gate-verdict 卡）、
- * `findings`（severity 用了 review skill 的 `Required` / `Optional` / `Nit`）与
- * `deliverables`。旧口径一票否决，整份回执连同 `ask` 一起被丢，任务卡死在闸门。
- */
+/** 一次坏键曾连坐丢掉同块 ask 导致任务卡死闸门，因此坏键只丢自身。 */
 import { describe, expect, it } from 'vitest'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import { applyReceiptFields, receiptFromObject } from '@workbench/plugins-kit/receipt-fields'
@@ -129,10 +123,7 @@ describe('两条传输沿用同一份逐键口径', () => {
   })
 })
 
-/**
- * M28 的 `deliverables` 此前只写在提示词与工具 schema 里，kit 侧的解析与 `applyReceiptFields`
- * 都没有这个键——模型每次都交了，`runs.deliverables_json` 却永远是 null。这里钉住链路。
- */
+/** 防止回执键只在提示词或 schema 中存在而解析时丢失。 */
 describe('deliverables：声明了就要进 Receipt', () => {
   const deliverables = {
     branch: 'feat/status-bit-alarm-label',

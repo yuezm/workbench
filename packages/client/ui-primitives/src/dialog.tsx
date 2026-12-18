@@ -4,13 +4,6 @@ import { Dialog as DialogPrimitive } from 'radix-ui'
 import { Button } from './button'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/**
- * 基座：shadcn/ui v4 dialog（new-york-v4 基线，Radix Dialog）。
- *
- * 复合结构：Dialog > DialogContent > DialogHeader/DialogTitle + DialogFooter。
- * - Radix 负责焦点陷阱、Esc 关闭、滚动锁定与 aria-modal（自研版本缺失这些）。
- * - 标题语义走 DialogTitle（无障碍名称来源），描述走 DialogDescription。
- */
 function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
 }

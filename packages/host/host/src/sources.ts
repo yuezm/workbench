@@ -18,25 +18,19 @@ import type { SdkHost, SourceContext, SourcePlugin } from '@workbench/capabiliti
 import type { DispatchResult } from '@workbench/host-store/index'
 import { createSdk } from '@workbench/capabilities'
 
-/**
- * 一条来源注册项（与 `plugins/registry` 的 `SourceRegistryEntry` 结构兼容）：
- * host 不 import 具体插件，装配根从注册表注入。
- */
+/** 与插件注册表同形，由装配根注入，宿主不 import 具体来源插件。 */
 export interface SourceRegistryEntry {
-  /** 来源键，等于 `manifest.id` */
+  /** 必须等于 manifest.id。 */
   key: string
-  /** 展示名（设置页/日志用） */
   label: string
   manifest: PluginManifest
   plugin: SourcePlugin
 }
 
-/** hub 只需要的写入口（装配根注入 `effects.dispatch`，事实仍由内核决定）。 */
 export interface SourcesEffects {
   dispatch(input: unknown): DispatchResult
 }
 
-/** 单条来源的启停状态（`plugins.all` / 设置页可读；`error` 带失败原因）。 */
 export const SOURCE_STATES = ['idle', 'running', 'disabled', 'error'] as const
 
 export type SourceState = (typeof SOURCE_STATES)[number]
@@ -44,29 +38,22 @@ export type SourceState = (typeof SOURCE_STATES)[number]
 export interface SourceStatus {
   key: string
   state: SourceState
-  /** 启动失败原因；正常为 null */
   error: string | null
 }
 
 export interface SourcesOptions {
-  /** 来源清单（内置 + 外部；顺序即启动顺序，装配根从注册表注入） */
   entries: readonly SourceRegistryEntry[]
-  /** 来源 sdk 的宿主原件；能力门控（net 等）由 `createSdk` 按 manifest 做 */
   sdkHost: SdkHost
-  /** 事件入口：装配根注入 `effects.dispatch`（→ decide → 事实） */
   effects: SourcesEffects
-  /** 单条来源的配置（按插件设置合并后的非 secret 配置；secret 由宿主按授权注入） */
+  /** 只含按设置合并后的非 secret 配置；secret 由宿主按授权另行注入。 */
   configOf(entry: SourceRegistryEntry): Record<string, unknown>
-  /** 是否启用：未启用不启动（状态记 `disabled`），配置与授权由装配根决定 */
   isEnabled(entry: SourceRegistryEntry): boolean
-  /** 日志落点；缺省用 `sdkHost.log` */
   log?(line: string): void
 }
 
 export interface Sources {
   startAll(): Promise<void>
   stopAll(): Promise<void>
-  /** 按注册表顺序返回各来源状态（启动前为 `idle`） */
   statuses(): readonly SourceStatus[]
 }
 
@@ -101,10 +88,7 @@ export function createSources(options: SourcesOptions): Sources {
     statusMap.set(key, { key, state, error })
   }
 
-  /**
-   * 事件入口：同步转成 `event.received` 输入；来源停止后到达的事件丢弃并记日志，
-   * `effects.dispatch` 抛错只记日志（外部事件不能反向打断插件）。
-   */
+  /** 同步转为 event.received；停止后的事件丢弃，派发抛错只记日志，不能反向打断插件。 */
   const emitEvent = (runtime: SourceRuntime, event: RawEvent): void => {
     if (runtime.state !== 'running') {
       log(`来源 ${runtime.entry.key} 已停止，丢弃事件（source=${event.source}）`)
@@ -126,7 +110,7 @@ export function createSources(options: SourcesOptions): Sources {
       error: null,
     }
     runtimes.set(entry.key, runtime)
-    // 每条来源只拿到自己的配置：能力面门控仍由 createSdk 按 manifest 做
+    // 每条来源只拿到自己的配置，能力门控仍由 createSdk 按 manifest 做。
     const entrySdkHost: SdkHost = {
       ...sdkHost,
       config: <T = Record<string, unknown>>() => configOf(entry) as T,
@@ -173,7 +157,7 @@ export function createSources(options: SourcesOptions): Sources {
     started = false
     const toStop = [...runtimes.values()]
     runtimes.clear()
-    // 先 abort 全部来源（插件据此停掉自己的回调），再逐个 dispose（best-effort）
+    // 先 abort 全部来源让插件停回调，再逐个 best-effort dispose。
     for (const runtime of toStop) {
       runtime.state = 'idle'
       runtime.abort.abort()

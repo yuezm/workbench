@@ -4,11 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-/**
- * 写盘失败要用真实落盘失败来造吗？不必——`writeProjectDoc` 的失败形态（权限 / 磁盘满 /
- * 目标被占）在各平台上不一样，这里把它切成可注入的失败，只锁「失败不抛、返回诊断」。
- * 默认仍然走真实实现，其它用例照旧落到真文件上。
- */
+/** 写盘失败难以跨平台稳定构造，注入错误只验证失败不抛、返回诊断。 */
 const failRef = vi.hoisted(() => ({ value: null as unknown }))
 
 vi.mock('@workbench/host/artifacts', async (importOriginal) => {

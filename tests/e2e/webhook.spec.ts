@@ -1,18 +1,4 @@
-/**
- * M7 webhook 来源 E2E：应用内配置插件（`plugin.set`，secret 走 safeStorage）→ 重启生效 →
- * 带 HMAC 的 POST 变成 `event.received` → 规则建任务。
- *
- * 步骤：
- * 1. 种子库种好目标工作流与事件规则（source=webhook / issues.opened）；
- * 2. 首次启动经桥 `plugin.set` 写 enabled/授权/端口/路径/secret（secret 只能由主进程加密）；
- * 3. 关闭应用后用同一 userData 重启：来源 hub 按设置启动回环监听；
- * 4. 带 `sha256=<hex(HMAC-SHA256(secret, `${timestamp}.${body}`))>` 的 POST → 200；
- *    坏签名 → 401 且不产事件；
- * 5. 断言库里 `event.received` 事实与规则任务（origin='rule'）。
- *
- * 端口用系统分配的空闲端口（先 bind 0 取端口再关闭）：固定端口可能落在 Windows
- * 排除端口段或被残留进程占用，会让用例不稳定。
- */
+/** 用系统分配的空闲端口，避免固定端口被排除段或残留进程占用。 */
 import { createHmac } from 'node:crypto'
 import { createServer } from 'node:net'
 import { expect, test, type Page } from '@playwright/test'

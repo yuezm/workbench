@@ -1,12 +1,4 @@
 // @vitest-environment node
-/**
- * 用量统计视图（M36-E）：`usage.daily` / `usage.byAgent`。
- *
- * 口径三条（缺一项都会让人误读账单）：
- * 1. 只算**已结束**的轮次（queued/running/waiting 不产生费用）；
- * 2. 缺 token / 缺成本的轮次**单独计数**，不当 0；
- * 3. 时间窗按 `endedAt` 的 UTC 日期切天，参数只给 `days` 与 `now`，不读系统时钟。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { RunRow } from '@workbench/protocol/entities'

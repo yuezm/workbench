@@ -1,56 +1,30 @@
-/**
- * 插件设置与 secret 存储（M7 D3/D5）。
- *
- * 两条读路径分开：
- * - **非密钥设置**（enabled / granted / config）走事实日志 → 投影 `plugin_settings`，由
- *   `kernel/plugins` 校验、宿主命令路由读视图合并；本文件不写设置，只负责把它们与
- *   manifest 默认值、授权后的 secret 合并成 `sdk.config()` 的值（`resolvePluginConfig`）。
- * - **secret 值**只写宿主私有表 `plugin_secrets`（非投影表，重建不清空）：
- *   加密由装配根注入的 `SecretCipher`（Electron `safeStorage`）完成；本文件只在
- *   `welcome` 组装时解密读取，键名可以进视图，**值不进事实、不进视图、不进日志**。
- *
- * 失败口径：
- * - `SecretCipher` 不可用时写入直接抛 `secret_cipher_unavailable`（命令路由转 `unsupported`）；
- * - 解密失败只跳过该键并记一条不含密文/明文的日志（旧密文/换机后密钥失效属可恢复情况）；
- * - 校验失败抛错，错误文案只含键名，不回显值。
- */
+/** secret 值只进宿主私有加密表，绝不得进入事实、视图或日志；密文解不开只跳过该键。 */
 import type { DatabaseSync } from 'node:sqlite'
 import type { Capability, ConfigField, PluginManifest } from '@workbench/protocol/manifest'
 import { isPluginId } from '@workbench/protocol/plugin-host'
 import { PLUGIN_SETTING_LIMITS, type PluginSetting } from '@workbench/protocol/plugins'
 
-/**
- * 加密原件（装配根用 Electron `safeStorage` 实现；测试注入假实现）。
- *
- * 只允许主进程持有：`available=false` 时宿主不得把 secret 当成「已保存」，
- * 写入口据此拒绝（`unsupported`），避免明文落库。
- */
+/** 只允许主进程持有；available=false 必须拒绝写入，避免明文落库。 */
 export interface SecretCipher {
   available(): boolean
-  /** 明文 → 可落库的密文（base64 文本） */
   encrypt(plain: string): string
-  /** 密文 → 明文；失败抛错（调用方按「该键不可用」降级） */
   decrypt(cipher: string): string
 }
 
 export interface PluginSecretsOptions {
   db: DatabaseSync
   cipher: SecretCipher
-  /** 写入时间（ISO）；缺省系统时钟 */
   now?: () => string
-  /** 诊断日志（只记插件 id 与键名，不记值） */
+  /** 诊断日志只记插件 id 与键名，不记值。 */
   log?: (line: string) => void
 }
 
 export interface PluginSecrets {
-  /** 已写入的 secret 键名（升序；不含值） */
   listSecretKeys(pluginId: string): string[]
   hasSecret(pluginId: string, key: string): boolean
-  /** 解密后的全部 secret（只给 `welcome` 组装用；调用方不得回显/落日志） */
+  /** 仅供 welcome 组装使用；调用方不得回显或落日志。 */
   readSecrets(pluginId: string): Record<string, string>
-  /** 写入或覆盖；`cipher` 不可用时抛 `secret_cipher_unavailable` */
   setSecret(pluginId: string, key: string, plain: string): void
-  /** 删除（不存在时静默成功） */
   removeSecret(pluginId: string, key: string): void
 }
 
@@ -66,7 +40,6 @@ const assertSecretKey = (key: string): void => {
   }
 }
 
-/** 一行密文记录（只在本文件内流转，不外泄）。 */
 interface SecretRow {
   key: string
   value_cipher: string
@@ -150,7 +123,6 @@ export function createPluginSecrets(options: PluginSecretsOptions): PluginSecret
 const isConfigScalar = (value: unknown): value is string | number | boolean =>
   typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
 
-/** 设置里的 config 只收标量（形状校验在内核；这里按 manifest 字段类型再收一道）。 */
 const matchesFieldType = (field: ConfigField, value: string | number | boolean): boolean => {
   switch (field.type) {
     case 'number':
@@ -174,19 +146,7 @@ const isAuthorized = (
   return manifest.capabilities.every((capability) => granted.has(capability))
 }
 
-/**
- * 合并插件运行时配置（`sdk.config()` 的值）。
- *
- * 顺序：manifest 字段默认值 → 设置里的非 secret 值（按 manifest 字段类型收）→
- * **内置插件的面板独占键**（manifest 不声明、也不进通用表单，见下）→
- * **授权后**的 secret（内置插件恒可信；外部插件须启用且声明能力全部授权）。
- *
- * 为什么内置插件要透传未声明的标量键：内置插件的配置面由本仓库自己定义，除通用表单外还有
- * 「只归某个专属面板写」的键（飞书通道的 `connections`）——manifest 声明它就会连表单一起
- * 渲染出来，不声明又会被白名单整条丢掉，于是面板写进去、插件读不到，配置看着生效实际落空。
- * 外部插件仍按 manifest 白名单收：第三方插件的配置面由清单唯一决定，声明之外的键（含历史
- * 残留）不该自动生效。
- */
+/** 内置插件可透传 manifest 未声明的面板独占标量键；外部插件必须按 manifest 白名单收。 */
 export function resolvePluginConfig(
   manifest: PluginManifest,
   setting: PluginSetting | null,

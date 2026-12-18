@@ -1,16 +1,3 @@
-/**
- * 崩溃恢复 E2E 的种子夹具（纯 Node，不碰 Electron）：
- *
- * 1. 用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里建库；
- * 2. 种运行时 / 智能体 / 两阶段工作流 / 任务，`task.create` 的进入效果产 `run.queued`，
- *    `run.claim` 把它领成 `running`（拿固定 leaseId）；
- * 3. 起一个可控 node 长睡子进程，pid 写进 `process_registry`（模拟上次崩溃残留）；
- * 4. 把 run 的 `lease_until` 改到过去、`attempts` 提到上限（模拟「崩溃很久之后重启」），
- *    启动对账的 `clock.tick` 会把它落成 `failed{executor_lost}`，任务不再被判执行中。
- *
- * 返回的 pid / runId / taskId / 目标阶段 id 供 spec 断言与拖动；`cleanup` 保证失败时
- * 不留下孤儿进程。
- */
 import { spawn, type ChildProcess } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
@@ -128,11 +115,10 @@ export async function seedCrashState(dbPath: string): Promise<CrashSeed> {
       .filter((fact) => fact.type === 'stage.created')
       .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
       .sort((left, right) => left.position - right.position)
-      // M18：内置四阶段由系统补齐，这里只取种子声明的用户阶段（执行 / 收尾）
+      // 内置四阶段由系统补齐，这里只取种子声明的用户阶段（执行 / 收尾）
       .filter((stage) => stage.builtin == null)
     if (stages.length < 2) throw new Error('崩溃恢复种子缺少阶段')
 
-    // M10：任务必须挂在项目下（项目文件夹就是本轮工作目录）。
     const projectFacts = store.dispatch({
       type: 'project.create',
       commandId: 'e2e-seed-project',
@@ -151,7 +137,6 @@ export async function seedCrashState(dbPath: string): Promise<CrashSeed> {
         title: '崩溃恢复任务',
         workflowId: workflow.id,
         projectId: project.id,
-        // M18：默认落「待办」不派活，显式进执行阶段才会入队
         stageId: stages[0]?.id,
       },
     }).facts

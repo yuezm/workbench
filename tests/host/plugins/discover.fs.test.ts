@@ -2,12 +2,7 @@
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 
-/**
- * 外部插件发现的**不可读目录**分支（M7 D1）：真实文件系统上很难稳定构造「目录存在但
- * readdir 失败」（权限/竞态），这里 mock `node:fs/promises` 精确覆盖三条降级路径：
- * 根目录不可读 → 整次发现返回一条可展示的拒绝原因；类别目录不可读 → 只拒绝该类别；
- * 未知类别目录不可读 → 拒绝项不带 kind。
- */
+/** 无法稳定构造不可读目录的真实状态，故用 fs 替身覆盖三条降级路径。 */
 
 const { readdirMock, readFileMock, statMock } = vi.hoisted(() => ({
   readdirMock: vi.fn(),

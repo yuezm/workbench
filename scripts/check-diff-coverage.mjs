@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 // check-diff-coverage.mjs — 改动行覆盖率门禁（默认 ≥100%，可用 MIN_DIFF_COVERAGE 覆盖）。
-// 前置：先跑 `pnpm verify:coverage` 生成 coverage/coverage-final.json。
-// 用法: node scripts/check-diff-coverage.mjs [--base <ref>] [--staged]
-//   --staged：只判**暂存区**（pre-commit 用）。默认判「merge base → 工作区」，
-//   含未暂存改动；部分暂存（git add -p）时两者不是一回事，钩子里必须用 --staged。
-// 退出码: 0 达标 / 1 未达标 / 2 无法运行（无覆盖率数据、无 merge base 等）
+// --staged 只判暂存区；部分暂存时 index 与工作区不同，pre-commit 必须用它。
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
@@ -12,7 +8,6 @@ import { BASE_MISSING_HINT, resolveBase } from './base-ref.mjs'
 
 const argBase = resolveBase()?.ref ?? ''
 const THRESHOLD = Number(process.env.MIN_DIFF_COVERAGE || 100)
-/** 只判暂存区（pre-commit）：此时「要提交的内容」= index，不等于工作区 */
 const STAGED = process.argv.includes('--staged')
 const git = (args) => {
   try {
@@ -43,7 +38,6 @@ try {
   bail('缺少 coverage/coverage-final.json，先运行 `pnpm verify:coverage`')
 }
 
-// 覆盖率数据：相对路径 -> 语句起始行集合（带计数）
 const stmtByFile = new Map()
 for (const [absKey, data] of Object.entries(cov)) {
   const rel = path.relative(topAbs, path.resolve(absKey)).replace(/\\/g, '/')
@@ -63,7 +57,6 @@ if (STAGED) diffArgs.splice(1, 0, '--cached')
 const tracked = git(diffArgs)
 if (tracked === null) bail('could not diff against ' + mergeBase)
 
-// 每个文件的新增行号集合
 const addedLines = new Map()
 const addLine = (f, n) => {
   if (!addedLines.has(f)) addedLines.set(f, new Set())
@@ -94,7 +87,6 @@ for (const line of tracked.split('\n')) {
   }
 }
 
-// 暂存区模式不看未跟踪文件：它们没进 index，不属于「要提交的内容」
 const untracked = STAGED ? '' : git(['ls-files', '--others', '--exclude-standard'])
 if (untracked === null) bail('could not list untracked files')
 for (const f of untracked.split('\n').filter(Boolean)) {
@@ -109,7 +101,6 @@ for (const f of untracked.split('\n').filter(Boolean)) {
   for (let i = 1; i <= n; i++) addLine(rel, i)
 }
 
-// 包拆分后产品代码在 `apps/*/src/**` 与 `packages/<域>/<包>/src/**`（旧写法 `src/<层>/**` 已不存在）。
 const isSource = (f) =>
   /^(apps|packages)\/[^/]+\/(?:[^/]+\/)?src\/.*\.(ts|tsx)$/.test(f) && !/\.(test|spec)\./.test(f)
 // 纯类型文件没有可执行语句，不做覆盖率要求。
@@ -140,7 +131,6 @@ for (const [f, lines] of addedLines) {
   perFile.push({ file: f, changed: t, covered: c })
 }
 
-// 改动的源码文件完全没进覆盖率数据 = 没有任何测试导入过它，视为未测。
 if (notCovered.length > 0) {
   console.error('check-diff-coverage: 以下改动源码文件未纳入覆盖率（没有任何测试导入）：')
   for (const f of notCovered) console.error('  - ' + f)

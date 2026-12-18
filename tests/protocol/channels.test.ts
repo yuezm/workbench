@@ -13,11 +13,6 @@ import {
   type ChannelSdk,
 } from '@workbench/protocol/channels'
 
-/**
- * 通道契约（M4）：`ChannelPlugin.start(ctx)` 拿到能力面与四个回调；
- * `onCard` 收到完整 `Card` 行，`delivered` / `answer` 是通道 → 宿主的回报口。
- * 这里用内存假 hub 验证契约形状与生命周期，不接触 Electron / 真实通道。
- */
 const card: Card = {
   id: 'card-1',
   runId: 'run-1',

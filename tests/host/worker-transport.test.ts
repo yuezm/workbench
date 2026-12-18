@@ -4,10 +4,6 @@ import type { RunEvent } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
 import { createMemoryRemoteTransport } from '@workbench/host/worker-transport'
 
-/**
- * 远端 Worker 的内存传输（M7 架构位）：验证端口形状与时序，不监听端口、不 spawn 进程。
- * 用例只驱动 `onTurn` / `cancel` / `AbortSignal`，断言记录与回执。
- */
 const turnOf = (over: Partial<Turn> = {}): Turn => ({
   runId: 'run-1',
   leaseId: 'lease-1',

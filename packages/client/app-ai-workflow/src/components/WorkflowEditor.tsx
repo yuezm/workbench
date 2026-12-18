@@ -62,10 +62,6 @@ import {
   type NormalizedStage,
 } from '../model/stage-draft'
 
-/**
- * 草稿（工作流定义）的收窄形态：阶段出口表已归一为数组（`withBuiltinStages` 等保证），
- * 组件里可直接 `stage.exits.map(...)`，不必逐处 `?? []`。
- */
 type DraftWorkflow = { name: string; description?: string; stages: NormalizedStage[] }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -83,12 +79,7 @@ function indexOfId(workflow: WorkflowWithStages, id: string | null): number {
   return workflow.stages.findIndex((s) => s.id === id)
 }
 
-/**
- * 脚本参数 / 环境变量的多行输入（M40）：**本地保留原文**，每次改动解析后写回草稿。
- *
- * 不能直接受控于「解析结果再格式化」——输入 `CI` 时还没有 `=`，解析结果为空对象，
- * 格式化回去会把用户刚敲的字擦掉；参数同理（半行被 trim 掉）。切换阶段时由 `key` 重建。
- */
+/** 多行输入保留原文：半截内容解析成空会把用户刚敲的字擦掉 */
 function ScriptLinesField({
   label,
   placeholder,
@@ -119,13 +110,7 @@ function ScriptLinesField({
   )
 }
 
-/**
- * 阶段在编辑器里的「进入方式」：闸门不是独立 `entryMode`，而是 agent 阶段上的一个开关
- * （M11）。UI 上把它单列一项，是为了让人一眼看出这是一道判定关卡。
- *
- * 与协议里的阶段**类别**（`stageKindOf`：未开始 / 进行中 / 已完成 / 已关闭）是两件事，
- * 因此这里叫 `entryKind`——类别决定颜色与位置，进入方式决定进到这一阶段发生什么。
- */
+/** 闸门在 UI 单列进入方式，与协议阶段类别是两件事 */
 type EntryKind = EntryMode | 'gate' | 'script-gate'
 
 function entryKindOf(stage: StageInput): EntryKind {
@@ -134,10 +119,6 @@ function entryKindOf(stage: StageInput): EntryKind {
   return stage.entryMode === 'script' ? 'script-gate' : 'gate'
 }
 
-/**
- * 会派活 / 会判定的阶段（交给智能体、闸门）才展示流转目标与「要干什么」；
- * 不交接与交给用户只留名称与类型：前者没人执行、后者等人处理，这些字段都没有消费者。
- */
 function hasFlowDetail(stage: StageInput): boolean {
   const kind = entryKindOf(stage)
   return kind === 'agent' || kind === 'gate' || kind === 'script' || kind === 'script-gate'
@@ -154,73 +135,43 @@ function hasRelayDetail(stage: StageInput): boolean {
   return entryKindOf(stage) === 'agent'
 }
 
-/**
- * 「要干什么」只对智能体有意义：它会被拼进提示词。
- *
- * M40：脚本没有提示词、不续会话，「这段文字给谁读」这个问题在脚本阶段没有答案，
- * 因此脚本两项（执行 / 闸门）都不展示这个字段，保存时也归一成空串。
- */
+/** 仅智能体阶段展示并保留「要干什么」：脚本无提示词 */
 function hasInstructions(stage: StageInput): boolean {
   const kind = entryKindOf(stage)
   return kind === 'agent' || kind === 'gate'
 }
 
-/**
- * 脚本块的说明（M42）：脚本没有提示词与会话；每步的退出码是一条闸门证据，
- * 闸门只认「全部步骤的退出码」这一件事，逐条验收靠步骤上的验收序号对应。
- */
 const SCRIPT_BLOCK_HINT =
   '不产生提示词、不续会话；每一步的退出码就是一条闸门证据（全 0 才算跑过）。' +
   '步骤共用同一条命令与同一份超时预算，只换参数。'
 
-/**
- * 验收条目属于**闸门**：判定者逐条给证据（`checks[].acceptance` 序号），漏一条算没给结论。
- *
- * M40 起脚本闸门共用同一份证据口径：脚本在输出末尾给回执块 `checks` 时逐条核对，
- * 不给时只按整条命令的退出码判——两种闸门的验收条数上限相同（`ACCEPTANCE_LIMITS`）。
- */
+/** 验收只属于闸门：脚本闸门也可配，脚本与智能体共用验收口径 */
 function hasAcceptance(stage: StageInput): boolean {
   const kind = entryKindOf(stage)
   return kind === 'gate' || kind === 'script-gate'
 }
 
-/**
- * 阶段单轮超时同理：脚本自带「超时」档位，且优先级更高（脚本 > 阶段 > 全局），
- * 阶段超时对脚本阶段永远不生效，留着就是一个看不见也不起作用的配置。
- */
+/** 脚本阶段自带超时且优先，隐藏阶段超时免得成为无效配置 */
 function hasStageTimeout(stage: StageInput): boolean {
   return hasInstructions(stage)
 }
 
-/**
- * M55：只有「不派活」的自定义阶段才谈得上「轮到你」——内置阶段（待办 / 已阻塞 / 完成 / 取消）
- * 本来就不喊人（`normalizeStage` 恒归零），会派活的阶段由静默哨兵兜底。
- */
+/** 仅自定义且不派活的阶段可配「轮到你」提醒 */
 function canNotifyOnPark(stage: StageInput): boolean {
   const builtin = stage.builtin ?? null
   return builtin === null && (stage.entryMode === 'user' || stage.entryMode === 'none')
 }
 
-/**
- * M58 阶段最低档位的可选值：`quick` = 所有档都能进（缺省），`standard` / `full` 把快档任务挡在门外。
- *
- * 文案写清「谁能进」而不是「这个阶段多重要」：它只回答过滤，不描述阶段本身。
- */
 const STAGE_TIER_CHOICES = [
   { value: 'quick', label: '所有任务（快档也进）' },
   { value: 'standard', label: 'standard 及以上（快档跳过）' },
   { value: 'full', label: '仅 full（只有人验收的单才进）' },
 ] as const
 
-/** M58：内置阶段不参与档位过滤，所以不给它配最低档位。 */
 function canSetTier(stage: StageInput): boolean {
   return (stage.builtin ?? null) === null
 }
 
-/**
- * M26 阶段单轮超时的可选值：`default` = 不写字段、用全局缺省（60 min）。
- * 只给常用档位——下限 5 min / 上限 4 h 由 `STAGE_TIMEOUT_LIMITS` 硬挡，界面上不让人手填毫秒。
- */
 const STAGE_TIMEOUT_CHOICES = [
   { value: 'default', label: '默认（60 分钟）' },
   { value: String(10 * 60_000), label: '10 分钟' },
@@ -231,10 +182,6 @@ const STAGE_TIMEOUT_CHOICES = [
   { value: String(180 * 60_000), label: '3 小时' },
 ] as const
 
-/**
- * 派单的触发条件文案（M29）。命名按「谁触发」而不是「成功 / 失败」：
- * 执行器跑完与业务过了是两件事，混着叫会让人把「执行成功但评审没过」配到错的一行。
- */
 const HANDOFF_GUARD_LABELS: Record<StageHandoffGuard, string> = {
   done: '跑完时',
   errored: '出错时',
@@ -243,10 +190,6 @@ const HANDOFF_GUARD_LABELS: Record<StageHandoffGuard, string> = {
   manual: '人工拖动时',
 }
 
-/**
- * 本阶段能配哪些触发条件：判定阶段没有「跑完时」（跑完没结论不构成去向），
- * 不派活的阶段只有「人工拖动时」（没有 run，其余四行永远不触发）。
- */
 function guardChoicesFor(stage: StageInput): Array<{ value: StageHandoffGuard; label: string }> {
   const kind = entryKindOf(stage)
   const guards: StageHandoffGuard[] =
@@ -258,10 +201,7 @@ function guardChoicesFor(stage: StageInput): Array<{ value: StageHandoffGuard; l
   return guards.map((value) => ({ value, label: HANDOFF_GUARD_LABELS[value] }))
 }
 
-/**
- * 目标流程里第一个会派活的阶段（M53）：派单落到「待办」这类列上时卡片不会自己跑，
- * 所以新建 / 换目标工作流时优先选它；没有这样的阶段就返回 null（= 首阶段）。
- */
+/** 目标流程首个会派活的阶段；没有则由调用方回落首阶段 */
 function landingStageIdOf(target: WorkflowWithStages | undefined): string | null {
   return (
     target?.stages.find((item) => item.entryMode === 'agent' || item.entryMode === 'script')?.id ??
@@ -269,13 +209,6 @@ function landingStageIdOf(target: WorkflowWithStages | undefined): string | null
   )
 }
 
-/**
- * 新加的一行派单：触发条件按阶段类型取第一项，目标工作流取第一个候选。
- *
- * 上游保证：`guardChoicesFor` 对任何阶段都至少返回一项（含「人工拖动时」），
- * 「+ 派单」按钮在 `handoffWorkflows.length === 0` 时禁用、根本点不到，
- * 所以这里的 `first` / `target` 恒有值，不再兜底。
- */
 function defaultHandoff(stage: StageInput, workflows: readonly WorkflowWithStages[]): StageHandoff {
   const first = guardChoicesFor(stage)[0]
   const target = workflows[0]
@@ -286,7 +219,6 @@ function defaultHandoff(stage: StageInput, workflows: readonly WorkflowWithStage
   }
 }
 
-/** 出口表每行的文案（M32）：名字按「谁触发」，缺省按内核补齐后的实际行为写。 */
 const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: string }> = {
   done: { label: '完成时', fallback: '默认（下一阶段）' },
   errored: { label: '出错时', fallback: '默认（停在这里等人）' },
@@ -294,7 +226,6 @@ const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: string }>
   failed: { label: '未通过时', fallback: '默认（停在这里等人）' },
 }
 
-/** 本阶段有哪几行出口：判定阶段没有「完成时」（跑完没结论不构成去向）。 */
 function exitRowsFor(stage: StageInput): StageExitGuard[] {
   return stage.judge ? ['passed', 'failed', 'errored'] : ['done', 'errored']
 }
@@ -303,28 +234,19 @@ function exitOf(stage: NormalizedStage, guard: StageExitGuard): StageExitInput |
   return stage.exits.find((exit) => exit.on === guard)
 }
 
-/**
- * 界面上不展示的字段，保存前一概归一——这些字段仍有消费者（派单在任务离开阶段时建新工单、
- * 子任务落点是派活落点、`agentId` 会参与智能体存在性校验），留着就是看不见的配置。
- * 「要干什么」只对派活有意义、且没有副作用，原文保留，切回智能体时还能用。
- *
- * M34：验收只属于闸门阶段（`judge` 非空）。执行阶段不渲染验收输入框，保存时归一成空数组，
- * 否则内核按「非闸门阶段配了验收」整份拒收。
- */
+/** 保存前归一不展示字段：内核会拒收这些不可见配置，instructions 留待切回智能体 */
 function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
   const kind = entryKindOf(stage)
   const isScript = kind === 'script' || kind === 'script-gate'
   if (kind === 'agent' || kind === 'script') {
     return {
       ...stage,
-      // M40：脚本阶段不挂智能体，其余阶段不挂脚本（两者互斥）
       entryMode: isScript ? 'script' : 'agent',
       agentId: isScript ? null : stage.agentId,
       script: isScript ? cleanScript(stage.script) : null,
       judge: null,
       // 验收是闸门的判据清单：执行阶段不给自己判分
       acceptance: [],
-      // M40：脚本没有提示词，也没有阶段超时（脚本自带超时且优先级更高）
       instructions: isScript ? '' : stage.instructions,
       runTimeoutMs: isScript ? null : (stage.runTimeoutMs ?? null),
       // 判定两侧的出口只有判定阶段才有，切回普通阶段要一并收掉，否则内核整份拒收
@@ -337,7 +259,6 @@ function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
       entryMode: isScript ? 'script' : 'agent',
       agentId: isScript ? null : stage.agentId,
       script: isScript ? cleanScript(stage.script) : null,
-      // M40：脚本闸门的两块看不见——要干什么（没有提示词）、阶段超时（脚本超时优先）。
       // 验收照常展示：脚本回执块里的 `checks[].acceptance` 与智能体闸门是同一份口径
       instructions: isScript ? '' : stage.instructions,
       acceptance: stage.acceptance,
@@ -363,26 +284,16 @@ function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
     onChildrenSettled: null,
     spawnPolicy: null,
     instructions: stage.instructions,
-    // M34：验收只对闸门有意义，不展示的类型一并归一掉
     acceptance: [],
-    // M26：阶段超时同理
     runTimeoutMs: null,
-    // M55：进入喊人只对人肉阶段有意义（这里就是人肉阶段的归一出口）
     notifyOnPark: stage.notifyOnPark ?? false,
-    // M58：最低档位与「派不派活」无关，原样保留（档位只决定谁进得来）
     minTier: stage.minTier ?? 'quick',
     judge: null,
-    // M40：不派活的阶段也不该留脚本
     script: null,
   }
 }
 
-/**
- * 保存前的归整：先按进入方式去掉看不见的字段，再按「终态不交接」清掉交接两块。
- *
- * 已完成 / 已取消的交接面板不展示，留着就是看不见的配置；内核也会直接以「不允许交接」拒收，
- * 与其让人对着弹窗里看不到的字段排查，不如在这里归一。
- */
+/** 终态不展示交接且内核拒收，保存前清空出口与派单 */
 function pruneStage(stage: NormalizedStage): NormalizedStage {
   const pruned = pruneByEntryKind(stage)
   if (!isTerminalStage(stage)) return pruned
@@ -400,28 +311,16 @@ function hasDanglingTarget(stage: NormalizedStage, count: number): boolean {
   return stage.exits.some((exit) => exit.do === 'goto' && outOfRange(exit.stageIndex, count))
 }
 
-/**
- * 下拉框的取值：引用的候选已被删（智能体 / 工作流 / 阶段不在视图里了）时按空值展示。
- *
- * 上游 Select 只认候选里的值，认不到就显示占位文案；这里显式回落成空串，
- * 触发器因此显示占位文案而不是一片空白。
- */
+/** 引用已失效时回落空串，让 Select 显示占位文案而不是一片空白 */
 function picked(raw: string | null | undefined, values: readonly string[]): string {
   return raw != null && values.includes(raw) ? raw : ''
 }
 
-/**
- * 草稿级校验：只拦「必填没填」与「引用已失效」——这两类能就地指出位置，用户改一下就好。
- * 语义判定（自指、闸门形态、交接目标是否存在、内置阶段的锁定）仍归内核，这里不重写一遍规则。
- */
+/** 前端只拦必填与失效引用；自指等语义规则仍归内核 */
 interface DraftErrors {
-  /** 工作流名称 */
   name?: string
-  /** 表格级：某阶段的流转目标悬空 */
   form?: string
-  /** 出错字段所属阶段的下标：校验失败时自动展开它 */
   stageIndex?: number
-  /** 该阶段的名称 */
   stageName?: string
 }
 
@@ -431,13 +330,11 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
   if (draft.name.trim() === '') errors.name = '工作流名称必填'
   const count = draft.stages.length
 
-  // 内置阶段的名称由系统锁定（输入框只读），空名只可能出现在自己添加的阶段上
   const unnamed = draft.stages.findIndex((stage) => stage.name.trim() === '')
   if (unnamed >= 0) return { ...errors, stageIndex: unnamed, stageName: '阶段名称必填' }
 
   const dangling = draft.stages.findIndex((stage) => hasDanglingTarget(stage, count))
   if (dangling >= 0) {
-    // 「阶段名称必填」的检查在前：走到这里时所有阶段名都已非空，不需要再兜一个「阶段N」
     const label = draft.stages[dangling].name.trim()
     return {
       ...errors,
@@ -446,8 +343,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
     }
   }
 
-  // M40：脚本阶段的运行时是必填引用。没选 / 所选运行时已停用或被删，都就地指出，
-  // 别等到协议层甩一句 `input.stages[N].script.runtimeId必填`
+  // 脚本运行时空引用要在保存前就地指出，免得协议层甩字段路径错误
   const badScript = draft.stages.findIndex((stage) => {
     if (stage.entryMode !== 'script') return false
     const id = stage.script?.runtimeId ?? ''
@@ -466,9 +362,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
     }
   }
 
-  // 命令不在阶段上，唯一来源是运行时连接：引用通过但那条连接自己没有命令（手工改库 /
-  // 老数据）时，脚本连可执行文件都解析不出来，保存前一并指出
-  // 命中第一条「运行时存在但没有命令」的脚本阶段；名字就地取到，免得到时候再查一次（那次必中）
+  // 运行时存在却没有命令（手改库或老数据）同样无法保存，保存前逐阶段指出
   let noCommand = -1
   let noCommandRuntimeName = ''
   draft.stages.forEach((stage, index) => {
@@ -490,12 +384,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
   return errors
 }
 
-/**
- * 既有工作流 → 草稿：流转目标按 id 还原成下标，再补出内置阶段并排成规范顺序。
- *
- * `builtin` 键原样回传：内核据此锁名、锁位（老数据里没有这个键时由 `withBuiltinStages`
- * 按内置名认领或补出）。
- */
+/** 既有工作流还原为草稿：流转目标按 id 转回下标；保留 builtin 键供内核锁名锁位 */
 function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
   if (!workflow) {
     return {
@@ -505,8 +394,7 @@ function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
     }
   }
   const stages = workflow.stages.map((s) => {
-    // M32：出口表按 id 还原成下标；指不到的阶段按 null（保存前的悬空目标校验会就地指出）
-    // 视图里 exits 缺失（半迁移 / 老库）时按「没配」处理，不让一条脏行把弹窗打挂
+    // 出口表按 id 还原下标；视图缺 exits（半迁移或老库）按未配置处理，避免脏行打挂弹窗
     const source = s.exits ?? {}
     const exits: StageExitInput[] = STAGE_EXIT_GUARDS.flatMap<StageExitInput>((guard) => {
       const exit = source[guard]
@@ -516,14 +404,12 @@ function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
       return [{ on: guard, do: 'goto' as const, stageIndex: index >= 0 ? index : null }]
     })
     return {
-      // 回传既有阶段 id：更新时保留历史（否则每次保存都会重建阶段）
       id: s.id,
       name: s.name,
       entryMode: s.entryMode,
       builtin: s.builtin ?? null,
       agentId: s.agentId,
-      // M40：脚本配置原样带回。少了这一行，编辑既有脚本阶段时脚本块整块不渲染，
-      // 保存又会以「设为执行脚本时必须填写命令」被内核整份拒收
+      // 必须带回脚本配置，否则编辑既有脚本阶段时脚本块消失并被内核拒收
       script: s.script ?? null,
       exits,
       handoffs: s.handoffs,
@@ -532,11 +418,8 @@ function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
       spawnPolicy: s.spawnPolicy ?? null,
       instructions: s.instructions ?? '',
       acceptance: s.acceptance ?? [],
-      // M26：阶段超时原样带回（null = 用全局缺省）
       runTimeoutMs: s.runTimeoutMs ?? null,
-      // M55：进入喊人原样带回（缺省 false）
       notifyOnPark: s.notifyOnPark ?? false,
-      // M58：最低档位原样带回（缺省 quick）
       minTier: s.minTier ?? 'quick',
       judge: s.judge === null ? null : { maxFails: s.judge.maxFails },
     }
@@ -548,23 +431,12 @@ function toDraft(workflow: WorkflowWithStages | null): WorkflowInput {
   }
 }
 
-/** 阶段重排的结果：重排后的阶段与新的选中下标 */
 export interface StageMove {
   stages: NormalizedStage[]
   selected: number
 }
 
-/**
- * 把第 i 个阶段挪到第 j 个下标（拖动落点 / 抓手 ↑↓ 共用）：目标下标存在 stages 里，
- * 重排时必须同步重映射，否则流转目标（完成 / 出错 / 闸门两侧）会指错阶段。
- *
- * 选中跟随被移动的那一项；被让位的阶段若正展开，选中也换到它新的下标。
- *
- * 原地不动 / 越界（首行再上移、末行再下移）时原样返回；抽成纯函数后，
- * 单测可以直接用越界下标覆盖这一支。
- *
- * 内置阶段不由这里管：界面上不给它们拖动与 ↑↓，位置由内核按类别归一。
- */
+/** 阶段重排同步重映射流转下标并跟随选中项，否则目标会指错阶段 */
 export function moveStageToIndex(
   stages: readonly NormalizedStage[],
   selected: number,
@@ -574,17 +446,13 @@ export function moveStageToIndex(
   if (i === j || i < 0 || j < 0 || i >= stages.length || j >= stages.length) {
     return { stages: [...stages], selected }
   }
-  /** 下标重映射：被移动的那一项落到位，被跨过的整体让开一格，其余不动 */
   const shift = (idx: number): number => {
     if (idx === i) return j
-    // 往下挪：被跨过的整体前移一格
     if (i < j) return idx > i && idx <= j ? idx - 1 : idx
-    // 往上挪：被跨过的整体后移一格
     return idx >= j && idx < i ? idx + 1 : idx
   }
-  /** 流转目标可能没配（null） */
   const remap = (idx: number | null | undefined): number | null => (idx == null ? null : shift(idx))
-  // M32：出口表的 goto 也是下标，重排必须同步重映射，否则流转会把任务送错阶段
+  // 出口表的 goto 也是下标，重排必须同步重映射，否则流转会把任务送错阶段
   const next = stages.map((s) => ({
     ...s,
     exits: s.exits.map((exit) =>
@@ -619,17 +487,6 @@ function WorkflowIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-/**
- * 工作流编辑器：左侧阶段序列，右侧只展开**当前选中的那一个阶段**。
- *
- * 阶段多的时候一屏铺满所有详情既读不下也改不动，所以详情按选中收敛；
- * 拖动行（或抓手上的 ↑ / ↓）重排、删除作用在选中阶段上，保存仍提交整份定义（阶段 id 稳定）。
- * 每个阶段都能写「要干什么」：这段文字会拼进进入该阶段的任务提示词交给智能体。
- *
- * M18：阶段序列恒含四个内置阶段（待办 / 已阻塞 / 已完成 / 已取消）。它们的名称、位置与
- * 类别由系统锁定——名称只读、不给删除、不给拖动；其余字段照常可编辑。自己添加的阶段只能
- * 在用户区块里（待办之后、已阻塞之前）增删与排序。
- */
 export function WorkflowEditor({
   workflow,
   initial,
@@ -638,38 +495,29 @@ export function WorkflowEditor({
 }: WorkflowEditorProps): ReactElement {
   const [draft, setDraft] = useState<DraftWorkflow>(() => {
     const seed = initial ?? toDraft(workflow)
-    // 预填草稿（模板）与既有工作流都过一遍规范形态：内置阶段补齐、顺序与下标一致
     return { ...seed, stages: withBuiltinStages(seed.stages) }
   })
   const [saving, setSaving] = useState(false)
-  /** 校验结果：字段级错误与「目标悬空」这类表格级文案 */
   const [errors, setErrors] = useState<DraftErrors>({})
-  /** 保存被宿主拒绝时的原因：就展示在按钮上方，草稿保持原样 */
   const [submitError, setSubmitError] = useState<string | null>(null)
-  /** 右侧展开的阶段下标；删除 / 新增后由对应 handler 修正 */
   const [selected, setSelected] = useState(() => firstUserStageIndex(draft.stages))
-  // 阶段绑定的智能体清单：自己订阅视图，不再由页面传入
   const agents = useKernelView('agents.all') ?? []
   // 阶段脚本的连接候选：只列已启用的命令执行器（内核不校验 executorKey，界面替人挡一层）
   const runtimes = useKernelView('runtimes.all') ?? []
   const commandRuntimes = runtimes.filter(
     (runtime) => runtime.enabled && runtime.executorKey === 'command',
   )
-  // 交接目标候选：全部工作流里排除当前工作流（内核保存时还会再校验一次）
   const workflows = useKernelView('workflows.all') ?? []
   const handoffWorkflows = workflows.filter((item) => item.id !== workflow?.id)
-  /** 交接目标阶段的候选：只取目标工作流自己的阶段 */
   const stagesOfWorkflow = (workflowId: string): WorkflowStage[] =>
     workflows.find((item) => item.id === workflowId)?.stages ?? []
 
   const patchStage = (i: number, patch: Partial<StageInput>): void =>
     setDraft((d) => ({ ...d, stages: d.stages.map((s, k) => (k === i ? { ...s, ...patch } : s)) }))
 
-  /** 改脚本配置：合并规则在纯函数里（`script` 缺失时补默认），这里只落到草稿 */
   const patchScript = (i: number, patch: Partial<StageScript>): void =>
     patchStage(i, { script: applyScriptPatch(draft.stages[i]?.script, patch) })
 
-  /** 切到「执行脚本」：清掉智能体、按需补一份默认脚本配置（保留已填的） */
   const toScript = (i: number, gated: boolean): void => {
     const stage = draft.stages[i]
     patchStage(i, {
@@ -680,11 +528,9 @@ export function WorkflowEditor({
     })
   }
 
-  /** 改派单清单：按行下标替换 / 删除，列表整体回写（派单没有下标型引用，不必重映射） */
   const patchHandoffs = (i: number, next: readonly StageHandoff[]): void =>
     patchStage(i, { handoffs: [...next] })
 
-  /** 出口表的一行：`default` = 收回这一条，由内核保存时按阶段顺序补缺省 */
   const setExit = (i: number, guard: StageExitGuard, value: string): void => {
     const others = draft.stages[i].exits.filter((exit) => exit.on !== guard)
     if (value === 'default') {
@@ -706,61 +552,38 @@ export function WorkflowEditor({
     patchStage(i, { exits })
   }
 
-  /** 新阶段落在用户区块末尾（「已阻塞」之前）并直接展开它 */
   const addStage = (): void => {
     const inserted = insertUserStage(draft.stages, emptyStage(nextUserStageName(draft.stages)))
     setDraft((d) => ({ ...d, stages: inserted.stages }))
     setSelected(inserted.index)
   }
 
-  /**
-   * 删除一个自己添加的阶段：下标重映射（指向被删阶段的目标清空、后面的整体前移）在纯函数
-   * `dropStageIndexes` 里，与保存前的「别处已删掉」过滤共用同一套规则。
-   */
   const removeStage = (i: number): void =>
     setDraft((d) => ({ ...d, stages: dropStageIndexes(d.stages, [i]) }))
 
-  /** 删除当前选中阶段：删完把选中落到相邻的一个 */
   const removeSelected = (): void => {
     const i = Math.min(selected, draft.stages.length - 1)
     removeStage(i)
     setSelected(Math.max(0, Math.min(i, draft.stages.length - 2)))
   }
 
-  /** 阶段重排的唯一出口：重排规则在纯函数里，这里只把结果落到草稿与选中项上 */
   const applyStageMove = (i: number, j: number): void => {
     const next = moveStageToIndex(draft.stages, selected, i, j)
     setDraft((d) => ({ ...d, stages: next.stages }))
     setSelected(next.selected)
   }
 
-  /**
-   * 拖动的落点只是「第几行」：下标解析交给纯函数，组件不自己算重映射。
-   * 阶段可能是新建的（还没有 id），所以行标识用 id 兜底成位置键；
-   * 键已经查不到（拖动途中清单被换过）时下标是 -1，由 `moveStageToIndex` 原样退回。
-   */
+  /** 落点只是行下标：解析交给纯函数，新建阶段无 id 用位置键兜底 */
   const stageKeys = draft.stages.map((s, i) => s.id ?? `new-${i}`)
   const drag = useRowDrag((fromKey, toKey) => {
     applyStageMove(stageKeys.indexOf(fromKey), stageKeys.indexOf(toKey))
   })
 
-  /**
-   * 抓手上的 ↑ / ↓：一次挪一格，与拖动共用同一个落点函数（越界在纯函数里挡）。
-   */
   const moveStage = (i: number, dir: -1 | 1): void => {
     applyStageMove(i, i + dir)
   }
 
-  /**
-   * 保存：先就地校验（必填 / 悬空目标），再把 trim 过的草稿交给父级。
-   *
-   * 提交的是**整份阶段定义**（含四个内置阶段与它们的 `builtin` 键、既有 id）：内核据此认出
-   * 内置阶段并锁名锁位，自己添加的阶段按 id 差量更新。
-   *
-   * 父级可能 rethrow（宿主拒收、桥接断开）：必须在这里 catch，否则 async 事件处理器
-   * 只会产生一个无人接的拒绝 —— 界面上就是「点了保存什么都没发生」。
-   * 失败时草稿原样留着，方便改完再提交。
-   */
+  /** 保存为整份阶段定义：保留既有 id 和 builtin 键，由内核识别内置阶段 */
   const save = async (ev: React.FormEvent): Promise<void> => {
     ev.preventDefault()
     setSubmitError(null)
@@ -791,7 +614,6 @@ export function WorkflowEditor({
     }
   }
 
-  /** 改了哪个字段就撤掉对应的红字：不必等到下一次提交 */
   const clearError = (key: keyof DraftErrors): void =>
     setErrors((prev) => {
       const next = { ...prev }
@@ -802,39 +624,22 @@ export function WorkflowEditor({
   const targetOptions = draft.stages.map((s, i) => ({ i, name: s.name || `阶段${i + 1}` }))
   const index = Math.min(selected, draft.stages.length - 1)
   const stage = draft.stages[index]
-  /** 当前阶段脚本（可能为空）；取出成 const 后，闭包里的 `script` 收窄一直有效 */
   const script = stage.script
-  /** 当前阶段的派单清单：缺字段（老数据）按空数组，后续不再逐处兜底 */
   const handoffs = stage.handoffs ?? []
-  /** 编辑器上的类别（未开始 / 进行中 / 已完成 / 已关闭）与它的配色 */
   const kindMeta = STAGE_KIND_META[stageKindOf(stage)]
-  /** 内置阶段：名称 / 位置 / 类别由系统锁定，其它字段照常可编辑 */
   const builtin = stage.builtin != null
-  /** 用户区块边界：新增、上移、下移、删除都只在这个区间里发生 */
   const range = userStageRange(draft.stages)
-  /** 各下拉框的候选值：取值不在候选里时按空值展示（引用的对象已被删） */
   const targetValues = targetOptions.map((t) => String(t.i))
   const agentIds = agents.map((a) => a.id)
   const commandRuntimeIds = commandRuntimes.map((runtime) => runtime.id)
-  /**
-   * 所选脚本运行时的命令（只读展示）：阶段没有命令字段，脚本跑的就是运行时上的这一条，
-   * 界面得把它写出来，否则「选了运行时」看不出到底会执行什么。
-   */
+  /** 命令来自所选运行时；界面只读展示实际会执行什么 */
   const scriptRuntimeCommand = ((): string => {
     const id = stage.script?.runtimeId ?? ''
     return (commandRuntimes.find((runtime) => runtime.id === id)?.command ?? '').trim()
   })()
   const handoffWorkflowIds = handoffWorkflows.map((w) => w.id)
-  /**
-   * 脚本块的刷新代号（M49）：`ScriptLinesField` 本地保留原文、只认首次 `initial`，
-   * 整套复制配置后要让它重新挂载，否则输入框里还是旧参数。
-   */
+  /** 复制脚本配置后递增刷新代号，强制本地保留原文的输入框重新挂载 */
   const [scriptRevision, setScriptRevision] = useState(0)
-  /**
-   * 可复制的脚本来源（M49）：同一份草稿里其它已有步骤的脚本阶段。
-   *
-   * 只解决「同一套闸门命令在多个阶段各抄一遍」的重复；跨工作流复用留给以后的脚本实体。
-   */
   const copySources = draft.stages
     .map((item, at) => ({ item, at }))
     .filter(
@@ -848,7 +653,6 @@ export function WorkflowEditor({
       name: item.name.trim() === '' ? `阶段${at + 1}` : item.name.trim(),
       script: item.script,
     }))
-  /** 复制脚本配置：步骤 / 目录 / 环境变量 / 超时 / 跑法整套拿过来，连接在不改变时保留（避免引用不存在的运行时）。 */
   const copyScriptFrom = (source: StageScript): void => {
     patchScript(index, {
       ...(commandRuntimeIds.includes(source.runtimeId) ? { runtimeId: source.runtimeId } : {}),
@@ -866,13 +670,9 @@ export function WorkflowEditor({
   }
   const guardChoices = guardChoicesFor(stage)
   const subtaskStageIds = draft.stages.flatMap((s) => (s.id === undefined ? [] : [s.id]))
-  /** 当前展开阶段的序号文案（aria-label 用，与阶段列表一致是 1 基） */
   const n = index + 1
-  /** 当前阶段的进入方式：脚本两种类型（执行 / 闸门）共用一个口径 */
   const entryKind = entryKindOf(stage)
-  /** 该阶段的字段级错误只在它被展开时展示（错误面板与字段同屏才有意义） */
   const stageErrors = errors.stageIndex === index ? errors : null
-  /** 已填的验收条目（丢掉空行）：按 1 基序号展示，与提示词里给判定者的编号同口径 */
   const acceptanceItems = (stage.acceptance ?? [])
     .map((item) => item.trim())
     .filter((item) => item !== '')
@@ -907,7 +707,6 @@ export function WorkflowEditor({
       </div>
 
       <div className="grid gap-4 md:grid-cols-[200px_minmax(0,1fr)]">
-        {/* 左：阶段序列（抓手 + 序号 + 类别圆点 + 名字，点一条换右侧详情；拖动行重排） */}
         <div className="flex min-w-0 flex-col gap-2">
           <span className="text-xs font-medium text-faint-foreground">阶段</span>
           <ul className="flex flex-col gap-1" aria-label="阶段列表">
@@ -958,8 +757,7 @@ export function WorkflowEditor({
                     <span className="truncate">{s.name || `阶段${i + 1}`}</span>
                   </button>
 
-                  {/* 抓手：鼠标按住行任意位置即可拖；键盘用户聚焦抓手按 ↑ / ↓ 挪一格。
-                      内置阶段没有抓手（位置锁定），首尾用户阶段各自只能单向移动。 */}
+                  {/* 抓手支持鼠标拖行与聚焦后按 ↑ / ↓；内置阶段无抓手 */}
                   {movable && (
                     <SortHandle
                       label={`拖动排序：阶段${i + 1}`}
@@ -981,7 +779,6 @@ export function WorkflowEditor({
           </Button>
         </div>
 
-        {/* 右：只展示选中的那个阶段 */}
         <div className="rounded-xl border border-border bg-card p-3">
           <div className="flex items-end gap-3">
             <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-primary/15 text-xs font-medium text-brand">
@@ -1036,7 +833,6 @@ export function WorkflowEditor({
                     })
                     return
                   }
-                  // M40：脚本两种（判定 / 不判定）共用同一套脚本配置
                   if (v === 'script' || v === 'script-gate') {
                     toScript(index, v === 'script-gate')
                     return
@@ -1113,7 +909,6 @@ export function WorkflowEditor({
                       ? '所选运行时没有命令，到「运行时」页补上。'
                       : `命令：${scriptRuntimeCommand}（用运行时上的那条）`}
                 </p>
-                {/* M49：从别的脚本阶段复制一份配置过来——同一套闸门命令不必手抄第三遍 */}
                 {copySources.length > 0 && (
                   <Field label="复制自" className="w-44">
                     <Select
@@ -1133,7 +928,6 @@ export function WorkflowEditor({
                     </Select>
                   </Field>
                 )}
-                {/* M42：步骤列表——同一条连接上的多组 argv，一步一条证据 */}
                 <div className="flex flex-col gap-2 border-t border-border pt-2">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-xs text-muted-foreground">
@@ -1292,8 +1086,7 @@ export function WorkflowEditor({
             )}
           </div>
 
-          {/* M58：最低档位——它与「派不派活」无关，所以放在 hasFlowDetail 分支之外：
-              人肉阶段（none / user）同样要能配（模板给它们标 full） */}
+          {/* 最低档位与是否派活无关，须放在 hasFlowDetail 外让人肉阶段也能配 */}
           {canSetTier(stage) && (
             <Field label="最低档位" className="mt-3 w-56">
               <Select
@@ -1322,7 +1115,6 @@ export function WorkflowEditor({
             </p>
           ) : (
             <>
-              {/* M32：出口表——每个触发条件一条主去向；缺省由内核保存时补齐，界面上写明缺省是什么 */}
               <div className="mt-3 flex flex-col gap-2">
                 <p className="text-xs text-muted-foreground">出口</p>
                 {exitRowsFor(stage).map((guard) => {
@@ -1417,7 +1209,6 @@ export function WorkflowEditor({
             </>
           )}
 
-          {/* 要干什么 / 单轮超时只对智能体有意义；验收归闸门（脚本闸门也展示） */}
           {hasFlowDetail(stage) && (
             <>
               {/* 阶段要干什么：这段文字会作为提示词的固定指令段交给智能体 */}
@@ -1435,7 +1226,6 @@ export function WorkflowEditor({
                 </Field>
               )}
 
-              {/* M34 验收归闸门：执行阶段不给自己判分；M40 起脚本闸门与智能体闸门共用一份证据口径 */}
               {hasAcceptance(stage) && (
                 <>
                   <p className="mt-3 text-xs text-muted-foreground">
@@ -1480,7 +1270,6 @@ export function WorkflowEditor({
                 </>
               )}
 
-              {/* M26：本阶段一次 run 最长跑多久；到点宿主按超时收口（不再被全局常量掐死） */}
               {hasStageTimeout(stage) && (
                 <Field label="单轮超时" className="mt-3 w-40">
                   <Select
@@ -1503,7 +1292,6 @@ export function WorkflowEditor({
                 </Field>
               )}
 
-              {/* M55：进入这个阶段时喊人——人肉排队默认不打扰，打开后走停机卡那套通道 */}
               {canNotifyOnPark(stage) && (
                 <div className="mt-3 flex items-center gap-3">
                   <Switch
@@ -1523,7 +1311,6 @@ export function WorkflowEditor({
             </>
           )}
 
-          {/* 派单：会跑单的阶段都能配（跑完 / 出错），闸门另有通过 / 未通过两行；子任务只属于智能体阶段 */}
           {hasHandoffDetail(stage) && (
             <>
               {isTerminalStage(stage) ? (
@@ -1773,7 +1560,6 @@ export function WorkflowEditor({
 
       {/* 悬空目标属于某个阶段：错误条跟着它所在的面板走，而不是只剩页脚一句 */}
       {stageErrors?.form !== undefined && <FormError message={stageErrors.form} />}
-      {/* 保存被拒：表格级原因贴在提交按钮上方（阶段面板没展示时兜底） */}
       {errors.form !== undefined && stageErrors?.form === undefined && (
         <FormError message={errors.form} />
       )}

@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * 工作流保存（`scopes/commands/workflow.ts`）：出口表深比较、内置阶段原样还原、
- * 脚本配置比较。
- *
- * 深比较决定「要不要落 `stage.updated`」——比漏了会让改动被静默吞掉，比多了会每天抖一条事实，
- * 所以两个方向都要钉：缺一列视为同值、真改了必须不同值。
- */
+/** 深比较漏列会吞改动，多列会反复写事实，两个方向都须覆盖。 */
 import { describe, expect, it } from 'vitest'
 import type { StageInput, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import { sameExits, stageRow, updateWorkflow } from '@workbench/kernel/scopes/commands/workflow'
@@ -109,7 +103,6 @@ describe('updateWorkflow：老阶段行缺列', () => {
             entryMode: 'user',
             builtin: 'blocked',
             exits: { errored: { do: 'await' } },
-            // 老行：M55 之前没有这一列
             notifyOnPark: undefined,
           }),
         ],
@@ -174,13 +167,6 @@ describe('updateWorkflow：老阶段行缺列', () => {
   })
 })
 
-/**
- * `stageRow` 的两条兜底归一：保存前 `validateStageSet` 会挡掉这两种输入（脚本阶段没配脚本、
- * `goto` 下标越界），所以它们在产品路径上不可达。
- *
- * 两条一起钉，才算把「拒绝」与「容忍」都钉住：上游（`validateStageSet`）必须有测试证明它
- * 真的挡住，否则这组用例只证明了归一器容忍畸形输入——校验器哪天被放松，谁都发现不了。
- */
 describe('stageRow：畸形入参归一', () => {
   it('这两种输入本来就过不了校验（产品路径上到不了归一器）', () => {
     expect(validateStageSet([{ name: ' 跑门禁 ', entryMode: 'script' }])).toContain('脚本')

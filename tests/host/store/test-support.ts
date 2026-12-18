@@ -1,9 +1,3 @@
-/**
- * store 测试夹具：内存 SQLite（v2 全量 schema + 账本表）、十四张投影表的样例行、投影快照。
- *
- * 只被 `src/host/store/*.test.ts` import，不参与运行时装配；测试注入确定性 now / newId，
- * 因此断言可以逐列全等，不依赖时钟与随机数。
- */
 import { DatabaseSync } from 'node:sqlite'
 import type {
   Agent,
@@ -80,7 +74,6 @@ export const sample = {
       ...overrides,
     }
   },
-  /** M27：智能体带执行配置（模型 / 思考强度 / 并发 / 权限 / 工作目录 / 环境变量） */
   agent(overrides: Partial<Agent> = {}): Agent {
     return {
       id: 'ag-1',
@@ -102,13 +95,11 @@ export const sample = {
       id: 'wf-1',
       name: '默认流程',
       description: '',
-      // M58：手工任务的默认档位
       defaultTier: 'quick',
       createdAt: SAMPLE_AT,
       ...overrides,
     }
   },
-  /** M10：项目样例行（任务的容器与执行工作目录） */
   project(overrides: Partial<Project> = {}): Project {
     return {
       id: 'pj-1',
@@ -127,7 +118,6 @@ export const sample = {
       name: '待办',
       position: 0,
       entryMode: 'none',
-      // M18：自己添加的阶段 builtin 为 null；内置阶段由内核 / 启动补齐写成固定键
       builtin: null,
       agentId: null,
       exits: {},
@@ -139,11 +129,8 @@ export const sample = {
       instructions: '',
       acceptance: [],
       runTimeoutMs: null,
-      // M55：进入这个阶段时不喊人
       notifyOnPark: false,
-      // M58：最低档位（quick = 所有档都能进）
       minTier: 'quick',
-      // M40：不是脚本阶段
       script: null,
       ...overrides,
     }
@@ -169,9 +156,7 @@ export const sample = {
       handoffFromTaskId: null,
       handoffFromStageId: null,
       handoffFromRunId: null,
-      // M11/M56 闸门预算：按闸门分开的 map
       gateFailsByStage: {},
-      // M58：档位（只升不降）
       tier: 'quick',
       createdAt: SAMPLE_AT,
       updatedAt: SAMPLE_AT,
@@ -221,9 +206,7 @@ export const sample = {
       deadlineAt: null,
       cancelRequested: false,
       deliverables: null,
-      // M40：不是脚本轮
       script: null,
-      // M49：判定证据（投影边界把缺省归一成空数组，夹具跟着投影形状走）
       checks: [],
       ...overrides,
     }

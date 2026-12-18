@@ -1,13 +1,4 @@
-/**
- * 崩溃仿真（计划 M35-A 的第二条腿）：反复强杀写进程，验证「已确认的不丢、重启能自愈」。
- *
- * 用法：`node scripts/sim-crash.mjs [次数] [种子]`（默认 20 次；`tests/sim/crash.test.ts` 只跑 2 次）。
- * 一次迭代 = 起写进程 → 随机时刻 SIGKILL → 重新打开库并核对：
- *   1. 事实 `seq` 连续（没有半截事务留下的空洞）；
- *   2. 写进程最后一次打出的 `seq=N` 仍然存在（已应答的写入不丢）；
- *   3. `projection_meta` 与日志一致（落后就自愈重建）；
- *   4. 不变量全部成立（`tests/sim/invariants.ts`）。
- */
+/** 反复在随机时刻强杀写进程并重开库，核对 seq 连续、已应答写入不丢与投影自愈。 */
 import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'

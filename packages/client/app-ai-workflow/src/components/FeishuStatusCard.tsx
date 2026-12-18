@@ -6,13 +6,11 @@ import { statusToneOf } from '../model/feishu-connections'
 
 export interface FeishuStatusCardProps {
   status: LarkStatusView | null
-  /** 探测失败的原因（只用来判断「未就绪」这一档，文案由面板的错误条播报） */
   error: string | null
   busy: boolean
   onRefresh: () => void
 }
 
-/** 状态卡里的一格：标签在上、值在下，路径与 id 用等宽 */
 function Meta({
   label,
   value,
@@ -37,13 +35,6 @@ function Meta({
   )
 }
 
-/**
- * 飞书接入状态卡：本机 lark-cli 现在连的是谁、能不能用、还差哪一步。
- *
- * 分工：左边状态点 + 一句话结论（可用 / 待登录 / 未就绪 / 撞车），中间三格本机事实，
- * 底部一行「接入链路」——正常态只有订阅提醒，撞车或探测失败时才多出告警行。
- * 结论只写一次：结论行说状态与应用，清单说 CLI 路径、工作区与身份，不重复同一串信息。
- */
 export function FeishuStatusCard({
   status,
   error,

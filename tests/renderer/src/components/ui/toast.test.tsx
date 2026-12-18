@@ -2,12 +2,6 @@ import { act, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { dismissToast, toast, ToastHost } from '@workbench/client-ui-kit/toast'
 
-/**
- * 轻提示：一句成功文案浮一下就走，不占版面、不用人关。
- *
- * 计时用假时钟——真实 2.4 秒会让用例白等；`ToastHost` 的卸载清空由 RTL 的
- * 自动 cleanup 兜住（每个用例渲染自己的宿主，提示不跨用例残留）。
- */
 beforeEach(() => {
   vi.useFakeTimers()
 })

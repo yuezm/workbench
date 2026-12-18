@@ -1,18 +1,3 @@
-/**
- * cron 表达式（纯函数，M6）：解析 / 匹配 / 下一次触发时刻。
- *
- * 支持 5 字段 `分 时 日 月 周`：
- * - `*`、数字、区间 `a-b`、步长（`*` 后接 `/n`）、列表 `a,b,c`；
- * - 日与周同时受限时按 OR（Vixie cron 语义）；周 0/7 都是周日。
- *
- * 时区墙钟：`nextCronTime` 按传入的 IANA 时区求下一次触发；夏令时语义：
- * - 跳过的墙钟时刻（春调缺口）不触发；
- * - 重复的墙钟时刻（秋调重叠）只触发一次——由调用方用 `cronLocalKey` 去重；
- * - 停机错过只补最近一次，由 `kernel/rules` 的 `cronDue` 负责。
- *
- * 不读时钟、不读文件；`after` 与 `timezone` 都由边界传入。
- */
-
 export interface CronParts {
   year: number
   month: number
@@ -27,9 +12,7 @@ export interface CronSpec {
   daysOfMonth: number[]
   months: number[]
   daysOfWeek: number[]
-  /** 日字段是否为 `*`（决定 dom/dow 的 AND/OR） */
   domStar: boolean
-  /** 周字段是否为 `*` */
   dowStar: boolean
 }
 
@@ -60,7 +43,6 @@ function partValue(parts: Intl.DateTimeFormatPart[], type: string): number {
   return Number(map[type])
 }
 
-/** 某一瞬间在指定时区的墙钟时间（年 / 月 / 日 / 时 / 分）。 */
 export function localDateTime(instant: Date, timezone: string): CronParts {
   const parts = formatter(timezone).formatToParts(instant)
   return {
@@ -87,10 +69,6 @@ function offsetMs(instantMs: number, timezone: string): number {
   return Math.round(offset / 60_000) * 60_000
 }
 
-/**
- * 墙钟时间 → 可能的 UTC 瞬间（夏令时重叠时有两个；缺口时没有）。
- * 只返回真正落在该墙钟的瞬间，按时间升序。
- */
 function instantsOfLocal(wall: CronParts, timezone: string): number[] {
   const guess = Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute)
   // 采样多个时刻的偏移：夏令时切换前后偏移不同（秋调同一墙钟有两个合法瞬间）。
@@ -121,7 +99,6 @@ function parseNumber(value: string, min: number, max: number): number | null {
   return parsed < min || parsed > max ? null : parsed
 }
 
-/** 单个字段 → 取值集合；语法非法返回 null。 */
 function parseField(field: string, min: number, max: number): number[] | null {
   const values = new Set<number>()
   for (const rawPart of field.split(',')) {
@@ -164,7 +141,7 @@ function parseField(field: string, min: number, max: number): number[] | null {
   return [...values].sort((left, right) => left - right)
 }
 
-/** 解析 5 字段 cron；语法非法返回 null（`decide` 据此整批拒绝规则）。 */
+/** 语法非法返回 null；decide 据此整批拒绝规则。 */
 export function parseCron(expression: string): CronSpec | null {
   const fields = expression.trim().split(/\s+/)
   if (fields.length !== 5) return null
@@ -190,7 +167,6 @@ export function parseCron(expression: string): CronSpec | null {
   ) {
     return null
   }
-  // 0 与 7 都是周日：归一后去重
   const daysOfWeek = [...new Set(rawDaysOfWeek.map((value) => (value === 7 ? 0 : value)))].sort(
     (left, right) => left - right,
   )
@@ -224,7 +200,6 @@ function weekdayOf(date: CivilDate): number {
   return new Date(Date.UTC(date.year, date.month - 1, date.day)).getUTCDay()
 }
 
-/** 日 / 周字段匹配（月由调用方先判断；dom 与 dow 同时受限时 OR）。 */
 export function cronDateMatches(spec: CronSpec, day: number, weekday: number): boolean {
   const domMatch = spec.daysOfMonth.includes(day)
   const dowMatch = spec.daysOfWeek.includes(weekday)
@@ -234,14 +209,10 @@ export function cronDateMatches(spec: CronSpec, day: number, weekday: number): b
   return domMatch || dowMatch
 }
 
-/**
- * 下一次触发时刻（严格晚于 `after`）；找不到返回 null。
- * 按本地日期逐天、再按允许的时 / 分升序找，墙钟缺口自动跳过。
- */
+/** 返回严格晚于 after 的最早触发时刻；找不到返回 null。 */
 export function nextCronTime(spec: CronSpec, after: string, timezone: string): string | null {
   const afterMs = Date.parse(after)
   if (!Number.isFinite(afterMs)) return null
-  // 起点 = after 之后一分钟的本地墙钟；按本地日期逐天扫描
   const start = localDateTime(new Date(afterMs + 60_000), timezone)
   const startDate: CivilDate = { year: start.year, month: start.month, day: start.day }
 
@@ -264,10 +235,8 @@ export function nextCronTime(spec: CronSpec, after: string, timezone: string): s
   return null
 }
 
-/** 供测试直接构造：某墙钟时间对应的全部 UTC 瞬间（夏令时重叠有两个）。 */
 export function wallClockInstants(wall: CronParts, timezone: string): string[] {
   return instantsOfLocal(wall, timezone).map((instant) => new Date(instant).toISOString())
 }
 
-/** 供测试/校验使用：给定年月是否在范围内（避免导出内部实现）。 */
 export const CRON_MAX_LOOKAHEAD_DAYS = MAX_DAYS

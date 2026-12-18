@@ -1,30 +1,5 @@
 #!/usr/bin/env node
-/**
- * 推送并建 MR 合到主干：`npm run git:mr`
- *
- * 一条命令做完 push → 建 MR → 拿 URL → 通知，**合并留给人审批**。
- * 为什么合成一步：push 与建 MR 是同一个事务（`-o merge_request.create`），
- * 拆开就要处理「推上去了但 MR 没建成」的中间态。
- *
- * 为什么不默认设自动合并：`merge_when_pipeline_succeeds` 在本仓是个陷阱——
- * 仓库没有 `.gitlab-ci.yml`，GitLab 对「没有流水线的 MR」不等待任何东西，
- * 直接把 auto-merge 当立即合并执行，于是「建 MR」变成「绕过审批直接进主干」。
- * 要自动合并必须显式加 `--auto-merge`。
- *
- * 退出码：
- *   0 = 推送完成（MR 已建，URL 已拿到）
- *   1 = 有遗留物 / 没有新提交 / push 失败 / 解析不到 MR URL
- *   2 = 环境问题（不在 git 仓库、远端缺失、目标分支不存在）
- *
- * 目标分支写在本仓 `package.json` 的 `git:mr` 里（每个项目不一样），
- * 也可以在命令行临时覆盖：`npm run git:mr -- --target main`。
- *
- * 认证：push 走 git 自己的通道（SSH key / credential manager），不需要 token；
- * `--merge-now` 与「复用已存在的 MR」才需要 `GITLAB_TOKEN`（api scope）。
- *
- * 通知：默认 POST 本机工作台的 `/api/notify`（`WB_NOTIFY_URL` 可改），
- * 另可设 `WB_LARK_TO=ou_xxx` 额外发一条飞书私聊。两条都失败不影响推送结论。
- */
+/** push 与建 MR 同事务避免半完成，合并留人审批；无 CI 时 auto-merge 会立即合并，须显式开启。 */
 import { spawnSync } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
@@ -161,8 +136,6 @@ for (let i = 0; i < argv.length; i += 1) {
   }
 }
 
-// ---------------------------------------------------------------- 工作区
-
 let state
 try {
   state = inspectWorkspace(process.cwd())
@@ -185,8 +158,6 @@ if (blocking.length > 0) {
   if (sections.length > 0) console.log(`\n${sections.join('\n\n')}`)
   process.exit(1)
 }
-
-// ---------------------------------------------------------------- 分支
 
 const remote = opts.remote ?? 'origin'
 const remotes = git(['remote'])
@@ -212,11 +183,7 @@ if (target === null) {
 }
 if (target === null) die(2, '无法确定目标分支：用 --target 指定，或在仓库根放 .gitlab-mr.json')
 
-// 目标分支必须存在（远端或本地），否则建出来的 MR 指向一个不存在的基线
-//
-// 先同步目标分支的远端引用再算 ahead：分支被合并过、或者别人往目标分支推过之后，
-// 本地那份 `origin/<target>` 已经过期——不 fetch 就会把已经合进主干的旧提交又算一遍，
-// 返工那一轮的 MR 里会出现重复 diff。
+// 先 fetch 更新目标远端引用，避免把已合入主干的旧提交重复算进返工 MR。
 if (!opts.noFetch) {
   const fetched = git(['fetch', '--quiet', remote, target], { cwd: state.root, allowFail: true })
   if (fetched.code !== 0) {
@@ -248,8 +215,7 @@ const commits = git([
   .out.split(/\r?\n/)
   .filter((line) => line.trim() !== '')
 
-// 这个源分支是否已经有一张 open 的 MR：验收没过、改完再来一轮就是这一支——
-// 同一分支再次 push 会更新那张 MR（流水线重跑），不需要也不能再开一张。
+// 同源分支已有 open MR 时再次 push 会更新它，不需要也不能再开一张。
 let existingMergeRequest = null
 if (!sameBranch) existingMergeRequest = await lookupMergeRequest(source, target)
 
@@ -268,8 +234,6 @@ if (!sameBranch && aheadCount <= 0) {
       '（查已有 MR 需要 GITLAB_TOKEN；没有 token 时只能靠 push 输出里的链接判断）',
   )
 }
-
-// ---------------------------------------------------------------- 计划
 
 const clamp = (text, max) => {
   const value = String(text ?? '').trim()
@@ -359,8 +323,6 @@ if (opts.dryRun) {
   process.exit(0)
 }
 
-// ---------------------------------------------------------------- 推送
-
 let result = runPush(pushArgs({ withAutoMerge: opts.autoMerge && !sameBranch }))
 if (
   result.code !== 0 &&
@@ -382,8 +344,6 @@ for (const line of combined.split(/\r?\n/)) {
   if (text !== '')
     console.log(text.startsWith('remote:') ? `  ${text.slice(7).trim()}` : `  ${text}`)
 }
-
-// ---------------------------------------------------------------- MR URL
 
 if (sameBranch) {
   const url = `${parsedRemote.webBase}/-/commits/${source}`
@@ -410,8 +370,6 @@ if (mergeRequestUrl === null) {
 const iid = /\/merge_requests\/(\d+)/.exec(mergeRequestUrl)?.[1] ?? '?'
 const updated = existingMergeRequest !== null && mergeRequestUrl === existingMergeRequest
 
-// ---------------------------------------------------------------- 立即合并
-
 let merged = null
 if (opts.mergeNow) {
   const token = (process.env.GITLAB_TOKEN ?? '').trim()
@@ -437,8 +395,6 @@ await finish({
         : `MR !${iid} 已创建（${source} → ${target}）${opts.autoMerge ? '，流水线通过即自动合并' : ''}：${mergeRequestUrl}`,
   merged,
 })
-
-// ---------------------------------------------------------------- 收尾
 
 async function api(url, token) {
   try {
@@ -516,12 +472,7 @@ async function notify(body) {
   }
 }
 
-/**
- * 飞书私聊：`WB_LARK_TO=ou_xxx` 时额外发一条。
- *
- * 为什么走 lark-cli 而不经工作台的卡片通道：那条通道只投「要人拍板」的卡，
- * 这里发的是「已经做完的事」，不该再让人点一下。
- */
+/** 已完成的通知直发飞书私聊，不走只投待审批卡片的工作台通道。 */
 function notifyLark(text) {
   const to = (process.env.WB_LARK_TO ?? '').trim()
   if (to === '') return

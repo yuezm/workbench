@@ -1,9 +1,4 @@
-/**
- * 确定性伪随机（sim 用）。
- *
- * 不引第三方依赖、不用 `Math.random`：同一个种子必须每次跑出同一条输入序列，
- * 失败用例才能原样复现（`SIM_SEED=24301 pnpm vitest run tests/sim`）。
- */
+/** 不用 Math.random：固定种子必须复现失败序列。 */
 export interface Rng {
   /** [0, 1) 的浮点 */
   float(): number

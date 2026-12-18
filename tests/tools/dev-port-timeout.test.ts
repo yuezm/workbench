@@ -1,11 +1,5 @@
 // @vitest-environment node
-/**
- * dev-port 的超时降级（R9）：连接既不通也不报错（防火墙吞包 / 地址黑洞）时，
- * 探测必须在 1.5 s 后回 false，而不是把 dev 启动吊死。
- *
- * 真网络上造不出稳定的「静默丢弃」环境，所以这里把 `node:net` 换成假 socket，
- * 手动触发 `timeout` 事件——判断逻辑本身（谁先到就收谁）与真实现完全一致。
- */
+/** 用假 socket 模拟连接静默超时，验证探测不会吊死 dev 启动。 */
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 

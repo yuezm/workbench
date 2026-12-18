@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 脚本轮的工作目录（B，`scopes/task-effects.ts#resolveScriptWorktree`）。
- *
- * 脚本读不到上游的「分支 / 工作树」，只能由内核按交付物把工作目录传下来。这里逐条构造
- * 不该采用的声明（别人的 run、没声明 worktree、空白 worktree），再看最终 cwd 落在哪一棵树。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,

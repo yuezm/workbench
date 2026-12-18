@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 账本性能基准（M1 T10）：1 万条事实的 `store.rebuild()` < 1000ms。
- *
- * 事实与增量投影用与 store 单次提交相同的写入路径批量落库（`appendFacts` +
- * `kernel.project` + 投影 writer + 元信息，同一事务），避免 1 万次 dispatch 的
- * 测试夹具开销污染计时；重建后取同一份快照逐表比较，避免只在空库上计时。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
@@ -51,7 +44,6 @@ describe('rebuild 性能基准', () => {
     let row = seeded
     const drafts: FactDraft[] = []
     for (let index = 1; index < FACTS_TARGET; index += 1) {
-      // M27：运行时只剩连接字段，逐条换参数模板与启停（并发上限在智能体上）
       row = {
         ...row,
         argsTemplate: JSON.stringify([`--v${(index % 8) + 1}`]),

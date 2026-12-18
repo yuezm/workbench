@@ -7,10 +7,6 @@ import type { ExecutorContext } from '@workbench/capabilities/types'
 import { createRemoteExecutor } from '@workbench/executor-remote'
 import { remoteManifest } from '@workbench/executor-remote/manifest'
 
-/**
- * `remote` 执行器插件（M7 架构位）：只测「无传输的明确失败」与「有传输时的转发」。
- * 传输用本文件里的假实现（插件测试不得 import 宿主模块），不起端口、不 spawn 进程。
- */
 const turnOf = (over: Partial<Turn> = {}): Turn => ({
   runId: 'run-1',
   leaseId: 'lease-1',

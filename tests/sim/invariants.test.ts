@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 不变量自检：每条断言都必须在「人为破坏」时变红。
- *
- * 随机序列只证明「当前实现没破」；这个文件证明「破了会有人喊」——
- * 做法与 `tests/architecture.test.ts` 的护栏自检同款：先造一个坏库，再断言能点名到规则。
- */
+/** 每条断言都要在人为破坏时变红，证明护栏能抓坏状态。 */
 import { describe, expect, it } from 'vitest'
 import { checkInvariants } from './invariants'
 import { createWorld, runSim } from './world'

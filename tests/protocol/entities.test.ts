@@ -71,14 +71,6 @@ type Equal<A, B> =
   (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
 type Assert<T extends true> = T
 
-/**
- * 实体契约锁（M5：`shared/ai-workflow-api.ts` 已删除，protocol/entities 是唯一真相）。
- * 这里逐项锁定「实体字段与枚举/输入类型的对应关系」，防止字段类型被悄悄放宽。
- *
- * 执行配置归智能体后，模型 / 思考强度 / 访问权限 / 工作目录 / 环境变量都挂在
- * `Agent` 上（运行时只剩连接字段），所以这几个断言的目标从 `Runtime` 换成 `Agent`。
- * 并发上限不是执行配置：派活窗口恒为 1，`Agent` 上没有这个字段。
- */
 const contractChecks: [
   Assert<Equal<Agent['model'], string | null>>,
   Assert<Equal<Agent['reasoningEffort'], string | null>>,
@@ -161,10 +153,7 @@ const contractChecks: [
   true,
 ]
 
-/**
- * IPC 形状锁定：`Run` / `RunEvent` 是 M1 就发给 renderer 的类型，
- * 字段名与可空性必须与旧定义逐字一致（调度列在 `RunRow` 上，不外露）。
- */
+/** 锁定 IPC 字段形状与可空性；调度列只在 RunRow 上外露。 */
 interface ExpectedIpcRun {
   id: string
   taskId: string
@@ -177,12 +166,10 @@ interface ExpectedIpcRun {
   error: string | null
   errorCode: RunErrorCode | null
   exitCode: number | null
-  /** 本轮判定证据（M49）：随 run 落库，事后能看见「这一轮跑了什么、哪一步没过」 */
   checks?: GateCheck[]
   sessionId: string | null
   usage: RunUsage | null
   durationMs: number | null
-  /** 本轮实际权限（M28：闸门阶段由内核抬到 full，所以它不等于智能体上配的 permissionMode） */
   access: Access
   startedAt: string | null
   endedAt: string | null

@@ -1,14 +1,3 @@
-/**
- * 派单 E2E 的种子夹具（纯 Node，不碰 Electron）：
- *
- * 1. 用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里建库；
- * 2. 种两个工作流：源工作流 A（首阶段 `entryMode='none'`，配一条 `manual` 派单到 B）与 B（单阶段）；
- * 3. 在 A 首阶段建一条手工任务（不产 run：none 阶段）；
- * 4. e2e 在真实应用里把源任务 `task.move` 到内置「已完成」（M53：完成 = 进入终态阶段，
- *    归档是另一件事），断言 B 出现一条 `origin='handoff'` 的关联工单。
- *
- * 断言一律读临时 userData 里的库文件（应用运行中亦可，WAL + busy_timeout）。
- */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
@@ -27,11 +16,9 @@ export interface HandoffSeed {
   targetWorkflowId: string
   sourceTaskId: string
   sourceStageId: string
-  /** 源工作流的内置「已完成」：M53 之后「完成」只能靠进入终态阶段表达（`task.move`） */
   sourceDoneStageId: string
   targetStageId: string
   sourceTitle: string
-  /** 源任务所在话题（M50：派单缺省落回这条话题） */
   sourceThreadId: string | null
 }
 
@@ -64,7 +51,6 @@ export async function seedHandoffBase(
       '目标工作流',
     ).workflow
     const targetView = store.query('workflows.all').find((row) => row.id === targetWorkflow.id)
-    // M18：内置四阶段由系统补齐，这里取用户阶段（`builtin == null`）
     const targetStage = targetView?.stages.find((stage) => stage.builtin == null)
     if (targetStage === undefined) throw new Error('交接种子缺少目标阶段')
 
@@ -78,10 +64,8 @@ export async function seedHandoffBase(
           {
             name: '完成',
             entryMode: 'none',
-            // M29 起派单按触发条件配置（M7 的 handoffWorkflowId / handoffStageId 已废弃）。
             // `task.move` 走 `manual` 触发，`forwardOnly` 缺省 true 即可（内置「已完成」在
             // 自己添加的阶段之后，落到那里算向前）。
-            // M50：话题策略缺省 inherit（落回源任务话题），用例可显式要 new。
             handoffs: [
               {
                 on: 'manual',
@@ -108,7 +92,6 @@ export async function seedHandoffBase(
     const sourceDoneStage = sourceView?.stages.find((stage) => stage.builtin === 'done')
     if (sourceDoneStage === undefined) throw new Error('交接种子缺少内置「已完成」阶段')
 
-    // M10：任务必须挂在项目下（交接产物沿用来源任务的项目）。
     const projectFacts = store.dispatch({
       type: 'project.create',
       commandId: 'e2e-handoff-project',
@@ -157,9 +140,7 @@ export interface HandoffState {
   title: string | null
   threadId: string | null
   threadSource: string | null
-  /** 派单卡所在话题里的任务数（M50：inherit 时话题里应有 2 张卡） */
   threadTaskCount: number
-  /** 源任务当前阶段（M53：完成与否看阶段类别，不再有 `status` 列） */
   sourceStageId: string | null
   /** 源任务是否被归档（归档只是收纳，与完成无关） */
   sourceArchived: boolean

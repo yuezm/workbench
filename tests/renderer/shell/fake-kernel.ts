@@ -10,13 +10,6 @@ import {
   type KernelTransport,
 } from '@workbench/client-kernel-store'
 
-/**
- * renderer 组件测试的内核替身（M5）：
- *
- * - 内存视图表 + 单订阅；`setView` 后按事实批次失效，组件经 `useKernelView` 重取；
- * - `dispatch` 默认零事实成功，可注入按命令返回的事实/实体；
- * - 每个用例结束调用 `stopFakeKernel()`（或 beforeEach 重新装）。
- */
 export interface FakeKernel {
   store: KernelStore
   /** 更新一个视图值并广播一次「未知事实」批次（全量失效，测试里最省心） */

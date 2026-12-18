@@ -195,7 +195,6 @@ const view = (seed: Seed = {}): View => ({
     [
       stage(),
       stage({ id: 'st-2', position: 1, name: '完成', entryMode: 'none' }),
-      // 内置终态（M53）：任务进到这里才算结束，归档不表达完成
       stage({ id: 'st-done', position: 2, name: '已完成', entryMode: 'none', builtin: 'done' }),
     ].map((row) => [row.id, row]),
   ),
@@ -404,7 +403,6 @@ describe('kernel/rules 建任务', () => {
     expect(run.eventIds).toEqual(['event-1'])
   })
 
-  // M50：话题统一后一条话题里会有别的工作流的卡——复用必须挑回本流程的主任务
   it('同一话题里有派单卡（别的流程）→ 仍复用本流程的主任务', () => {
     const main = task({
       id: 'task-9',
@@ -492,7 +490,6 @@ describe('kernel/rules 建任务', () => {
     )
     expect(alwaysNew.filter((fact) => fact.type === 'task.created')).toHaveLength(1)
 
-    // M53：归档只是收纳——任务还在阶段里，照常复用（不新建）
     const archived = task({
       id: 'task-8',
       archivedAt: 'archived-at',

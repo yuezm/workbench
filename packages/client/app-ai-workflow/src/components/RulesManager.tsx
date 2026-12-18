@@ -16,7 +16,6 @@ import { RulePreviewPanel } from './RulePreviewPanel'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 空态：引用稳定，未就绪时不每次渲染都新建数组 */
 const EMPTY_RULES: AutomationRule[] = []
 
 /** 规则 id 由 renderer 生成（内核只校验唯一）；无 WebCrypto 时退化为时间戳 + 计数。 */
@@ -28,7 +27,6 @@ function newRuleId(): string {
   return `rule-${Date.now()}-${fallbackRuleId}`
 }
 
-/** 空白新建：名称/条件/目标都由用户在弹窗里填 */
 function blankRule(): AutomationRule {
   return {
     id: newRuleId(),
@@ -39,10 +37,6 @@ function blankRule(): AutomationRule {
   }
 }
 
-/**
- * 两个开箱模板：只预填 name / when / prompt，目标工作流留给用户在弹窗里选
- * （工作流必需但本机配置不同，模板不替用户做主）。
- */
 const TEMPLATES: Record<'issue' | 'daily', () => AutomationRule> = {
   issue: () => ({
     id: newRuleId(),
@@ -80,31 +74,22 @@ function RuleIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-/** 条件摘要：不解释 cron 语义（解析只在内核），只原样展示表达式 */
+/** cron 解析在内核：这里只原样展示表达式，不解释语义 */
 function conditionLabel(rule: AutomationRule): string {
   return 'cron' in rule.when
     ? `定时 · ${rule.when.cron}`
     : `事件 · ${rule.when.source} · ${rule.when.types.join(', ')}`
 }
 
-/**
- * 设置区「规则」页：读 `rules.all`，写一律 `rules.replace` 整批替换。
- *
- * 列表 / 新建 / 编辑 / 删除 / 启停 / 立即运行；保存与启停都基于当前视图做全量
- * 替换（不乐观更新），事实到达后由失效表自动重取。写操作串行：进行中禁用行内
- * 动作，避免两次整批替换互相覆盖。
- */
 /** 空值引用稳定：避免每次渲染都换一个新的 `[]` 触发重订阅 */
 const EMPTY_NEXT_FIRES: RuleNextFire[] = []
 
-/** 下次触发展示：本地时间 `MM-DD HH:mm`（时区由浏览器给，口径见 client-ui-kit/time） */
 const formatNextAt = (iso: string): string => formatLocalShort(iso)
 
 export function RulesManager(): ReactElement {
   const rulesState = useKernelViewState('rules.all')
   const authorityState = useKernelViewState('authority.current')
   const workflows = useKernelView('workflows.all') ?? []
-  /** 项目的候选只用于规则任务的落点（M10）：项目存在与否由内核在触发时再校验 */
   const projects = useKernelView('projects.all') ?? []
   const rules = rulesState.data?.rules ?? EMPTY_RULES
   const version = rulesState.data?.version ?? 0
@@ -113,11 +98,8 @@ export function RulesManager(): ReactElement {
   const [isNew, setIsNew] = useState(false)
   /** 整批替换进行中：禁行内动作，防止用旧视图覆盖别人的改动 */
   const [busy, setBusy] = useState(false)
-  /** 正在立即运行的规则 id（行内按钮文案） */
   const [runningId, setRunningId] = useState<string | null>(null)
-  /** M36：预演面板开合（只读，不参与整批写入） */
   const [previewOpen, setPreviewOpen] = useState(false)
-  /** 定时规则的「下次触发」：窗口时刻取一次，避免每次渲染换参数重订阅 */
   const [nowForNext] = useState(() => new Date().toISOString())
   const nextFires = useKernelView('rules.next', { now: nowForNext }) ?? EMPTY_NEXT_FIRES
 
@@ -134,7 +116,6 @@ export function RulesManager(): ReactElement {
     return stage === undefined ? workflow.name : `${workflow.name} / ${stage.name}`
   }
 
-  /** M36：定时规则的下次触发（本地时间）；事件规则 / 停用 / 非法 cron 给 null。 */
   const nextFireLabel = (rule: AutomationRule): string | null => {
     const next = nextFires.find((item) => item.ruleId === rule.id)?.nextAt ?? null
     return next === null ? null : formatNextAt(next)
@@ -144,13 +125,7 @@ export function RulesManager(): ReactElement {
     await getKernelStore().dispatch({ type: 'rules.replace', commandId: '', rules: next })
   }
 
-  /**
-   * 准入配置保存（A1）：与规则同一条命令、同一条版本线。
-   *
-   * \
-ull\ 是「清除」而不是「没改」——省略规则里的 \uthority\ 才会保留现值，
-   * 所以这里必须显式带上，界面上的「兼容」才对得上内核行为。
-   */
+  /** 保存准入配置必须显式带 authority：省略会保留现值，无法切回兼容 */
   const saveAuthority = async (authority: Authority | null): Promise<void> => {
     setBusy(true)
     setActionError(null)
@@ -169,7 +144,6 @@ ull\ 是「清除」而不是「没改」——省略规则里的 \uthority\ �
     }
   }
 
-  /** 整批替换：成功后等 `rules.replaced` 失效重取，不在这里改本地列表 */
   const write = (next: AutomationRule[]): void => {
     setBusy(true)
     setActionError(null)
@@ -212,7 +186,6 @@ ull\ 是「清除」而不是「没改」——省略规则里的 \uthority\ �
     setEditing(rule)
   }
 
-  /** 保存：新建追加、编辑按 id 原位替换，整批发一次 rules.replace */
   const save = async (rule: AutomationRule): Promise<void> => {
     const exists = rules.some((item) => item.id === rule.id)
     const next = exists

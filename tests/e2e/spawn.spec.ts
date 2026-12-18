@@ -1,13 +1,3 @@
-/**
- * M8 任务派生 E2E：真实应用里人工挂子任务 → 子任务完成 → 父任务 rollup 通知。
- *
- * 种子（`helpers/seed-spawn.ts`）建 two-stage 工作流与父任务；之后经桥：
- * 1. `task.create` 带 `parentTaskId` → 子任务继承父线程、`parent_task_id` 指向父；
- * 2. `query('tasks.byParent')` 能取到该子任务；
- * 3. `task.move` 子任务到内置「已完成」（M53）→ 父任务收到 rollup 通知（`none` 阶段降级为任务评论）。
- *
- * 断言一律读临时 userData 里的库文件，不依赖真 CLI、不动真实 %APPDATA%。
- */
 import { expect, test, type Page } from '@playwright/test'
 import path from 'node:path'
 import type { WorkbenchApi } from '@workbench/contract-api'

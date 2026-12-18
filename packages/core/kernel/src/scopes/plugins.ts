@@ -1,12 +1,4 @@
-/**
- * 插件设置（M7，纯函数）：整批校验与单条 patch 合并。
- *
- * 口径：
- * - 设置快照整批替换（`plugins.replace`，版本 +1），任一条非法整批拒绝、旧版继续生效；
- * - `plugin.set` 是宿主命令路由的编排入口：宿主按「磁盘 manifest 的缺省值 + 当前快照」
- *   算出 seed，再用 `mergePluginSetting` 合并 patch，最后走整批替换；
- * - 内核不认识插件目录：这里只校验形状与「授权 ⊆ 能力全集」，不判断插件是否存在。
- */
+/** 内核只校验形状与授权⊆能力全集，不判断插件是否存在；单条 patch 合并由宿主编排。 */
 import type { Capability } from '@workbench/protocol/manifest'
 import { CAPABILITIES } from '@workbench/protocol/manifest'
 import { PLUGIN_ID_PATTERN } from '@workbench/protocol/plugin-host'
@@ -19,7 +11,6 @@ import {
 } from '@workbench/protocol/plugins'
 import type { Iso } from '../core/types'
 
-/** 单条设置的缺省值来源（宿主按 manifest 与内置/用户目录算出）。 */
 export interface PluginSettingSeed {
   id: string
   kind: PluginSetting['kind']
@@ -31,10 +22,7 @@ export interface PluginSettingSeed {
 const isCapability = (value: unknown): value is Capability =>
   typeof value === 'string' && (CAPABILITIES as readonly string[]).includes(value)
 
-/**
- * 整批校验：任一条非法返回首条错误文案（调用方整批 reject）。
- * 形状上限由 `protocol/validate` 先挡一层；这里补「语义」：id 唯一、能力可识别、config 值合法。
- */
+/** 任一条非法返回首条错误文案；id 唯一、能力可识别与 config 合法性由这里补足。 */
 export function validatePluginSettings(
   settings: readonly PluginSetting[],
 ): { settings: PluginSetting[] } | { error: string } {
@@ -103,7 +91,6 @@ function validateConfig(
   return null
 }
 
-/** 设置快照行（`plugins.replaced` 的 payload）；版本由当前快照 +1。 */
 export function replacedPluginSettings(
   settings: readonly PluginSetting[],
   version: number,

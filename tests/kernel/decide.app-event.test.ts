@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `app.event`（M5）：app 插件事件只入账、不派活。
- *
- * 断言：`event.received` 的形状与回执派生事件一致（`source='app'`、`hops=1`、
- * `originRunId=null`），摘要按码点截断 200 字，缺省字段落 null；命令本身不读投影。
- */
 import { describe, expect, it } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'

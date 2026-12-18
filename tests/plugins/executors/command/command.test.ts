@@ -200,7 +200,6 @@ describe('command manifest 与插件装配', () => {
 
   it('插件实现 probe + run（不给 detect）：没有 probe 就建不出脚本阶段的连接', () => {
     expect(commandPlugin.run).toBeTypeOf('function')
-    // M40 缺口：`runtime.create` 要求探测通过，command 没有 detect 也没有别的建行路径，
     // 少了 probe 等于「执行脚本」这个阶段类型永远配不上运行时
     expect(commandPlugin.probe).toBeTypeOf('function')
     expect(commandPlugin.detect).toBeUndefined()
@@ -245,7 +244,6 @@ describe('executeCommandRun 成功路径', () => {
     })
     expect(receipt.error).toBeUndefined()
     expect(receipt.errorCode).toBeUndefined()
-    // M42：`now()` 多调一次（每步开跑前算剩余预算），步长 4 时耗时口径随之为 8
     expect(receipt.durationMs).toBe(8)
     expect(events).toEqual([{ seq: 1, type: 'text', text: 'done' }])
     expect(processCalls).toEqual([4242])

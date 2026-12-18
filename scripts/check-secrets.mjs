@@ -1,8 +1,5 @@
 #!/usr/bin/env node
 // check-secrets.mjs — diff 范围内的密钥扫描（红线：报告规则与位置，绝不打印密文值）。
-// 用法: node scripts/check-secrets.mjs [--base <ref>]   (默认 base: origin/HEAD → 常见分支探测)
-// 退出码: 0 干净 / 1 命中疑似密钥 / 2 无法运行
-// 说明: 本地轻量替代 gitleaks（未安装）；CI 具备后可替换为 gitleaks detect --redact。
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { BASE_MISSING_HINT, resolveBase } from './base-ref.mjs'
@@ -34,7 +31,6 @@ if (!mergeBase) bail('no merge base against ' + argBase + '（' + BASE_MISSING_H
 const tracked = git(['diff', '--unified=0', mergeBase, '--'])
 if (tracked === null) bail('could not diff against ' + mergeBase)
 
-// 收集「新增行」：{file, line, text}
 const added = []
 const pathOf = (s) => s.replace(/^[ab]\//, '')
 let file = ''
@@ -76,7 +72,6 @@ for (const f of untracked.split('\n').filter(Boolean)) {
     .forEach((text, i) => added.push({ file: f.replace(/\\/g, '/'), line: i + 1, text }))
 }
 
-// 不扫的路径/二进制
 const SKIP =
   /(^|\/)(node_modules|out|dist|release|coverage)\/|\.(png|jpe?g|gif|webp|ico|pdf|lock)$|(^|\/)pnpm-lock\.yaml$|^scripts\/|\.md$|\.test\.|\.spec\./i
 const isPlaceholder = (v) =>

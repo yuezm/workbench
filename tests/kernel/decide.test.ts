@@ -39,26 +39,21 @@ const CREATED = '2026-01-01T00:00:00.000Z'
 const LATER = '2026-01-02T00:00:00.000Z'
 const NOW = '2026-11-04T12:00:00.000Z'
 const ACTOR = { kind: 'owner', via: 'ui' } as const
-/** 阶段任务提示词末尾固定追加的回执块说明（M4 D4）。 */
 const HINT = receiptBlockHint(
   taskReceiptKeys({ judge: null, acceptance: [] }, { threadId: null }),
   2,
 )
-/** 建任务会开隐式线程：回执比普通阶段多一个 notes 出口（M24 裁剪） */
 const THREAD_HINT = receiptBlockHint(
   taskReceiptKeys({ judge: null, acceptance: [] }, { threadId: 'th-1' }),
   2,
 )
-/** 阶段容器里的打断规则小节（M19）：级别 3，挂在「## 阶段」/「## 执行约定」下面。 */
 const INTERRUPT = interruptRuleText(3)
-/** 阶段容器里的本轮正文小节（M27）：级别 3；挂线程的阶段才有。 */
 const CONTRACT = outputContractText(3)
 
 const workflow = (over: Partial<Workflow> = {}): Workflow => ({
   id: 'wf-1',
   name: '研发',
   description: '',
-  // M58：手工任务的默认档位（投影行恒有该字段）
   defaultTier: 'quick',
   createdAt: CREATED,
   ...over,
@@ -70,7 +65,6 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   name: '待办',
   position: 0,
   entryMode: 'none',
-  // M18：内置键（null = 自己添加的阶段）；投影行恒有该字段
   builtin: null,
   agentId: null,
   exits: {},
@@ -83,14 +77,11 @@ const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   acceptance: [],
   runTimeoutMs: null,
   notifyOnPark: false,
-  // M58：最低档位（投影行恒有该字段；quick = 所有档都能进）
   minTier: 'quick',
-  // M40：不是脚本阶段（投影行恒有该字段）
   script: null,
   ...over,
 })
 
-/** M18：内置阶段行（四件套之一）。 */
 const builtinStage = (
   key: BuiltinStageKey,
   position: number,
@@ -104,7 +95,6 @@ const builtinStage = (
     ...over,
   })
 
-/** M18：无用户阶段的四件套（待办 0 / 已阻塞 1 / 已完成 2 / 已取消 3）。 */
 const builtinStages = (): WorkflowStage[] => [
   builtinStage('todo', 0),
   builtinStage('blocked', 1),
@@ -112,7 +102,6 @@ const builtinStages = (): WorkflowStage[] => [
   builtinStage('cancelled', 3),
 ]
 
-/** M10：项目行（任务的容器与执行工作目录；默认项目 pj-1 供 task.create 使用）。 */
 const project = (over: Partial<Project> = {}): Project => ({
   id: 'pj-1',
   name: '工作台',
@@ -284,12 +273,10 @@ interface Seed {
   stages?: WorkflowStage[]
   agents?: Agent[]
   runtimes?: Runtime[]
-  /** M10：默认含 pj-1，task.create 必须带一个存在的项目 */
   projects?: Project[]
   tasks?: Task[]
   runs?: RunRow[]
   cards?: Card[]
-  /** M6.5：线程收尾判定要读线程行（任务全部结束时归档话题） */
   threads?: ThreadRow[]
   /** 对话（删智能体时按 agentId 查引用） */
   conversations?: Conversation[]
@@ -715,7 +702,6 @@ describe('kernel/decide 智能体', () => {
         }),
       ],
     })
-    // M59：并发上限不是执行配置，整行里不含该键；带它的 patch 也不改写任何字段
     const createdAgent = (decision.facts[0]?.payload as { agent: Agent }).agent
     expect(createdAgent).not.toHaveProperty('maxConcurrent')
     expect(Object.keys(createdAgent)).not.toContain('maxConcurrent')
@@ -1034,7 +1020,6 @@ describe('kernel/decide 工作流', () => {
             exits: { errored: { do: 'goto', stageId: 'stage-new-1' } },
           }),
         }),
-        // M18：缺的另外三个内置阶段按默认值补齐，位置紧随用户阶段之后
         at('stage.created', {
           stage: stage({
             id: 'stage-new-4',
@@ -1066,7 +1051,6 @@ describe('kernel/decide 工作流', () => {
     })
   })
 
-  // M34 移除：`retry` 出口动作已删（原「原地重跑的出口按下标落成 id」用例删除）。
   // 出口只剩 goto / await / close——「再来一轮」只能由人触发（拖回阶段 / 重新执行）。
   it('workflow.create：出口只落 goto / await / close（M34 移除 retry）', () => {
     const decision = decide(
@@ -1097,7 +1081,6 @@ describe('kernel/decide 工作流', () => {
     expect(created?.exits).toEqual({ errored: { do: 'await' } })
   })
 
-  // M34：验收只属于闸门阶段，小标是 1 基序号；执行阶段配了就整份拒收
   it('workflow.create：非闸门阶段配验收 → reject（文案可读）；闸门阶段配验收 → 通过', () => {
     const run = (stages: unknown): ReturnType<typeof decide> =>
       decide(
@@ -1137,7 +1120,6 @@ describe('kernel/decide 工作流', () => {
     expect(gate?.acceptance).toEqual(['pnpm check 退出码 0', '覆盖每条验收标准'])
   })
 
-  // M34：判定者不能同时是被验阶段的执行者（被验阶段 = 向前最近的执行阶段）
   it('workflow.create：判定者与被验阶段同一智能体 → reject', () => {
     const decision = decide(
       view({ agents: [agent()] }),
@@ -1412,7 +1394,6 @@ describe('kernel/decide 工作流', () => {
             exits: { errored: { do: 'goto', stageId: 'stage-new-1' } },
           }),
         }),
-        // M18：内置阶段按规范顺序补齐（待办在前、已阻塞 / 已完成 / 已取消在后）
         at('stage.created', {
           stage: stage({
             id: 'stage-new-2',
@@ -1495,7 +1476,6 @@ describe('kernel/decide 工作流', () => {
         at('workflow.updated', { workflow: workflow() }),
         at('stage.deleted', { stage: stage({ id: 'st-1', position: 0 }) }),
         at('stage.deleted', { stage: stage({ id: 'st-2', position: 1 }) }),
-        // M18：内置「待办」由系统补建，排在最前
         at('stage.created', {
           stage: stage({ id: 'stage-new-3', name: '待办', builtin: 'todo', position: 0 }),
         }),
@@ -1642,7 +1622,6 @@ describe('kernel/decide 工作流', () => {
   it('workflow.update：非法输入与守卫（名称/阶段/存在性/活跃 run/智能体/阶段 id）', () => {
     const seed: Seed = {
       workflows: [workflow()],
-      // M18：用非内置名，避免内置阶段认领先一步拦掉 id 校验
       stages: [stage({ id: 'st-1', name: '开发' })],
       agents: [agent()],
       tasks: [task({ id: 't-1' })],
@@ -2163,7 +2142,6 @@ describe('kernel/decide 任务', () => {
       NOW,
       env(),
     )
-    // M22 人工跳转留痕在前（已取消不是「st-1」的自然去向），随后才是完成事实与线程归档
     expect(decision.facts.map((fact) => fact.type)).toEqual([
       'task.moved',
       'task.comment_added',
@@ -2315,14 +2293,12 @@ describe('kernel/decide 进入效果（run.queued）', () => {
       conversationId: null,
       stageId: 'st-1',
       agentId: 'ag-1',
-      // M40：智能体轮没有脚本快照
       script: null,
       runtimeId: 'rt-1',
       ruleId: null,
       rulesVersion: 0,
       executorKey: 'dsh',
       threadId: 'thread-new-1',
-      // M10：任务挂在项目 pj-1 下，工作目录取项目文件夹（优先于智能体 workdir）
       cwd: 'D:/work',
       access: 'edit',
       skill: null,
@@ -2647,7 +2623,6 @@ describe('kernel/decide 进入效果（run.queued）', () => {
     )
 
     expect(first.facts.map((fact) => fact.type)).toEqual(['task.moved', 'run.queued'])
-    // M22：回退到更前阶段是人工跳转（自然去向是「已完成」），留一条评论
     expect(back.facts.map((fact) => fact.type)).toEqual(['task.moved', 'task.comment_added'])
     expect(again.facts.map((fact) => fact.type)).toEqual(['task.moved', 'run.queued'])
   })

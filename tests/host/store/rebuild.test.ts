@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 账本专项：重建等价、强杀重启、白名单外表保留、why 时间线（M1 T9）。
- *
- * 用真实内核（decide / project / viewSpec）跑真实 store：增量投影与 `rebuild()` 是两条
- * 独立写入路径，这里断言同一份事实序列 fold 两次得到逐表相同的投影。
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -95,10 +89,6 @@ function findTask(store: Store, workflowId: string, title: string): Task {
   )
 }
 
-/**
- * M10：任务必须挂在项目下。每个用例先建一个项目（文件夹路径只作数据，不真建目录），
- * 返回项目 id 供 task.create 使用。
- */
 function seedProject(store: Store): string {
   store.dispatch({
     type: 'project.create',
@@ -147,7 +137,6 @@ describe('重建等价：≥200 条混合命令', () => {
     })
     send({ type: 'runtime.remove', id: findRuntime(store, '临时运行时').id })
 
-    // 智能体：三个常驻 + 一个创建后删除；改名与执行配置都走 agent.update（M27）
     for (let index = 0; index < 3; index += 1) {
       send({ type: 'agent.create', input: { name: `智能体 ${index}`, runtimeId: runtime.id } })
     }
@@ -279,7 +268,6 @@ describe('重建等价：≥200 条混合命令', () => {
     expect(incremental.runtimes).toHaveLength(1)
     expect(incremental.agents).toHaveLength(3)
     expect(incremental.workflows).toHaveLength(1)
-    // M18：只剩主流程，7 个阶段 = 待办（按名认领成内置）+ 实现 / 验收 / 复盘（自己添加的）
     // + 已阻塞 / 已完成 / 已取消（workflow.update 按既有行还原的内置阶段）
     expect(incremental.workflow_stages).toHaveLength(7)
     expect(tasksBefore.map((item) => item.title)).toEqual(['主任务 0', '主任务 1', '主任务 3'])
@@ -321,7 +309,6 @@ describe('重建等价：删除带 run 的任务 / 工作流（D13 run.removed�
       input: { name: '流程', stages: [agentStage] },
     })
     const workflow = findWorkflow(store, '流程')
-    // M18：新任务默认落内置「待办」（不会派活），要起 run 必须显式落到 agent 阶段
     store.dispatch({
       type: 'task.create',
       commandId: 'rt-1',
@@ -598,7 +585,6 @@ describe('重建边界：运行/聊天四表、规则两表与线程表纳入白
     db.prepare(
       'INSERT INTO messages (id, conversation_id, role, content, created_at) VALUES (?, ?, ?, ?, ?)',
     ).run('ms-1', 'cv-1', 'user', '你好', AT)
-    // M6：规则两表同样只有事实能写；直接落库的残留行重建后清空
     db.prepare(
       "INSERT INTO rule_sets (id, version, replaced_at, rules_json) VALUES ('current', 1, ?, '[]')",
     ).run(AT)
@@ -606,7 +592,6 @@ describe('重建边界：运行/聊天四表、规则两表与线程表纳入白
       `INSERT INTO rule_fires (id, rule_id, version, scheduled_for, fired_at, task_id)
        VALUES ('fire-1', 'rule-1', 1, ?, ?, NULL)`,
     ).run(AT, AT)
-    // M6.5：线程行同样只能由 `thread.*` 事实写；直接落库的残留行重建后清空
     // （任务命令会通过真实内核产隐式线程事实，所以只有凭空造的 th-stray 应当消失）
     db.prepare(
       `INSERT INTO threads (id, source, title, status, last_activity_at, created_at)
@@ -646,7 +631,6 @@ describe('why 时间线：kernel/timeline', () => {
         ],
       },
     })
-    // 收尾阶段按名字认领成内置「已完成」：落进去 = 完成（M53，与归档无关）
     store.ensureBuiltinStages()
     const workflow = findWorkflow(store, '流程')
     const doneStage = workflow.stages.find((stage) => stage.builtin === 'done')
@@ -725,7 +709,6 @@ describe('M29 派单：老事实重建后按 M7 两列归一（迁移保证）',
       agentId: null,
       exits: {},
       judge: null,
-      // M7 形状：只有两列，没有 handoffs
       handoffWorkflowId: 'wf-target',
       handoffStageId: 'st-target',
     }

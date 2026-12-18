@@ -1,12 +1,5 @@
 // @vitest-environment node
-/**
- * 装配接缝：`startWorkbenchServer` 交给 HTTP 层的那几个回调。
- *
- * 为什么单独一个文件：真实 HTTP 那条路能覆盖到 `publish` / `listDirs` / `info`，
- * 而 `notify` 的入参是**已归一化**的形状（`body` 由 `POST /api/notify` 的 handler 补齐），
- * 从真实请求那侧看不到「宿主该拿什么给事件流」。这里把 `startWebServer` 换成一个只收下
- * deps 的桩，拿到同一份回调后按契约直接调用，断言它落到事件流与日志上。
- */
+/** 注入桩才能看到 startWebServer 收到的已归一化 notify 入参，真实 HTTP 路径覆盖不到。 */
 import { describe, expect, it, vi } from 'vitest'
 import type { ApiDeps, WebServer } from '@workbench/api-http/http'
 import type { LarkAdmin } from '@workbench/host/lark-admin'

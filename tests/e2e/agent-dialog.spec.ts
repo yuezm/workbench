@@ -1,17 +1,4 @@
-/**
- * 设置 → 智能体编辑弹窗的尺寸回归（BUG：提示词太长时页面高度异常、保存按钮点不到）。
- *
- * 缺陷现场：`Textarea` 基座带 `field-sizing-content`，弹窗高度跟着提示词长度走；
- * `DialogContent` 是 `fixed` + `translate` 居中且没有高度上限，几千字的提示词会把它撑到
- * 比视口还高，上下两端被裁到屏幕外（body 又被 Radix 锁住滚动），于是「编辑」等于打不开。
- *
- * 第二个缺陷现场：字段区是自带 `overflow-y-auto` 的内层滚动容器，原来左右内边距是
- * 0 / 4px，而 `Input` 的焦点环是向外画 3px 的 box-shadow —— 左边缘那 3px 被裁平，
- * 聚焦时只看到半个环。
- *
- * 断言四件事：弹窗整体落在视口内、焦点环有 ≥3px 的余量、提示词框自己出滚动条、
- * 改名保存能走通。这些在修复前都过不了。
- */
+/** 回归：长提示词不得把弹窗撑出视口，字段滚动容器需给焦点环留空间。 */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'

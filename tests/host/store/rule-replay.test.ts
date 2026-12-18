@@ -1,12 +1,4 @@
 // @vitest-environment node
-/**
- * 停用规则跳过 → 补跑 的真实链路（M42）：真内核 + 真 SQLite + 真投影。
- *
- * 覆盖三件事：
- * 1. 停用期间命中的事件落进 `event_skips`（`replayed_at = NULL`），不建任务；
- * 2. 恢复后 `rule.replay` 补建任务并把该行标成已补跑；
- * 3. 重复补跑零事实；重建投影与增量逐表全等。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { AutomationRule } from '@workbench/protocol/rules'

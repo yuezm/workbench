@@ -1,14 +1,5 @@
 // @vitest-environment node
-/**
- * 命令层的公共读取（`scopes/commands/common.ts`）的两条边缘臂。
- *
- * 两条都只在「视图里同时有别的工作流 / 别的对话」时才走到：
- *
- * 1. `tasksOf` 按 `workflowId` 过滤——别的工作流的任务不能被当成自己的（否则删一条工作流会连带
- *    别人的任务与 run）；
- * 2. `chatMessageFacts` 查不到对话（对话已删、run 还在跑）时不补消息，也不写 `conversation.updated`
- *    ——脏投影下宁可少一条消息，也不能把事实挂到不存在的对话上。
- */
+/** 任务须按工作流过滤，且查不到对话不得补消息或写不存在对话的更新事实。 */
 import { describe, expect, it } from 'vitest'
 import type { RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'

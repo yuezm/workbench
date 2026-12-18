@@ -69,7 +69,6 @@ function claimRun(): { runtime: Runtime; runId: string; taskId: string } {
   const agentFacts = world.store.dispatch({
     type: 'agent.create',
     commandId: nextCommandId(),
-    // M27：并发窗口在智能体上（保留原来的 1）
     input: { name: 'coder', runtimeId, systemPrompt: 'sys' },
   }).facts
   const agentId = (
@@ -86,14 +85,12 @@ function claimRun(): { runtime: Runtime; runId: string; taskId: string } {
       workflow: { id: string }
     }
   ).workflow.id
-  // M18：新任务默认落内置「待办」（不派活）；要起 run 必须显式落到自己添加的阶段
   const stageId = (
     workflowFacts
       .filter((fact) => fact.type === 'stage.created')
       .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
       .find((stage) => (stage.builtin ?? null) === null) as WorkflowStage
   ).id
-  // M10：任务必须挂在项目下（项目文件夹就是本轮工作目录）。
   // 同一个库里可能 seed 多次：名称与路径都要唯一（内核按项目集判重）。
   const projectLabel = nextCommandId()
   const projectFacts = world.store.dispatch({
@@ -140,10 +137,6 @@ const markWaiting = (runId: string): void => {
     .run(runId)
 }
 
-/**
- * 模拟装配根的读路径：`waiting` run + 「是否有 open 卡」（按 `run_id` join `cards`）。
- * M4 D13 的兜底放在 reconcile，过滤条件由调用方读路径给出（宿主不查库）。
- */
 const waitingStates =
   (runIds: readonly string[]): (() => WaitingRunState[]) =>
   () => {
@@ -161,7 +154,6 @@ const waitingStates =
 /** 给 run 种一张 open 卡（走投影 writer，与真实写入路径同一套列映射）。 */
 const seedOpenCard = (runId: string, cardId: string): void => {
   createProjectionWriter(world.db).apply(
-    // M28：卡片超时按 createdAt + 20min 判，这里用「现在」建档，避免跨用例被超时关闭
     {
       table: 'cards',
       key: cardId,

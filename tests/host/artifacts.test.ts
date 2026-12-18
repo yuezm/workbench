@@ -214,8 +214,6 @@ describe('host/artifacts 本轮正文落盘（M15）', () => {
   })
 })
 
-// ---------- 执行归档（M16） ----------
-
 const labels = (over: Partial<RunArchiveLabels> = {}): RunArchiveLabels => ({
   taskId: 'task-1',
   taskTitle: '协议导出加 HASH',
@@ -679,7 +677,6 @@ describe('host/artifacts 索引列格式（M16）', () => {
 })
 
 describe('host/artifacts 历史 run 回填 output.md（M16）', () => {
-  /** 造一个「只有流水、没有正文」的老 run 目录（M15 之前的归档形态）。 */
   const legacyRun = (
     runId: string,
     frames: string[],

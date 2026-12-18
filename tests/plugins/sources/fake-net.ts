@@ -1,10 +1,4 @@
-/**
- * 测试夹具：假 `NetCapability`（M7）。不监听真实端口、不发真实请求。
- *
- * 验签用确定性摘要冒充 HMAC（真 HMAC 的常数时间比较由 `host/net.ts` 的实现与其用例覆盖）：
- * 这里只需要能验证插件把 `secret` 与 `${timestamp}.${rawBody}` 原样交给宿主，
- * 以及签名头的格式判定（`sha256=<64 位十六进制>`）。
- */
+/** 假网络用确定性摘要冒充 HMAC，只核对插件原样转交密钥、正文与签名格式。 */
 import type {
   NetCapability,
   NetFetchOptions,

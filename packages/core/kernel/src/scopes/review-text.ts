@@ -1,14 +1,4 @@
-/**
- * 评审清单的提示词渲染（M14，2026-11-21 从 `thread-context` 抽出）。
- *
- * 同一份报告要出现在两个地方：线程上下文的「待修复清单」段，与修复轮任务提示词的
- * 「待处置评审清单」段。两处必须同源——否则修复轮拿到的清单和评审结论对不上，正是
- * 2026-11-21 那次「提示词里一条 finding 都没有」的成因之一。
- *
- * 口径：只内联**阻断项**（`blocker` / `high`）逐条；建议项（`medium` / `low`）只给计数
- * ——它们留痕但不要求处置。条数与字数双上限沿用线程索引的预算（`promptFindings` /
- * `reviewChars`），超出只记数不静默丢。
- */
+/** 评审清单共用同一渲染源，避免修复轮与线程上下文结论不一致；只逐条内联阻断项，建议项仅计数。 */
 import {
   isBlockingSeverity,
   REVIEW_LIMITS,
@@ -25,13 +15,7 @@ const SEVERITY_RANK: Record<ReviewFinding['severity'], number> = {
   low: 3,
 }
 
-/**
- * 单条**阻断项**的索引行：**完整 finding id**（`<reportId>#<key>`，可直接粘进 `addresses`）/
- * 严重度 / 位置 / 断言 → 验收条件。
- *
- * 只服务阻断项（调用方按 `blocking` 过滤）：建议项不要求处置，也就不给验收条件，
- * 走的是另一段文案，不需要在这里判断严重度。
- */
+/** 阻断项索引行含完整 finding id 与位置/断言/验收条件，可直接粘进 addresses；建议项走另一文案。 */
 function findingLine(finding: ReviewFinding): string {
   const place = finding.location === null ? '' : ` ${finding.location}`
   const claim = truncate(finding.claim, REVIEW_LIMITS.promptClaimChars)
@@ -45,11 +29,7 @@ function truncate(text: string, max: number): string {
   return chars.length > max ? chars.slice(0, max).join('') + '…' : text
 }
 
-/**
- * 报告 → 待修复清单段（确定性：同一报告同一文本，不含时钟）。
- *
- * @param level 标题级别：线程上下文里是 `###`，任务提示词里是 `##`（阶段容器内的小节）
- */
+/** 评审报告渲染为确定性待修复清单文本（同报告同文本），level 控制标题级别。 */
 export function findingsText(report: ReviewReport, level = 3): string {
   if (report.findings.length === 0 && report.verdict === null) return ''
   const blocking = report.findings

@@ -30,8 +30,6 @@ const {
   runLarkAction,
 } = await import('@workbench/host/lark-admin')
 
-// ---------------------------------------------------------------- 假 CLI
-
 interface Behavior {
   stdout?: string
   stderr?: string
@@ -674,10 +672,6 @@ describe('lark-admin：动作', () => {
   })
 })
 
-/**
- * 边界形状：CLI 找不到、起不来、输出超过上限、退出码非零但结果是好的、
- * 可选字段给不给——这些都发生在 IPC 边界之外（renderer 传什么就是什么）。
- */
 describe('lark-admin：边界形状与兜底', () => {
   const env = { PATH: '/bin' }
 

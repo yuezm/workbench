@@ -1,12 +1,3 @@
-/**
- * renderer 入口：main.tsx 只做三件事——装配浏览器桥接、探一次服务可用性、挂载 Workbench。
- *
- * 与桌面形态的差别：桥接不再是 preload 注入，而是入口自己创建的 HTTP/SSE 桥接；因此这里
- * mock 掉 `shared/bridge` 的工厂，断言：
- * ① 服务连不上时渲染启动失败页，不装配内核；
- * ② 服务可用时先装配内核（取 kernel.seq 快照）再 render；
- * ③ 知会管道在 render 之前接上，并且接的是 shell store 的 `pushOpenTarget`。
- */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NoticeEvent } from '@workbench/protocol/http'
 import type { OpenTarget } from '@workbench/protocol/ipc'

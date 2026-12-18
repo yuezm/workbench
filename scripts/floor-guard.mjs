@@ -1,7 +1,5 @@
 #!/usr/bin/env node
 // floor-guard.mjs — diff 范围内守护 CONSTRAINTS.md 的 Floor。
-// 用法: node scripts/floor-guard.mjs [--base <ref>]   (默认 base: origin/HEAD → 常见分支探测)
-// 退出码: 0 干净 / 1 至少一处 floor 违规（应阻断）/ 2 无法运行（无 merge base、非 git 仓库）
 // 来源: 基于 constraint-driven-development 的 references/floor-guard.md 参考实现裁剪，
 //       仅保留本仓库需要的模式；contract 保持不变（exit 0/1/2、只报规则与位置、不报密文值）。
 import { execFileSync } from 'node:child_process'
@@ -92,22 +90,15 @@ const CONSTRAINTS_BASES = [DOC_RULES.constraintsFile, DOC_RULES.ledgerFile].map(
   p.split('/').pop(),
 )
 const isConstraints = (f) => CONSTRAINTS_BASES.includes(f.split('/').pop())
-// 例外行（Exceptions 表的索引行）：本仓用 `| EX-001 | …`，也认 `| E12 |` / `| W3 |`。
-// 2026-11-26 修：原写法 `/^\| *(W|E)\d+ *\|/` 只认「E 紧跟数字」，认不出实际在用的 `EX-001`，
-// 于是两个方向同时失效——删例外行被判 rule-removed（正当下线也被拦），
-// 新增例外行也不会触发 new-exception（「放松必须显式登记」的守卫形同虚设）。
+// 例外行同时接受 EX-001 与 E12/W3 两种首格写法。
 const isExceptionRow = (t) => /^\| *(?:W|E)X?-?\d+ *\|/.test(t.trim())
 
-// 1. 关闭检查器的注释（本仓库生态：TS/ESLint/istanbul）。后续可扩展。
 const SUPPRESSIONS =
   /@ts-ignore|@ts-nocheck|eslint-disable|biome-ignore|# *noqa|# *type: *ignore|istanbul ignore|nosemgrep|gitleaks:allow|Stryker disable/
-// 4. 未完成的工作。
 const STUBS =
   /throw new (Error|NotImplemented).*[Nn]ot implemented|catch\s*\(\w*\)\s*\{\s*\}|catch\s*\{\s*\}|\bTODO\b|\bpass\s*# *stub/
-// 2. 被放松的测试。
 const SKIPS = /\.(skip|todo)\b|\bxit\(|\bxdescribe\(|@pytest\.mark\.skip|t\.Skip\(/
 
-// 例外索引行的键（首格，如 `EX-003`）：判断「这条例外是不是新登记的」。
 const exceptionKeyOf = (t) =>
   t
     .trim()
@@ -115,8 +106,7 @@ const exceptionKeyOf = (t) =>
     .map((c) => c.trim())
     .filter(Boolean)[0] ?? ''
 
-// 基线版本里已存在的例外键。就地改一条已在册的例外（改理由、修链接路径、对齐列宽）不是
-// 「新登记一条放宽」；只有键在基线里找不到，才是真的新增例外。
+// 只把基线中不存在的例外键视为新增，改写既有例外不算新放宽。
 const baseExceptionKeys = new Map()
 const baseKeysOf = (file) => {
   if (!baseExceptionKeys.has(file)) {
@@ -133,8 +123,7 @@ const baseKeysOf = (file) => {
 for (const { file, text } of added) {
   // 守卫脚本自身、以及 CONSTRAINTS.md / CONSTRAINTS-HISTORY.md 正文（会合法地引用 @ts-ignore 等字样）不算违规。
   if (file.startsWith('scripts/')) continue
-  // 第三方 skill 包（`.agents/skills/`）按上游原样入库：里面的 `catch {}`、TODO、`.skip`
-  // 是上游代码本来的样子，不属于本仓库产品质量底线的判定范围（同 eslint / prettier 的忽略口径）。
+  // `.agents/skills/` 的第三方 skill 按上游原样入库，不属于本仓库底线检查范围。
   if (file.startsWith('.agents/')) continue
   if (isConstraints(file)) {
     if (isExceptionRow(text) && !baseKeysOf(file).has(exceptionKeyOf(text))) {
@@ -147,14 +136,11 @@ for (const { file, text } of added) {
   if (SKIPS.test(text)) flag('test-made-easier', file, text)
 }
 
-// 2b. 测试文件被删，或仍在的测试文件里断言净减少。
-// 契约迁移（v1 → v2 重写测试）会删掉旧断言、同时补上新断言；只有「同文件断言净减少」
-// 才是真正的放松。被测源码也一起删除时，删除其测试不算放松（死代码清理）。
+// 只有同文件断言净减少才算放松；源码一并删除的测试属于死代码清理。
 const deletedSet = new Set(deleted)
 const sourceOf = (f) =>
   f.replace(/\.(test|spec)\.(ts|tsx)$/, '.$2').replace(/_test\.(go|py)$/, '.$1')
-// 测试与源码同构镜像：源码在 src/<layer>/、测试在 tests/<layer>/ 时，删测试的「被测源码」
-// 不在同目录。两处都查，才能识别「源码与其测试一起删除」= 死代码清理，而不是放松门槛。
+// 测试与源码目录不同构，须查镜像路径，才能识别源码与测试一并删除。
 const sourceCandidates = (f) => {
   const candidates = [sourceOf(f)]
   if (f.startsWith('tests/')) {
@@ -162,17 +148,13 @@ const sourceCandidates = (f) => {
   }
   return candidates
 }
-// 拆包后源码在 `packages/<域>/<包>/src`（拆分方案 B1–B6），`tests/<layer>` 与源码目录不再同名前缀。
-// 这一层用「文件名」兜底：删掉的源码与被删的测试同名 = 源码与其测试一起删除（死代码清理）。
+// 拆包后按源文件名兜底匹配被删测试，识别源码与其测试一并删除。
 const stemOf = (p) =>
   (p.split('/').pop() ?? '').replace(/\.(test|spec)\.(ts|tsx)$/, '').replace(/\.(ts|tsx)$/, '')
 const deletedSourceStems = new Set(
   deleted.filter((f) => !isTest(f) && /\.(ts|tsx)$/.test(f)).map(stemOf),
 )
-// 功能删除（2026-11-17）：整个子功能（实现 + 它的页面 / e2e 用例）一起删除时，随删除消失的
-// 测试与断言不是放松——它们只在测已经不存在的入口。登记项必须列出**本次 diff 里被改动或
-// 删除的源码**：任何一项没被动过，豁免就不成立（源码原样留着就不能拿它当理由）。
-// 只登记「整块功能下线」，新增/改写功能时该补的断言照旧要补。
+// 功能整体下线时，仅当登记的全部源码都在本次改动中被动过，才豁免测试与断言减少。
 const FEATURE_REMOVALS = {
   'tests/e2e/pomodoro.spec.ts': {
     sources: [
@@ -248,13 +230,9 @@ const FEATURE_REMOVALS = {
       '列内快速新建整体下线（M41：新建入口收敛到弹窗），就地建卡的整组用例随入口删除；等价断言迁到 AiWorkflowPage / TaskDialog 的弹窗路径用例与 thread.spec 的 e2e',
   },
 }
-/** 本次 diff 里被新增 / 修改 / 删除的源码路径（功能删除豁免的成立条件） */
 const touchedSources = new Set([...addedPaths, ...deleted])
 for (const { file: changed } of [...added, ...removed]) touchedSources.add(changed)
-// diff 基线是 merge-base：拆包后新建的文件在基线里还不存在，它们的删除在 diff 里不可见
-// （净效果是「原本也没有」），必须再从工作区状态确认一次，否则功能删除豁免永远命不中。
-// 同一批次里「先新增、后删除」的路径净 diff 里同样看不到（包拆分新增 app-pomodoro、下一个
-// 提交又整包删掉）：豁免条件是「源码在本次交付里被动过」，按提交序列取路径并集才算数。
+// merge-base diff 看不到已提交的新增后删除，须取提交范围路径并集，删除豁免才命中。
 const rangeLog = git([
   'log',
   '--name-only',
@@ -274,35 +252,25 @@ for (const line of worktreeStatus.split('\n')) {
   if (raw === '') continue
   for (const p of raw.split(' -> ')) touchedSources.add(p.trim().replace(/^"|"$/g, ''))
 }
-/** 命中的功能删除登记（源码必须全部被动过） */
 const featureRemoval = (file) => {
   const entry = FEATURE_REMOVALS[file]
   if (entry === undefined) return null
   return entry.sources.every((source) => touchedSources.has(source)) ? entry : null
 }
 
-// 测试搬家（src/**.test.ts → tests/**.test.ts）：旧路径删除 + 新路径新增 = 迁移，不是删测试。
-// git 有时识别不出 rename（相似度阈值），此时会退化成 delete + add，用路径对应关系兜底。
-// 显式登记的「按层搬家」（T16 计划表）：旧测试的行为在新位置重写，断言同等覆盖。
+// git 可能识别不出搬家而退化为 delete+add，用等价覆盖的路径映射兜底。
 const RELOCATED_TESTS = {
-  // T14b：repository 聊天 SQL 用例 → 宿主聊天执行链用例（IPC/scheduler/投影）
   'tests/main/ai-workflow/repository.chat.test.ts': 'tests/host/chat.test.ts',
-  // T16：main 层用例按层搬家（读路径收口后 host 已有等价覆盖）
   'tests/main/ai-workflow/ipc.test.ts': 'tests/host/ipc.test.ts',
-  // repository 补充用例（runs / 负载 / 聊天投影）→ 投影视图与 IPC 用例
   'tests/main/ai-workflow/repository.extra.test.ts': 'tests/host/ipc.test.ts',
-  // M5：旧 ai-workflow RPC 表用例 → 三动词命令路由 / 幂等 / 宿主视图用例
   'tests/host/ipc.test.ts': 'tests/host/commands.test.ts',
-  // 服务器部署重写（Electron → 常驻服务）：装配根与 IPC 用例搬成服务端装配 / HTTP 生命周期用例
   'tests/main/index.test.ts': 'tests/server/assembly.test.ts',
   'tests/host/boot.test.ts': 'tests/server/assembly.test.ts',
   'tests/e2e-packaged/packaged-sqlite.spec.ts': 'tests/server/assembly.test.ts',
-  // 服务器重写：装配根搬到 src/server 后，工作目录与提权记录用例随源码同层搬家
   'tests/main/workdir.test.ts': 'tests/server/workdir.test.ts',
   'tests/main/workdir-mkdir-error.test.ts': 'tests/server/workdir-mkdir-error.test.ts',
   'tests/main/run-approvals.test.ts': 'tests/server/run-approvals.test.ts',
   'tests/main/run-approvals-read-error.test.ts': 'tests/server/run-approvals-read-error.test.ts',
-  // M3：执行器插件化后按层搬家（T5 登记，新位置行为等价覆盖）
   'tests/main/ai-workflow/runtime/dsh.test.ts': 'tests/plugins/executors/dsh/dsh.test.ts',
   'tests/main/ai-workflow/runtime/detect.test.ts': 'tests/plugins/executors/dsh/detect.test.ts',
   'tests/main/ai-workflow/runtime/registry.test.ts': 'tests/plugins/registry.test.ts',
@@ -310,13 +278,8 @@ const RELOCATED_TESTS = {
     'tests/plugins/executors/dsh/port.test.ts',
   'tests/main/ai-workflow/runtime/process.test.ts': 'tests/host/process.test.ts',
   'tests/main/ai-workflow/runtime/executable.test.ts': 'tests/host/executable.test.ts',
-  // M37：内核拆两层，cron 测试随 cron.ts 搬到 core/（import 路径变化使相似度低于 rename 阈值，
-  // git 退化成 delete + add；新位置断言语义等价）
   'tests/kernel/cron.test.ts': 'tests/kernel/core/cron.test.ts',
-  // M36：提示词按 scope 拆到 scopes/，测试同层跟着搬；拆分改写了大量断言，相似度低于 rename
-  // 阈值，git 退化成 delete + add（2026-11-21 改闸门文案时这条退化才被触发出来）
   'tests/kernel/prompt.test.ts': 'tests/kernel/scopes/prompt.test.ts',
-  // 同上：thread-context 随 M14 待修复清单段改写（2026-11-21）后相似度同样跌破阈值
   'tests/kernel/thread-context.test.ts': 'tests/kernel/scopes/thread-context.test.ts',
 }
 const migratedCounterpart = (f) => {
@@ -328,11 +291,8 @@ const migratedCounterpart = (f) => {
   }
   return null
 }
-// 断言搬家（M27）：被测组件本身瘦身（运行时表单只留连接、执行配置移到智能体表单），
-// 迁走的断言由另一个测试文件承接。这里登记「谁承接」，只有承接方的断言净增覆盖得住
-// 迁出方的净减才算迁移；承接方没涨，照样按「断言净减少」阻断。
+// 断言迁出只在承接方断言净增覆盖净减时放行，承接方没涨仍阻断。
 const ASSERTION_MIGRATIONS = {
-  // 运行时表单精简：模型 / 思考强度 / 并发 / 权限 / 工作目录 的用例搬到智能体表单
   'tests/renderer/src/apps/ai-workflow/components/RuntimeDialog.test.tsx':
     'tests/renderer/src/apps/ai-workflow/components/AgentDialog.test.tsx',
 }
@@ -413,9 +373,6 @@ const thresholds = (tEntry) => {
   return out
 }
 // 已登记的规则改写：旧规则在新架构下不再成立（不是放松），由右侧新规则等价替代。
-// 服务器部署重写（Electron → 常驻服务）：桌面专属的边界与验收项换成服务端对应项；
-// 包拆分后（2026-11-19）：`src/<层>` 改写成 `packages/<域>/<包>` 与 `apps/<壳>`，
-// 门禁强度与断言集不变，只是路径对齐磁盘现状。同样只有「新规则真的出现在新增行里」才算迁移。
 const REWRITTEN_RULES = {
   '`src/renderer/**` 禁止 import `electron` 与 Node 内置（`fs` / `path` / `os` / `child_process` / `crypto` / `node':
     '`packages/client/**` 禁止 import Node 内置（`node',
@@ -427,9 +384,6 @@ const REWRITTEN_RULES = {
     '`apps/server/**`（+ `packages/api/http/**`）禁止 import `renderer`，也不得直接 import 具体插件实现（只经 `plugins/registry`；依赖方向 server → host + 注册表单向）。',
   '测试同层同规：`tests/renderer/**` 禁 Electron/Node 内置，`tests/main/**` 禁 import `renderer`（ESLint 按同一规则集执行，门禁强度不因测试目录搬家而下降）。':
     '测试同层同规：`tests/renderer/**` 禁 Node 内置与服务端 import，`tests/server/**` 禁 import `renderer`（ESLint 按同一规则集执行，门禁强度不因测试目录搬家而下降）。',
-  // 例外索引下线（2026-11-26）：覆盖率改为绝对阈值后，「覆盖率基线」类例外全部失效、索引行下线，
-  // 这句「路径列当时怎么命名」的说明随之作废。原行还带一个损坏字符（`\u0007` 顶替了 `apps` 的 `a`，
-  // 显示成 `pps/**`），改写顺带修掉；替代句说的是同一件事（历史命名 + 现状），不是放松。
   '路径列的 src/** 是登记当时的命名（当时代码在 src/ 下）；现在对应 packages/** 与 \u0007pps/**，EX-018 起登记的直接写 packages/**。':
     '例外索引行已下线（2026-11-26）：EX-001…EX-020 只在 CONSTRAINTS-HISTORY 的明细里出现；路径列当时写 src/**，2026-11-19 包拆分后对应 packages/** 与 apps/**。',
   打包验收: '服务冒烟',

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 规则预演（M36-F）：给一条事件样本，回答「会建哪个任务、进哪个阶段、命中哪几条规则」。
- *
- * 纯函数、零事实：只读当前规则集与目标工作流/阶段，不写线程、不建任务。
- * 停用规则也要列出来（标 `enabled:false`）——用户要能看见「这条规则本来会接，只是关着」。
- */
 import { describe, expect, it } from 'vitest'
 import type { Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'

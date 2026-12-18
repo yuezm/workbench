@@ -60,14 +60,13 @@ const now = () => AT
 const store = createStore({ db, kernel, now, timezone: 'UTC' })
 store.ensureProjection()
 
-// ---- 造数：直接写事实 + 走同一条投影路径（不经过 decide，避免把造数时间算进指标） ----
+// 造数直接追加事实，不经过 decide，避免把造数时间算进指标。
 const { appendFacts } = await load('/packages/host/store/src/facts.ts')
 
 const seedAt = Date.now()
 const workflowId = 'wf-bench'
 const stageId = 'st-bench'
-// 造数只追加事实；投影交给下面计时的 `rebuild()` 一次 fold（否则每条 fact 走一遍 writer，
-// 10 万条要几分钟）。整批放一个事务里：WAL + synchronous 下逐条自动提交会把「造数」拉成分钟级。
+// 造数只追加事实并整批提交，投影交由计时的 rebuild() 一次 fold，避免逐条 writer 与自动提交拖慢造数。
 const seed = (drafts) => withTx(db, () => appendFacts(db, drafts))
 
 seed([
@@ -142,8 +141,7 @@ for (let index = 0; index < TASKS; index += 1) {
 }
 seed(taskDrafts)
 
-// 更新类事实（整行携带 Task）：比「评论」更接近真实增长（评论只在反馈时产生，
-// 拿它当主要增长会放大 `task_comments` 切片装载，量出来的是异常而非常态）
+// 用整行更新类事实模拟增长，避免评论集中在 task_comments 造成切片装载异常。
 const updateDrafts = []
 const updates = Math.max(0, FACTS - 2 - TASKS)
 for (let index = 0; index < updates; index += 1) {
@@ -187,12 +185,10 @@ const seedMs = Date.now() - seedAt
 
 const factCount = db.prepare('SELECT COUNT(*) AS n FROM facts').get().n
 
-// ---- 指标 1：全量重建（从事实日志 fold） ----
 const rebuildStart = process.hrtime.bigint()
 store.rebuild()
 const rebuildMs = Number(process.hrtime.bigint() - rebuildStart) / 1e6
 
-// ---- 指标 2：装载 + decide（按 viewSpec 切片，投影已就绪） ----
 const samples = []
 for (let index = 0; index < SAMPLES; index += 1) {
   const commandId = `bench-${index}`
@@ -206,7 +202,6 @@ for (let index = 0; index < SAMPLES; index += 1) {
   samples.push(Number(process.hrtime.bigint() - started) / 1e6)
 }
 
-// ---- 指标 2b：装载 + decide（clock.tick：到期集合，不碰任务评论） ----
 const tickSamples = []
 for (let index = 0; index < SAMPLES; index += 1) {
   const started = process.hrtime.bigint()
@@ -214,7 +209,6 @@ for (let index = 0; index < SAMPLES; index += 1) {
   tickSamples.push(Number(process.hrtime.bigint() - started) / 1e6)
 }
 
-// ---- 指标 3：启动增量（投影已是最新） ----
 const startupStart = process.hrtime.bigint()
 const store2 = createStore({ db, kernel, now, timezone: 'UTC' })
 store2.ensureProjection()

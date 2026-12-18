@@ -1,10 +1,3 @@
-/**
- * store 测试用假内核：实现 `KernelPort` 的 `decide` / `project` / `viewSpec`，行为确定。
- *
- * 存在的意义：store 只依赖注入的端口，测试不该被 `kernel/decide` 的实现拖住。
- * 默认覆盖 store 用得到的最小命令集（工作流增删、任务增删移、运行时/智能体新建）；
- * 用例可整体替换 `decide` / `project` / `viewSpec` 来模拟拒绝、抛错、并发写者。
- */
 import type { Agent, Runtime, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type {
   AgentCreateCommand,
@@ -125,7 +118,6 @@ const createTask = (view: View, input: TaskCreateCommand, at: Iso, env: Environm
     title: input.input.title,
     description: input.input.description ?? '',
     workflowId: workflow.id,
-    // M10：假内核不校验项目存在性，原样落到行上（真内核在 decide 里校验）
     projectId: input.input.projectId,
     currentStageId: stageId,
     createdAt: at,
@@ -184,7 +176,6 @@ const createAgent = (
     description: input.input.description ?? '',
     runtimeId: runtime.id,
     systemPrompt: input.input.systemPrompt ?? '',
-    // M27：执行配置落在智能体上（假内核不校验取值，真内核在 decide 里校验）
     model: input.input.model ?? null,
     reasoningEffort: input.input.reasoningEffort ?? null,
     permissionMode: input.input.permissionMode ?? 'workspace-write',
@@ -202,7 +193,6 @@ const probeRuntime = (view: View, input: RuntimeProbedCommand, at: Iso): Decisio
   return { facts: [{ type: 'runtime.probed', actor: OWNER, at, payload: { runtime: probed } }] }
 }
 
-/** 默认决策：未覆盖的命令返回 `reject unsupported`（与 M1 决策面一致）。 */
 export const defaultDecide: KernelPort['decide'] = (view, input, at, env) => {
   switch (input.type) {
     case 'workflow.create':

@@ -10,7 +10,6 @@ import { cn } from './cn'
  * 看一眼就过，不阻塞任何后续动作。错误仍然就地留在出错的地方（§11），不进这里。
  */
 
-/** 语气：只分「做成了」与「就是知会一声」，不按主题/场景再开颜色 */
 export type ToastTone = 'success' | 'info'
 
 export interface ToastItem {
@@ -19,7 +18,6 @@ export interface ToastItem {
   tone: ToastTone
 }
 
-/** 停留时长：够读完一句话，又不至于在界面上赖着 */
 const TOAST_MS = 2400
 
 let seq = 0
@@ -41,7 +39,6 @@ const subscribe = (listener: () => void): (() => void) => {
 /** 快照身份必须稳定（`useSyncExternalStore` 每帧比对引用），所以只换数组、不重算 */
 const snapshot = (): readonly ToastItem[] => items
 
-/** 弹一条轻提示；返回 id，需要提前收掉时交给 `dismissToast`。空文案不弹（没有可告知的事）。 */
 export function toast(text: string, tone: ToastTone = 'success'): number {
   seq += 1
   const id = seq
@@ -51,12 +48,11 @@ export function toast(text: string, tone: ToastTone = 'success'): number {
   return id
 }
 
-/** 收起一条（到点自动收，或调用方提前收）；id 不在列表里就什么都不做 */
 export function dismissToast(id: number): void {
   emit(items.filter((item) => item.id !== id))
 }
 
-/** 清空：`ToastHost` 卸载时调用，免得模块级 store 把上一棵树的提示带到下一棵（测试之间也不互相带） */
+/** 卸载时清空队列，避免模块级 store 把提示带到下一棵树或下个测试。 */
 function clearToasts(): void {
   if (items.length > 0) emit([])
 }
@@ -87,7 +83,6 @@ const infoIcon = (
   </svg>
 )
 
-/** 语气 → 图标与着色；底色与正文一律用中性 token，靠图标说话（§3 主色只出现在强调位） */
 const TONE: Record<ToastTone, { icon: typeof checkIcon; cls: string }> = {
   success: { icon: checkIcon, cls: 'text-success' },
   info: { icon: infoIcon, cls: 'text-info' },
@@ -117,12 +112,7 @@ function ToastRow({ item }: { item: ToastItem }): ReactElement {
   )
 }
 
-/**
- * 轻提示的落点：挂在 shell 根上一次（`Workbench`），所有 app 共用一条队列。
- *
- * 容器常驻而条目才增删——`aria-live` 的空区域之后插入文本才会被读屏播报；
- * 容器跟着条目一起挂载的话，第一条提示经常不会被读出来。
- */
+/** 容器常驻、仅增删条目，否则 aria-live 首次插入文本可能不被读屏播报。 */
 export function ToastHost(): ReactElement {
   const current = useSyncExternalStore(subscribe, snapshot)
   useEffect(() => clearToasts, [])

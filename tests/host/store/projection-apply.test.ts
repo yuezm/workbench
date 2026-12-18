@@ -54,7 +54,6 @@ describe('createProjectionWriter：显式行映射', () => {
   it('五表 upsert 逐列写入（含 last_probe_json / enabled / 智能体执行配置 / 阶段 created_at）', () => {
     const db = memory()
     const writer = createProjectionWriter(db)
-    // M27：运行时只有连接字段，执行配置写进智能体
     const runtime = sample.runtime({
       enabled: false,
       lastProbe: sampleProbe,
@@ -176,7 +175,6 @@ describe('createProjectionWriter：显式行映射', () => {
     const writer = createProjectionWriter(db)
     const runtime = sample.runtime()
     writer.apply({ table: 'runtimes', key: runtime.id, row: runtime }, SAMPLE_AT)
-    // M27 前的 Agent 行只有身份字段（执行配置那时在运行时上）
     const legacyRow = {
       ...sample.agent(),
       model: undefined,
@@ -283,7 +281,6 @@ describe('createProjectionWriter：显式行映射', () => {
     const stage = sample.stage()
     writer.apply({ table: 'workflows', key: workflow.id, row: workflow }, SAMPLE_AT)
     writer.apply({ table: 'workflow_stages', key: stage.id, row: stage }, SAMPLE_AT)
-    // M6 前的 Task 行没有这四个字段（历史事实 / 直接构造的变更）
     const legacyRow = {
       ...sample.task(),
       origin: undefined,
@@ -295,7 +292,6 @@ describe('createProjectionWriter：显式行映射', () => {
     expect(
       db.prepare('SELECT origin, rule_id, external_ref, labels_json FROM tasks').get(),
     ).toEqual({ origin: 'manual', rule_id: null, external_ref: null, labels_json: '[]' })
-    // M6.5：老行同样没有线程两列 → 归一为 null（投影边界第二道防线）
     expect(db.prepare('SELECT thread_id, parent_task_id FROM tasks').get()).toEqual({
       thread_id: null,
       parent_task_id: null,
@@ -305,7 +301,6 @@ describe('createProjectionWriter：显式行映射', () => {
   it('M58：老行缺档位三列时按 quick 归一（任务 / 阶段 / 工作流各一处）', () => {
     const db = memory()
     const writer = createProjectionWriter(db)
-    // 老事实的三种行都没有 M58 的字段：任务 tier / 阶段 minTier / 工作流 defaultTier
     const legacyWorkflow = { ...sample.workflow(), defaultTier: undefined }
     const legacyStage = { ...sample.stage(), minTier: undefined } as unknown as WorkflowStage
     const legacyTask = { ...sample.task(), tier: undefined } as unknown as Task
@@ -709,7 +704,6 @@ describe('createProjectionWriter：显式行映射', () => {
   it('存量 run 行缺 M2 新列：写入时补默认值（导入兼容）', () => {
     const db = memory()
     const writer = createProjectionWriter(db)
-    // 模拟 v2 存量：只有 M1 时代 runs 表的列，M2 新列全缺。
     const legacyRuntime = {
       id: 'run-old',
       taskId: null,
@@ -758,7 +752,6 @@ describe('createProjectionWriter：显式行映射', () => {
   it('存量 runtime 行缺 M3 新列：executor_key 按旧协议族映射，args_template 补空串', () => {
     const db = memory()
     const writer = createProjectionWriter(db)
-    // M1/v2 行没有 executorKey / argsTemplate：一个带旧 protocolFamily，一个两样都缺。
     const withFamily = {
       ...sample.runtime({ id: 'rt-legacy', name: '旧运行时' }),
       executorKey: undefined,
@@ -915,7 +908,6 @@ describe('createProjectionWriter：列默认值兜底', () => {
 
     const assigned = sample.conversation({ id: 'cv-assigned', projectId: 'pj-1' })
     writer.apply({ table: 'conversations', key: assigned.id, row: assigned }, SAMPLE_AT)
-    // 兼容旧快照（M11 前的快照导入行）：负载里没有 projectId
     const legacy = {
       ...sample.conversation({ id: 'cv-legacy' }),
       projectId: undefined,
@@ -964,7 +956,6 @@ describe('createProjectionWriter：脚本配置的 M42 归一（老 args → ste
     writer.apply({ table: 'workflows', key: workflow.id, row: workflow }, SAMPLE_AT)
     const stage = {
       ...sample.stage({ workflowId: workflow.id, entryMode: 'script' }),
-      // M40 事实里的形状：一条 args，没有 steps / runAll
       script: {
         runtimeId: 'rt-1',
         args: ['check'],
@@ -1007,7 +998,6 @@ describe('createProjectionWriter：脚本配置的 M42 归一（老 args → ste
     }
     const run = {
       ...sample.run({ taskId: task.id, stageId: stage.id, runtimeId: runtime.id }),
-      // M40 事实里的脚本快照：只有一条 args
       script: { runtimeId: runtime.id, args: ['check'], cwd: null, env: {}, timeoutMs: null },
     } as unknown as RunRow
     writer.apply({ table: 'runs', key: run.id, row: run }, SAMPLE_AT)
@@ -1127,7 +1117,6 @@ describe('createProjectionWriter：老事实的缺省与脏值（M7 / M34 / M50 
     const writer = createProjectionWriter(db)
     const workflow = sample.workflow()
     writer.apply({ table: 'workflows', key: workflow.id, row: workflow }, SAMPLE_AT)
-    // 老事实：派单（M50）与验收（M34）都还没有，判定者已经在
     const stage = {
       ...sample.stage({ workflowId: workflow.id }),
       handoffs: undefined,

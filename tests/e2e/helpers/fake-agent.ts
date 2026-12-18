@@ -1,15 +1,4 @@
-/**
- * 假智能体 CLI（E2E 用）：一个只会照着提示词回话的本地脚本。
- *
- * 走 `command` 执行器插件：命令是本机可执行文件、参数模板为空 → **提示词只经 stdin 传给
- * 子进程**，不进 argv（Windows 下 `.cmd` 只能走 stdin，命令行会被 cmd.exe 重新解析）。
- *
- * 输出末尾的 ```json 围栏块是「回执块」（内核据此认闸门判定 `verdict`/`checks` 与卡片）；
- * 正文里带 `{promptChars}` 占位，脚本在收尾时替换成提示词字数——断言据此确认
- * 「提示词真的送到了子进程」，而不只是「子进程跑起来了」。
- *
- * 脚本不读时钟、不联外网、不写文件，只回固定文案。
- */
+/** 提示词只经 stdin 传给子进程；回显字数供断言确认真实送达而非仅启动。 */
 import { chmodSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 
@@ -49,13 +38,7 @@ function scriptSource(options: FakeAgentOptions): string {
   ].join('\n')
 }
 
-/**
- * 在 `dir` 下写好假智能体（脚本 + 启动器），返回**启动器的绝对路径**。
- *
- * Windows 用 `.cmd`（`command` 执行器会固定包装成 `cmd.exe /c <脚本> <参数>`）；
- * POSIX 用带执行位的 `.sh`。启动器里写死本机 node 的绝对路径——子进程环境是干净的，
- * 不能指望 PATH 里能捞到 node。
- */
+/** Windows 经 .cmd 包装；子进程环境干净，启动器需写死本机 node 绝对路径。 */
 export function writeFakeAgent(dir: string, options: FakeAgentOptions = {}): string {
   const scriptPath = path.join(dir, 'fake-agent.mjs')
   writeFileSync(scriptPath, scriptSource(options), 'utf8')

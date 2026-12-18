@@ -1,14 +1,3 @@
-/**
- * 执行 / 项目维度 E2E 的种子夹具（纯 Node，不碰 Electron）：
- *
- * 1. 用真实 `openDatabase` + `createStore`（真实 kernel）在临时 userData 里建库；
- * 2. 建一个走 `command` 执行器插件的运行时——命令指向假智能体脚本、参数模板为空，
- *    提示词只经 stdin 传给子进程（与生产同一条执行链：spawn → 帧 → 回执）；
- * 3. 建智能体（绑定该运行时）与项目（项目目录就是 run 的工作目录，必须是真实目录）；
- * 4. 可选：建带闸门的工作流（阶段下标型闸门配置 → 内核按 id 落库）。
- *
- * 所有断言都从库文件读，应用运行中亦可（WAL + busy_timeout）。
- */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
@@ -76,11 +65,7 @@ function createRuntime(store: ReturnType<typeof createStore>, command: string): 
   return payloadOf<{ runtime: Runtime }>(facts, 'runtime.created', '运行时').runtime
 }
 
-/**
- * 建智能体：执行配置（工作目录 / 权限 / 并发）挂在智能体上。
- *
- * 工作目录给项目目录：没有项目时 run 的 cwd 取它，避免落到宿主默认目录。
- */
+/** 工作目录指向项目目录，避免 run 落到宿主默认目录。 */
 function createAgent(
   store: ReturnType<typeof createStore>,
   runtimeId: string,
@@ -130,7 +115,6 @@ function createWorkflow(
   }).facts
   const workflow = payloadOf<{ workflow: Workflow }>(facts, 'workflow.created', '工作流').workflow
   const view = store.query('workflows.all').find((row) => row.id === workflow.id)
-  // M18：内置四阶段由系统补齐；`stageIds` 只给用户阶段（种子声明的那些），按位置排序
   return {
     workflow,
     stageIds: (view?.stages ?? [])
@@ -209,11 +193,6 @@ export interface SeedProjectOptions {
   dirB: string
 }
 
-/**
- * 项目维度种子：两个项目各一个任务 + 只挂在项目 A 的一个会话。
- *
- * 用来验证 M11「项目是聊天与任务共用的顶层上下文」：切项目 → 任务与会话都跟着换。
- */
 export async function seedProjectDimension(
   dbPath: string,
   options: SeedProjectOptions,
@@ -279,7 +258,6 @@ export interface AgentState {
   }>
   tasks: Array<{
     id: string
-    /** M53：`status` 已删，只剩归档时刻（NULL = 仍在追踪） */
     archivedAt: string | null
     currentStageId: string | null
     gateFailsByStage: Record<string, number>
@@ -341,7 +319,6 @@ export function readAgentState(dbPath: string): AgentState {
       }>
     ).map((row) => ({
       id: row.id,
-      // M53：`tasks.status` 已删——完成与否由阶段语义表达，这里只剩「归档时刻」
       archivedAt: row.archived_at,
       currentStageId: row.current_stage_id,
       gateFailsByStage: JSON.parse(row.gate_fails) as Record<string, number>,

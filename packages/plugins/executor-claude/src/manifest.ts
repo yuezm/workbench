@@ -1,10 +1,4 @@
-/**
- * claude 执行器插件清单（`src/plugins/executors/claude/manifest.ts`）。
- *
- * `config` 是运行时表单的字段来源：command / profile / permissionMode / model /
- * reasoningEffort / workdir 由宿主写入 `Runtime` 行，插件执行时只读该行。
- * `profile` 是运行时表的公共列，Claude Code 没有对应概念，默认空串且不拼进 argv。
- */
+/** profile 是运行时公共列，Claude 无对应概念，默认空串且不进 argv；其余配置由宿主写入 Runtime。 */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 import { PERMISSION_MODES } from '@workbench/protocol/entities'
 
@@ -14,7 +8,6 @@ export const claudeManifest: PluginManifest = {
   name: 'Claude Code',
   version: '1.0.0',
   description: 'claude --print --output-format stream-json：探测 / 执行 / 终止',
-  // spawn = 子进程 + 杀进程树 + 可执行文件解析（resolve 的 stat 语义归在 process 能力下）
   capabilities: ['spawn'],
   config: [
     { key: 'command', label: '命令', type: 'text', required: true, default: 'claude' },

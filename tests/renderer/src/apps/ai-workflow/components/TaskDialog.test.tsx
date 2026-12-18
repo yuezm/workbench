@@ -26,7 +26,6 @@ const wf: WorkflowWithStages = {
   stages: [stage('s0', '待办', 0), stage('s1', '进行中', 1)],
 }
 
-/** 第二条工作流：弹窗里可以换投递目标（M41） */
 const wfOther: WorkflowWithStages = {
   id: 'w2',
   name: '缺陷修复',

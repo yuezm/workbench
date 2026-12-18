@@ -28,15 +28,12 @@ import { applyReceiptFields, receiptFromObject } from './receipt-fields'
 
 export type { ReceiptBlock } from './receipt-fields'
 
-/** 解析白名单：与提示词、协议校验同源（`protocol/receipt-keys` 的 `RECEIPT_KEYS`）。 */
+/** 解析白名单与提示词、协议校验同源，取 protocol/receipt-keys 的 RECEIPT_KEYS。 */
 export const RECEIPT_BLOCK_KEYS = RECEIPT_KEYS
 
-/** 开围栏：```json（标签大小写不敏感）单独成行 */
 const FENCE_OPEN_RE = /^```json\s*$/i
-/** 闭围栏：``` 单独成行 */
 const FENCE_CLOSE_RE = /^```\s*$/
 
-/** 逐行切出 ```json 围栏块；未闭合的块丢弃，其它语言的围栏不识别。 */
 function jsonBlocks(text: string): string[] {
   const blocks: string[] = []
   let current: string[] | null = null
@@ -56,38 +53,21 @@ function jsonBlocks(text: string): string[] {
   return blocks
 }
 
-/**
- * 最后一个 ```json 围栏块（没有则 null）。
- * 只认最后一块：解析失败由调用方直接判 null，不回退到更早的块。
- */
 function lastJsonBlock(text: string): string | null {
-  // 快速放弃：绝大多数输出没有围栏块，避免无谓切行
   if (!text.includes('```')) return null
   return jsonBlocks(text).at(-1) ?? null
 }
 
-/**
- * 解析执行器输出里的回执块。
- *
- * 只看最后一个 ```json 围栏块：没有块、非法 JSON、不是对象、十二键全无、
- * 或任一字段校验不过，都返回 `null`（不回退到更早的块）。不抛异常。
- */
 export function parseReceiptBlock(output: string): ReceiptBlock | null {
   return parseReceiptBlockWithIssues(output).block
 }
 
-/** 回执块解析的完整结果：能用的块 + 被拒的键（P0 归因用）。 */
 export interface ReceiptBlockParse {
   block: ReceiptBlock | null
   dropped: ReceiptDrop[]
 }
 
-/**
- * 带拒收原因的解析（P0）：`parseReceiptBlock` 只给块，这里连「哪个键坏、为什么」一起给。
- *
- * 执行器接线用它把原因写进 `receipt.receiptIssues`——少了这一步，内核只能说
- * 「没有 verdict」，模型下一轮照样写错。
- */
+/** 返回可用块与被拒键的原因，用于写进 receiptIssues 让模型知道该改哪里。 */
 export function parseReceiptBlockWithIssues(output: string): ReceiptBlockParse {
   const blockText = lastJsonBlock(output)
   if (blockText === null) return { block: null, dropped: [] }
@@ -100,14 +80,7 @@ export function parseReceiptBlockWithIssues(output: string): ReceiptBlockParse {
   return receiptFromObject(parsed)
 }
 
-/**
- * 把输出里的回执块写进回执：只补十二个字段，解析失败保持原样。
- *
- * 执行器接线只调这一处——不改 `output`、不改终态、不抛错。
- *
- * P0：被拒的键连同原因写进 `receiptIssues`（合并调用方已有的，按出现顺序去重），
- * 内核据此在「没给结论」时说出真正的原因。
- */
+/** 只补回执字段，不改 output/终态；被拒键原因合并去重后写入 receiptIssues。 */
 export function applyReceiptBlock(receipt: Receipt, output: string): void {
   const { block, dropped } = parseReceiptBlockWithIssues(output)
   if (block) applyReceiptFields(receipt, block)

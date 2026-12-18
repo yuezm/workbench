@@ -16,15 +16,13 @@ export default defineConfig({
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['./vitest.setup.ts'],
     coverage: {
-      // 门槛：产品代码四元组全 100%，跌破即 test 失败（提交前由 pre-commit 的 verify:coverage 拦截）
       thresholds: {
         statements: 100,
         branches: 100,
         functions: 100,
         lines: 100,
       },
-      // 「项目覆盖率」指产品代码：测试夹具被 import 进来也会被 v8 计入分母
-      // （`tests/sim/world.ts` 这类随机世界天然跑不满 100%），口径上不该算。
+      // 测试夹具被 import 也会被 v8 计入分母，且随机世界跑不满 100%，故排除 tests/**。
       exclude: ['tests/**'],
     },
   },

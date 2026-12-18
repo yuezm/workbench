@@ -45,14 +45,12 @@ const allow = (strength: Strength, basis: AdmissionBasis): Admission => ({
 
 const deny = (reason: AdmissionReason): Admission => ({ allow: false, reason })
 
-/** 单元格 + 模式 → 结论。`ignore` 记 `not-listed`（身份不在允许范围内）。 */
 function cellOutcome(cell: AdmissionCell, mode: AcceptMode, basis: AdmissionBasis): Admission {
   if (cell === 'ignore') return deny('not-listed')
   if (cell === 'explicit') return allow('explicit', basis)
   return mode === 'off' ? deny('mode-off') : allow('inferred', basis)
 }
 
-/** 该来源的策略；没有就是没配置，按 `not-listed` 拒。 */
 function policyOf(authority: Authority, source: string): SourcePolicy | null {
   for (const policy of authority.sources) {
     if (policy.id === source) return policy

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 投影归一与「只审计」的事实（`scopes/project.ts`）的边缘臂。
- *
- * 两块：老事实 replay 的默认值（缺字段的历史行不能让投影列写 undefined），以及
- * `event.admitted` / `event.denied` / `stage.errored` 这类**不写表**的审计事实。
- */
 import { describe, expect, it } from 'vitest'
 import type { Card, Task, WorkflowStage } from '@workbench/protocol/entities'
 import { normalizeCard, normalizeTask, project } from '@workbench/kernel/scopes/project'

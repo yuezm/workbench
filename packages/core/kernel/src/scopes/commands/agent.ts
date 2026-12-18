@@ -1,20 +1,10 @@
-/**
- * 智能体命令（R2 从 `decide.ts` 拆出，行为不变）。
- */
 import type { Agent, Conversation, WorkflowStage } from '@workbench/protocol/entities'
 import type { Input } from '@workbench/protocol/inputs'
 import { normalizeModelId } from '@workbench/protocol/model-id'
 import type { Decision, Environment, Id, Iso, View } from '../../core/types'
 import { done, normalizeEnv, ownerDraft, permissionModeOf, reject } from './common'
 
-/**
- * 模型 id 归一（M28）：空 → null；有值就按 `provider/id` 存（剥 `[1m]` 这类窗口标注、
- * 解 `%2F`），格式不对直接拒。
- *
- * 为什么收在决策层：`[1m]` 后缀进到 CLI 会变成 `unrecognized_model`，`%2F` 不解码会变成
- * `no configured model`——两种都是「存的时候没人管、跑的时候炸一轮」。存入口归一一次，
- * 解析侧（`parseModelId`）再兜一次，两侧同口径。
- */
+/** 存入时归一模型 id，避免 [1m] 后缀或 %2F 未解码到执行期才报模型错误。 */
 function modelOf(
   model: string | null | undefined,
 ): { ok: true; value: string | null } | { ok: false } {
@@ -24,7 +14,6 @@ function modelOf(
   return normalized === null ? { ok: false } : { ok: true, value: normalized }
 }
 
-/** 绑定了该智能体的第一个工作流阶段（阶段绑定的智能体不允许删） */
 function stageUsingAgent(view: View, agentId: Id): WorkflowStage | undefined {
   for (const stage of view.stages.values()) {
     if (stage.agentId === agentId) return stage
@@ -32,13 +21,7 @@ function stageUsingAgent(view: View, agentId: Id): WorkflowStage | undefined {
   return undefined
 }
 
-/**
- * 绑定了该智能体的对话（`conversations.agent_id` 是 `ON DELETE RESTRICT`）。
- *
- * 以前这里只查阶段，删「有对话的智能体」会一路走到投影层，把 SQLite 的
- * `FOREIGN KEY constraint failed` 原样抛给界面。对话删不掉智能体，就在决策里拒掉
- * 并说清卡在哪一步。
- */
+/** 对话以 ON DELETE RESTRICT 引用智能体，须在决策层拒绝删除并说明卡点。 */
 function conversationsUsingAgent(view: View, agentId: Id): Conversation[] {
   const rows: Conversation[] = []
   for (const conversation of view.conversations.values()) {

@@ -21,9 +21,7 @@ const STATUS_LABEL: Record<ReviewFinding['status'], string> = {
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export interface ReviewPanelProps {
-  /** 该任务的评审报告（`reviews.byTask`，按 rev 升序） */
   reports: ReviewReport[]
-  /** 「提升为文档」：页面注入，成功返回落盘路径；失败抛错（这里就地展示） */
   onExport: (reportId: string) => Promise<string>
 }
 

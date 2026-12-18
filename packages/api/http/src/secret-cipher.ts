@@ -1,38 +1,18 @@
-/**
- * 插件 secret 的加密原件（服务器形态）：数据目录里一把主密钥 + AES-256-GCM。
- *
- * 取代 Electron 的 `safeStorage`：那个 API 的能力来自操作系统钥匙串，离开桌面应用就没有了。
- * 常驻服务的等价物是「一把只有服务账号能读的主密钥文件」：
- *
- * - 密钥 32 字节随机，落在 `<dataDir>/secret.key`，创建时 `0600`（Windows 上目录 ACL 由
- *   `host/secure-dir.ts` 收到「本账号 + SYSTEM」，见启动日志）；
- * - 密文格式 `v1.<iv>.<tag>.<ciphertext>`，每段 base64url：带版本前缀是为了以后换算法时
- *   能识别老密文而不是把它当坏数据；
- * - 解密失败只抛错，**不把明文/密文写进错误文案**（调用方按「该键不可用」降级）。
- *
- * 有意不做密钥派生：主密钥本来就是 32 字节随机数，scrypt 只会增加启动成本而不增加强度。
- * 换机/删 `secret.key` 会让已存的 secret 失效——这是「不可恢复但可重填」的失败，重填即可。
- */
+/** 主密钥 32 字节随机、文件 0600；密文 v1.iv.tag.ciphertext 带版本，解密失败绝不带明文或密文；主密钥丢失只能重填 secret。 */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import type { SecretCipher } from '@workbench/host/plugins/settings'
 
-/** 主密钥字节数（AES-256） */
 export const KEY_BYTES = 32
-/** 密钥文件名（与 `token`、`ai-workflow.db` 同级） */
 export const KEY_FILE = 'secret.key'
-/** 密文版本前缀 */
 export const CIPHER_VERSION = 'v1'
-/** GCM 推荐的 IV 长度 */
 export const IV_BYTES = 12
-/** GCM tag 长度 */
 export const TAG_BYTES = 16
 
 const base64url = (buffer: Buffer): string => buffer.toString('base64url')
 const fromBase64url = (text: string): Buffer => Buffer.from(text, 'base64url')
 
-/** 用给定密钥加密；纯函数，测试可直接断言往返与格式。 */
 export function encryptWithKey(key: Buffer, plain: string): string {
   const iv = randomBytes(IV_BYTES)
   const cipher = createCipheriv('aes-256-gcm', key, iv)
@@ -41,7 +21,7 @@ export function encryptWithKey(key: Buffer, plain: string): string {
   return [CIPHER_VERSION, base64url(iv), base64url(tag), base64url(ciphertext)].join('.')
 }
 
-/** 用给定密钥解密；格式/版本/tag 任一不符都抛错（文案不含内容）。 */
+/** 格式、版本或 tag 不符即抛错，错误文案不含内容。 */
 export function decryptWithKey(key: Buffer, payload: string): string {
   const parts = payload.split('.')
   if (parts.length !== 4 || parts[0] !== CIPHER_VERSION) {
@@ -65,26 +45,19 @@ export interface KeyIO {
   random?: (size: number) => Buffer
 }
 
-/**
- * 读主密钥；不存在就生成一把。
- *
- * 生成直接落盘（`mode: 0600`）而不是「写临时文件再 rename」：主密钥是进程独占的，
- * 启动期不存在并发写者；代价是进程若正好崩在写入中间会留下一个短文件——下次启动
- * 读到长度不对就重新生成（旧密文解不开，重填 secret 即可），不会把空文件当密钥用。
- */
+/** 启动期独占写，直接以 0600 落盘不再 rename；崩在写入中留下短文件时下次发现长度不对就重建，不把空文件当密钥。 */
 export function loadOrCreateKey(file: string, io: KeyIO = {}): Buffer {
   const exists = io.exists ?? existsSync
   const read = io.read ?? ((target: string) => readFileSync(target))
   const write =
     io.write ??
     ((target: string, data: Buffer) => {
-      // 先写再 chmod：文件不存在时 chmod 会 ENOENT（桌面时代 safeStorage 不需要自己建文件，
-      // 这个顺序问题只有在服务器形态第一次运行时才暴露）。
+      // 先写再 chmod：文件不存在时 chmod 会报 ENOENT。
       writeFileSync(target, data, { mode: 0o600 })
       try {
         chmodSync(target, 0o600)
       } catch {
-        // 某些文件系统（FAT / 部分容器卷）不支持改权限：写入时已带 mode，尽力而为
+        // 部分文件系统（FAT/容器卷）不支持改权限；写入已带 mode，尽力而为。
       }
     })
   const mkdir = io.mkdir ?? ((dir: string) => mkdirSync(dir, { recursive: true }))
@@ -93,7 +66,7 @@ export function loadOrCreateKey(file: string, io: KeyIO = {}): Buffer {
   if (exists(file)) {
     const current = read(file)
     if (current.length === KEY_BYTES) return current
-    // 空文件/被截断：重新生成（旧密文解不开，属可恢复失败，重填 secret 即可）
+    // 空文件或被截断就重建密钥；旧密文解不开，可重填 secret。
   }
   mkdir(path.dirname(file))
   const key = random(KEY_BYTES)
@@ -102,25 +75,17 @@ export function loadOrCreateKey(file: string, io: KeyIO = {}): Buffer {
 }
 
 export interface LocalCipherOptions {
-  /** 主密钥路径（缺省 `<dataDir>/secret.key`） */
   keyFile: string
-  /** 密钥 IO 注入（测试用） */
   io?: KeyIO
-  /** 日志：密钥不可用时留一行（不含任何密钥内容） */
+  /** 密钥不可用只记一行日志，绝不含任何密钥内容。 */
   log?: (line: string) => void
 }
 
 export interface LocalCipher extends SecretCipher {
-  /** 主密钥文件路径（设置页显示「密钥在哪」用） */
   readonly keyFile: string
 }
 
-/**
- * 懒加载的主密钥加密：第一次用到才读盘。
- *
- * 为什么懒：启动路径上不该因为「数据目录暂时不可写」就起不来——工作台不存 secret 也能跑，
- * 只有真的要写 secret 时才必须给出可读的失败。
- */
+/** 懒加载主密钥：数据目录暂时不可写不该阻断启动，只有真正写 secret 时才要求可读的失败。 */
 export function createLocalCipher(options: LocalCipherOptions): LocalCipher {
   let key: Buffer | null = null
   let logged = false
@@ -133,7 +98,7 @@ export function createLocalCipher(options: LocalCipherOptions): LocalCipher {
       return key
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      // 同一个原因只记一次：available() 之后紧跟 encrypt() 时不该刷两条一样的日志
+      // 同一原因只记一次，避免 available() 后紧跟 encrypt() 刷两条重复日志。
       if (!logged) {
         logged = true
         log(`插件密钥不可用（${options.keyFile}）：${message}`)

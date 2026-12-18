@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 执行器表单默认值（`packages/bundle/base/src/executor-tables.ts`）。
- *
- * 「未指定 key 取首项 / 未知 key 抛可读错误 / 字段没默认值 / 默认值不是字符串」这些
- * 组合在真装配里要靠不同运行时配置才能碰到，这里直接构造注册表逐条断言。
- */
 import { describe, expect, it } from 'vitest'
 import type { ExecutorPlugin } from '@workbench/capabilities/types'
 import type { ExecutorRegistryEntry } from '@workbench/plugins-registry'

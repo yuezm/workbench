@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 时序接线件（`packages/bundle/base/src/wiring.ts`）：惰性通道 hub、聊天流旁路、
- * 结局知会、对账日志判定。
- *
- * 它们原先都是 `createWorkbench` 里的箭头函数：hub 未装配的防御分支、聊天流的两种事件、
- * 空事实批次这些只有在特定时序下才走，留在装配里等于永远测不到。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { Channels } from '@workbench/host/channels'
 import type { Scheduler } from '@workbench/host/scheduler'

@@ -1,8 +1,4 @@
 // @vitest-environment node
-/**
- * 回执工具通道的注入形状（M24，纯函数）：这里只管「拼成 ACP / dsh 要的那一段」，
- * 开关与脚本定位在宿主侧（`host/receipt-tool.ts`）。
- */
 import { describe, expect, it } from 'vitest'
 import {
   acpReceiptServer,

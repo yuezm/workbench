@@ -30,34 +30,25 @@ import { PLUGIN_KINDS } from '@workbench/protocol/manifest'
 import type { PluginSetting, PluginStatus, PluginView } from '@workbench/protocol/plugins'
 import type { PluginCommandDeps } from '@workbench/host/commands'
 
-/** 磁盘插件目录（内置 + 用户目录）合并后的一条 */
 export interface CatalogEntry {
   id: string
   kind: PluginKind
   builtin: boolean
   manifest: PluginManifest
-  /** 用户目录插件（内置为 null） */
   external: ExternalPluginEntry | null
 }
 
-/** 内置注册表的一条（只需要 key 与 manifest 参与合并） */
 export interface BuiltinCatalogEntry {
   key: string
   manifest: PluginManifest
 }
 
-/** 合并结果：可装载的目录行 + 需要展示给用户的拒绝项 */
 export interface CatalogMerge {
   catalog: CatalogEntry[]
   rejections: ExternalPluginRejection[]
 }
 
-/**
- * 合并内置注册表与用户目录插件。
- *
- * 顺序：先内置（注册表顺序），再用户目录（发现顺序）；同 `kind+id` 命中内置行时**原地替换**
- * 该行（位置不变，视图顺序稳定），其余 id 冲突一律拒绝。
- */
+/** 先内置后用户目录；同 kind+id 原地替换内置行以稳定视图顺序，其它 id 冲突一律拒绝。 */
 export function mergeCatalog(
   builtins: readonly BuiltinCatalogEntry[],
   discovered: {
@@ -91,7 +82,7 @@ export function mergeCatalog(
       catalog[sameKind] = next
       continue
     }
-    // 插件 id 全局唯一：与其它 kind 的内置/外部插件撞 id 时拒绝（不静默并存）
+    // 插件 id 全局唯一：与其它 kind 的内置/外部插件撞 id 时拒绝，不静默并存。
     if (catalog.some((candidate) => candidate.id === external.id)) {
       rejections.push({
         path: `${external.kind}/${external.id}`,
@@ -107,45 +98,39 @@ export function mergeCatalog(
   return { catalog, rejections }
 }
 
-/** 插件运行期依赖：设置行、解密后的 secret、secret 键名（都由宿主注入） */
 export interface PluginRuntimeState {
   settingOf: (id: string) => PluginSetting | null
-  /** 解密后的 secret（只给 `welcome` 组装用，不回显） */
+  /** 解密后的 secret 只供 welcome 组装，不回显。 */
   secretsOf: (id: string) => Record<string, string>
-  /** secret 键名（视图只回键名） */
+  /** 视图只回 secret 键名，不回值。 */
   secretKeysOf: (id: string) => string[]
 }
 
-/** 外部插件适配器需要的原件（装配根注入 node 路径、spawn、日志） */
 export interface AdapterDeps {
   execPath: string
   spawn: ExternalAdapterOptions['spawn']
   log: (line: string) => void
 }
 
-/** manifest 声明的能力（顺序即清单顺序） */
 export function declaredOf(entry: CatalogEntry): Capability[] {
   return [...entry.manifest.capabilities]
 }
 
-/** 已授权的能力：内置恒等于声明；外部只认设置行里的 `granted` */
 export function grantedOf(entry: CatalogEntry, runtime: PluginRuntimeState): Capability[] {
   return entry.builtin ? declaredOf(entry) : (runtime.settingOf(entry.id)?.granted ?? [])
 }
 
-/** 声明能力是否全部授权 */
 export function authorizedOf(entry: CatalogEntry, runtime: PluginRuntimeState): boolean {
   return declaredOf(entry).every((capability) => grantedOf(entry, runtime).includes(capability))
 }
 
-/** 是否启用：内置只受 `enabled=false` 影响；外部必须显式启用且已授权 */
+/** 内置只受 enabled=false 影响；外部插件必须显式启用且已授权才可用。 */
 export function enabledOf(entry: CatalogEntry, runtime: PluginRuntimeState): boolean {
   const setting = runtime.settingOf(entry.id)
   if (entry.builtin) return setting?.enabled !== false
   return setting?.enabled === true && authorizedOf(entry, runtime)
 }
 
-/** 合并后的运行配置（manifest 默认值 + 设置值 + 授权后的 secret） */
 export function configOf(
   entry: CatalogEntry,
   runtime: PluginRuntimeState,
@@ -158,14 +143,14 @@ export function configOf(
   )
 }
 
-/** 外部插件的适配器选项；内置返回 null（走注册表的原生实现） */ export function adapterOptionsOf(
+export function adapterOptionsOf(
   entry: CatalogEntry,
   runtime: PluginRuntimeState,
   deps: AdapterDeps,
 ): ExternalAdapterOptions | null {
   if (entry.external === null) return null
   return {
-    // 服务端进程就是 node：子进程用同一个可执行文件跑 `plugin.mjs`
+    // 服务端进程就是 Node：子进程用同一个可执行文件运行 plugin.mjs。
     execPath: deps.execPath,
     spawn: deps.spawn,
     granted: grantedOf(entry, runtime),
@@ -174,7 +159,6 @@ export function configOf(
   }
 }
 
-/** 通道注册项：外部插件包成适配器，内置取注册表原生实现 */
 export function channelEntriesOf(
   catalog: readonly CatalogEntry[],
   runtime: PluginRuntimeState,
@@ -197,7 +181,6 @@ export function channelEntriesOf(
     })
 }
 
-/** 来源注册项：外部插件包成适配器，内置取注册表原生实现 */
 export function sourceEntriesOf(
   catalog: readonly CatalogEntry[],
   runtime: PluginRuntimeState,
@@ -220,10 +203,7 @@ export function sourceEntriesOf(
     })
 }
 
-/**
- * 通道 / 来源 hub 的配置取值：按 `kind + key` 找目录行，行不在时给空对象
- * （未安装的插件不拿配置）。
- */
+/** 按 kind+key 查目录行；行不在给空对象，未安装插件拿不到配置。 */
 export function hubConfigOf(
   catalog: readonly CatalogEntry[],
   runtime: PluginRuntimeState,
@@ -235,10 +215,7 @@ export function hubConfigOf(
   }
 }
 
-/**
- * 通道 / 来源 hub 的启用判断：按 `kind + key` 找目录行，行不在时视为启用
- * （内置注册表的默认值；外部插件行不在说明没装，hub 也不会启它）。
- */
+/** 按 kind+key 查目录行；行不在视为启用（内置默认启用，外部未安装也不会被 hub 启动）。 */
 export function hubEnabledOf(
   catalog: readonly CatalogEntry[],
   runtime: PluginRuntimeState,
@@ -254,14 +231,10 @@ export interface PluginViewsOptions {
   catalog: readonly CatalogEntry[]
   rejections: readonly ExternalPluginRejection[]
   runtime: PluginRuntimeState
-  /** 来源 hub 的运行状态（只看 `state==='error'`） */
   sourceStatuses: readonly SourceStatus[]
 }
 
-/**
- * 宿主视图 `plugins.all`：磁盘发现的插件目录 + 当前设置 + 运行状态。
- * secret 只回键名；`manifest_error` 行来自用户目录扫描与被合并阶段拒绝的项。
- */
+/** secret 只回键名；manifest_error 行来自用户目录扫描与被合并阶段拒绝的项。 */
 export function pluginViewsOf(options: PluginViewsOptions): PluginView[] {
   const { catalog, rejections, runtime, sourceStatuses } = options
   const views: PluginView[] = catalog.map((entry) => {
@@ -320,12 +293,7 @@ export function pluginViewsOf(options: PluginViewsOptions): PluginView[] {
   return views
 }
 
-/**
- * 命令路由的插件编排依赖（M7）：磁盘条目 / 视图行 / secret 写入。
- *
- * `views` 是工厂（每次命令重取，避免视图与设置行不同步）；`writeSecrets` 由装配根
- * 注入（真正落库的入口在那里）。
- */
+/** views 每次命令重取，避免视图与设置行不同步；writeSecrets 由装配根注入。 */
 export function pluginCommandDepsOf(options: {
   catalog: readonly CatalogEntry[]
   views: () => PluginView[]
@@ -342,18 +310,12 @@ export function pluginCommandDepsOf(options: {
   }
 }
 
-/** secret 存储的最小接口（`createPluginSecrets` 的实现，测试可注入假实现） */
 export interface SecretStore {
   setSecret(pluginId: string, key: string, plain: string): void
   removeSecret(pluginId: string, key: string): void
 }
 
-/**
- * secret 写入（`plugin.set` 的落库入口）：`null` 表示删除，其余覆盖写。
- *
- * 失败一律转成可读错误——**错误文案只留原因前缀**，不把密文或明文带出来
- * （宿主加密不可用时应当是「拒绝写入」，而不是「明文落库」）。
- */
+/** null 删除，其余覆盖；失败只保留原因前缀，不带明文或密文；加密不可用时拒绝写入，绝不落明文。 */
 export function secretWriterOf(
   store: SecretStore,
 ): (pluginId: string, patch: Record<string, string | null>) => void {
@@ -364,7 +326,6 @@ export function secretWriterOf(
         else store.setSecret(pluginId, key, value)
       }
     } catch (error) {
-      // 不把密文/明文写进错误文案；宿主加密不可用时拒绝而不是明文落库
       const message = error instanceof Error ? error.message : String(error)
       throw new Error(`无法保存插件 secret：${message.split(':')[0]}`, { cause: error })
     }

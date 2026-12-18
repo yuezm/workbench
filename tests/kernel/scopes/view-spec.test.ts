@@ -258,7 +258,6 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
     'task_comments',
     'cards',
   ],
-  // M47：chat.create 校验 threadId 是否存在，必须装 threads
   'chat.create': ['agents', 'projects', 'threads'],
   'chat.send': ['conversations', 'messages', 'runs', 'agents', 'runtimes', 'projects'],
   'chat.remove': ['conversations', 'messages'],

@@ -1,9 +1,3 @@
-/**
- * dsh 执行器插件清单（`src/plugins/executors/dsh/manifest.ts`）。
- *
- * `config` 是运行时表单的字段来源：dsh 专属字段（command/profile/permissionMode/
- * model/reasoningEffort/workdir）由宿主写入 `Runtime` 行，插件执行时只读该行。
- */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 import { PERMISSION_MODES } from '@workbench/protocol/entities'
 
@@ -13,8 +7,7 @@ export const dshManifest: PluginManifest = {
   name: 'DeepSeek Harness',
   version: '1.0.0',
   description: 'dsh --stdio JSONL 协议：探测 / 模型目录 / 执行 / 终止',
-  // spawn = 子进程 + 杀进程树 + 可执行文件解析（resolve 的 stat 语义归在 process 能力下）；
-  // sdk 没有 fs 能力面，因此不再声明 fs.read（死声明会被 boundary 门禁拦下）
+  // 仅声明 spawn：sdk 没有 fs 面，死声明会被 boundary 门禁拦下。
   capabilities: ['spawn'],
   config: [
     { key: 'command', label: '命令', type: 'text', required: true, default: 'dsh' },

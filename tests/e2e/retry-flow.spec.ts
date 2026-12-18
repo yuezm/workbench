@@ -1,18 +1,4 @@
-/**
- * 核心流程 E2E：**执行失败 → 原地重跑 → 闸门通过 → 任务推进**。
- *
- * 既有 `gate-execution.spec.ts` 只走「一次成功」；真实使用里更常见的是执行器先崩一次
- * （CLI 挂了 / 超时 / 关机），必须能停在原地等重跑，而不是把任务打飞到别的列。
- *
- * 种子：两阶段工作流（`干活` agent+闸门 → `收尾` none）+ 走 `command` 执行器的假智能体；
- * 假智能体第 1 轮退出码 1，第 2 轮退出码 0 并带回 `verdict=pass` 的回执块。
- *
- * 断言：
- * 1. 第 1 轮失败：run 终态 `failed`、输出含失败标记、任务仍在 `干活`；
- * 2. `task.rerun` 原地再排一轮（不是拖走再拖回）：第 2 轮 `succeeded`、输出含成功标记；
- * 3. 闸门判定通过后任务落到 `收尾`，看板同步（不只库里改了行）。
- * 计数器落在假智能体自己的 `attempts.txt` 里，证明真的是两次独立执行。
- */
+/** 重跑须原地再排一轮，不能把失败任务拖到别的列。 */
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'

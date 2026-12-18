@@ -12,10 +12,7 @@ import {
   DialogTrigger,
 } from '@workbench/client-ui-primitives/dialog'
 
-/**
- * Radix Dialog 打开时给 body 加 pointer-events: none，jsdom 下需关掉这层检查，
- * 才能真实模拟「点遮罩关闭」等交互。
- */
+/** Radix 会锁 body 指针，jsdom 须关掉该检查才能模拟点遮罩关闭。 */
 const setupUser = () => userEvent.setup({ pointerEventsCheck: 0 })
 
 describe('Dialog（shadcn 基座）', () => {

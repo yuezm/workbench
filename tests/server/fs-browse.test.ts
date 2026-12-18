@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 目录浏览（Web 端的项目文件夹选择）：只列目录、跳过不可读子项、错误给可读文案。
- *
- * 注入 `readdir` / `isDirectory`，因此不依赖真实盘；另有一组真 fs 用例验证
- * 「隐藏目录不出现、排序稳定、parent 到根为 null」。
- */
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

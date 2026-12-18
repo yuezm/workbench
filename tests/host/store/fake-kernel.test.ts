@@ -429,7 +429,6 @@ describe('defaultDecide：运行时与智能体', () => {
       ],
     })
 
-    // M27：执行配置（模型 / 思考强度 / 并发 / 权限 / 工作目录 / 环境变量）由智能体携带
     expect(
       defaultDecide(
         view({ runtimes: [sample.runtime()] }),

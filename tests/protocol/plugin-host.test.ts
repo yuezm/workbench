@@ -89,7 +89,6 @@ describe('parseExternalManifest（M7 外部插件清单）', () => {
     expect(rejectReason([])).toContain('不是对象')
     expect(rejectReason(manifest({ id: 'Bad Id' }))).toContain('kebab-case')
     expect(rejectReason(manifest({ kind: 'nope' }))).toContain('kind 非法')
-    // app 是合法 kind，但不属于 M7 开放的外部类别
     expect(rejectReason(manifest({ kind: 'app' }))).toContain('不开放外部 app')
   })
 

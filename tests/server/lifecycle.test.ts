@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 服务生命周期：装配 → 监听 → 退出，用假装配验证接缝。
- *
- * 关心的三件事：监听地址从哪来（`port=0` 时用系统分配的）、退出顺序（HTTP → 事件流 → 装配层）、
- * 退出幂等（信号连发两次不能把库关两遍）。
- */
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'

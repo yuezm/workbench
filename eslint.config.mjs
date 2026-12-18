@@ -18,13 +18,9 @@ export default tseslint.config(
       '.scratch/**',
       // Stryker 变异测试的沙箱目录（源码副本）；中断的运行会留下残留，不能参与 lint 门禁
       '.stryker-tmp/**',
-      // `.agents/skills/` 是第三方 skill 包（statechart 等自带脚本、夹具与自家 tsconfig），
-      // 原样入库、按上游口径维护；本仓库的 lint 规则（含边界 import 约束）不适用于它们。
+      // `.agents/skills/` 的第三方 skill 自带脚本与 tsconfig、按上游原样维护，不适用本仓库 lint。
       '.agents/**',
-      // 排查用的临时用例（约定放 .scratch/，手快时可能落在 tests/ 下）。它们常在 lint
-      // 扫描的同一时刻被建/删，eslint 按目录列表去打开时撞 ENOENT 会整个门禁崩掉
-      // （报错 ENOENT: no such file or directory, open 'tests/tmp-*.test.ts'），
-      // 与代码质量无关。只排除 tmp- 前缀的一次性文件，正常用例照旧全量受检。
+      // 只排除扫描期间可能被并发删除的 `tests/**/tmp-*`，避免 ENOENT 拖垮门禁。
       'tests/**/tmp-*',
     ],
   },
@@ -41,7 +37,6 @@ export default tseslint.config(
       'no-console': ['warn', { allow: ['warn', 'error'] }],
     },
   },
-  // React hooks 约束：rules-of-hooks 等由插件 recommended 决定
   reactHooks.configs.flat.recommended,
   // 架构边界（CONSTRAINTS.md「架构边界」维度）：renderer 是浏览器代码，只能走 `window.workbench`
   // 桥接，不得碰 Node 内置，也不得 import 服务端实现。依赖方向 renderer → protocol/shared 单向。
@@ -58,8 +53,7 @@ export default tseslint.config(
         {
           patterns: [
             {
-              // 只按 `node:` 前缀判 Node 内置：裸名字（`http` / `path`）会误伤
-              // `protocol/http` 这类同名的跨层契约模块
+              // 只按 `node:` 前缀判内置，避免误伤 `protocol/http` 这类同名的跨层契约模块。
               group: ['node:*'],
               message: '前端包禁止使用 Node 内置能力，请走 shell 暴露的桥接。',
             },
@@ -79,8 +73,6 @@ export default tseslint.config(
       ],
     },
   },
-  // 服务端（`apps/server` + `@workbench/api-http`）是装配根 + HTTP 层：不得 import 前端包，也不得直接 import 具体插件实现
-  // （插件只经注册表取；与 host 同一条口径，方便测试注入）。
   {
     files: [
       'apps/server/src/**/*.{ts,tsx}',
@@ -183,8 +175,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 边界/注册表用例必须读盘扫描插件源码（与 tests/kernel/purity.test.ts 同款）：只放开读盘用的
-  // Node 内置（fs/path），其余门禁照旧——子进程、网络、跨层 import 仍然禁止。
+  // 边界/注册表用例需读盘扫描源码，只放开 fs/path，其余副作用仍禁止。
   {
     files: ['tests/plugins/boundary.test.ts', 'tests/plugins/registry.test.ts'],
     rules: {
@@ -225,9 +216,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 执行器 detect 的搬家用例验证「插件经 sdk 能力面扫描真实文件系统」：Windows 后缀优先级、
-  // POSIX 可执行位这些语义只能在真实 fs 上断言。只放开 fs/os/path 与宿主可执行文件解析
-  // （host/executable），子进程、网络、装配层与渲染层仍然禁止。
+  // detect 用例需在真实 fs 上断言后缀优先级与可执行位，只放开 fs/os/path 与可执行文件解析。
   {
     files: ['tests/plugins/executors/**/detect.test.ts'],
     rules: {
@@ -366,8 +355,6 @@ export default tseslint.config(
       'no-restricted-globals': ['error', { name: 'fetch', message: 'kernel 不发起网络请求。' }],
     },
   },
-  // 两层拆分（M37）：core 是纯基础（类型 / 常量 / cron / 下次唤醒），不得反向依赖 scopes；
-  // 依赖方向只有 scopes → core（以及两者 → protocol）。
   {
     files: ['packages/core/kernel/src/core/**/*.{ts,tsx}'],
     rules: {
@@ -392,9 +379,7 @@ export default tseslint.config(
       'no-restricted-globals': 'off',
     },
   },
-  // 独立子进程脚本（M24）：`receipt-mcp-server.cjs` 不在插件进程里跑，是宿主用 node 拉起的
-  // stdio 服务（插件运行时协议里外部插件也是这个形态）。
-  // 它不是 TS 模块，CommonJS 的 require/module/process 在这里是合法写法。
+  // 独立子进程脚本是 CommonJS 而非 TS 模块，require/module/process 是合法写法。
   {
     files: ['**/*.cjs'],
     languageOptions: {
@@ -413,9 +398,7 @@ export default tseslint.config(
       'no-restricted-imports': 'off',
     },
   },
-  // 回执工具 server 的契约测试必须真起一个子进程按 MCP stdio 说话——被测对象本身就是
-  // 独立进程，只能在进程外断言。只放开起进程用的三个内置（子进程/按行读/取脚本路径），
-  // 网络与跨层 import 仍然禁止。
+  // 回执工具契约测试需真起 MCP stdio 子进程，仅放开起进程内置，网络与跨层 import 仍禁止。
   {
     files: ['tests/plugins/shared/receipt-mcp-server.test.ts'],
     rules: {
@@ -454,21 +437,14 @@ export default tseslint.config(
       ],
     },
   },
-  // 服务端 HTTP/SSE 测试必须真起一个 `node:http` 服务（契约就是连接行为，假对象证不了）；
-  // 只放开 `node:http` / `node:net` / `fetch` 这类本地回环能力，不得访问外网。
+  // HTTP/SSE 契约测试需真实回环连接，只放开 node:http/node:net/fetch，不得访问外网。
   {
     files: ['tests/server/**/*.test.{ts,tsx}'],
     rules: {
       'no-restricted-imports': 'off',
     },
   },
-  // 断言强度（防假绿）：覆盖率与「全绿」都证明不了断言有效，但有一类失败是纯机械可查的——
-  // 空断言、漏 await 的断言、被跳过（skip / fixme）的用例、断言写在 if 分支里、`isVisible()`
-  // 取布尔再断言这类「看起来绿、实际证明不了任何事」的写法。这里用两个上游插件把它们变成 lint 命中：
-  // - playwright 插件只对 e2e 用例生效（`tests/e2e/**/*.spec.ts`，真起服务与浏览器）；
-  // - vitest 插件只对单测/集成用例生效（`tests/**/*.test.{ts,tsx}`）。
-  // 严重度沿用上游 recommended，下面两处按本仓库口径调整（都不是放松门禁的理由）；
-  // `expect-expect` 提到 error——没有断言的用例等于没写用例，这是本段唯一加严的地方。
+  // 用 playwright/vitest 插件拦截空断言、漏 await、跳过及条件断言，expect-expect 提到 error 防无断言假绿。
   {
     files: ['tests/e2e/**/*.spec.ts'],
     ...playwright.configs['flat/recommended'],
@@ -482,15 +458,11 @@ export default tseslint.config(
     ...vitest.configs.recommended,
     rules: {
       ...vitest.configs.recommended.rules,
-      // vitest 的 `expect(value, message)` 是合法签名（失败时把 message 打出来），
-      // 本仓库大量用它标注「哪个键、哪条规则」——上游默认 maxArgs=1 会误报。
+      // 本仓用 expect(value, message) 标注具体键或规则，放开 maxArgs=2 避免上游默认值误报。
       'vitest/valid-expect': ['error', { maxArgs: 2, minArgs: 1 }],
-      // 断言包在 if / 循环里：本仓库的性质用例（fast-check 随机生成）与表驱动用例
-      // 本来就按生成物的形状分支断言，逐条改写成不断言的形态只会让断言更难读。
-      // 降到 warn 仍会出现在 lint 输出里，但不阻断；真·空转用例由 expect-expect 兜住。
+      // 性质与表驱动用例按生成物分支断言，条件断言降为 warn；空转用例仍由 expect-expect 拦截。
       'vitest/no-conditional-expect': 'warn',
-      // 没有断言的用例等于没写用例。默认只认 `expect`，本仓库另有包装断言
-      // （`expectDispatched` 断言「这条命令被派发过」）与类型级断言 `expectTypeOf`。
+      // 除 expect 外还认包装断言 expectDispatched 与类型级 expectTypeOf，避免漏判。
       'vitest/expect-expect': [
         'error',
         { assertFunctionNames: ['expect', 'expectDispatched', 'expectTypeOf'] },

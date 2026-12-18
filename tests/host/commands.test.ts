@@ -120,7 +120,6 @@ const workflowCommand = (commandId = 'c-workflow'): Command => ({
   },
 })
 
-/** M10：项目（任务的容器与执行工作目录），建任务前必须先有项目。 */
 const projectCommand = (commandId = 'c-project'): Command => ({
   commandId,
   type: 'project.create',
@@ -139,7 +138,6 @@ describe('host/commands：命令路由（M5）', () => {
   it('普通命令：提交事实并返回实体值；同一 commandId 重复提交返回原事实、不重复落库', async () => {
     const { store, router } = setup()
     const first = await router.dispatch(workflowCommand())
-    // M18：提交的「待办」按名认领为内置阶段，缺的「已阻塞 / 已完成 / 已取消」由内核按默认值补建
     expect(first.facts.map((fact) => fact.type)).toEqual([
       'workflow.created',
       'stage.created',
@@ -264,7 +262,6 @@ describe('host/commands：命令路由（M5）', () => {
     const created = await router.dispatch({
       commandId: 'c-runtime',
       type: 'runtime.create',
-      // M27：模型 / 权限 / 工作目录 / 思考强度不再是运行时字段，校验层也不拦
       input: {
         ...runtimeInput,
         permissionMode: 'read-only',
@@ -316,7 +313,6 @@ describe('host/commands：命令路由（M5）', () => {
       workdir: null,
       env: {},
     })
-    // M59：并发上限已删除，落库行与契约上都没有这个字段
     expect(stored).not.toHaveProperty('maxConcurrent')
 
     // 显式值整行落库（env 走 JSON 列，读回来是对象）
@@ -437,7 +433,6 @@ describe('host/commands：命令路由（M5）', () => {
     const replay = await router.dispatch(command)
     expect(replay.facts).toEqual(saved.facts)
     expect(replay.value).toEqual(saved.value)
-    // M18：workflow.created + 5 条 stage.created（2 提交 + 3 补建内置）+ rules.replaced
     expect(store.factsCount()).toBe(7)
   })
 
@@ -462,7 +457,6 @@ describe('host/commands：命令路由（M5）', () => {
       }),
     ).rejects.toMatchObject({ code: 'invalid_input' })
     expect(store.query('rules.all')).toEqual({ version: 1, rules: [rule] })
-    // 非法整批零事实：仍是 workflow(6) + rules.replaced（M18 内置阶段补建后 6 条）
     expect(store.factsCount()).toBe(7)
   })
 
@@ -481,7 +475,6 @@ describe('host/commands：命令路由（M5）', () => {
 
     const fired = await router.dispatch(command)
     expect(fired.facts.map((fact) => fact.type)).toEqual([
-      // M6.5：手动触发同样建隐式线程并挂任务（D11）
       'thread.opened',
       'thread.task_attached',
       'task.created',
@@ -843,7 +836,6 @@ describe('host/commands：命令路由（M5）', () => {
     const project = (await router.dispatch(projectCommand())).value as { id: string }
     const task = await router.dispatch(taskCommand(workflowRow.id, project.id))
     const taskRow = task.value as { id: string; currentStageId: string }
-    // M56：改描述也走这条「按 id 回放整行」的分支（此时任务停在待办，允许改）
     const describeCommand: Command = {
       commandId: 'c-describe',
       type: 'task.update',
@@ -873,7 +865,6 @@ describe('host/commands：命令路由（M5）', () => {
       commandId: 'c-workflow-update',
       type: 'workflow.update',
       id: workflowRow.id,
-      // M18：内置阶段按 id 认领（改名 / 换 id 重建会被拒），只提交「待办」= 删掉自加的「完成」
       input: {
         name: '研发二',
         stages: [{ id: workflowRow.stages[0]!.id, name: '待办', entryMode: 'none' }],
@@ -1358,10 +1349,7 @@ describe('createCommandRouter：review.export（M14 提升为文档）', () => {
 })
 
 describe('createCommandRouter：review.export 的宿主侧判空（内核已先拒的二次守卫）', () => {
-  /**
-   * 桩 dispatch 的 host-only 路由：跳过内核校验，专测宿主「读库时再判一次」的口径。
-   * 内核在真路由上会先拒，这三道判空只有这样才能走到（产品行为一字不改）。
-   */
+  /** 仅宿主路由跳过内核校验，才能覆盖宿主读库时再判一次的分支。 */
   const hostOnlyRouter = (store: Harness['store']): CommandRouter =>
     createCommandRouter({
       store,

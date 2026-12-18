@@ -1,15 +1,4 @@
-/**
- * 核心流程 E2E：**会话 → 发消息 → 真实执行器 → 助手回复入账**。
- *
- * 这是「主动对话」的最短闭环（与任务阶段执行是两条独立的执行入口）：
- * `chat.create` 建会话 → `chat.send` 落用户消息并入队 `purpose='chat'` 的 run →
- * 调度器真 spawn 执行器 → 回执写助手消息。
- *
- * 断言：
- * 1. 发消息后库里两条消息（user / assistant），助手正文含假智能体的回复标记；
- * 2. run 终态 `succeeded`、`purpose='chat'`、绑定该会话、留下执行器会话 id（下一轮续接靠它）；
- * 3. 再发一轮：同一会话里第二轮也成功（续接不是一次性行为）。
- */
+/** 会话经真实执行器完成两轮执行，验证消息入账与续接会话。 */
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'

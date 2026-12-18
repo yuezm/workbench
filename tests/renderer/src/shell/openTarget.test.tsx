@@ -1,9 +1,3 @@
-/**
- * shell 级落点 store（M27）：系统通知点击 → 切 app → 进任务 / 会话 → 定位卡片。
- *
- * 这里只测 store 本身（序号、订阅、清空、测试重置）；「谁消费它」由 Workbench 与
- * AiWorkflowPage 的用例覆盖。
- */
 import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { OpenTarget } from '@workbench/protocol/ipc'
@@ -88,10 +82,7 @@ describe('openTarget store', () => {
   })
 })
 
-/**
- * 当前 app 与落点同住在 shell 导航 store：切 app 是落点的第一跳，两者必须一笔写入，
- * 否则「先切过去、落点被消费后又弹回原 app」。
- */
+/** 切 app 与落点写入同一 store，分写会在落点消费后弹回原 app。 */
 describe('openTarget：当前 app', () => {
   it('落点进来就切 app（第一跳），清空落点不回弹', () => {
     const { result } = renderHook(() => useActiveAppId())
@@ -132,9 +123,7 @@ describe('openTarget：当前 app', () => {
   })
 })
 
-/**
- * 订阅（app 侧消费落点）：订阅瞬间先重放还没被消费的落点——系统通知可能先于 app 挂载到达。
- */
+/** 订阅时先重放未消费落点：通知可能在 app 挂载前到达。 */
 describe('openTarget：订阅', () => {
   it('订阅时重放当前落点，之后每次变化都收到', () => {
     const seen: Array<PendingOpenTarget | null> = []

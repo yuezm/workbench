@@ -5,13 +5,6 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { discoverExternalPlugins } from '@workbench/host/plugins/discover'
 
-/**
- * 外部插件发现（M7 D1）：扫描 `<pluginsRoot>/<kind>/<id>/` 的 manifest + 入口。
- *
- * 用真实临时目录（读盘就是被测行为的一部分）；每个拒绝分支都要给出可展示的
- * `reason` + `detail`，不允许静默跳过。
- */
-
 const tempDirs: string[] = []
 
 function tempRoot(): string {

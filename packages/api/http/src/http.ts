@@ -1,16 +1,4 @@
-/**
- * HTTP 接口（服务端）：三动词 + 会话 + 目录浏览 + SSE + 静态托管，全部在一个同源服务上。
- *
- * 为什么手写 `node:http` 路由而不上框架：接口一共 8 条，语义都是「读 JSON、调宿主、回 JSON」，
- * 框架带来的中间件生态在这里没有用武之地，却会增加一个运行时依赖和一层看不见的错误处理。
- *
- * 统一约定：
- * - `/api` 下除 `health` / `session` 外都要鉴权（`auth.check`）；
- * - 所有应答都是 `IpcResponse` 信封（`{ok:true,value}` / `{ok:false,error}`），
- *   浏览器侧的解包逻辑与旧 IPC 完全一致；
- * - 请求体上限 1 MiB，非法 JSON 回 400，异常只回 `{code,message}`，不回栈；
- * - 有 `Origin` 头的写请求必须同源（cookie 鉴权 + SameSite 之后的第二道闸）。
- */
+/** /api 除 health/session 外都鉴权；响应统一信封、请求体上限 1MiB、错误不露栈；带 Origin 的写请求须同源。 */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { readFile, stat } from 'node:fs/promises'
 import type { AddressInfo } from 'node:net'
@@ -31,7 +19,6 @@ import type { Authenticator } from './auth'
 import type { EventStream } from './event-stream'
 import { cacheControlOf, contentTypeOf, resolveStaticFile } from '@workbench/host-frontend-static'
 
-/** HTTP 错误：状态码 + 机读 code + 人话 message */
 export class HttpError extends Error {
   constructor(
     readonly status: number,
@@ -46,20 +33,12 @@ export class HttpError extends Error {
 export interface ApiDeps {
   auth: Authenticator
   router: CommandRouter
-  /** 飞书连接管理：未装配时 `/api/lark` 回可读错误 */
   lark?: LarkAdmin
-  /**
-   * 通用知会（宿主 outcome 通知）：广播给所有在线页面。
-   *
-   * 参数是**已归一化**的形状（`body` 必有）：请求体里的 `body` 是可选的，补空串是
-   * `POST /api/notify` 这个入口的职责（见本文件的 handler），宿主侧不再二次兜底——
-   * 否则那行 `?? ''` 永远不会被执行，只能靠给死分支写测试来凑覆盖率。
-   */
+  /** 参数已归一化（body 必有）：空串由 POST /api/notify 入口补齐，宿主侧不再兜底。 */
   notify(payload: { title: string; body: string }): void
   events: EventStream
   listDirs(target?: string): DirListing
   info(): ServerInfo
-  /** Web 产物目录（`out/web`）；null = 纯 API 模式（不托管静态资源） */
   webDir: string | null
 }
 
@@ -79,7 +58,7 @@ const sendValue = <T>(res: ServerResponse, value: T, status = 200): void => {
   sendJson(res, status, body)
 }
 
-/** 异常 → 信封。`StoreError` 的 code 原样透出（前端按 code 分支），其余归 `internal`。 */
+/** StoreError 的 code 原样透出（前端按 code 分支），其余错误统一归 internal。 */
 const sendError = (res: ServerResponse, error: unknown): void => {
   if (error instanceof HttpError) {
     sendJson(res, error.status, { ok: false, error: { code: error.code, message: error.message } })
@@ -90,12 +69,7 @@ const sendError = (res: ServerResponse, error: unknown): void => {
   sendJson(res, 500, { ok: false, error: { code, message } })
 }
 
-/**
- * 读 JSON 请求体。
- *
- * 空体返回 null（`/api/notify` 之类允许省略）；超限立刻 413 并停止继续读——
- * 不先把大包收完再判断，免得一个恶意请求把内存占满。
- */
+/** 空体返回 null；超限立即回 413 并停止读取，不能先收完大包再判断，以免占满内存。 */
 export async function readJsonBody(
   req: IncomingMessage,
   limit: number = MAX_BODY_BYTES,
@@ -116,7 +90,7 @@ export async function readJsonBody(
   }
 }
 
-/** 同源判定：没有 `Origin`（curl / 服务端自检）算同源；有就必须与 `Host` 一致。 */
+/** 没有 Origin（curl/自检）算同源；有则必须与 Host 一致。 */
 export function isSameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin
   if (origin === undefined) return true
@@ -129,12 +103,7 @@ export function isSameOrigin(req: IncomingMessage): boolean {
   }
 }
 
-/**
- * 纯 API 模式下的根路径说明：没有 Web 产物也照常服务，只把「界面没构建」这件事讲清楚。
- *
- * 服务端是产品本体，Web 只是可选的可视化层；所以这里给 200 + 纯文本（而不是 404 / 500），
- * 让 `curl` 与运维脚本一眼看到 API 在哪、怎么建界面。
- */
+/** 纯 API 模式根路径回 200 纯文本说明，不用 404/500：服务端是产品本体，Web 仅是可选展示层。 */
 function sendApiOnlyNotice(res: ServerResponse, info: ServerInfo): void {
   const lines = [
     'workbench 正在以纯 API 模式运行（没有找到 Web 产物）。',
@@ -154,7 +123,6 @@ function sendApiOnlyNotice(res: ServerResponse, info: ServerInfo): void {
   res.end(body)
 }
 
-/** 静态文件：命中就写响应并返回 true。 */
 async function tryServeStatic(
   deps: ApiDeps,
   pathname: string,
@@ -184,7 +152,6 @@ async function tryServeStatic(
   return true
 }
 
-/** 处理一条请求。导出成纯函数便于单测（不需要真监听端口）。 */
 export async function handleRequest(
   deps: ApiDeps,
   req: IncomingMessage,
@@ -198,7 +165,6 @@ export async function handleRequest(
     if (method !== 'GET' && method !== 'HEAD') {
       throw new HttpError(405, 'method_not_allowed', '只支持 GET')
     }
-    // 没有 Web 产物：根路径说明「纯 API 模式」，其余路径照常 404（不伪装成页面）
     if (deps.webDir === null && pathname === '/') {
       sendApiOnlyNotice(res, deps.info())
       return
@@ -216,7 +182,7 @@ export async function handleRequest(
     return
   }
 
-  // 存活探测与会话建立不鉴权：探针没有 cookie，登录本来就发生在会话之前
+  // 存活探测与会话登录不鉴权：探针没有 cookie，登录发生在会话建立之前。
   if (pathname === API_PATHS.health && method === 'GET') {
     sendValue(res, { status: 'ok', clients: deps.events.size })
     return
@@ -247,7 +213,7 @@ export async function handleRequest(
         'content-type': 'text/event-stream; charset=utf-8',
         'cache-control': 'no-store',
         connection: 'keep-alive',
-        // 反向代理（Nginx）默认会缓冲响应：关掉它，否则推送要等到连接结束才到浏览器
+        // 关闭反向代理响应缓冲，否则 SSE 要等连接结束才到浏览器。
         'x-accel-buffering': 'no',
       })
       deps.events.attach(res)
@@ -301,11 +267,9 @@ export async function handleRequest(
 }
 
 export interface RequestHandlerDeps extends ApiDeps {
-  /** 未捕获异常的落点（生产写 stderr；测试注入断言） */
   log?(line: string): void
 }
 
-/** 把异步 handler 包成 `node:http` 需要的同步回调，并兜住所有异常。 */
 export function createRequestHandler(
   deps: RequestHandlerDeps,
 ): (req: IncomingMessage, res: ServerResponse) => void {
@@ -331,26 +295,17 @@ export interface WebServer {
   close(): Promise<void>
 }
 
-/**
- * 关服务的收尾宽限：`server.close()` 只是「停收新连接」，已有连接要自己结束；
- * SSE 是永不结束的响应（`close()` 之前没人合上它），不设上限就会把进程吊在退出流程里。
- * 所以到点直接切断连接，让 `close()` 一定有个结束。
- */
+/** server.close 只停收新连接，SSE 永不结束会吊住退出；宽限到点强制断连，保证 close 一定结束。 */
 export const CLOSE_GRACE_MS = 3_000
 
-/** 空闲连接补扫间隔：响应合上到连接被回收有延迟，只扫一次会漏掉刚结束的 SSE */
+/** 响应结束到连接空闲回收有延迟，需周期补扫，避免漏掉刚结束的 SSE。 */
 const IDLE_SWEEP_MS = 50
 
-/**
- * 关监听：先停收新连接，再反复扫掉空闲 keep-alive（连接空闲下来就断），
- * `graceMs` 到点仍有连接没走就强制断开（未结束的响应不再等）。
- */
 export function closeServer(server: Server, graceMs: number = CLOSE_GRACE_MS): Promise<void> {
   if (!server.listening) return Promise.resolve()
   return new Promise<void>((resolve) => {
     let done = false
     let grace: NodeJS.Timeout | null = null
-    // 补扫定时器先建出来：它一定存在，`finish` 只需清掉它（不再有「可能为 null」的分支）
     const sweep = setInterval(
       () => server.closeIdleConnections(),
       Math.max(1, Math.min(IDLE_SWEEP_MS, graceMs)),
@@ -373,7 +328,7 @@ export function closeServer(server: Server, graceMs: number = CLOSE_GRACE_MS): P
   })
 }
 
-/** 起服务：`port=0` 时由系统分配（e2e 与容器常用），实际端口从 `WebServer.port` 读。 */
+/** port=0 由系统分配，实际端口从 WebServer.port 回读。 */
 export async function startWebServer(
   deps: RequestHandlerDeps,
   options: { host: string; port: number; closeGraceMs?: number },

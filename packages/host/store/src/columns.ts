@@ -1,39 +1,12 @@
-/**
- * 投影表的**列描述符**：一张表的列清单与每列的编解码，只在这里定义一次。
- *
- * 为什么要有这一层：投影行原先有四处表述——DDL（`host/schema`）、写侧字段表
- * （`projection-apply` 的 `RUN_FIELDS` + `runValue`）、读侧列常量（`views` 的
- * `TASK_COLUMNS` 等）与读侧映射（`views` 的 `mapRun`）。四处之间没有编译期约束，
- * 改漏一处不报错；编解码还不对称（写侧 `JSON.stringify(v ?? null)`，读侧又额外
- * 容忍空串与字符串 `'null'`）。现在三者都从本文件派生：
- *
- * - **写**：`INSERT` 的列清单、占位符个数、`ON CONFLICT … excluded.*` 全由描述符生成；
- * - **读**：`SELECT` 列清单与「一行 → 契约对象」的映射由描述符生成；
- * - **形状**：DDL 仍是 DDL（约束、外键、默认值在那里），但「列清单是否与描述符一致」
- *   由 `tests/host/store/columns.test.ts` 用真实库的 `PRAGMA table_info` 断言。
- *
- * 三条约定：
- * 1. 列顺序与 DDL 一致（护栏测试按顺序比对）；
- * 2. `prop` 是契约里的字段名；两个保留名不是字段：
- *    `'@at'` = 写入时补的事实时刻（`workflow_stages.created_at` / `run_events.created_at`），
- *    `'@payload'` = `run_events` 的复合 payload（除 runId/seq/type 外的字段）；
- * 3. 编解码成对写在一处：`encode` 把契约值变成可绑定值，`decode` 把它变回契约值，
- *    「读侧兜写侧的缺省」这种不对称在结构上不可能再出现。
- */
+/** 投影列描述符唯一定义编解码并生成读写 SQL；列顺序必须与 schema DDL 一致。 */
 import type { SQLInputValue } from 'node:sqlite'
 import type { ProjectionTable } from '@workbench/kernel/core/types'
 import type { CardChannelRef, RunEventRow } from '@workbench/protocol/entities'
 import { parseAgentEnv } from './agent-env'
 
-/**
- * 契约行（投影的 `Change.row`）：按字段名取值。
- *
- * 用 `object` 而不是 `Record<string, unknown>` 收口：契约类型都是具名 interface，
- * 没有索引签名，写成 Record 会把每一处调用点都变成不合法的赋值。
- */
+/** 用 object 而非 Record：契约 interface 无索引签名，Record 会让具名行类型赋值非法。 */
 export type ProjectionRowShape = object
 
-/** 一列的编解码：两个方向只在这一处定义。 */
 export interface ColumnCodec {
   encode(value: unknown, row: ProjectionRowShape): SQLInputValue
   decode(raw: unknown): unknown
@@ -42,42 +15,34 @@ export interface ColumnCodec {
 export interface ColumnDef {
   /** 契约字段名（或保留名 `'@at'` / `'@payload'`） */
   prop: string
-  /** 表里的列名 */
   column: string
   codec: ColumnCodec
 }
 
-/** 冲突语义：整行覆盖 / 纯追加 / 只回写一列（补跑与投递重试用）。 */
 export type ConflictMode = 'all' | 'none' | 'received_at' | 'replayed_at'
 
 export interface TableShape {
   table: ProjectionTable
   columns: readonly ColumnDef[]
   conflict: ConflictMode
-  /**
-   * 冲突更新时**不覆盖**的列：整行由事实携带，但个别列只属于首次写入
-   * （`workflow_stages.created_at` = 阶段被创建的时刻，改阶段不该把它挪到现在）。
-   */
+  /** 冲突更新时保留的列：如 created_at 只属于首次写入，改阶段不能挪到现在。 */
   keepOnConflict?: readonly string[]
 }
 
-/** 绑定值归一：`undefined` 落 NULL、布尔落 0/1（node:sqlite 不认 boolean）。 */
+/** node:sqlite 不认 boolean；undefined 落 NULL、布尔转 0/1。 */
 const toCell = (value: unknown): SQLInputValue => {
   if (value === undefined) return null
   if (typeof value === 'boolean') return value ? 1 : 0
   return value as SQLInputValue
 }
 
-/** 逐列直取（无 JSON、无枚举收窄）。 */
 const plain: ColumnCodec = { encode: (value) => toCell(value), decode: (raw) => raw }
 
-/** NOT NULL 的文本列但没有 DDL 默认值：缺字段按空串落库（与旧写侧 `?? ''` 同口径）。 */
 const text: ColumnCodec = {
   encode: (value) => toCell(value ?? ''),
   decode: (raw) => raw,
 }
 
-/** 布尔列（INTEGER 0/1）。 */
 const bool: ColumnCodec = {
   encode: (value) => (value === true ? 1 : 0),
   decode: (raw) => raw === 1,
@@ -95,13 +60,11 @@ const parseOr = (raw: string, fallback: unknown): unknown => {
   }
 }
 
-/** JSON 数组列（NOT NULL DEFAULT '[]'）：写侧缺省补 `[]`，读侧空串 / 坏值按 `[]`。 */
 const jsonArray: ColumnCodec = {
   encode: (value) => JSON.stringify(value ?? []),
   decode: (raw) => (isBlank(raw) ? [] : parseOr(String(raw), [])),
 }
 
-/** JSON 对象列（`exits_json` / `env_json` / 投递记录）：缺省补 `{}`。 */
 const jsonObject: ColumnCodec = {
   encode: (value) => JSON.stringify(value ?? {}),
   decode: (raw) => {
@@ -110,18 +73,12 @@ const jsonObject: ColumnCodec = {
   },
 }
 
-/** 可空 JSON 列（`usage_json` / `artifact_json`）：NULL 与「没有」同义。 */
 const jsonNullable: ColumnCodec = {
   encode: (value) => (value === null || value === undefined ? null : JSON.stringify(value)),
   decode: (raw) => (isBlank(raw) ? null : parseOr(String(raw), null)),
 }
 
-/**
- * NOT NULL 的 JSON 文本列（`script_json` / `judge_json`，默认值就是字符串 `'null'`）。
- *
- * 写侧恒写 `JSON.stringify(v ?? null)`（历史行因此存的是字符串 `'null'`）；
- * 读侧把 `'null'` / 空串一并归一成 `null`——这条口径只在这里出现一次。
- */
+/** 旧行把 null 存成字符串 'null'；读写两侧统一归一成 null。 */
 const jsonLiteral: ColumnCodec = {
   encode: (value) => JSON.stringify(value ?? null),
   decode: (raw) => {
@@ -131,13 +88,11 @@ const jsonLiteral: ColumnCodec = {
   },
 }
 
-/** `agents.env_json`：键值对，键名形状由协议层校验，读侧按同一口径还原。 */
 const agentEnv: ColumnCodec = {
   encode: (value) => JSON.stringify(value ?? {}),
   decode: (raw) => parseAgentEnv(isBlank(raw) ? '{}' : String(raw)),
 }
 
-/** `cards.delivery_refs_json`：按通道的投递记录（解析不出对象就按「没发过」）。 */
 export const deliveryRefs: ColumnCodec = {
   encode: (value) => JSON.stringify(value ?? {}),
   decode: (raw) => {
@@ -147,16 +102,13 @@ export const deliveryRefs: ColumnCodec = {
   },
 }
 
-/**
- * `run_events.payload_json`：除 `runId / seq / type` 之外的字段组成 JSON 对象
- * （沿用 v2 的存放口径，旧观察者按同一规则还原）。
- */
+/** payload_json 只存 runId/seq/type 之外的字段，保持旧观察者可按同一规则还原。 */
 export const runEventPayloadCodec: ColumnCodec = {
   encode: (_value, row) => {
     const event = row as unknown as RunEventRow
     const payload: Record<string, unknown> = {}
     for (const [key, value] of Object.entries(event)) {
-      // `@at` 是写入侧注进去的事实时刻，属于列不属于 payload
+      // @ 开头是写入侧保留字段（如事实时刻），不进 payload。
       if (key === 'runId' || key === 'seq' || key === 'type' || key.startsWith('@')) continue
       if (value === undefined) continue
       payload[key] = value
@@ -166,20 +118,17 @@ export const runEventPayloadCodec: ColumnCodec = {
   decode: (raw) => (isBlank(raw) ? {} : parseOr(String(raw), {})),
 }
 
-/** 写入时补的事实时刻（行里没有这个字段的表用）。 */
 const factAt: ColumnCodec = {
   encode: (_value, row) => toCell((row as Record<string, unknown>)['@at']),
   decode: (raw) => raw,
 }
 
-/** 列定义简写：`[prop, column, codec?]`。 */
 const col = (prop: string, column: string, codec: ColumnCodec = plain): ColumnDef => ({
   prop,
   column,
   codec,
 })
 
-/** 列名与字段名同形的列（snake_case 与 camelCase 逐个写出来，便于与 DDL 对照）。 */
 const col2 = (prop: string, column: string): ColumnDef => col(prop, column)
 
 const table = (
@@ -192,12 +141,6 @@ const table = (
     ? { table: name, columns, conflict }
     : { table: name, columns, conflict, keepOnConflict }
 
-/**
- * 全部投影表（顺序与 `PROJECTION_TABLES` 无关，护栏测试按 `PROJECTION_TABLES` 取）。
- *
- * 列顺序严格按 `host/schema` 的 DDL 书写——`columns.test.ts` 会拿真实库的
- * `PRAGMA table_info` 逐列比对，顺序不一致即失败。
- */
 export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
   runtimes: table('runtimes', [
     col2('id', 'id'),
@@ -227,7 +170,6 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('id', 'id'),
     col2('name', 'name'),
     col2('description', 'description'),
-    // M58：手工任务的默认档位
     col2('defaultTier', 'default_tier'),
     col2('createdAt', 'created_at'),
   ]),
@@ -250,9 +192,7 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
       col('acceptance', 'acceptance_json', jsonArray),
       col2('runTimeoutMs', 'run_timeout_ms'),
       col('judge', 'judge_json', jsonLiteral),
-      // M55：进入喊人（INTEGER 0/1）
       col('notifyOnPark', 'notify_on_park', bool),
-      // M58：最低档位（档位低于它的任务流转时跳过本阶段）
       col2('minTier', 'min_tier'),
       col2('builtin', 'builtin'),
       // 阶段行没有 createdAt 字段：首次插入用事实时刻（写入侧的 `at`）
@@ -281,9 +221,7 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('handoffFromStageId', 'handoff_from_stage_id'),
     col2('handoffFromRunId', 'handoff_from_run_id'),
     col2('projectId', 'project_id'),
-    // M56：闸门预算按闸门分开记（`stageId → 连续未通过次数`），存 JSON 对象
     col('gateFailsByStage', 'gate_fails', jsonObject),
-    // M58：档位（只升不降）
     col2('tier', 'tier'),
     col2('createdAt', 'created_at'),
     col2('updatedAt', 'updated_at'),
@@ -401,7 +339,6 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('version', 'version'),
     col2('replacedAt', 'replaced_at'),
     col('rules', 'rules_json', jsonArray),
-    // A1：准入配置随规则集同行；没有该块（兼容模式）时是 NULL
     col('authority', 'authority_json', jsonNullable),
   ]),
   rule_fires: table(
@@ -517,14 +454,12 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
   ),
 }
 
-/** 一行的绑定值（按描述符顺序；`at` 供 `'@at'` 列使用）。 */
 export function valuesOf(shape: TableShape, row: object, at?: string): SQLInputValue[] {
   const source: Record<string, unknown> = { ...(row as Record<string, unknown>) }
   if (at !== undefined) source['@at'] = at
   return shape.columns.map((def) => def.codec.encode(source[def.prop], source))
 }
 
-/** `INSERT` 语句（列清单、占位符与 `ON CONFLICT` 分支都由描述符生成）。 */
 export function insertSql(shape: TableShape): string {
   const columns = shape.columns.map((def) => def.column)
   const placeholders = columns.map(() => '?')
@@ -541,16 +476,10 @@ export function insertSql(shape: TableShape): string {
   return `${head}\nON CONFLICT(id) DO UPDATE SET ${shape.conflict} = excluded.${shape.conflict}`
 }
 
-/** `SELECT` 列清单。 */
 export function selectList(shape: TableShape): string {
   return shape.columns.map((def) => def.column).join(', ')
 }
 
-/**
- * 一行 → 契约对象：按描述符的 `prop` 组装，JSON 列由同一个 codec 还原。
- *
- * `'@at'` / `'@payload'` 是写入侧的保留名，读侧不产生字段，因此跳过。
- */
 export function fromRow<T>(shape: TableShape, raw: object): T {
   const source = raw as Record<string, unknown>
   const out: Record<string, unknown> = {}

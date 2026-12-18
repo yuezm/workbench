@@ -6,12 +6,6 @@ import { Field } from '@workbench/client-ui-kit/field'
 import { Input } from '@workbench/client-ui-primitives/input'
 import { Panel } from '@workbench/client-ui-kit/panel'
 
-/**
- * 规则预演面板（M36-F）：填一条事件样本 → 显示「会被哪几条规则接、落到哪个阶段」。
- *
- * 只读：预演走 `rules.preview` 视图（内核纯函数），不建线程、不建任务、不记事实；
- * 停用规则也会列出来（标「已停用」），否则用户看到「没有规则会接」会误判是条件写错了。
- */
 export function RulePreviewPanel(): ReactElement {
   const [source, setSource] = useState('github')
   const [type, setType] = useState('issues.opened')

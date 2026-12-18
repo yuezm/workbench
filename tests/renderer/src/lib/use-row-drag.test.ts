@@ -2,14 +2,6 @@ import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { useRowDrag } from '@workbench/client-ui-kit/use-row-drag'
 
-/**
- * 行内拖拽排序的共享状态机（智能体 / 工作流 / 工作流阶段的清单共用）。
- *
- * 这些用例只盯「什么时候算一次落点」：整行既是拖拽源也是落点，落点是「占位」而不是交换；
- * 没有拖拽源、拖到自己身上、离开的是别的行时的行为都在这里钉住——
- * 组件用例只验证接线，规则在这里一次说清。
- */
-
 /** 拖拽事件只需要 preventDefault：其余字段（dataTransfer）本实现不碰 */
 const dragEvent = (): { preventDefault: ReturnType<typeof vi.fn> } => ({ preventDefault: vi.fn() })
 type DragEventStub = Parameters<

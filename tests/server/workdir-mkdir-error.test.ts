@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `resolveWorkdir` 的健壮性分支：
- * - 默认 `log` 回调（未注入时）本身要被调用到（编译为默认参数的匿名函数）；
- * - `mkdirSync` 抛出非 Error 时，错误文案按 `String(error)` 归一。
- * 通过局部 mock `node:fs` 让 `mkdirSync` 抛字符串来同时触达这两点。
- */
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('node:fs', async (importOriginal) => {

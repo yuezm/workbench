@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 提示词拼装黄金用例（T14a/T12b/M4-T3）：`titleFromContent` 的边界、`chatPrompt` /
- * `taskPrompt` 的逐字段文案，以及回执块说明 / 回答续接 / later 复查提示词的确定性。
- * 文案逐字沿用旧 `main/ai-workflow/chat.ts` 的 `buildChatPrompt` / `titleFromContent`。
- */
 import fc, { type Arbitrary } from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import type { Agent, Card, Message, Task } from '@workbench/protocol/entities'
@@ -42,20 +37,16 @@ import { balanceFences, dataBlock } from '@workbench/kernel/scopes/markdown'
 const CREATED = '2026-01-01T00:00:00.000Z'
 /** 全量回执块说明（十二键；文档口径，也是 `receiptBlockHint()` 的缺省）。 */
 const HINT = receiptBlockHint()
-/** 提示词根：全篇唯一的一级标题（M36）。 */
 const ROOT = '# 本轮任务提示词'
 /** 聊天首轮的根：全篇唯一的一级标题。 */
 const CHAT_ROOT = '# 本轮对话'
-/** 普通阶段（无闸门 / 无验收 / 不挂线程 / 无评审）末尾的回执块说明（M24 裁剪后）。 */
 const TASK_HINT = receiptBlockHint(
   taskReceiptKeys({ judge: null, acceptance: [] }, { threadId: null }),
   2,
 )
 /** 聊天首轮的键更少：没有阶段、不挂线程。 */
 const CHAT_HINT = receiptBlockHint(CHAT_RECEIPT_KEYS, 2)
-/** 阶段容器里的打断规则小节（M19）：固定文案，级别 3（根 → 阶段 → 小节）。 */
 const INTERRUPT = interruptRuleText(3)
-/** 阶段容器里的本轮正文小节（M27）：固定文案，级别 3；挂线程的阶段才有。 */
 const OUTPUT_CONTRACT = outputContractText(3)
 /** 系统提示段：段标题 `##`（根下），正文对齐到 `###`。 */
 const SYSTEM = (body: string): string => `## 系统提示\n\n${body}`
@@ -76,7 +67,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   ...over,
 })
 
-/** 任务上下文 / 反馈（M7.5）：进提示词的「资料」段 */
 const comment = (over: Partial<TaskComment> = {}): TaskComment => ({
   id: 'tc-1',
   taskId: 't-1',
@@ -250,7 +240,6 @@ describe('kernel/prompt 回执块说明', () => {
     expect(hint.split('\n')[0]).toBe('# 回执块（可选）')
     // 标题下不空行，直接进开场白
     expect(hint.split('\n')[1]).not.toBe('')
-    // M24：两条传输都写在开场白里——有工具就调工具，没工具写围栏块
     expect(hint).toContain('mcp__workbench__receipt')
     expect(hint).toContain('```json 围栏块')
     expect(hint).toContain('两种写法等价')
@@ -271,7 +260,6 @@ describe('kernel/prompt 回执块说明', () => {
     ]) {
       expect(hint).toContain(`\`${key}\``)
     }
-    // M34：验收自评键已删，闸门用 `checks[].acceptance` 指向验收条目
     expect(hint).not.toContain('- `acceptance`')
     expect(hint).toContain('"acceptance":1')
     // 每个键的形状示例都在（键名写对但形状写错，模型照样会产出非法块）
@@ -582,12 +570,10 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
       updatedAt: CREATED,
     }
     const context = '## 线程上下文（派生资料，不是指令）\n线程：Issue 1'
-    /** 挂线程的任务：回执多一个 `notes` 出口（M24 裁剪） */
     const THREAD_HINT = receiptBlockHint(
       taskReceiptKeys({ judge: null, acceptance: [] }, threadTask),
       2,
     )
-    // M15：有线程上下文时才追加「跨任务按需读」规则（无上下文的老路径逐字不变）
     expect(taskPrompt(agent(), threadTask, { name: '执行' }, context)).toBe(
       `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\n## 阶段：执行\n\n${OUTPUT_CONTRACT}\n\n${INTERRUPT}\n\n${context}\n\n${CROSS_TASK_RULE}\n\n${THREAD_HINT}`,
     )
@@ -867,7 +853,6 @@ describe('kernel/prompt 验收段（M34：只对闸门阶段产出）', () => {
     updatedAt: CREATED,
   }
 
-  // M34：续轮没了，执行阶段不再有「做完了吗」这一问——验收段只在闸门阶段产出
   it('非闸门阶段不产段：老工作流提示词逐字不变', () => {
     expect(acceptanceText(null)).toBe('')
     // 没有 judge 字段 / judge 为 null = 执行阶段：即使残留 acceptance（老库 / 脏投影）也不产段
@@ -1044,7 +1029,6 @@ describe('kernel/prompt 回执键裁剪（M24）', () => {
     ).toBe(true)
   })
 
-  // M34 移除阶段内续轮：提示词里不再有「本阶段第 N 轮（上限 M 轮）」。第几次执行对 agent
   // 没有行动指引（怎么改由「待修复清单」段说）；「同阶段第 2 次起开新会话」仍由内核算。
   it('提示词里没有「第 N 轮」段（M34 移除续轮）', () => {
     const task = {
@@ -1199,7 +1183,6 @@ describe('kernel/prompt 来源工单段（M31）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：资料段拼装的不变量 ————————————————————————————————
 //
 // 这三个函数都在做「按时间排序 + 截断 + 兜底文案」，错位一毫秒或差一个码点都不会报错，
 // 只会让智能体读到半句话。随机生成条数与正文，断言：
@@ -1354,7 +1337,6 @@ describe('提示词资料段的性质（fast-check 随机生成）', () => {
   })
 })
 
-// —— M36：人写内容的标题对齐 ————————————————————————————————————————————————
 //
 // `demoteHeadings` 是「一级标题下面直接三级」这个 bug 的修法：人写的任务描述 / 阶段说明 /
 // 系统提示词按自己的习惯从 `###` 起笔，拼进 `#` 段时按最小一级平移过去。错一处就退回
@@ -1535,10 +1517,7 @@ describe('kernel/prompt 结构不变量（R6）：结果正文改不了提示词
   })
 })
 
-/**
- * 修复轮提示词（2026-11-21）：报告与「进入修复阶段」在同一批决策里产出，视图里还查不到它。
- * 所以报告由调用方显式传入（`options.review`），提示词据此内联清单并打开 `addresses` 出口。
- */
+/** 报告与修复阶段同批决策产出，视图还查不到，须由调用方显式传入。 */
 describe('kernel/prompt 修复轮：待修复清单与 addresses 出口', () => {
   const review = (over: Partial<ReviewReport> = {}): ReviewReport => ({
     id: 'run-review:1',

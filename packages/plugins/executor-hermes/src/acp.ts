@@ -1,19 +1,6 @@
-/**
- * ACP（Agent Client Protocol）JSON-RPC 2.0 客户端（hermes 专属最小实现）。
- *
- * ACP 是逐行 JSON 的 stdio 协议，规则只有三条：
- * - 带 `id` 且有 `result`/`error` = 我方请求的应答 → 派发给等待方；
- * - 带 `method` + `id` = **服务端 → 客户端请求**（目前只有 `session/request_permission`），
- *   必须回帧，否则对端会一直等（认不出的方法回 `-32601`）；
- * - 带 `method` 无 `id` = 通知（`session/update` 等），不占用请求表。
- *
- * 请求一律带超时：到期 reject，绝不让调用方悬挂。协议词表与判别字段以本机
- * `acp/schema.py` 为准（`DeniedOutcome.outcome="cancelled"`、
- * `SelectedPermissionOutcome.outcome="selected"` + `optionId`）。
- */
+/** ACP 为逐行 JSON-RPC：服务端请求必须回帧（未知方法回 -32601），请求超时即拒绝；词表以 acp/schema.py 为准。 */
 import { parseFrame } from '@workbench/plugins-kit/jsonl'
 
-/** 帧形状（请求 / 应答 / 服务端请求 / 通知共用；未列字段一律忽略） */
 export interface AcpFrame {
   jsonrpc?: string
   id?: number | string | null
@@ -23,17 +10,12 @@ export interface AcpFrame {
   error?: { code?: unknown; message?: unknown } | null
 }
 
-/** 请求失败：带上方法名、JSON-RPC 错误码与「本地超时」标记（调用方据此分档） */
 export interface AcpRequestError extends Error {
-  /** 出错的 JSON-RPC 方法（本地失败时同样记录，便于诊断） */
   method: string
-  /** JSON-RPC 错误码；本地失败（超时 / 写不出 / 已终止）为 null */
   rpcCode: number | null
-  /** 本地等待回帧超时（对端没回帧） */
   timedOut: boolean
 }
 
-/** 记录是否是普通对象（数组与 null 不算） */
 export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -45,30 +27,25 @@ const requestError = (
 ): AcpRequestError => Object.assign(new Error(message), { method, rpcCode, timedOut })
 
 export interface AcpHandlers {
-  /** 写一行 JSON 帧；子进程已退出返回 false */
   write: (frame: Record<string, unknown>) => boolean
-  /** 服务端 → 客户端请求：返回要回的 `result`；返回 null 时回 `-32601` */
+  /** 服务端请求处理器；返回 null 时回 -32601。 */
   onRequest?: (method: string, params: Record<string, unknown>) => Record<string, unknown> | null
-  /** 通知（无 id）：`session/update` 等 */
   onNotify?: (method: string, params: Record<string, unknown>) => void
 }
 
 export interface AcpClient {
-  /** 发请求并等应答；`timeoutMs` 到期 reject（不悬挂） */
   request(
     method: string,
     params: Record<string, unknown>,
     timeoutMs: number,
   ): Promise<Record<string, unknown>>
-  /** 发通知（无 id，不期待应答） */
   notify(method: string, params: Record<string, unknown>): boolean
-  /** 喂一行解析好的帧 */
   feed(frame: AcpFrame): void
-  /** 终止：拒绝所有等待中的请求，之后的新请求立即失败（取消/超时/进程退出时调） */
+  /** 终止：拒绝全部等待中的请求，之后的新请求立即失败。 */
   dispose(reason: string): void
 }
 
-/** JSON-RPC 方法名（与 `acp/meta.py` 的 AGENT_METHODS / CLIENT_METHODS 逐字一致） */
+/** JSON-RPC 方法名，须与 acp/meta.py 的 AGENT_METHODS / CLIENT_METHODS 逐字一致。 */
 export const ACP_METHODS = {
   initialize: 'initialize',
   sessionNew: 'session/new',
@@ -88,7 +65,6 @@ interface Pending {
   timer: ReturnType<typeof setTimeout>
 }
 
-/** 建一个最小 JSON-RPC 客户端；不引依赖、不做 IO（写帧由 `handlers.write` 提供） */
 export function createAcpClient(handlers: AcpHandlers): AcpClient {
   const pending = new Map<number, Pending>()
   let nextId = 1
@@ -149,7 +125,6 @@ export function createAcpClient(handlers: AcpHandlers): AcpClient {
       return
     }
 
-    // 服务端 → 客户端请求：认不出的方法也必须回帧（-32601），不能挂死对方
     const result = handlers.onRequest?.(frame.method, params) ?? null
     if (result === null) {
       handlers.write({ jsonrpc: '2.0', id, error: { code: -32601, message: 'method not found' } })
@@ -170,7 +145,6 @@ export function createAcpClient(handlers: AcpHandlers): AcpClient {
   return { request, notify, feed, dispose }
 }
 
-/** 喂一行原始文本（非 JSON / 非对象行按诊断文本丢弃） */
 export function feedLine(client: AcpClient, line: string): void {
   const frame = parseFrame<AcpFrame>(line)
   if (frame) client.feed(frame)

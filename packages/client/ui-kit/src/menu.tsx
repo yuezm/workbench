@@ -12,36 +12,27 @@ import { createPortal } from 'react-dom'
 import { cn } from './cn'
 import { Button, type ButtonProps } from '@workbench/client-ui-primitives/button'
 
-/** 菜单里的一项：标题 + 可选徽标与第二行说明 */
 export interface MenuItem {
-  /** 渲染用的稳定键 */
   id: string
   label: string
-  /** 第二行说明（次要文字） */
   description?: string
-  /** 标题行尾的徽标（计数等） */
   badge?: string
-  /** 无障碍名称；给了就替代「标题 + 徽标 + 说明」拼出的文本，便于表达动作语义 */
   ariaLabel?: string
   onSelect: () => void
 }
 
 export interface MenuSection {
-  /** 分组标题（可省） */
   title?: string
   items: MenuItem[]
 }
 
 export interface MenuProps {
-  /** 触发器文字 */
   label: string
-  /** 触发器无障碍名称（默认同 `label`） */
   ariaLabel?: string
   variant?: ButtonProps['variant']
   sections: MenuSection[]
 }
 
-/** 浮层位置（视口坐标，fixed 定位） */
 interface PopupPosition {
   left: number
   top: number
@@ -49,14 +40,13 @@ interface PopupPosition {
   maxHeight: number
 }
 
-/** 菜单最小宽度：条目带说明文字，太窄会折成两行 */
+/** 条目含说明，最小宽度避免文字折成两行。 */
 const MIN_MENU_WIDTH = 280
-/** 菜单最大高度：条目多时内部滚动（滚轮仍在菜单里，不能连带页面滚动） */
+/** 条目过多时只滚菜单本身，避免连带页面滚动。 */
 const MAX_MENU_HEIGHT = 480
-/** 无布局环境（jsdom）下按行数估算高度用的单行高度与内边距 */
+/** jsdom 无布局时按行数与内边距估算高度。 */
 const ROW_HEIGHT = 56
 const POPUP_PADDING = 16
-/** 触发器与浮层之间的间距 */
 const GAP = 8
 
 function ChevronIcon({ open }: { open: boolean }): ReactElement {
@@ -78,20 +68,11 @@ function ChevronIcon({ open }: { open: boolean }): ReactElement {
   )
 }
 
-/** 浮层宽度与水平位置：靠触发器右缘对齐，向左展开，不出视口 */
 function placeLeft(rect: DOMRect, width: number): number {
   return Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8))
 }
 
-/**
- * 锚定在按钮上的下拉菜单。
- *
- * 用途是「一个按钮，多种建法」：点开先在条目里选要哪一种，选中即回调并收起。
- * - 浮层用 `fixed` 定位（由触发器 `getBoundingClientRect` 计算），不受父级 `overflow` 裁剪；
- *   渲染后再按实际高度决定是否上翻。窗口 resize / 滚动时关闭。
- * - 分组只影响视觉，键盘按扁平顺序走：↑/↓ 打开并移动高亮、Enter 选中、Esc/Tab 收起。
- * - 焦点留在触发器上（选项 `onMouseDown` 不让焦点跑掉），与 `Select` 一致。
- */
+/** 浮层用 fixed 定位，避免被父级 overflow 裁剪，并在上方空间不足时上翻。 */
 export function Menu({
   label,
   ariaLabel,
@@ -99,20 +80,17 @@ export function Menu({
   sections,
 }: MenuProps): ReactElement {
   const [open, setOpen] = useState(false)
-  /** 当前高亮项在扁平列表里的下标；-1 = 无高亮（条目为空） */
   const [activeIndex, setActiveIndex] = useState(-1)
   const [position, setPosition] = useState<PopupPosition | null>(null)
-  /** 触发器外的包裹层：判断「点击在外部」时连按钮一起算进来 */
   const rootRef = useRef<HTMLDivElement>(null)
   const popupRef = useRef<HTMLDivElement>(null)
-  /** 打开时的触发器矩形：浮层渲染后按它贴合（触发器是 Button，取不到 ref 就只能留住矩形） */
+  /** 缓存触发器矩形：Button 不转发 ref，浮层渲染后无法再取。 */
   const anchorRef = useRef<DOMRect | null>(null)
   const menuId = useId()
 
   const items = sections.flatMap((section) => section.items)
   const count = items.length
   const itemId = (index: number): string => `${menuId}-item-${index}`
-  /** 打开时的初始高亮：有条目落在首项，没有条目即无高亮（-1） */
   const firstIndex = count > 0 ? 0 : -1
   const lastIndex = count - 1
 
@@ -122,14 +100,12 @@ export function Menu({
     setActiveIndex(-1)
   }, [])
 
-  /** 浮层渲染后按实际高度贴合触发器：下方放不下就上翻 */
   const reposition = useCallback((): void => {
-    // 只在浮层打开时调用：anchorRef 由 openMenu 写入
     const rect = anchorRef.current as DOMRect
     const popup = popupRef.current as HTMLDivElement
     const spaceBelow = window.innerHeight - rect.bottom - GAP
     const spaceAbove = rect.top - GAP
-    // jsdom 等无布局环境拿不到 offsetHeight，退化为按条目数估算
+    // jsdom 的 offsetHeight 为 0，按条目数估算高度。
     const measured = popup.offsetHeight
     const needed = measured > 0 ? measured : count * ROW_HEIGHT + POPUP_PADDING
     const flip = needed > spaceBelow && spaceAbove > spaceBelow
@@ -164,29 +140,23 @@ export function Menu({
     item.onSelect()
   }
 
-  /**
-   * 在扁平列表里移动高亮并环绕。打开时高亮一定落在 `[0, count-1]`（openMenu 落首/末项，
-   * 鼠标悬停落具体项），所以不必再从 -1 起步；条目为空时没有可移动的目标。
-   */
+  /** 打开后 activeIndex 必在 [0,count-1]，可直接环绕；空列表无目标。 */
   const moveActive = (step: 1 | -1): void => {
     if (count === 0) return
     setActiveIndex((activeIndex + step + count) % count)
   }
 
-  // 浮层渲染后按实际高度贴合触发器（下方放不下则上翻）
   useLayoutEffect(() => {
     if (!open) return
     reposition()
   }, [open, count, reposition])
 
-  // 高亮项滚入可视区
   useEffect(() => {
     if (!open || activeIndex < 0) return
     const el = document.getElementById(`${menuId}-item-${activeIndex}`)
     el?.scrollIntoView?.({ block: 'nearest' })
   }, [activeIndex, menuId, open])
 
-  // 点击浮层与触发器之外的区域关闭
   useEffect(() => {
     if (!open) return
     const onPointerDown = (event: MouseEvent): void => {
@@ -198,8 +168,7 @@ export function Menu({
     return () => document.removeEventListener('mousedown', onPointerDown)
   }, [closeMenu, open])
 
-  // 视口尺寸变化或「浮层外」的滚动会让浮层与触发器错位，直接收起；
-  // 浮层内部滚动（条目多于可视高度）必须放行——否则滚轮一动菜单就消失，选不到下面的条目。
+  // 视口变化或外部滚动会错位，直接收起；放行浮层内部滚动，否则选不到下方条目。
   useEffect(() => {
     if (!open) return
     const onResize = (): void => closeMenu()
@@ -223,7 +192,6 @@ export function Menu({
         event.preventDefault()
         const step = event.key === 'ArrowDown' ? 1 : -1
         if (!open) {
-          // 打开时高亮落在首项（↓）或末项（↑）
           openMenu(step > 0 ? firstIndex : lastIndex, event.currentTarget.getBoundingClientRect())
           return
         }
@@ -233,7 +201,7 @@ export function Menu({
       case 'Enter':
       case ' ':
       case 'Spacebar': {
-        // 收起状态交给按钮的默认点击行为（开/关），这里只管「已打开时选中」
+        // 未打开时让按钮默认点击处理开关，这里只处理打开后的选中。
         if (!open) return
         event.preventDefault()
         choose(activeIndex)
@@ -253,7 +221,6 @@ export function Menu({
     }
   }
 
-  // 分组只影响视觉：条目下标按「前面各组的条目数之和」偏移，键盘走同一套扁平顺序
   const groupStarts = sections.map((_, index) =>
     sections.slice(0, index).reduce((sum, section) => sum + section.items.length, 0),
   )
@@ -295,7 +262,7 @@ export function Menu({
                       role="menuitem"
                       aria-label={item.ariaLabel}
                       aria-current={index === activeIndex ? true : undefined}
-                      // 阻止默认行为，避免鼠标点击选项时焦点离开触发器（键盘导航随之失效）
+                      // 阻止 mousedown 默认行为，避免点击选项时焦点离开触发器而中断键盘导航。
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => choose(index)}

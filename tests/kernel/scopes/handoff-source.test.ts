@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * 来源工单解析（M31）：派单产物的提示词要能看到「从哪来、上一轮结论是什么」。
- *
- * 只构造 `View` 假数据，不起 DB；排版在 `tests/kernel/prompt.test.ts`。
- */
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
@@ -206,7 +201,6 @@ describe('sourceHandoffOf 来源解析', () => {
   })
 })
 
-// —— 性质测试（fast-check）：来源结论的选取 ————————————————————————————————
 //
 // 「上一轮结论」只有一个正确语义：来源任务在来源阶段上**at 最大的一条终态 run**
 // （`at = endedAt ?? createdAt`）。活跃轮（queued / running / waiting）不算、别的任务与

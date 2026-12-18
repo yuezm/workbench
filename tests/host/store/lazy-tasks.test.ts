@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `loadView` 的 `tasks` 切片按需装载（性能整改）。
- *
- * 断言两件事：①按 id 取单行与整表遍历的**结果**与一次性装载等价；②装载确实被推迟——
- * 单行 `get` 不会把整表读进来，只有全量遍历才装载全部。
- */
 import { describe, expect, it } from 'vitest'
 import { loadView } from '@workbench/host-store/views'
 import { createMemoryDb, sample } from './test-support'

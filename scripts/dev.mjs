@@ -1,23 +1,4 @@
-/**
- * 开发脚手架：一条命令起「服务端（watch 构建 + 产物变更自动重启）+ Web dev server（HMR）」
- *
- * 三个子进程：
- * 1. `vite build --watch --config vite.server.config.mts`：改服务端代码就重打 `out/server/index.js`
- * 2. `node --disable-warning=ExperimentalWarning out/server/index.js`：产物一变就重启服务（端口 3000，`WORKBENCH_PORT` 可覆盖）
- * 3. `vite --config vite.web.config.mts`：Web 页面 HMR，`/api` 由 dev server 代理到服务端
- * 数据目录默认落 `.scratch/dev-data`（不进仓库、不碰 `~/.workbench`），可用 `WORKBENCH_DATA_DIR` 覆盖
- *
- * ## 为什么服务端不用 `node --watch`（2026-11-20）
- *
- * `node --watch` 会把「模块依赖上报」按**进程树**广播：树里任何人 spawn 带 `stdio: 'ipc'`
- * 的子进程，那个子进程一启动就先发一串 `{watch:import:[...]}`。DSH 的 Windows subprocess
- * runner 正好占 `fd3 = 'ipc'`，收到这种消息即判定 invalid result 并杀掉 runner——表现为
- * 执行器派活的 agent 里 pwsh / grep / glob 全部失败，而 read / write / edit 正常。
- *
- * 该污染既不依赖环境变量、也不依赖直接父进程有无 IPC（实测「watch → 无 ipc 中间层 →
- * 带 ipc 孙进程」仍复现），所以只能在 spawn 之外解决：让服务端进程别挂在 `--watch` 下。
- * 重启改由本脚本轮询产物完成；别改回 `node --watch`。
- */
+/** 服务端不能挂 `node --watch`：依赖上报会污染带 IPC 的子进程并杀死 DSH runner；改由本脚本轮询产物重启。 */
 import { spawn, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -32,7 +13,6 @@ const PORT = process.env.WORKBENCH_PORT ?? '3000'
 const DATA_DIR = process.env.WORKBENCH_DATA_DIR ?? '.scratch/dev-data'
 const API = process.env.WORKBENCH_DEV_API ?? `http://127.0.0.1:${PORT}`
 
-/** 服务端产物目录与入口：产物变化即重启 */
 const SERVER_OUT_DIR = 'out/server'
 const SERVER_ENTRY = join(SERVER_OUT_DIR, 'index.js')
 /** 服务端启动参数：`node:sqlite` 仍是实验特性，`--disable-warning` 免得每条日志都顶一行告警 */
@@ -95,12 +75,7 @@ function shutdown(code) {
 process.on('SIGINT', () => shutdown(0))
 process.on('SIGTERM', () => shutdown(0))
 
-/**
- * 服务端非预期退出：瞬时冲突（端口占用、库被锁）退避重试，连续失败到上限才放弃。
- *
- * `node --watch` 时代子进程崩溃不会带走 dev 脚本，这里保持同样手感——否则一次
- * 端口竞争就能让整个开发环境停摆。
- */
+/** 瞬时启动冲突退避重试，避免一次端口竞争拖垮整个开发环境。 */
 function onServerExit(child, code) {
   clearTimeout(child.stableTimer)
   if (stopping || child.intentional === true) return
@@ -182,8 +157,7 @@ function latestStamp(dir) {
   return latest
 }
 
-// R9：单实例保护。两份 dev 会共写 DATA_DIR 与 out/server，先起的 server 抢不到端口、
-// 活着却不监听；这里直接拒绝启动，并说清该结束谁。
+// 拒绝重复 dev 实例：共写数据目录与产物会让先起的 server 活着却不监听。
 if (await portInUse(Number(PORT))) {
   console.error(
     `[dev] 端口 ${PORT} 已被占用：很可能还有另一个 dev 实例（旧会话没关）。\n` +

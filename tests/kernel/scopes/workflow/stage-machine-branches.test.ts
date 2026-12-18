@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 阶段流转（`scopes/workflow/stage-machine.ts`）的两条边缘臂。
- *
- * 1. 任务停在终态内置阶段（完成 / 取消）再收到「跑完了」：终态阶段没有出口表，
- *    原地不动、零效果（迟到的结算不该把已完成的单子又推走）；
- * 2. M32 老字段归一：只有 `gate` 没有 `judge` 的老行，`onPassStageId` 缺省时不造出口。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   StageExits,
@@ -75,13 +68,7 @@ describe('moveTask：终态阶段没有出口', () => {
   })
 })
 
-/**
- * 工作流视图的 `stages` 在两次读取之间被替换：第一次给完整表，之后给空表。
- *
- * `moveTask` 先按 id 找到当前阶段（第一次读），再读一次表补齐缺省出口（第二次读）——
- * 产品上是「阶段表被并发重建」的那一瞬。纯函数内核不该出现这种视图，但兜底不能炸：
- * 补齐时找不到当前阶段就按空表处理（零流转），不抛也不猜。
- */
+/** 两次读阶段表间投影可能重建，当前阶段消失时按空表零流转，不抛不猜。 */
 function driftingFlow(stages: WorkflowStage[]): WorkflowWithStages {
   let reads = 0
   return {

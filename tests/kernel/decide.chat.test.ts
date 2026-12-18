@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `conversation.*` 黄金用例（T14a）：聊天并入 `purpose='chat'` 的统一执行路径。
- *
- * 覆盖：create（标题缺省/trim）、send 首轮与续接 prompt、同对话并发拒绝且不落消息、
- * 缺 agent/runtime、title 截断、turn 递增、rename/remove、聊天终态 sessionId 落回对话。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -24,7 +18,6 @@ const NOW = '2026-11-04T12:00:00.000Z'
 const CREATED = '2026-01-01T00:00:00.000Z'
 const LATER = '2026-01-02T00:00:00.000Z'
 const OWNER = { kind: 'owner', via: 'ui' } as const
-/** 聊天首轮提示词末尾固定追加的回执块说明（M4 D4）。 */
 const HINT = receiptBlockHint(CHAT_RECEIPT_KEYS, 2)
 
 const limits = (over: Partial<Limits> = {}): Limits => ({
@@ -83,7 +76,6 @@ const conversation = (over: Partial<Conversation> = {}): Conversation => ({
   ...over,
 })
 
-/** M11：项目（聊天与任务共用的顶层上下文）；`path` 就是该项目下 run 的工作目录。 */
 const project = (over: Partial<Project> = {}): Project => ({
   id: 'pj-1',
   name: '工作台',
@@ -104,7 +96,6 @@ const message = (over: Partial<Message> = {}): Message => ({
   ...over,
 })
 
-/** 话题线程行（M47：飞书话题 = 一条 issue 形状的线程，会话挂在它上面）。 */
 const thread = (over: Partial<ThreadRow> = {}): ThreadRow => ({
   id: 'th-1',
   source: 'feishu',

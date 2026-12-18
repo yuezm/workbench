@@ -3,7 +3,6 @@ import type { UsageAgentRow, UsageDailyRow } from '@workbench/protocol/views'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { Panel } from '@workbench/client-ui-kit/panel'
 
-/** 统计窗口（天）：固定近 7 天，先不做时间选择器（个人自用，够看趋势与今日）。 */
 const DAYS = 7
 
 const EMPTY_AGENT_ROWS: UsageAgentRow[] = []
@@ -20,13 +19,6 @@ interface UsagePanelProps {
   now?: () => string
 }
 
-/**
- * 用量面板（M36-E）：近 7 天的轮数 / token / 成本，另按智能体拆一行。
- *
- * 口径由 `usage.daily` / `usage.byAgent` 给：缺 token 或成本的轮次单独计数，
- * 面板照实写「N 轮未报成本」，不把缺失折成 0 让人误以为这轮不花钱。
- * 读路径走 kernelStore 订阅（事实批次到达后自动重取），不用裸 `window.workbench`。
- */
 export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
   const [at] = useState<string>(() => (now ?? (() => new Date().toISOString()))())
   const params = useMemo(() => ({ days: DAYS, now: at }), [at])

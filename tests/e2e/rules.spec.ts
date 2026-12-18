@@ -1,15 +1,3 @@
-/**
- * M6 规则 E2E：设置页保存规则（`rules.replace`）→ `rules.all` 投影。
- *
- * 种子（`helpers/seed-rules.ts`）只种运行时/智能体/工作流并停用运行时；规则本身
- * 由 UI 新建保存，证明「表单 → 命令 → 事实 → `rules.all` 投影」整条链路。
- *
- * 事件命中规则建任务那半段由 `webhook.spec.ts` 覆盖（真实来源 + 带签名的 POST）：
- * 工作台不再有 app 插件事件（番茄时钟已移除），客户端没有可注入的伪事件入口，
- * 这里只验「人在界面上配的规则真的落了库」。
- *
- * 断言一律读临时 userData 里的库文件，不依赖真 CLI、不动真实 %APPDATA%。
- */
 import { expect, test, type Page } from '@playwright/test'
 import path from 'node:path'
 import type { RuleSetView } from '@workbench/protocol/rules'
@@ -49,7 +37,6 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   await page.getByLabel('规则事件类型').fill('issues.opened')
   await page.getByRole('combobox', { name: '规则目标工作流' }).click()
   await page.getByRole('option', { name: seeded.workflowName }).click()
-  // M18：首阶段是内置「待办」（不派活），规则要选 agent 阶段才会入队一轮 run
   await page.getByRole('combobox', { name: '规则起始阶段' }).click()
   await page.getByRole('option', { name: '执行' }).click()
   await page.getByRole('button', { name: '保存' }).click()

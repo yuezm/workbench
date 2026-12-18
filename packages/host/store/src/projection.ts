@@ -21,7 +21,6 @@ export interface ProjectionMeta {
   seq: number
 }
 
-/** 读投影元信息；新库尚未写过返回 null。 */
 export function readProjectionMeta(db: DatabaseSync): ProjectionMeta | null {
   const row = db
     .prepare('SELECT format, seq FROM projection_meta WHERE id = 1')
@@ -36,7 +35,6 @@ export function writeProjectionMeta(db: DatabaseSync, format: string, seq: numbe
   ).run(format, seq)
 }
 
-/** 当前内核版本的投影指纹（与 host/schema.ts 的 PROJECTION_DDL 绑定）。 */
 export function currentProjectionFormat(): string {
   return projectionFormat(KERNEL_VERSION)
 }
@@ -50,7 +48,6 @@ const readForeignKeys = (db: DatabaseSync): boolean => {
   return row.foreign_keys === 1
 }
 
-/** 强制重建：清空白名单九表 → 按 seq 顺序 fold `project` → 写回元信息（单事务）。 */
 export function rebuildProjection(db: DatabaseSync, kernel: KernelPort): void {
   const format = currentProjectionFormat()
   const facts = allFacts(db)
@@ -76,12 +73,7 @@ export interface EnsureProjectionResult {
   rebuilt: boolean
 }
 
-/**
- * 启动对账：指纹失配或 seq 落后则重建。
- *
- * 全新的空库（facts 0 条且还没有 meta）只写一条 `{ format, seq: 0 }` 元信息，
- * 不清表——刚建库时本来就没有投影可清。
- */
+/** 全新空库只写 {format,seq:0} 元信息，不清表。 */
 export function ensureProjection(db: DatabaseSync, kernel: KernelPort): EnsureProjectionResult {
   const meta = readProjectionMeta(db)
   const seq = lastSeq(db)

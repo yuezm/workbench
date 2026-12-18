@@ -1,18 +1,4 @@
-/**
- * 外部插件发现（M7 D1）：扫描 `<pluginsRoot>/<kind>/<id>/` 下的 `manifest.json` + `plugin.mjs`。
- *
- * 只做**纯数据**产出（entries / rejections / missingRoot），不 spawn、不写库、不合并运行状态：
- * - manifest 形状与 kind 是否在 M7 开放范围内由 `protocol/plugin-host.ts` 的
- *   `parseExternalManifest` 判定（同一口径不在这里复刻）；
- * - 本文件补目录层面的判定：入口文件是否存在、目录名与 `manifest.id` 是否一致、
- *   id 是否与内置或另一个用户插件冲突；
- * - 同 `kind+id` 与内置重复时**用户目录优先**（`overridesBuiltin=true`），不静默丢弃：
- *   是否覆盖由清单合并方（`host/plugins/catalog`）决定；
- * - 非法 manifest **不静默降级**：不装载、给出 `reason` 与 `detail`，供视图 `plugins.all`
- *   展示（`status='manifest_error'`）。
- *
- * 目录不存在是正常状态（用户从没装过外部插件）：`missingRoot=true`，不抛错。
- */
+/** 只做纯数据发现：非法 manifest 给出可展示的拒绝项，目录缺失是正常状态。 */
 import { readdir, readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { PluginKind, PluginManifest } from '@workbench/protocol/manifest'
@@ -25,39 +11,30 @@ import {
   type ManifestRejectReason,
 } from '@workbench/protocol/plugin-host'
 
-/** 内置插件引用（只用于判重：用户目录同 kind+id 覆盖内置）。 */
 export interface BuiltinPluginRef {
   kind: PluginKind
   id: string
 }
 
 export interface DiscoverExternalPluginsOptions {
-  /** 用户插件根目录（装配根传 `app.getPath('userData')/plugins`） */
   pluginsRoot: string
-  /** 内置插件清单；缺省视为空（测试/首次启动） */
   builtins?: readonly BuiltinPluginRef[]
 }
 
-/** 一个可装载的外部插件（manifest 合法且入口存在）。 */
 export interface ExternalPluginEntry {
   kind: ExternalPluginKind
   id: string
   manifest: PluginManifest
-  /** 插件目录绝对路径（子进程 cwd） */
   dir: string
-  /** 入口文件绝对路径 */
   entry: string
   /** true = 与内置同 kind+id（用户目录优先，由清单合并方决定是否替换内置行） */
   overridesBuiltin: boolean
 }
 
-/** 一个被拒绝的目录：`detail` 直接展示给用户（不含插件输出内容）。 */
+/** `detail` 直接展示给用户，不得包含插件输出内容。 */
 export interface ExternalPluginRejection {
-  /** 相对 pluginsRoot 的 posix 路径，例如 `source/webhook` */
   path: string
-  /** 目录名推断的类别；未知目录为 null */
   kind: string | null
-  /** 目录名推断的 id；未知为 null */
   id: string | null
   reason: ManifestRejectReason
   detail: string
@@ -66,7 +43,6 @@ export interface ExternalPluginRejection {
 export interface DiscoverExternalPluginsResult {
   entries: ExternalPluginEntry[]
   rejections: ExternalPluginRejection[]
-  /** 用户插件根目录不存在（首次启动 / 用户从没装过） */
   missingRoot: boolean
 }
 
@@ -75,7 +51,6 @@ const isExternalKind = (value: string): value is ExternalPluginKind =>
 
 const byName = (a: string, b: string): number => a.localeCompare(b)
 
-/** 读取一个目录项集合（不存在/不可读返回 null，由调用方决定降级口径）。 */
 async function readDirs(dir: string): Promise<string[] | null> {
   try {
     const entries = await readdir(dir, { withFileTypes: true })
@@ -89,17 +64,14 @@ async function readDirs(dir: string): Promise<string[] | null> {
   }
 }
 
-/** 入口文件必须存在且是普通文件。 */
 async function entryExists(file: string): Promise<boolean> {
   try {
     return (await stat(file)).isFile()
   } catch {
-    // 文件不存在 / 不可访问：按入口缺失处理
     return false
   }
 }
 
-/** 读取并解析 manifest.json；失败返回带原因的拒绝项。 */
 async function readManifest(
   manifestPath: string,
   dirName: string,
@@ -168,11 +140,7 @@ async function readManifest(
   return { ok: true, manifest: parsed.manifest }
 }
 
-/**
- * 扫描用户插件目录。
- *
- * 返回顺序稳定（kind 目录、插件目录均按名字排序），便于视图与测试逐行比对。
- */
+/** 按 kind 目录与插件目录名排序，保证视图与测试输出稳定。 */
 export async function discoverExternalPlugins(
   options: DiscoverExternalPluginsOptions,
 ): Promise<DiscoverExternalPluginsResult> {
@@ -193,7 +161,7 @@ export async function discoverExternalPlugins(
       .map((entry) => entry.name)
       .sort(byName)
   } catch (error) {
-    // 根目录存在但不可读：不静默当成「没装插件」，给出可展示的拒绝原因
+    // 根目录存在但不可读不能当成「没装插件」，要给出可展示的拒绝原因。
     return {
       entries: [],
       rejections: [
@@ -211,7 +179,6 @@ export async function discoverExternalPlugins(
 
   const entries: ExternalPluginEntry[] = []
   const rejections: ExternalPluginRejection[] = []
-  /** 已接受的 id → kind（插件 id 全局唯一，跨 kind 同 id 视为冲突） */
   const acceptedIds = new Map<string, ExternalPluginKind>()
   const builtinKindById = new Map<string, PluginKind>()
   for (const builtin of builtins) builtinKindById.set(builtin.id, builtin.kind)
@@ -265,7 +232,7 @@ export async function discoverExternalPlugins(
         continue
       }
 
-      // 插件 id 全局唯一：跨 kind 与内置或其他用户插件同 id 一律拒绝（避免视图/命令二义）
+      // 插件 id 全局唯一：跨 kind 或与内置/其他用户插件冲突一律拒绝，避免二义。
       const acceptedKind = acceptedIds.get(manifest.id)
       if (acceptedKind !== undefined) {
         rejections.push({
@@ -296,7 +263,6 @@ export async function discoverExternalPlugins(
         manifest,
         dir,
         entry: entryPath,
-        // 同 kind+id 与内置重复：用户目录优先（覆盖内置行），不是错误
         overridesBuiltin: builtinKeys.has(`${manifest.kind}:${manifest.id}`),
       })
     }

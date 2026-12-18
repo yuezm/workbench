@@ -1,14 +1,4 @@
-/**
- * 测试夹具：假协议执行器插件（T8 端到端验收用）。
- *
- * 它只实现 `ExecutorPlugin` 契约，不碰内核 / 宿主：
- * - `run` 先发两帧文本，再返回成功回执（`leaseId` / `turn` 原样带回，D15）；
- * - `probe` 给 ready 常量、`models` 给空目录、`detect` 给一条固定候选。
- *
- * 放在 `tests/` 而不是 `src/plugins/executors/` 是有意的：T8 证明的是
- * 「新增协议 = 只写插件 + registry 一行」。夹具作为「新写的插件」被验收用例
- * 直接拼进注册表清单，不需要（也不应该）进内置注册表。
- */
+/** 验收用假执行器，故意放在 tests：新增协议只拼插件和注册表一行，不应进内置注册表。 */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 import type {
   DetectedRuntime,
@@ -79,10 +69,6 @@ export const fakePlugin: ExecutorPlugin = {
   },
 }
 
-/**
- * 一条可直接拼进宿主注册表清单的 entry：结构兼容 `host/executor-registry` 的
- * `ExecutorPluginEntry`，但用内联 `satisfies` 表达，夹具本身不 import 宿主层。
- */
 export const fakePluginEntry = {
   key: fakeManifest.id,
   label: fakeManifest.name,

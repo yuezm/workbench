@@ -253,10 +253,6 @@ function responderFor(child: FakeChild, overrides: Overrides = {}) {
   }
 }
 
-/**
- * hermes 专用夹具：`--version` 那次 spawn 直接吐版本，`acp` 那次挂上自动应答器。
- * `overrides` 用来改写某个方法的回帧（错误、自定义结果、不回帧……）。
- */
 function acpHarness(overrides: Overrides = {}, configure?: (child: FakeChild) => void): Harness {
   return harness(
     (args, child) => {
@@ -2045,9 +2041,7 @@ describe('常量和选项缺省', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // 覆盖率补口：一次性进程收尾（stopLink / connect）
-// ---------------------------------------------------------------------------
 
 describe('wire：connect 与 stopLink', () => {
   interface LinkFixture {
@@ -2115,9 +2109,7 @@ describe('wire：connect 与 stopLink', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
 // 覆盖率补口：run 的条件分支（协议版本缺失 / cwd 回落 / 空进程 / 通知过滤 / 取消边界）
-// ---------------------------------------------------------------------------
 
 describe('executeHermesRun：条件分支补口', () => {
   it('initialize 没给 protocolVersion：protocol_error 文案报「缺失」', async () => {

@@ -1,9 +1,5 @@
 // @vitest-environment node
-/**
- * 通道投递回写（`scopes/commands/card.ts#deliveryFacts`）：老卡没有 `deliveryRefs` 这一列。
- *
- * 重建前写下的卡片行缺按通道的记录；回写不能因此抛错，也不能把整张卡的投递账丢掉。
- */
+/** 老卡缺 deliveryRefs 时回写不得抛错，也不得丢掉整张卡的投递账。 */
 import { describe, expect, it } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import { deliveredCard } from '@workbench/kernel/scopes/commands/card'
@@ -11,7 +7,6 @@ import { TEST_AT, emptyView } from '../../../support/kernel-view'
 
 const CREATED = '2026-11-20T09:00:00.000Z'
 
-/** M43 之前的卡片行：没有 `deliveryRefs`（列是后来 ALTER 出来的）。 */
 const legacyCard = (over: Partial<Card> = {}): Card =>
   ({
     id: 'card-1',

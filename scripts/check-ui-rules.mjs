@@ -1,18 +1,5 @@
 #!/usr/bin/env node
 // check-ui-rules.mjs — 守护 shadcn/ui 基线 + 项目覆盖层（docs/specs/SPEC-ui.md）。
-// 用法: node scripts/check-ui-rules.mjs
-// 退出码: 0 通过 / 1 有违规
-//
-// 基线（shadcn/ui v4）：
-//   1. 只用语义 token 类名（background / foreground / card / popover / primary /
-//      secondary / muted / accent / destructive / border / input / ring）+ 项目扩展
-//      token（faint-foreground / brand / success / info / warning）
-//   2. 零调色板外色值、零 Tailwind 内置色类名
-//   3. 无重玻璃（backdrop-blur）
-//   4. 圆角只走刻度：任意值圆角仅允许 ≤4px 或 inherit（上游 checkbox/tooltip/scroll-area 用法）
-//   5. 字号不写任意 px；字重不用 bold
-//   6. 圆角基数封顶：--radius ≤ 0.5rem（macOS 小圆角，刻度由 Tailwind 派生）
-//
 // 覆盖层（docs/specs/SPEC-ui.md）：
 //   6. 前景对比度下限：foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 /
 //      brand≥4.5（对 card 与 muted 两个底色；light / dark 两套主题分别校验）
@@ -44,7 +31,6 @@ const rel = (p) => relative(ROOT, p).replace(/\\/g, '/')
 
 const css = readFileSync(CSS, 'utf8')
 
-// 调色板：#rrggbb 全部来源都在 global.css 的主题块里（亮色 `:root, .light` 与暗色 `.dark`）
 const palette = new Set((css.match(/#[0-9a-fA-F]{6}\b/g) ?? []).map((h) => h.toLowerCase()))
 if (palette.size === 0) flag('palette-missing', rel(CSS), '没有解析到任何 #rrggbb token')
 
@@ -53,10 +39,6 @@ const tokenOf = (name) => {
   return m ? m[1].trim() : null
 }
 
-/**
- * 顶层规则扫描：把 CSS 拆成 { selector, body } 列表。
- * 花括号配对取块体，块内嵌套规则整体归入该块。
- */
 const topLevelRules = (source) => {
   const rules = []
   let start = 0
@@ -79,7 +61,6 @@ const topLevelRules = (source) => {
       start = i
       continue
     }
-    // 顶层分号（@import / @custom-variant 等）结束当前选择器
     if (ch === '}') {
       i++
       start = i
@@ -95,14 +76,12 @@ const topLevelRules = (source) => {
   return rules
 }
 
-/** 选择器列表：按逗号拆分（注释已在解析前剥掉） */
 const selectorList = (selector) =>
   selector
     .split(',')
     .map((part) => part.trim())
     .filter((part) => part.length > 0)
 
-/** 规则块里取 `--name: value;` 的值 */
 const tokenIn = (body, name) => {
   const m = body.match(new RegExp(`--${name}:\\s*([^;]+);`))
   return m ? m[1].trim() : null
@@ -111,10 +90,7 @@ const tokenIn = (body, name) => {
 // 解析前先剥掉注释，免得注释里的花括号把配对算歪
 const rules = topLevelRules(css.replace(/\/\*[\s\S]*?\*\//g, ''))
 
-/**
- * 主题块：亮色写在 `:root, .light`，暗色写在 `.dark`。
- * 两套主题的语义名一致、只有值不同，所以对比度必须各查各的。
- */
+/** 两套主题语义名同而值不同，对比度必须分别校验。 */
 const themeBodies = (() => {
   const lightRule = rules.find((rule) => selectorList(rule.selector).includes(':root'))
   const lightSelectors = lightRule ? selectorList(lightRule.selector) : []
@@ -132,7 +108,7 @@ const themeBodies = (() => {
   }
 })()
 
-// ── 基线：圆角基数封顶（刻度由 Tailwind 从 --radius 派生，不再单档手写）─────
+// 刻度由 Tailwind 从 --radius 派生，不再单档手写。
 const radiusRaw = tokenOf('radius')
 if (radiusRaw === null) {
   flag('radius-token-missing', rel(CSS), '--radius')
@@ -143,7 +119,6 @@ if (radiusRaw === null) {
   }
 }
 
-// ── 覆盖层：前景对比度下限 ────────────────────────────────────────────────
 const hexToRgb = (hex) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255)
 const linear = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4)
 const luminance = (hex) => {
@@ -162,8 +137,6 @@ const foreground = [
   { token: 'faint-foreground', min: 4.5 },
   { token: 'brand', min: 4.5 },
 ]
-// 两套主题分别校验：亮色写在 `:root, .light`，暗色写在 `.dark`，
-// 违规信息里带主题名，避免「改了暗色却在亮色上翻车」这类盲区。
 for (const [theme, body] of [
   ['light', themeBodies.light],
   ['dark', themeBodies.dark],
@@ -196,7 +169,6 @@ for (const [theme, body] of [
   }
 }
 
-// ── 基线：类名规则 ───────────────────────────────────────────────────────
 /** 调色板外的 Tailwind 内置色（shadcn 只用语义 token + white/black） */
 const BUILTIN_COLOR =
   /\b(?:text|bg|border|ring|ring-offset|from|to|via|fill|stroke|outline|divide|accent|placeholder|caret|decoration)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b/
@@ -204,30 +176,14 @@ const BUILTIN_COLOR =
 /** 静默校验（SPEC-ui-视觉与交互规范.md §11）：`if (!title.trim()) return` 让点击毫无反馈，禁止 */
 const SILENT_GUARD = /if\s*\(\s*![^)]*\.trim\(\)\s*\)\s*return\b/
 
-/** 任意 px 字号：当前没有豁免（计时器类大号数字随番茄钟一起移除） */
 const TYPE_EXEMPT = new Set([])
 const ARBITRARY_SIZE = /\btext-\[[0-9.]+px\]/
-/** 粗体：shadcn 用 medium / semibold，不用 bold */
 const BOLD_WEIGHT = /\bfont-(?:bold|extrabold|black)\b/
 
-/**
- * 任意圆角：只允许 ≤4px 或 inherit。
- * 上游 shadcn 用了三种：checkbox `rounded-[4px]`、tooltip `rounded-[2px]`、
- * scroll-area `rounded-[inherit]`；再大就脱离刻度。
- */
+/** 任意圆角只允许 ≤4px 或 inherit：上游 shadcn 仅用 4px、2px 与 inherit，再大就脱离刻度。 */
 const ARBITRARY_RADIUS = /\brounded-\[([^\]]+)\]/g
 
-// ── 基线：语义 token 类名必须真有对应变量 ─────────────────────────────────
-// 背景：token 改名（warn→warning、line→border 等）后，源码里残留的旧类名不会报错，
-// 只是静默失效（`bg-line` 没有任何背景色）。这类问题 build 与 lint 都发现不了。
-// 做法：把 global.css 里定义过的 `--color-*` 变量收集成白名单，源码里出现的
-// 「颜色位置 + 语义名」必须命中白名单或 Tailwind 内置色，否则报 orphan-token-utility。
-//
-// 判定只看「颜色位置」：bg- / ring- / fill- / stroke- / outline- / from- / to- /
-// via- / divide- / decoration- / caret- / accent- / shadow- / text- / border-。
-// 其中 text-* 与 border-* 的首段也可能是非颜色效用（字号档位、描边方向/样式），
-// 用下面的排除表挡掉。
-/** 颜色位置的前缀表：这些位置上的名字才可能是颜色 */
+// 旧语义类名失效时 build 与 lint 都不报错，须将颜色位置的名字与 global.css 的 --color-* 白名单比对。
 const COLOR_SLOT = [
   'bg',
   'ring',
@@ -275,7 +231,6 @@ const BUILTIN_TOKENS = new Set([
   'current',
   'inherit',
 ])
-/** 明确不是颜色的名字（Tailwind 效用），命中即跳过 */
 const NON_COLOR_NAMES = new Set([
   // 字号档位
   'xs',
@@ -385,11 +340,9 @@ const NON_COLOR_NAMES = new Set([
   'blur',
 ])
 
-/** global.css 里 @theme 映射出的 --color-* 变量（即合法的语义 token 名） */
 const definedColorTokens = new Set()
 for (const m of css.matchAll(/--color-([a-z0-9-]+)\s*:/g)) definedColorTokens.add(m[1])
 
-/** 扫一行里的「颜色位置 + 名字」，返回真正可疑的孤儿 token */
 const orphanTokensIn = (line) => {
   const found = []
   // 注释行里的说明文字不是类名
@@ -406,12 +359,9 @@ const orphanTokensIn = (line) => {
       if (name.startsWith('-')) continue
       if (BUILTIN_TOKENS.has(name)) continue
       if (NON_COLOR_NAMES.has(name)) continue
-      // 方向/宽度修饰：border-l-warning、border-t-2 → 逐段找颜色段
       const parts = name.split('-')
       if (parts.some((p) => definedColorTokens.has(p))) continue
-      // 整名与末段都命中过 → 合法；这里走到说明任一段都不是已知 token
       if (definedColorTokens.has(name) || definedColorTokens.has(parts[parts.length - 1])) continue
-      // 全是数字或方向词 → 不是颜色（border-l-2 / border-t-4）
       if (parts.every((p) => /^\d+$/.test(p) || NON_COLOR_NAMES.has(p))) continue
       found.push(m[0])
     }
@@ -419,12 +369,7 @@ const orphanTokensIn = (line) => {
   return found
 }
 
-/**
- * 找到文件里每个 `<Button …>` 的整段源码（含子元素），供「文字按钮可辨认」检查用。
- *
- * 只需要粗粒度配对：跳过引号里的内容（className 里可能有 `>`），开始标签遇到 `>` 收尾，
- * 自闭合（`/>`）就地结束，否则找到配套的 `</Button>`。JSX 里 Button 不会嵌套 Button。
- */
+/** 粗粒度配对即可：JSX 里 Button 不会嵌套，但需跳过引号内的 > 与自闭合标签。 */
 const buttonBlocks = (source) => {
   const blocks = []
   for (const opening of source.matchAll(/<Button\b/g)) {

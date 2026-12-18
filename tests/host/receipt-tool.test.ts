@@ -1,13 +1,4 @@
 // @vitest-environment node
-/**
- * 回执工具 server 的定位与开关（M24，宿主侧）。
- *
- * M26 起默认注入：脚本在就该有工具通道（`ask` 才能在一轮里发出来）。脚本没跟着产物走、
- * 或显式 `WORKBENCH_RECEIPT_TOOL=0` 时才退回纯文本通道——不会因为构建漏文件把 CLI 起坏。
- *
- * 服务器形态下子进程命令就是本机 node（`process.execPath`），不再有
- * `ELECTRON_RUN_AS_NODE` 这类桌面时代的开关。
- */
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {

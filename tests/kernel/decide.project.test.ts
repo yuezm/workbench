@@ -81,7 +81,6 @@ const project = (over: Partial<Project> = {}): Project => ({
   ...over,
 })
 
-/** M11：会话也挂在项目上；`projectId: null` = 默认目录。 */
 const conversation = (over: Partial<Conversation> = {}): Conversation => ({
   id: 'cv-1',
   title: '新对话',
@@ -387,7 +386,6 @@ describe('kernel/decide 项目（M10）', () => {
       agents: [agent()],
       runtimes: [runtime()],
     })
-    // M11：省 / null / 空白项目 = 默认目录，任务照建，`projectId` 落 null
     for (const projectId of [undefined, null, '   ']) {
       const ok = decide(
         base,

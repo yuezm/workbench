@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 派单来源资料（M31，`scopes/handoff-source.ts`）：取哪一轮、缺什么就退回什么。
- *
- * 这里钉的是「退而求其次」的四步：显式 run → 来源任务在来源阶段最后一条终态 run →
- * 都没有就只给任务 / 阶段信息。工作流行缺失时用 workflowId 顶上。
- */
 import { describe, expect, it } from 'vitest'
 import type { RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import { sourceHandoffOf } from '@workbench/kernel/scopes/handoff-source'

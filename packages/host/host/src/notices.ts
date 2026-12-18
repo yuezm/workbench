@@ -27,12 +27,7 @@ import type { NotifyTarget } from '@workbench/protocol/ipc'
 export interface NoticeRequest {
   title: string
   body: string
-  /**
-   * 点通知后的落点（缺省 = 只弹不跳）。
-   *
-   * 结局通知能定位到**任务**，定位不到具体卡片：完成 / 失败时卡已被内核收起。
-   * 一批里多个任务同时失败没有单一落点，宁可不跳，也不要随机跳一个。
-   */
+  /** 多任务失败没有单一落点，宁可不跳也不随机跳。 */
   target?: NotifyTarget
 }
 
@@ -43,10 +38,7 @@ export const SETTLEMENT_NOTICE_BODY = {
   cancelled: '点开工作台查看这次取消留下了什么',
 } as const
 
-/**
- * 结束通知的标题（M53）：`task.finished` 带 `outcome`，取消与完成不能共用一句话——
- * 人刚把一条任务移进「已取消」，弹「任务完成」是直接说反。
- */
+/** outcome=cancelled 必须说「已取消」，不能对刚取消的任务说「完成」。 */
 const finishedNoticeOf = (
   title: string,
   outcome: 'done' | 'cancelled',
@@ -55,22 +47,13 @@ const finishedNoticeOf = (
     ? { title: `任务已取消：${title}`, body: SETTLEMENT_NOTICE_BODY.cancelled }
     : { title: `任务完成：${title}`, body: SETTLEMENT_NOTICE_BODY.completed }
 
-/** 失败通知的标题（失败事实不带任务行，只能给通用标题 + 数量）。 */
 const FAILED_TITLE = '任务运行失败'
 
-/** 停机（M55）的正文：说清停在哪、为什么停、去哪儿接着干。 */
 const STALLED_BODY = '阶段无法推进，已移到「已阻塞」，点开工作台接手'
 
-/** 多个任务同时失败时的标题：弹 N 次不如一次说清。 */
 const failedTitleOf = (count: number): string =>
   count > 1 ? `${FAILED_TITLE}（${count} 个）` : FAILED_TITLE
 
-/**
- * 一批已提交事实 → 待发通知。
- *
- * 顺序固定：**完成（按事实顺序）在前，失败聚合一条在后**。去重键是任务 id：
- * 同一任务在一批里被级联完成 / 反复失败都只算一次。
- */
 export function noticesFromFacts(facts: readonly Fact[]): NoticeRequest[] {
   const completed: NoticeRequest[] = []
   const completedTasks = new Set<string>()
@@ -80,8 +63,7 @@ export function noticesFromFacts(facts: readonly Fact[]): NoticeRequest[] {
 
   for (const fact of facts) {
     if (fact.type === 'stage.errored') {
-      // M55：机器自己走不动了必须弹——这条路径以前只留一条任务评论，人得自己发现。
-      // 人自己拖出来的阻塞不打扰（actor 是 owner 时说明他知道自己在干什么）。
+      // 人自己拖出的阻塞不打扰：owner 知道自己在做什么。
       if (fact.actor.kind === 'owner') continue
       const payload = fact.payload as StageErroredPayload
       if (stalledTasks.has(payload.task.id)) continue
@@ -94,7 +76,6 @@ export function noticesFromFacts(facts: readonly Fact[]): NoticeRequest[] {
       continue
     }
     if (fact.type === 'task.finished') {
-      // 人自己点的完成不打扰：只有 host / agent 推进的完成才是「发生了什么」
       if (fact.actor.kind === 'owner') continue
       const { task, outcome } = fact.payload as {
         task: Task
@@ -122,7 +103,6 @@ export function noticesFromFacts(facts: readonly Fact[]): NoticeRequest[] {
     title: failedTitleOf(failed.length),
     body: SETTLEMENT_NOTICE_BODY.failed,
   }
-  // 只有一个任务失败时落点明确；多个任务一起失败时通知本身就是「一批」，不挂落点
   if (failed.length === 1) failedNotice.target = { taskId: failed[0] }
   return [...completed, ...stalled, failedNotice]
 }

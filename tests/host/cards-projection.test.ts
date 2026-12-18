@@ -1,17 +1,4 @@
 // @vitest-environment node
-/**
- * `cards` 投影专项（M4 T5）：真实 SQLite 临时库 + 真实内核上的写路径与重建等价。
- *
- * 覆盖：
- * 1. 回执 `ask` → 建卡 / `run.waiting` → `card.answer` → 续接：实时投影与 `rebuild()` 逐表全等；
- * 2. 卡片全生命周期事实（opened / updated / delivered / delivery_failed / answered / resolved）；
- * 3. `cards.open` / `cards.byRun` 的状态过滤与 createdAt 排序；
- * 4. `run.removed` 联删卡片（重建事务关外键时不能只靠 `ON DELETE CASCADE`）；
- * 5. M57 不挂 run 的停机卡（进入「会喊人」阶段）：`run_id` 落 NULL，删任务时按 `task_id` 联删。
- *
- * 全部用 `openDatabase` 打开的真实 SQLite 文件库（不是内存库、不是假 project），
- * 内核也是真实的 `decide` / `project` / `viewSpec`——验证的是「事实 → 投影 → 重建」真实链路。
- */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -114,7 +101,6 @@ function seedClaimedRun(store: Store, label: string): ClaimedRun {
     store.query('workflows.all').find((item) => item.name === `流程 ${label}`),
     `流程 ${label}`,
   )
-  // M10：任务必须挂在项目下
   store.dispatch({
     type: 'project.create',
     commandId: `s-pj-${label}`,
@@ -124,7 +110,6 @@ function seedClaimedRun(store: Store, label: string): ClaimedRun {
     store.query('projects.all').find((item) => item.name === `项目 ${label}`),
     `项目 ${label}`,
   )
-  // M18：新任务默认落内置「待办」（不派活）；要起 run 必须显式落到自己添加的阶段
   const stageId = must(
     workflow.stages.find((stage) => (stage.builtin ?? null) === null),
     `流程 ${label} 的 agent 阶段`,
@@ -366,9 +351,7 @@ describe('cards 投影：实时写入与重建等价（真实 SQLite 临时库 +
         status: 'resolved',
         delivery: 'failed',
         delivery_ref: null,
-        // 手工构造的老形状事实没有 M43 两列 → 归一成空对象 / null
         delivery_refs_json: '{}',
-        // 这条事实是手工构造的（老形状，没有 M41 三列）→ 归一成 0 / null / 0
         delivery_attempts: 0,
         next_delivery_at: null,
         delivery_given_up: 0,

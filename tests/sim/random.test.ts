@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 系统级不变量（计划 M35-A）：随机输入序列 → 真内核 + 真 SQLite → 逐条断言。
- *
- * 默认 800 步（并行全量跑时也在秒级）；放大用 `SIM_STEPS=200000 pnpm vitest run tests/sim`。
- * 失败时先看违规里的 `rule`，再用同一个 `SIM_SEED` 原样复现。
- */
 import { describe, expect, it } from 'vitest'
 import { dumpProjection } from '../host/store/test-support'
 import { createWorld, runSim } from './world'

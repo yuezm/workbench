@@ -245,12 +245,10 @@ describe('validateStageSet', () => {
     )
   })
 
-  // M34 移除 `retry` 出口动作：出口只剩 goto / await / close（原「原地重跑必须给 1–5 次数」三例删除）
   it('出口只有三种动作', () => {
     expect(STAGE_EXIT_ACTIONS).toEqual(['goto', 'await', 'close'])
   })
 
-  // M34：验收只属于闸门阶段
   it('非闸门阶段配了验收条目 → 拒收', () => {
     expect(
       validateStageSet([
@@ -295,7 +293,6 @@ describe('validateStageSet', () => {
     ).toBeNull()
   })
 
-  // M34：判定者不能就是被验阶段的执行者
   it('判定者与被验阶段同一智能体 → 拒收', () => {
     expect(
       validateStageSet([
@@ -350,7 +347,6 @@ describe('validateStageSet', () => {
         stage({
           name: '自测',
           entryMode: 'agent',
-          // M34：判定者必须与被验阶段不同人
           agentId: 'a-2',
           judge: { maxFails: 3 },
           exits: [goto('passed', 2), goto('failed', 0)],

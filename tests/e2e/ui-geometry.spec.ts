@@ -1,17 +1,3 @@
-/**
- * 界面几何审计 E2E：人工验收前的「对齐 / 溢出 / 遮挡」自动关。
- *
- * 为什么单独一条：`check:ui` 只看类名（圆角、色值、字阶、对比度），看不到渲染结果；
- * 「图标和文字差 2px 没对齐」「弹窗超出视口」「窄窗下横向滚动」只有人眼能发现，
- * 于是反复漏到人工验收。这里把可判定的几何缺陷变成断言，并输出逐屏报告
- * （`.scratch/acceptance/ui-geometry.md`），验收时照着报告看哪一屏有问题。
- *
- * 判据与排除理由见 `helpers/geometry.ts` 顶部注释。**不追求覆盖所有视觉问题**：
- * 只拦「明确是缺陷」的七类，宁少勿误报——误报会让人关掉这条用例。
- *
- * 场景用真实种子（`seedProjectDimension`：两个项目 / 两个任务），
- * 因此看板卡片、任务详情这些「有数据才撑得开」的布局也会被量到。
- */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'

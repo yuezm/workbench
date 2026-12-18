@@ -21,16 +21,12 @@ import { REVIEW_LIMITS, type ReviewFinding, type ReviewReport } from '@workbench
 /** 「最近一轮产出」段标题（与实现同文案；未配产物目录时的「仅摘要」变体） */
 const PRECEDING_TITLE = '### 最近一轮产出（仅摘要，完整输出见任务动态）'
 
-/** 「任务索引」段标题（M15，独立预算；简报长度判定要把它切掉） */
 const INDEX_TITLE = '### 任务索引（每个任务一行；要细节时按 runId 读那一轮的产物）'
 
-/** 「执行索引」段标题（M47，独立预算；按 runId 回溯任意一轮） */
 const RUNS_TITLE = '### 执行索引（一行一轮，按 runId 回溯任意一轮）'
 
-/** 「产物」段标题（M51：路径与读取规则两个索引共用，只写一次） */
 const ARTIFACT_TITLE = '### 产物（正文按 runId 读该轮 output.md）'
 
-/** 「待修复清单」段标题（M14，夹在执行索引与最近一轮产出之间） */
 const REVIEW_TITLE = '### 待修复清单'
 
 /** 简报部分（`contextChars` 预算的判定范围：不含产物段、索引段、清单段与产出段） */
@@ -186,7 +182,6 @@ const note = (over: Partial<ThreadNote> = {}): ThreadNote => ({
   ...over,
 })
 
-/** 内置终态阶段（M53）：任务进到这里才算结束，任务树与索引按它说「已完成」。 */
 const DONE_STAGE = stage({
   id: 'st-done',
   name: '已完成',
@@ -260,7 +255,6 @@ describe('kernel/thread-context', () => {
     expect(text).toContain('来源：github｜入口：issue-1｜状态：open｜并发：1')
     expect(text).toContain('### 任务')
     expect(text).toContain('- [进行中] 写计划（阶段：实现）')
-    // M52：摘要段已删——它是执行索引的严格子集；这一轮的信息只在产出段与执行索引里各出现一次
     expect(text).not.toContain('### 最近运行')
     expect(runsIndexOf(text)).toContain('- 第1轮 · 实现 · succeeded')
     expect(precedingOf(text)).toContain('完成实现')
@@ -279,7 +273,6 @@ describe('kernel/thread-context', () => {
   })
 
   it('任务树：根任务 + 派生子任务缩进，子任务的父任务不出现在根清单', () => {
-    // M53：子任务的「完成」由它落在内置「已完成」阶段表达（归档与完成无关）
     const child = task({
       id: 'task-2',
       parentTaskId: 'task-1',
@@ -368,7 +361,6 @@ describe('kernel/thread-context', () => {
     const taskPart = text.slice(text.indexOf('### 任务'), text.indexOf('### 未决卡片'))
     expect(taskPart.indexOf('子 A')).toBeLessThan(taskPart.indexOf('子 B'))
     expect(taskPart).toContain('  - [进行中] 子 A')
-    // M52：三条运行只在执行索引里出现（从新到旧），不再有第二份摘要段
     const runPart = runsIndexOf(text)
     expect(runPart.indexOf('末')).toBeLessThan(runPart.indexOf('后'))
     expect(runPart.indexOf('后')).toBeLessThan(runPart.indexOf('先'))
@@ -377,7 +369,6 @@ describe('kernel/thread-context', () => {
   })
 
   it('不挂 run 的未决卡（进入「会喊人」阶段开的停机卡）不进这段', () => {
-    // M57：这段按线程的 run 圈定范围，没有 run 归属的卡无从判断它属不属于本线程
     const stall = card({ id: 'card-stall', runId: null, kind: 'stall', title: '轮到你：人工验收' })
     const seeded = view({ cards: new Map([['card-stall', stall]]) })
     const text = threadContextText(seeded, seeded.threads.get('th-1') as ThreadRow)
@@ -423,11 +414,9 @@ describe('kernel/thread-context', () => {
       unbound,
     )
     expect(text).toContain('入口：（未绑定）')
-    // M53：阶段缺失 → 阶段语义「未开始」（不再有 status 字段可打印）
     expect(text).toContain('- [未开始] 无阶段任务（无阶段）')
     expect(text).toContain('- [未开始] 坏阶段任务（无阶段）')
     expect(text).toContain('- [issues.closed] issue-empty')
-    // M52：唯一一条 stage run 的正文只在产出段出现；轮次信息在被执行索引接管的段里
     expect(precedingOf(text)).toContain('失败原因')
     expect(runsIndexOf(text)).toContain('run-empty')
     // 兜底文案不得把缺失字段打成字面量 undefined
@@ -664,7 +653,6 @@ describe('kernel/thread-context 最近一轮产出（P1）', () => {
     const part = precedingOf(text)
     expect(part).toContain('第一行\n```js\nconst a = 1\n```')
     expect(part).toContain('…（中间已截断')
-    // 头部截断会把结论切掉，所以尾部必须保留（M14 的「保头保尾」口径）
     expect(part).toContain('末尾结论：Verdict: REQUEST_CHANGES')
     expect(Array.from(part).length).toBeLessThanOrEqual(THREAD_LIMITS.precedingChars + 160)
   })
@@ -1094,7 +1082,6 @@ describe('kernel/thread-context 任务索引（M15）', () => {
   })
 
   it('出过评审报告的 run 在索引行标 review', () => {
-    // 单任务线程现在不产任务索引（M51），这里给第二个任务让索引段存在
     const seeded = view({
       reviewReports: new Map([['run-1:1', report({ runId: 'run-1' })]]),
       tasks: new Map([
@@ -1252,7 +1239,6 @@ describe('最近一轮产出的交付物行（M28）', () => {
   })
 })
 
-// —— 性质测试（fast-check）：预算截断的不变量 ————————————————————————————————————
 //
 // `headTailSplit` 与 `dropToFit` 是「超预算怎么办」的唯一判定处，边界全在 ±1 与排序上。
 // 随机生成长度与预算、段与条目时刻，断言：

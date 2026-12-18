@@ -1,16 +1,7 @@
 import type { ScriptStep, StageExitGuard, StageInput } from '@workbench/protocol/entities'
 import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 
-/**
- * 纯函数：校验一条工作流的阶段配置。
- * 返回第一条错误文案；全部合法时返回 null。调用方决定如何落地（抛异常 / 回给 IPC）。
- *
- * 判定顺序与文案是行为基线：阶段数量 → 名称 → agent 阶段必选智能体 → 判定形态 →
- * 验收归属（M34：只许闸门）→ 判定者独立（不与被验阶段同一智能体）→
- * 出口表（每组一条、判定与非判定互斥、goto 目标越界 / 自指）。
- *
- * `errored` 这条边只表示**执行出错**（CLI 崩 / 超时）；业务上没过是判定的 `failed`。
- */
+/** errored 只表示执行出错（崩溃/超时）；业务未通过走判定的 failed。 */
 const EXIT_LABELS: Record<StageExitGuard, string> = {
   done: '完成后进入',
   errored: '出错时进入',
@@ -44,17 +35,17 @@ export function validateStageSet(
         return `阶段「${s.name}」的放行护栏必须是不设或 ≥1 的整数`
       }
     }
-    // M34：验收只属于闸门阶段——执行阶段不给自己判分。
+    // 验收只属于闸门阶段——执行阶段不给自己判分。
     // 脚本闸门与智能体闸门共用 `checks[].acceptance` 证据口径，条数不单独设限（总上限看 ACCEPTANCE_LIMITS）
     if (!s.judge && (s.acceptance?.length ?? 0) > 0) {
       return `阶段「${s.name}」不是判定阶段：验收条目只能配在闸门阶段`
     }
-    // M42：脚本闸门的每条验收都要有一组步骤兜住，否则闸门永远拿不到逐条证据
+    // 脚本闸门的每条验收都要有一组步骤兜住，否则闸门永远拿不到逐条证据
     if (s.judge && s.entryMode === 'script' && s.script) {
       const error = validateScriptAcceptance(s, s.script.steps)
       if (error) return error
     }
-    // M34：判定者不能同时是被验阶段的执行者，否则又变成自己判自己
+    // 判定者不能同时是被验阶段的执行者，否则又变成自己判自己
     if (s.judge) {
       const reviewed = reviewedStage(stages, i)
       if (reviewed !== null && reviewed.agentId !== null && reviewed.agentId === s.agentId) {
@@ -67,16 +58,7 @@ export function validateStageSet(
   return validateTiers(stages, defaultTier)
 }
 
-/**
- * 档位结构校验（M58）：从默认档起，每一档都要有一条可进入的**执行**阶段。
- *
- * 为什么拦：`minTier` 高于任务档位时该阶段被跳过；若某档位的任务在所有执行阶段上
- * 都被跳过，它会在进入第一个阶段时就 `close`——配置意图是「少走一步」，实际结果却是
- * 「这单没跑过」。这种配置在保存时拒收，比让快档任务静默消失便宜。
- *
- * 只查 `defaultTier` 及以上的档位：低于默认档的任务不存在（入口默认档就是下限，
- * 抬档只会更高）。内置阶段不参与——它们恒可进入，落到「已完成」不算「没跑过」。
- */
+/** 默认档及以上每档都须有可进入的执行阶段，否则任务会被全部过滤而直接结束；内置阶段不参与过滤。 */
 function validateTiers(
   stages: StageInput[],
   defaultTier: (typeof WORKFLOW_TIERS)[number],
@@ -102,12 +84,7 @@ function validateTiers(
   return null
 }
 
-/**
- * 脚本闸门的验收 ↔ 步骤对应（M42）：每条验收都要有一组步骤用 `acceptance: n` 指向它。
- *
- * 没有对应关系的验收永远拿不到证据，闸门只会停在原地等人——保存时就该拒收，
- * 而不是让人到看板上猜「为什么跑了却不动」。
- */
+/** 脚本闸门每条约验收都须有步骤指向，否则永远拿不到证据只能停住等人，保存时即拒收。 */
 function validateScriptAcceptance(stage: StageInput, steps: readonly ScriptStep[]): string | null {
   const items = stage.acceptance ?? []
   // 先查「指向不存在的验收」：那种步骤本身是错的，报「验收没人指向」会把人引向错误的方向
@@ -154,12 +131,7 @@ function validateExits(stage: StageInput, index: number, count: number): string 
   return null
 }
 
-/**
- * 闸门阶段的被验阶段（M34）：往前找最近的**执行**阶段（`entry_mode='agent'` 且自身不是闸门）。
- *
- * 跳过闸门是为了「A → 判定1 → 判定2」这种链：判定2 验的仍是 A 的产出，不是判定1 的结论。
- * 找不到（例如工作流以闸门开头）时返回 null——没有可比的执行者，不拦。
- */
+/** 被验阶段向前找最近执行阶段并跳过其它闸门，使串联判定仍验原始执行产出而非上一闸门结论。 */
 function reviewedStage(stages: StageInput[], index: number): StageInput | null {
   for (let i = index - 1; i >= 0; i -= 1) {
     const candidate = stages[i]

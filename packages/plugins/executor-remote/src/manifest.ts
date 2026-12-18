@@ -1,10 +1,4 @@
-/**
- * `remote` 执行器插件清单（D12）：远端 Worker 的架构位。
- *
- * 该执行器没有本机命令、也不自己连网络：传输由宿主注入（`RemoteTransport`），
- * M7 只落协议形状与端口，生产传输由后续里程碑实现。因此不声明任何能力，
- * `config` 也为空——运行时表单没有可填字段。
- */
+/** 传输由宿主注入，本执行器没有本机命令或网络访问，故不声明能力、无配置项。 */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 
 export const remoteManifest: PluginManifest = {

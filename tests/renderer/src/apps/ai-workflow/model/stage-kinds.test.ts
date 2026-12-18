@@ -3,12 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { STAGE_KINDS, stageKindOf } from '@workbench/protocol/entities'
 import { STAGE_KIND_META } from '@workbench/client-app-ai-workflow/model/stage-kinds'
 
-/**
- * 阶段类别的配色表（M18）。
- *
- * 只锁「类名」而不锁具体色值：色值在 `global.css` 的 token 里，`pnpm verify:guards` 负责
- * 语义 token 与对比度；这里守住「四个类别都有颜色、且只用语义 token 类名」。
- */
+/** 色值由全局 token 守卫校验，这里只锁四个类别的语义 token 类名。 */
 
 describe('STAGE_KIND_META', () => {
   it('四个类别都有文案、圆点、文字色与徽标底', () => {

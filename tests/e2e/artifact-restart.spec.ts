@@ -1,15 +1,4 @@
-/**
- * 核心流程 E2E：**执行成功 → 产物归档落盘 → 服务重启后仍可读**。
- *
- * 归档是「跑完就散」与「留下可复查痕迹」的分界：`<dataDir>/artifacts/threads/<threadId>/runs/<runId>/`
- * 下的 `output.md` 是任务索引与后续轮次的入口，重启时 `backfillRunOutputs` 还会再补齐一次
- * （幂等）。这条链路此前只有 `host/artifacts` 的单测，没有走过「真执行 → 落盘 → 重启再读」。
- *
- * 断言：
- * 1. 真 spawn 的执行成功后，`output.md` 存在且含假智能体的回复标记；
- * 2. 任务索引（`index.md`）指向该 run；
- * 3. 关掉服务、用同一份数据目录重启后，任务、run 输出与产物文件都还在（没有被回填逻辑改坏）。
- */
+/** 真执行落盘后重启仍可读，回填产物不得破坏已归档输出。 */
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'

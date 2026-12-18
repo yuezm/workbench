@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 静态资源解析：URL → 产物文件，路径穿越一律拒绝。
- *
- * 这是把 Web 产物暴露到网络上的唯一入口，越界读文件（`../../etc/passwd`、`%2e%2e%2f`）
- * 必须在这里就被挡掉，而不是指望上层再检查一遍。
- */
+/** 静态资源是网络暴露产物的唯一入口，路径穿越必须在此拒绝。 */
 import { describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

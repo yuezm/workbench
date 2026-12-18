@@ -1,12 +1,3 @@
-/**
- * 项目维度 E2E（M11「项目是任务的顶层上下文」）。
- *
- * 种子：两个项目各挂一个任务；工作流只有一个 `none` 阶段，所以不会派活、不会起进程
- * （本用例只验证「切项目 → 看板跟着换」）。
- *
- * 覆盖：项目切换器常驻侧栏顶部；切到项目甲 → 看板是甲的任务；
- * 切到项目乙 → 看板换成乙的任务；切回默认目录 → 两个任务都不在。
- */
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync } from 'node:fs'
 import path from 'node:path'

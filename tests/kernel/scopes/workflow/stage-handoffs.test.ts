@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 派单纯函数用例（M29）：触发条件判定、目标解析、类别豁免、老事实归一、深比较。
- *
- * 只构造 `View` 假数据，不起 DB；产事实与 `decide` 集成的用例见
- * `tests/kernel/handoff.test.ts` 与 `tests/kernel/decide.handoff.test.ts`。
- */
 import { describe, expect, it } from 'vitest'
 import type { StageHandoff, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { View } from '@workbench/kernel/core/types'
@@ -237,7 +231,6 @@ describe('sameHandoffs 深比较', () => {
     expect(sameHandoffs([handoff()], [handoff({ forwardOnly: false })])).toBe(false)
   })
 
-  // M50：只改话题策略也算变更——否则编辑器改完保存会静默丢配置
   it('thread 缺省与 inherit 等价；与 new 不等', () => {
     expect(handoffThreadOf(handoff())).toBe('inherit')
     expect(handoffThreadOf(handoff({ thread: 'new' }))).toBe('new')

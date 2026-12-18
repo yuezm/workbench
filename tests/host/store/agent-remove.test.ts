@@ -1,12 +1,5 @@
 // @vitest-environment node
-/**
- * 删智能体：被对话引用时必须由内核拒掉，而不是把 SQLite 的
- * `FOREIGN KEY constraint failed` 原样抛到界面（BUG 现场：点删除 Leader 报错）。
- *
- * 用真实内核（decide / project / viewSpec）+ 真实 store：这条链路里
- * `conversations.agent_id` 是 `ON DELETE RESTRICT`，内核不先查引用，投影层写
- * `agent.removed` 时就会撞外键。
- */
+/** 被对话引用的智能体须由内核拒绝，否则投影撞外键把原始错误抛给用户。 */
 import { describe, expect, it } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'

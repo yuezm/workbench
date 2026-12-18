@@ -91,7 +91,6 @@ const task = (over: Partial<Task> = {}): Task => ({
   ...over,
 })
 
-/** 阶段夹具（M53）：任务在做 / 完成 / 取消都由当前阶段的 builtin 派生。 */
 const stage = (over: Partial<WorkflowStage> = {}): WorkflowStage => ({
   id: 'st-1',
   workflowId: 'wf-1',
@@ -338,7 +337,6 @@ describe('kernel/threads 读视图', () => {
     const thread = openThreadRow(env(), { source: 'm', externalRef: null, title: 't', now: NOW })
     const rows = new Map([
       ['task-1', task({ id: 'task-1' })],
-      // M53：归档只是收纳，任务还在阶段里 → 仍是未结束
       ['task-2', task({ id: 'task-2', archivedAt: 'archived-at' })],
       ['task-3', task({ id: 'task-3', currentStageId: 'st-done' })],
       ['task-4', task({ id: 'task-4', currentStageId: 'st-cancelled' })],
@@ -473,7 +471,6 @@ describe('kernel/threads 生命周期', () => {
     expect(
       closeIfAllDone(view, withTwo, NOW, { kind: 'kernel' }, new Map([['task-1', 'finished']])),
     ).toEqual([])
-    // M53：不用 overrides 也能判——两条任务都在内置「已完成」阶段里
     const settledView = emptyView({
       tasks: new Map([
         ['task-1', task({ id: 'task-1', currentStageId: 'st-done' })],
@@ -485,7 +482,6 @@ describe('kernel/threads 生命周期', () => {
     expect(
       closeIfAllDone(settledView, withTwo, NOW, { kind: 'kernel' }).map((fact) => fact.type),
     ).toEqual(['thread.closed'])
-    // M53：归档过的任务还没结束，线程不关（归档 ≠ 完成）
     const archivedView = emptyView({
       tasks: new Map([
         ['task-1', task({ id: 'task-1', archivedAt: 'archived-at' })],

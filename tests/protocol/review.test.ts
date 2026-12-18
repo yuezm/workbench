@@ -1,8 +1,5 @@
 // @vitest-environment node
-/**
- * 评审严重度的阻断口径（2026-11-21）：`blocker` / `high` 阻断推进；`medium` / `low`
- * 只留痕。判定收在 protocol 一处，内核、UI 与提示词都读它，避免各层各写一套。
- */
+/** blocker/high 阻断推进，medium/low 只留痕；判定只在 protocol 维护。 */
 import { describe, expect, it } from 'vitest'
 import {
   BLOCKING_SEVERITIES,

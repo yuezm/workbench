@@ -41,10 +41,6 @@ interface World {
 let world: World
 let commandSeq = 0
 
-/**
- * M10：任务必须挂在项目下。这里每次建一个项目并返回 id（文件夹路径只作数据，
- * 不真建目录；执行器测试不读目录）。
- */
 function createProject(): string {
   // 同一库可能多次 seed：名称与路径都要唯一（内核按项目集判重）
   const label = nextCommandId()
@@ -165,7 +161,6 @@ function makeScheduler(
   return createScheduler({
     dispatch: (input) => world.store.dispatch(input),
     runtimes: () => world.store.query('runtimes.all'),
-    // M27：执行配置在智能体上，调度器按 run.agentId 取（模型 / 思考强度 / 环境变量）
     agents: () => world.store.query('agents.all'),
     executors: { forRuntime: () => port },
     timer: fakeTimer(),
@@ -173,8 +168,6 @@ function makeScheduler(
     ...overrides,
   })
 }
-
-// ---------- 种子（全部走真实决策路径，run 由内核进入效果产生） ----------
 
 function createRuntime(input: Partial<RuntimeInput> & { name: string }): Runtime {
   const facts = world.store.dispatch({
@@ -208,22 +201,11 @@ interface Seeded {
   agent: Agent
   task: Task
   workflowId: string
-  /** M10：任务所属项目（运行工作目录取它的 path） */
   projectId: string
   stages: { first: string; second: string }
   runId: string
 }
 
-/**
- * 建一条「运行时 + 智能体 + 两阶段工作流（首阶段 agent、次阶段 none）+ 任务」的世界；
- * 任务进入 agent 首阶段时，内核自动入队一条 run（T10 把进入效果搬进内核）。
- *
- * M18：工作流恒有四个内置阶段（待办 / 已阻塞 / 已完成 / 已取消），新任务默认落内置
- * 「待办」且不会立刻派活。要任务进 agent 阶段起 run 必须显式传 stageId；`stages.first`
- * / `stages.second` 只取自己添加的阶段（`builtin === null`）。
- *
- * M27：执行配置在智能体上（运行时只剩连接），因此入参是 `agent.create` 的 input 补丁。
- */
 function seed(agentPatch: Partial<Omit<AgentInput, 'name' | 'runtimeId'>> = {}): Seeded {
   const runtime = createRuntime({ name: 'rt-' + commandSeq })
   const agent = createAgent(runtime.id, 'sys', agentPatch)
@@ -755,7 +737,6 @@ describe('createScheduler：领取与并发', () => {
   it('run 的智能体不存在：兜底 failed/run_failed（执行配置无处可取）', async () => {
     const seeded = seed()
     const execute = vi.fn()
-    // M27：调度器只从 agents() 取执行配置；智能体查不到就不能派发
     const scheduler = makeScheduler(portOf(execute), { agents: () => [] })
 
     scheduler.wake()
@@ -934,7 +915,6 @@ describe('createScheduler：阶段链', () => {
         workflow: { id: string }
       }
     ).workflow.id
-    // M18：只取自己添加的两个 agent 阶段（内置四件套不参与链式流转）；链尾落到内置「已完成」
     const chainStages = workflowFacts
       .filter((fact) => fact.type === 'stage.created')
       .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
@@ -961,7 +941,6 @@ describe('createScheduler：阶段链', () => {
 
     expect(execute).toHaveBeenCalledTimes(2)
     expect(runStatuses(taskId)).toEqual(['succeeded', 'succeeded'])
-    // M53：最后一个用户阶段成功后进入内置「已完成」＝完成，但仍在看板上（归档是另一件事）
     const chained = world.store.query('task.byId', { taskId }) as Task
     expect(chained.archivedAt).toBeNull()
     expect(chained.currentStageId).toBe(doneStageId)
@@ -1030,7 +1009,6 @@ describe('createScheduler：Turn 与旁路会话', () => {
     expect(turn.model).toEqual({ provider: 'provider', id: 'x' })
     expect(turn.effort).toBe('high')
     expect(turn.env).toEqual({ CI: '1' })
-    // M10：任务挂在项目下，工作目录取项目文件夹（优先于智能体 workdir）
     const projectPath = world.store
       .query('projects.all')
       .find((item) => item.id === seeded.projectId)?.path
@@ -1038,7 +1016,6 @@ describe('createScheduler：Turn 与旁路会话', () => {
     expect(turn.cwd).toBe(projectPath)
     // access 同样来自智能体（默认可写）；run 行上的 access 已由内核按智能体写入
     expect(turn.access).toBe('edit')
-    // M26：执行器超时 = 本轮剩余时间（内核按阶段算好的 deadlineAt 减当前时刻），
     // 不再取调度器常量；这轮的 deadline 来自全局缺省 60 min，跑完还留着大半个窗口。
     expect(turn.timeoutMs).toBeGreaterThan(3_500_000)
     expect(turn.timeoutMs).toBeLessThanOrEqual(3_600_000)
@@ -1748,11 +1725,6 @@ describe('createScheduler：执行器插件缺失与取消收尾的空窗（M3�
   })
 })
 
-/**
- * 取消链路的判定单独成模块级函数（见 `src/host/scheduler.ts`）：
- * 产品路径上「链路已收口」「迟到取消」「重复取消」都到不了（run 终态时链路必被清空），
- * 但这三条判定本身要能被直接验证——它们是取消链路不重写终态、不重复杀进程的依据。
- */
 describe('取消链路的判定', () => {
   it('settleCancelledOnce：run 已终态时不再写兜底终态', () => {
     const settle = vi.fn()
@@ -2082,7 +2054,6 @@ describe('createScheduler：脚本轮（M40）', () => {
 
   it('M40 早期的 run 快照没有 runAll：按缺省 true 搬运（历史行照样能跑完）', async () => {
     const seeded = seedScript()
-    // 老行的 script_json 里还没有 runAll 字段（M40 早期写入的）：读回来就是缺省
     const legacySnapshot = {
       runtimeId: seeded.script.runtimeId,
       steps: seeded.script.steps,
@@ -2110,11 +2081,7 @@ describe('createScheduler：脚本轮（M40）', () => {
   })
 })
 
-/**
- * 终态写不进库的形状（2026-11-16 任务 40eb2134）：回执被校验拒 → 调度器的写入口把异常
- * 吞掉 → run 停在 running，直到 2 分钟租约过期才被兜底成 `executor_lost`。这里断言改成
- * 「立刻补一条宿主终态，归类与文案取回执里的真话」。
- */
+/** 终态写库失败曾让 run 停在 running 至租约过期；失败须立刻补终态并保留真实归类。 */
 describe('createScheduler：终态写入失败', () => {
   interface Failing {
     /** 哪些输入类型要抛错（模拟校验拒 / 事务失败） */

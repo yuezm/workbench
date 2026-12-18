@@ -17,41 +17,18 @@ const HIGHLIGHT_MS = 2400
 /** 从通知条 / 系统通知跳进来时，卡片的 DOM 锚点（`scrollIntoView` 与测试都靠它） */
 const cardDomId = (cardId: string): string => `approval-card-${cardId}`
 
-/** 选项控件需要的导航键（radiogroup 的键盘约定） */
 const NAV_KEYS = new Set(['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft', 'Home', 'End'])
 
 export interface ApprovalCardsProps {
-  /** 属于同一处（一个任务 / 一个会话）的 open 卡；空数组不占版面 */
   cards: Card[]
-  /** 要滚到并高亮的卡：点顶部通知条或系统通知进来时给；卡处理完自然消失 */
   focusCardId?: string | null
 }
 
-/**
- * 卡片处理区（任务详情 / 聊天面板内嵌）：**待审批与选择都发生在任务内部**。
- *
- * 顶部通知条只列标题并把人送到这里（见 `ApprovalBar`），正文、选项和关闭动作都在本组件：
- * - 「待审批」（`kind: 'ask'`）：**每张卡独占一条**。选项竖排、一行一个，但**选中不等于提交**：
- *   先点一行把它选中（`role="radio"`，可键盘上下移动），把补充说明写完，再按「提交所选」。
- *   原来「点一行即提交」的写法有两个坑：手滑就答错（`card.answer` 不可撤回），以及
- *   「说点其他的」这类选项被选中时人还没写内容就发出去了——那句答案是空的。现在
- *   前者的代价降到一次多余点击，后者由必填判定挡住；
- * - 「通知」（`kind: 'notice'`）：**同落点同文案的重复知会合并成一行**（`×N`），
- *   右上角 `×` 关掉整组（逐张 dispatch `card.resolve`）——只知会的事不该再多一个动作按钮。
- *
- * 两类卡的视觉刻意分开：待审批用警告色卡头 + 实心面板（要人动作），通知用中性面板、
- * 标题降一档字阶（只需知会），一眼能看出哪块在等你。
- *
- * 视图由调用方读（`cards.open`），本组件只管展示与派发；失败只显示后端文案，卡片保留、不崩。
- */
 export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): ReactElement | null {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<string | null>(null)
-  /** 每张卡各自的补充说明草稿（按卡片 id），提交后卡片消失、草稿随之无意义 */
   const [notes, setNotes] = useState<Record<string, string>>({})
-  /** 每张卡已选中但未提交的选项（按卡片 id）——提交前的一切都还可改 */
   const [picked, setPicked] = useState<Record<string, number>>({})
-  /** 就地校验文案（按卡片 id）：必填没写就提交，原因写在输入框下面 */
   const [errors, setErrors] = useState<Record<string, string>>({})
   const noteRefs = useRef<Record<string, HTMLTextAreaElement | null>>({})
 
@@ -60,8 +37,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
     if (!focusCardId) return
     const anchor = document.getElementById(cardDomId(focusCardId))
     if (anchor === null) return
-    // 高亮直接写 DOM，不进 state：它是一次性视觉提示，为它多排一次渲染只会让卡片区闪两下。
-    // 这里做的是「同步外部系统」（滚动 + 标记），样式由 `data-[focused=true]:*` 变体接住。
+    // 高亮直接写 DOM，不进 state，避免为一次性视觉提示多排一次渲染
     if (typeof anchor.scrollIntoView === 'function') {
       anchor.scrollIntoView({ block: 'center', behavior: 'smooth' })
     }
@@ -115,13 +91,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
     )
   }
 
-  /**
-   * 提交选中项。**校验放在这里而不是禁用按钮上**：「选了却说点不动」比弹一句原因更难懂，
-   * 没选时按钮带可见理由禁用，选了但没写必填内容时就地点出原因并把焦点送回输入框。
-   *
-   * 参数收窄成 `number`：没选的时候不渲染这个按钮（见提交条），所以这里不需要「万一没选」的守卫
-   * ——那种守卫永远走不到，只会变成一条没人敢删的死分支。
-   */
+  /** 校验就地拦截：未选时禁用并写明理由，缺必填项提交时报错并聚焦 */
   const submit = (card: Card, index: number): void => {
     const note = notes[card.id] ?? ''
     if (requireText(card, index) && note.trim() === '') {
@@ -133,13 +103,11 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
     answer(card, index, note)
   }
 
-  /** 选中一行：只是选中。要提交见 `submit` */
   const select = (card: Card, index: number): void => {
     clearLocalError(card.id)
     setPicked((prev) => ({ ...prev, [card.id]: index }))
   }
 
-  /** 选项组的键盘导航：上下移动即换选中项，并把焦点跟过去（radiogroup 约定） */
   const movePick = (card: Card, event: KeyboardEvent<HTMLDivElement>): void => {
     if (!NAV_KEYS.has(event.key)) return
     const total = card.options.length
@@ -204,7 +172,6 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                       'data-[focused=true]:border-brand/60 data-[focused=true]:ring-2 data-[focused=true]:ring-brand/30',
                     )}
                   >
-                    {/* 卡头：这条在等你拍板。状态靠色条与文字说，不占标题字号 */}
                     <div className="flex items-center gap-2 border-b border-warning/20 bg-warning/[0.07] px-4 py-2">
                       <span
                         aria-hidden="true"
@@ -224,7 +191,6 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                         </p>
                       )}
 
-                      {/* 选项竖排：一行一个、整行可点；序号只做视觉锚点（读屏不念） */}
                       <div
                         role="radiogroup"
                         aria-label={`选项：${card.title}`}
@@ -239,7 +205,6 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                               type="button"
                               role="radio"
                               aria-checked={active}
-                              // roving tabindex：整组只有一个 Tab 停点，组内用方向键换项
                               tabIndex={(index ?? 0) === optionIndex ? 0 : -1}
                               disabled={busy === card.id}
                               onClick={() => select(card, optionIndex)}
@@ -315,8 +280,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
 
                       <div className="mt-3 flex items-center gap-2 border-t border-border pt-2.5">
                         <p className="min-w-0 flex-1 text-xs text-faint-foreground">{hint}</p>
-                        {/* 没选时按钮禁用且没有回调（点了也没事可做）；理由写在左边的 hint 里。
-                            保持同一个 <button>，避免「选中」时换元素导致底色闪一下。 */}
+                        {/* 选中前后保持同一 button，避免换元素导致底色闪动 */}
                         <Button
                           type="button"
                           size="sm"

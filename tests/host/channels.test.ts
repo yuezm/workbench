@@ -1,12 +1,4 @@
 // @vitest-environment node
-/**
- * 通道宿主 hub（M4 T7）：启停、按 registry 顺序分发、异常/超时隔离、投递回写、
- * 启动补投与回答入口。全部用假通道/假 store/假 effects，不涉及真实通道与数据库。
- *
- * **投递语义（lead 拍板）**：向所有已启动通道各投一次（registry 顺序），首个 ack 写
- * 一条 `card.delivered`（只一次），其余 ack 静默丢弃；全部失败才写
- * `card.delivery_failed`。同一 `(cardId, version)` 进程内只跑一轮。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import type {
@@ -127,7 +119,6 @@ const ackEntry = (key: string): ReturnType<typeof fakeEntry> =>
 function harness(options: {
   entries: ChannelRegistryEntry[]
   cards?: Card[]
-  /** 按视图名回答（M54：卡片上下文要查任务 / 项目 / 工作流 / 智能体） */
   views?: Record<string, unknown>
   timeoutMs?: number
 }): {
@@ -355,7 +346,6 @@ describe('createChannels：按 registry 顺序投递与回写', () => {
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(ack.received.map((card) => card.id)).toEqual(['card-1', 'card-1'])
 
-    // 发过、但还停在 open 版本的卡：终态要回写（M43）
     const settled = sample.card({
       id: 'card-1',
       version: 2,
@@ -1121,8 +1111,6 @@ it('回写事实缺卡片体时不排期（防御分支），并按注入的 now
   await hub.stopAll()
 })
 
-// ---------------------------------------------------------------- 入站（M44）
-
 /** 一条 assistant `message.appended`（聊天轮终态时内核补的那条）。 */
 const progressFact = (
   conversationId: string,
@@ -1184,7 +1172,6 @@ describe('createChannels：入站派活与进展（M44）', () => {
     entries: ChannelRegistryEntry[]
     config?: Record<string, unknown>
     configs?: Record<string, Record<string, unknown>>
-    /** M47：话题路由要读的三张视图（缺省都为空 = 「没有话题、没有会话」） */
     threads?: unknown[]
     conversations?: unknown[]
     active?: unknown[]
@@ -1368,8 +1355,6 @@ describe('createChannels：入站派活与进展（M44）', () => {
     await hub.stopAll()
   })
 
-  // ---------------------------------------------------------------- 话题收敛（M47）
-
   /** 一条 open 话题（`externalRef` = `<scope>:<chat>:<根消息>`）。 */
   const topicOf = (over: Record<string, unknown> = {}) => ({
     id: 'thread-1',
@@ -1522,8 +1507,6 @@ describe('createChannels：入站派活与进展（M44）', () => {
     expect(inputs[0]).not.toHaveProperty('threadId')
     await hub.stopAll()
   })
-
-  // ---------------------------------------------------------------- 边界形状
 
   it('平台没给消息引用：幂等键用序号兜底（老调用的口径）', async () => {
     const feishu = captureEntry('feishu')

@@ -26,10 +26,6 @@ export function plusMs(now: Iso, ms: number): Iso {
   return new Date(Date.parse(now) + ms).toISOString()
 }
 
-/**
- * 领取排序：`notBefore` 升序（null = 立即可领，排最前），同序按入队 seq，
- * 再按 `createdAt`、`id` 兜底（存量导入行没有各自的 queueSeq）。
- */
 export function claimOrder(a: RunRow, b: RunRow): number {
   return (
     compareIso(a.notBefore ?? '', b.notBefore ?? '') ||
@@ -50,28 +46,7 @@ export function claimCandidates(view: View, runtimeId: Id, now: Iso): RunRow[] {
   return candidates.sort(claimOrder)
 }
 
-/**
- * 本次实际领取的 run：并发窗口按**执行目标**算，两者都恒为 1——每个智能体最多一条，
- * 一次领取总量不超过 `capacity`。
- *
- * 为什么智能体窗口恒为 1（不再有可配的 `maxConcurrent`）：一个智能体绑一条运行时连接，
- * 而宿主调度器按运行时逐个 pump、一次只领一个，所以同一智能体的候选本来就串行；
- * 「并发上限」这个配置项改变不了任何行为，是双重保险里从不触发的那一道。
- *
- * M42：脚本 run（`agentId=null`）的窗口按**连接**（`runtimeId`）算、每个连接 1 个。
- * 原来它们和「找不到智能体的脏行」共用 `null` 这个键，等于**全系统脚本共用一个窗口**：
- * 一条 `pnpm verify:test` 就让别的工作流的 lint 闸门干等。按连接算之后，不同连接的脚本互不影响，
- * 与宿主调度器「一次 pump 只领一个该运行时的 run」同口径。
- *
- * M6.5 线程闸门：同一线程同时 `running` 数 ≥ `thread.concurrency`（缺省 1）时跳过它的
- * 候选；跨线程互不影响。`waiting` 不占位（已释放租约与并发位），`queued` 尚未占位。
- *
- * 找不到智能体的 run（脏投影）按并发 1 放行，不让它永久卡在队列里。
- *
- * 注意「同一运行时不能并发」不在这里收口（M28）：那是**连接**级约束，由宿主调度器
- * 按运行时逐个 pump、一次只领一个来保证（`host/scheduler.ts#claimsPerPump`）。
- * 内核只认执行目标与线程的窗口，才能让「一次 claim 多个」在直连内核的路径上仍然成立。
- */
+/** 领取窗口按执行目标隔离（脚本按 runtimeId），并对线程并发闸门计数；waiting 已释放租约不占位。 */
 export function pickClaims(view: View, runtime: Runtime, capacity: number, now: Iso): RunRow[] {
   const runningByAgent = new Map<Id, number>()
   const runningByConnection = new Map<string | null, number>()
@@ -114,18 +89,7 @@ export function pickClaims(view: View, runtime: Runtime, capacity: number, now: 
   return picked
 }
 
-/**
- * `run.claimed` 事实：`attempt` = 当前领取次数 + 1（1 基），
- * `leaseId = '<runId>:<attempt>'`、`leaseUntil = now + leaseMs`、
- * `deadlineAt = now + 本次运行超时`（M26：阶段配了 `runTimeoutMs` 用它，否则用 `limits.runTimeoutMs`）。
- *
- * 续接（M48）：重试轮（`attempts > 0`）把上一轮留在行上的 `sessionId` 带进
- * `resumeSessionId`——被租约回收 / 执行器失联打断的那一轮读过的仓库、写过的判断都还在
- * 那次会话里，接着跑比从零重来便宜得多（实测一次三轮回跑的编码阶段重读 19.66 M tokens）。
- * 首次领取（`attempts = 0`）没有可续的会话；卡片回答续接的 `resumeSessionId` 已由内核写好，
- * 这里不覆盖。续接被拒由宿主包装层兜底（换新会话 + 完整提示词重试一次），
- * 所以这条对「会话已经坏了」是安全的降级，不是新的失败面。
- */
+/** 重试轮沿用上轮 sessionId 作 resumeSessionId，避免重复读仓与判断；首次领取不覆盖卡片已写好的续接。 */
 export function claimFacts(
   claimed: readonly RunRow[],
   now: Iso,
@@ -153,13 +117,7 @@ export function claimFacts(
   })
 }
 
-/**
- * `run.lease_extended` 事实：`leaseId` 必须等于当前租约，否则零事实。
- * 不产 reject——心跳由调度器定时发，过期租约的迟到心跳只应静默丢弃，避免噪音。
- *
- * `sessionId` 是执行器随心跳上报的会话 id（M48）：只在「有值且与行上不同」时写进 next，
- * 让被回收的轮次也留着会话 id，重排后的领取能续接（见 `claimFacts`）。
- */
+/** 租约不匹配时静默零事实，避免定时心跳产 reject 噪音；心跳带回的新 sessionId 供重排后续接。 */
 export function heartbeatFacts(
   view: View,
   runId: Id,
@@ -181,12 +139,7 @@ export function heartbeatFacts(
 
 // ---------- 回执 ----------
 
-/**
- * 终态 run 行：`status` 已归一，后续按事实名分派。
- *
- * `verdict` 是回执里的闸门判定（M11），只活在内存与 `run.*` 事实里，不进 runs 投影
- * （投影列由 `host/store/columns` 的列描述符决定）——它属于「这一轮的结论」，不是调度状态。
- */
+/** verdict 属于本轮结论，只留在内存与 run.* 事实，不进入 runs 投影。 */
 export type SettledRun = RunRow & { status: RunTerminalStatus; verdict?: GateVerdict }
 
 /** 回执被拒原因（写进 `run.receipt_rejected.reason`，供 why 链审计）。 */
@@ -226,12 +179,7 @@ export function rejectedReceiptFacts(
   ]
 }
 
-/**
- * 用回执构造终态 run 行：终态归一、写用量与退出信息、清租约与超时时刻（D5/D10）。
- *
- * `error` 取回执里的失败文案（给人看），`errorCode` 仍是归类；成功终态恒为 null
- * （成功回执即使带了 error 也不落库）。
- */
+/** 终态 error 存给用户看的文案，errorCode 作归类；成功终态即使回执带 error 也归一为 null。 */
 export function settledRun(run: RunRow, receipt: Receipt, now: Iso): SettledRun {
   const status = receipt.status
   const errorCode =
@@ -245,7 +193,7 @@ export function settledRun(run: RunRow, receipt: Receipt, now: Iso): SettledRun 
     error: status === 'succeeded' ? null : (receipt.error ?? null),
     errorCode,
     exitCode: receipt.exitCode ?? null,
-    // M49：本轮判定证据随行落库（闸门读一次就丢，事后看不见哪一步没过）。
+    // 本轮判定证据随行落库（闸门读一次就丢，事后看不见哪一步没过）。
     // 空证据不写这个键——不让每一轮 run 事实都多一条 `checks: []`；投影侧统一补 []。
     ...(receipt.checks === undefined || receipt.checks.length === 0
       ? {}
@@ -257,7 +205,7 @@ export function settledRun(run: RunRow, receipt: Receipt, now: Iso): SettledRun 
     leaseId: null,
     leaseUntil: null,
     deadlineAt: null,
-    // M28：本轮回执声明的交付物（没声明就保留上一轮的值，续接轮不必重复声明）。
+    // 本轮回执声明的交付物（没声明就保留上一轮的值，续接轮不必重复声明）。
     // 回执侧允许省略项，落库前补齐——下游（线程上下文）按五项都在读，不能让
     // `{branch}` 这种合法形状把自己的 `items.commits.length` 打成 undefined。
     deliverables:
@@ -284,11 +232,7 @@ export function settlementFacts(
   }
 }
 
-/**
- * 回执带 `ask[]`：挂起等回答（D12）。释放租约与超时时刻（并发位只数 `running`
- * 自然让出）；会话 id 记在 run 上供续接。`cardIds` 是本次 `ask` 产生的
- * 卡片 id（M4 由 `kernel/cards.ts` 生成后传入），信息卡不进这里。
- */
+/** 回执 ask[] 挂起等回答并释放租约与超时时刻；cardIds 仅收 ask 卡，不含信息卡。 */
 export function waitingRun(run: RunRow, receipt: Receipt): RunRow & { status: 'waiting' } {
   return {
     ...run,
@@ -338,10 +282,6 @@ function terminalRow(run: RunRow, now: Iso, over: Partial<RunRow>): RunRow {
   }
 }
 
-/**
- * 租约过期（D3）：`attempts+1` 后回 `queued` + 退避（`notBefore = now + backoff`），
- * 达到 `maxAttempts` 时改为 `run.failed{executor_lost}`，不再入队。
- */
 export function abandonedFacts(
   run: RunRow,
   now: Iso,
@@ -394,12 +334,7 @@ export function timeoutFacts(run: RunRow, now: Iso, actor: Actor): FactDraft<'ru
   return [{ type: 'run.failed', actor, at: now, payload: { run: failed } }]
 }
 
-/**
- * 宿主兜底终态（D14）：执行器不可达 / 超时无回执 / 取消无回执时由宿主写终态。
- *
- * 只在 run 非终态且（可选的）`leaseId` / `turn` 与当前轮匹配时产事实；重复或迟到的
- * `run.host_settled` 返回零事实（幂等）。宿主兜底不产成功终态。
- */
+/** 宿主仅在 run 非终态且租约/轮次匹配时兜底终态；重复或迟到调用幂等零事实，且不产成功终态。 */
 export function hostSettledFacts(
   run: RunRow,
   input: RunHostSettledInput,

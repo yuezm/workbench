@@ -15,7 +15,6 @@ const completed = (taskId: string, title: string, seq = 1): Fact =>
     payload: { task: { id: taskId, title }, outcome: 'done' },
   }) as unknown as Fact
 
-/** 智能体 / 宿主把任务移进内置「已取消」（M53：也是结束，但话不能说成「完成」） */
 const cancelled = (taskId: string, title: string, seq = 1): Fact =>
   ({
     type: 'task.finished',
@@ -144,10 +143,7 @@ describe('noticesFromFacts：结局通知（M12）', () => {
   })
 })
 
-/**
- * M55：阶段走不动（`stage.errored`）必须弹——这条路径以前只留一条任务评论，
- * 任务在界面上静默挂着，人得自己发现（2026-11-24 任务 `8b76d466`）。
- */
+/** 阶段走不动必须弹通知；曾只留任务评论，任务静默挂起。 */
 describe('noticesFromFacts · 停机待接手（M55）', () => {
   const errored = (taskId: string, title: string, seq = 1): Fact =>
     ({

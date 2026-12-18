@@ -38,10 +38,6 @@ interface Stripped {
   withoutStrings: string
 }
 
-/**
- * 单次扫描剥离注释与字面量（与 purity.test 同一实现）：先按行剥注释会把字符串里的 `//`
- * 当成注释，把同一行后面的代码一起吞掉。替换只填空格、保留换行，行号不偏移。
- */
 const strip = (code: string): Stripped => {
   const withoutComments: string[] = []
   const withoutStrings: string[] = []
@@ -179,11 +175,6 @@ const isAllowedPackageSpecifier = (specifier: string): boolean =>
 const isPluginPackageSpecifier = (specifier: string): boolean =>
   PLUGIN_PREFIXES.some((prefix) => specifier.startsWith(`@workbench/${prefix}`))
 
-/**
- * 跨插件 import 判定：
- * - 相对 import 解析后必须仍在自己的包内；
- * - 包名 import 必须落在 ALLOWED_PACKAGES；`registry` 包额外允许全部插件包。
- */
 const importViolationsOf = (files: readonly PluginFile[]): string[] => {
   const found: string[] = []
   for (const file of files) {
@@ -216,10 +207,6 @@ const declaredCapabilitiesOf = (manifestSource: string): string[] => {
   return Array.from(array[1].matchAll(/['"]([^'"]+)['"]/g), (match) => match[1])
 }
 
-/**
- * sdk 用法 → 需要的 capability：`sdk.process.*` 归 `spawn`，`sdk.notify(...)` 归 `notify`，
- * `sdk.fs.read/write` 各归其声明。规则同时匹配 `sdk.` 与 `ctx.sdk.` 这类命名空间访问。
- */
 const capabilityUseRules: ReadonlyArray<{ capability: string; usage: RegExp }> = [
   { capability: 'spawn', usage: /sdk\s*\.\s*process\s*\./ },
   { capability: 'notify', usage: /sdk\s*\.\s*notify\s*\(/ },

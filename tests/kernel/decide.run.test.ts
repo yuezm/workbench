@@ -1,9 +1,4 @@
 // @vitest-environment node
-/**
- * `run.claim` / `run.heartbeat` / `run.receipt` 的黄金用例（T5/T6）：领取排序、按智能体开窗、
- * 租约计算、心跳匹配、回执校验、终态归一、waiting 与阶段流转。夹具只装内核判定需要的
- * 切片（runs / runtimes / agents / tasks / workflows / stages），其余投影表留空。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -72,7 +67,6 @@ const runtime = (over: Partial<Runtime> = {}): Runtime => ({
   ...over,
 })
 
-/** 智能体（M27）：并发窗口与访问权限的归属层；缺省 1 个并发位。 */
 const agent = (over: Partial<Agent> = {}): Agent => ({
   id: 'ag-1',
   name: '实现者',
@@ -138,12 +132,10 @@ interface Seed {
   conversations?: Conversation[]
   runs?: RunRow[]
   runtimes?: Runtime[]
-  /** 派活要能查到绑定的智能体（M34：流转到 agent 阶段时入队下一轮；默认空 = 不产新 run） */
   agents?: Agent[]
   tasks?: Task[]
   workflows?: Workflow[]
   stages?: WorkflowStage[]
-  /** M14：评审报告（定位 / 覆盖检查读它） */
   reviewReports?: ReviewReport[]
 }
 
@@ -375,7 +367,6 @@ describe('kernel/decide run.claim 领取', () => {
     expect(claimedIds(decision)).toEqual(['run-ghost-agent'])
   })
 
-  // M42：脚本 run（`agentId=null`）的窗口按**连接**算。原来所有脚本共用 `null` 这个键，
   // 一条 `pnpm test` 会让别的工作流的 lint 闸门干等——这两条用例钉住「按连接分窗」。
   it('脚本窗口按连接：另一条连接上已有脚本在跑，本连接的脚本照常领取', () => {
     const decision = claim(
@@ -2022,7 +2013,6 @@ describe('kernel/decide run.receipt 评审结论（M14）', () => {
     }),
     stage({ id: 'st-fix', name: '修复', position: 1 }),
     stage({ id: 'st-done', name: '归档', position: 2, entryMode: 'none', agentId: null }),
-    // M55：阶段走不动时任务落到内置「已阻塞」（不派活）
     stage({
       id: 'st-blocked',
       name: '已阻塞',
@@ -2351,10 +2341,6 @@ describe('kernel/decide run.receipt 评审结论（M14）', () => {
   })
 })
 
-/**
- * 补回执兜底（2026-11-21）：阻断项没处置时自动补一轮「只交 addresses」。
- * 这里只测派活函数本身的边界（何时零事实 / 何时派），流转判定在 M14 那组用例里。
- */
 describe('kernel/commands/run addressRepairFacts', () => {
   const fixStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
     stage({ id: 'st-1', name: '修复', position: 0, exits: {}, ...over })
@@ -2429,7 +2415,6 @@ describe('kernel/commands/run addressRepairFacts', () => {
   })
 })
 
-// M34 移除验收自评与阶段内续轮（原 M21 的九例整组删除：未全达续轮 / 轮次用尽 /
 // 缺条目 fail-closed / 无 sessionId 续接 / unmetAcceptance / repairCommentText）。
 // 现在执行阶段只看执行器跑完没有：`run.succeeded` 即业务成功，一律走 `exits.done`。
 describe('kernel/commands/run 验收归属（M34）', () => {
@@ -2487,8 +2472,6 @@ describe('kernel/commands/run 验收归属（M34）', () => {
     )
 
     expect(decision.reject).toBeUndefined()
-    // M14 仍把回执里的 verdict 当评审结论留档（review.reported）——那是审计资料；
-    // M34 的差别在**流转**：执行阶段不读它，`fail` 也不改变 exits.done。
     expect(decision.facts.map((fact) => fact.type)).toEqual([
       'review.reported',
       'run.succeeded',
@@ -2498,7 +2481,6 @@ describe('kernel/commands/run 验收归属（M34）', () => {
     const moved = decision.facts.find((fact) => fact.type === 'task.moved')
     expect((moved?.payload as { to: string }).to).toBe('st-done')
     expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({})
-    // M53：落到终态阶段即完成（task.finished 与 task.moved 同批）
     expect(decision.facts.some((fact) => fact.type === 'task.finished')).toBe(true)
     expect(decision.facts.some((fact) => fact.type === 'task.comment_added')).toBe(false)
   })
@@ -2540,7 +2522,6 @@ describe('kernel/commands/run 验收归属（M34）', () => {
   })
 })
 
-// M34：闸门 `pass` 除了「有 checks 且退出码全 0」，还要求每条验收都被一条
 // `exitCode=0` 的 `checks` 用 `acceptance: n` 指向。漏一条按「没给结论」：
 // 零流转、不消耗 gateFails。
 describe('kernel/decide 闸门验收覆盖（M34）', () => {
@@ -2585,7 +2566,6 @@ describe('kernel/decide 闸门验收覆盖（M34）', () => {
         }
       ).run.id,
     ).toBe('run-1')
-    // M49：原地停住时说明原因，别让人只看到任务不动
     const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
     const text = (comment?.payload as { comment: { text: string } }).comment.text
     expect(text).toContain('闸门「自测」没给结论')
@@ -2881,7 +2861,6 @@ describe('kernel/decide 阶段交付物（M28）', () => {
   })
 })
 
-// M34 移除 `retry` 出口动作与 `tasks.stage_fails`（原「原地重跑（M33）」两例删除）：
 // 执行出错只走 `exits.errored`，缺省是「停在这里等人」，不自动重建 run、不打 `stage:failed`。
 describe('kernel/decide 出错不自动重跑（M34）', () => {
   it('errored 缺省 → 停在本阶段等人：只有 run.failed，无 run.queued / 无收口', () => {
@@ -3025,7 +3004,6 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
   })
 
-  // M41：脚本闸门与智能体闸门共用一份证据口径——退出码 0 之后，回执块的 `checks`
   // 决定「逐条验收是否都被证明」，不再有「脚本闸门只能配一条验收」这条限制。
   it('验收 3 条：回执块给全 0 且逐条指向 → 走通过分支', () => {
     const decision = receive(
@@ -3196,7 +3174,6 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
   })
 })
 
-// M49/R4：闸门「没给结论」的留痕文案——每种原因分开说，别把人引到补证据上
 describe('kernel/decide 闸门无结论的留痕文案（M49 / R4）', () => {
   const gate = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
     stage({ id: 'st-2', position: 1, name: '自测', judge: { maxFails: 2 }, ...over })

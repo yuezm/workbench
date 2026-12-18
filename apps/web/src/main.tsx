@@ -11,15 +11,7 @@ import { createWebBridge } from '@workbench/client-bridge'
 import { initTheme } from '@workbench/client-ui-kit/theme'
 import '@workbench/client-shell/styles/global.css'
 
-/**
- * Web 入口：装配浏览器桥接，然后把页面挂起来。
- *
- * 与桌面形态的差别只在「桥接从哪来」：以前是 preload 注入 `window.workbench`，现在是
- * 本文件创建 HTTP/SSE 桥接并挂到同一个名字上（app 代码一行不用改）。
- *
- * 先探一次 `/api/info` 再渲染：服务没起来时页面拿到的是连续失败的视图请求，界面上只会
- * 是空白卡片；先探一下就能给一页人话（连的是哪个地址、进程起没起）。
- */
+/** 先探服务再渲染，服务未起时给启动失败提示，避免只呈现空白卡片。 */
 const container = document.getElementById('root') as HTMLElement
 const root = ReactDOM.createRoot(container)
 const bridge = createWebBridge()
@@ -41,7 +33,6 @@ async function boot(): Promise<void> {
   }
 
   configureKernel(bridge)
-  // 知会（任务完成 / 运行失败）：弹轻提示；带落点的一条点一下就跳过去。
   // 订阅发生在渲染前，服务端在页面加载期间推来的知会也进得来。
   bridge.onNotice((notice) => {
     toast(notice.body === '' ? notice.title : `${notice.title}：${notice.body}`, 'info')

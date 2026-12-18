@@ -13,12 +13,10 @@ interface WorkflowSwitcherProps {
   workflows: WorkflowWithStages[]
   activeId: string | undefined
   onSelect: (id: string) => void
-  /** 提供时才显示「新建工作流 / 编辑」按钮（看板顶栏只作切换器用） */
   onNew?: () => void
   onEdit?: () => void
 }
 
-/** 工作流切换器：下拉选当前工作流；给出 onNew/onEdit 时附带新建/编辑入口 */
 export function WorkflowSwitcher({
   workflows,
   activeId,
@@ -47,8 +45,7 @@ export function WorkflowSwitcher({
           <rect x="10" y="4" width="5" height="10" rx="1.2" />
           <rect x="17" y="4" width="4" height="13" rx="1.2" />
         </svg>
-        {/* 侧栏窄（w-64）：标签与徽标不参与收缩，长工作流名交给下拉自己截断，
-            否则「工作流」会被挤成两行 */}
+        {/* 侧栏窄：标签与徽标不收缩，长名称交给下拉截断，免得「工作流」折行 */}
         <span className="shrink-0 text-xs whitespace-nowrap text-faint-foreground">工作流</span>
         <Select value={active?.id ?? ''} onValueChange={onSelect}>
           <SelectTrigger

@@ -1,22 +1,10 @@
-/**
- * 事件流（SSE）：服务端 → 浏览器的单向推送，替代 Electron 的 `webContents.send`。
- *
- * 为什么是 SSE 而不是 WebSocket：
- * - 推送本来就是单向的（事实批次、聊天流、知会）；写操作走 HTTP POST，不需要双向；
- * - SSE 是纯文本协议，`node:http` 直接写，零第三方运行时依赖（`ws` 会多一个包）；
- * - 浏览器原生 `EventSource` 自带断线重连（默认 3 秒，服务端用 `retry:` 再声明一次）。
- *
- * 边界：只持有响应对象的写端；不解析请求、不鉴权（鉴权在 HTTP 层先做）。
- * 单个客户端写失败只把它踢掉，不影响其它客户端，更不影响内核写路径。
- */
+/** SSE 单向推送供 EventSource 原生重连；只持有响应写端，不解析请求、不鉴权，单客户端写失败只摘除它，不影响他人。 */
 import type { ServerEvent } from '@workbench/protocol/http'
 
-/** 心跳间隔：中间代理（Nginx 默认 60s）会掐掉长期无数据的连接，15s 足够保守。 */
+/** 代理（Nginx 默认 60s）会掐长期无数据的连接，心跳 15s 留余量。 */
 export const HEARTBEAT_MS = 15_000
-/** 重连间隔建议值：浏览器据此重连 */
 export const RETRY_MS = 3_000
 
-/** 只依赖这几个成员，测试用假对象即可，不需要真 socket。 */
 export interface StreamSink {
   write(chunk: string): unknown
   end(): void
@@ -24,26 +12,20 @@ export interface StreamSink {
 }
 
 export interface EventStream {
-  /** 接一个客户端；返回「主动摘掉它」的函数（HTTP 层在请求结束时兜底调用） */
   attach(sink: StreamSink): () => void
-  /** 广播一条消息（没有客户端时什么都不做） */
   publish(event: ServerEvent): void
-  /** 当前在线客户端数 */
   readonly size: number
-  /** 关掉全部连接与心跳（进程退出） */
   close(): void
 }
 
 export interface EventStreamOptions {
   heartbeatMs?: number
-  /** 定时器注入（测试用假时钟，避免挂住进程） */
   setInterval?: (callback: () => void, ms: number) => unknown
   clearInterval?: (handle: unknown) => void
-  /** 是否 unref 定时器（生产 true：心跳不该单独把进程留在事件循环里） */
+  /** unref 让心跳不单独把进程留在事件循环里。 */
   unref?: boolean
 }
 
-/** 序列化：一条消息一个 `data:` 段（消息体自己带 `kind`，客户端按它分支）。 */
 export function formatSse(event: ServerEvent): string {
   return `data: ${JSON.stringify(event)}\n\n`
 }
@@ -77,7 +59,7 @@ export function createEventStream(options: EventStreamOptions = {}): EventStream
   return {
     attach: (sink) => {
       sinks.add(sink)
-      // 首帧：声明重连间隔，并立刻 flush 掉响应头（否则浏览器要等到第一次 `data:` 才认为连上了）
+      // 首帧声明重连间隔并立刻 flush 响应头，否则浏览器要等首个 data: 才认为连上。
       try {
         sink.write(`retry: ${RETRY_MS}\n\n`)
       } catch {
@@ -118,7 +100,7 @@ export function createEventStream(options: EventStreamOptions = {}): EventStream
         try {
           sink.end()
         } catch {
-          // 已经断开的连接：忽略
+          // 已经断开的连接：忽略。
         }
       }
       sinks.clear()

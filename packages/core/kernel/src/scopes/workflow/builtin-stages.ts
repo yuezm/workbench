@@ -1,14 +1,4 @@
-/**
- * 系统内置阶段（M18）：每个工作流恒有「待办 / 已阻塞 / 已完成 / 已取消」四个阶段。
- *
- * 纯函数，只回答三件事：
- * 1. 提交来的阶段里哪些是内置阶段（按 `builtin` 键认；老数据 / 模板只给了名字的按名字认领）；
- * 2. 缺哪些内置阶段（新建补齐默认值，更新按既有行还原——内置阶段因此「删不掉」）；
- * 3. 内置阶段的规范顺序：待办 → 自己添加的阶段 → 已阻塞 → 已完成 → 已取消。
- *
- * 名称、类别与位置是系统锁的；其它字段（进入时交给 / 智能体 / 要干什么 / 闸门 / 流转目标）
- * 与普通阶段一样可改。已完成 / 已取消是终态，不允许再配跨工作流交接。
- */
+/** 四个内置阶段不可删除且顺序固定；已完成/已取消为终态，不允许再配跨工作流交接。 */
 import {
   BUILTIN_STAGE_KEYS,
   BUILTIN_STAGE_NAMES,
@@ -17,12 +7,6 @@ import {
   type WorkflowStage,
 } from '@workbench/protocol/entities'
 
-/**
- * 内置阶段的识别结果。
- *
- * `keys[i]` 与提交的阶段一一对应（null = 自己添加的阶段）；`missing` 是需要补建 / 还原的
- * 内置键（新建时是默认值，更新时按既有行还原）。
- */
 export interface BuiltinResolution {
   keys: Array<BuiltinStageKey | null>
   missing: BuiltinStageKey[]
@@ -59,15 +43,7 @@ function builtinKeyOfName(name: string): BuiltinStageKey | null {
 
 const fail = (message: string): BuiltinResolution => ({ keys: [], missing: [], error: message })
 
-/**
- * 识别内置阶段并算出缺哪些。
- *
- * 认领顺序：既有行（按 id，更新时唯一可信的来源）→ 显式 `builtin` 键 → 内置名称。
- * 因此：
- * - 内置阶段改名会被拒（既有行名字对不上、或显式键与名字不符）；
- * - 内置阶段换个 id 重建也会被拒（旧 id 只认自己那个键，其余按缺失还原）；
- * - 老数据 / 模板里叫「待办」「已完成」的阶段按内置阶段认领，不会被当成重名。
- */
+/** 认领顺序为既有行 id→显式 builtin 键→内置名称，使内置阶段改名或换 id 重建都会被拒。 */
 export function resolveBuiltinStages(
   inputs: readonly StageInput[],
   existing: readonly WorkflowStage[] | null,
@@ -130,11 +106,7 @@ export function resolveBuiltinStages(
   return { keys, missing, error: null }
 }
 
-/**
- * 规范顺序：待办 → 自己添加的阶段（保持提交顺序）→ 已阻塞 → 已完成 → 已取消。
- *
- * 不变量：内置阶段的位置由系统定，用户阶段的相对顺序由用户定。
- */
+/** 内置阶段位置由系统固定，用户阶段的相对顺序保持提交顺序。 */
 export function orderStagesByBuiltin<T extends { builtin: BuiltinStageKey | null }>(
   entries: readonly T[],
 ): T[] {

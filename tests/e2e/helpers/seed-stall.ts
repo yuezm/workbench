@@ -1,21 +1,4 @@
-/**
- * 停机卡 e2e 的种子夹具：造一张「run 已经结束、卡还开着」的卡片。
- *
- * 为什么需要这种卡：`closeCardsOnFinish` 会在 run 落终态时收掉还 open 的卡，唯独
- * `kind='stall'`（停机卡）留着——它问的是「你来不来接手」，与 run 是否结束无关
- * （`scopes/cards.ts`）。于是「删任务 / 删线程」这条路上不会有 `card.resolved`，
- * 卡片行只能随 `run.removed` 的投影级联消失。
- *
- * 造法全走真实内核，不手写事实：
- * 1. 建运行时 / 智能体 / 两阶段工作流（执行 = agent 入口，收尾 = none）；
- * 2. 在建「执行」阶段的任务，`task.create` 的进入效果产 `run.queued`，`run.claim` 领成 running；
- * 3. `run.receipt{status:'failed'}` 让这一轮失败落终态，任务停在「执行」阶段、没有活跃 run；
- * 4. 时钟推进 11 分钟（静默阈值 10 分钟 + 1）后 `clock.tick`：静默哨兵收成阶段错误，
- *    任务进「已阻塞」并开一张 `kind='stall'` 的卡；
- * 5. 运行时停用，应用起来后不会被调度器再领活。
- *
- * 时钟用注入的 `now`：种子自己推进时间，不 sleep、不等真时钟。
- */
+/** 停机卡在 run 结束后仍保留，删任务须靠投影级联清卡；种子全走真实内核并注入时钟。 */
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
@@ -36,11 +19,7 @@ import type {
 
 const kernel: KernelPort = { decide, project, viewSpec, nextWakeAt }
 
-/**
- * 静默阈值（`STALL_SILENCE_MS` = 10 分钟）再多给一分钟。
- *
- * 阈值本身是产品常量，这里只负责「越过它」，不复制那个数字的判断逻辑。
- */
+/** 只取超过产品静默阈值的时刻，避免复制阈值判断逻辑。 */
 const STALL_GAP_MS = 11 * 60_000
 
 export interface StallSeed {
@@ -123,7 +102,6 @@ export async function seedStallState(dbPath: string): Promise<StallSeed> {
       'workflow.created',
       '工作流',
     ).workflow
-    // M18：内置「待办」排在最前且不派活，任务要显式落「执行」才会入队
     const workflowView = store.query('workflows.all').find((row) => row.id === workflow.id)
     const execStage = workflowView?.stages.find((stage) => stage.name === '执行')
     if (execStage === undefined) throw new Error('停机种子缺少执行阶段')

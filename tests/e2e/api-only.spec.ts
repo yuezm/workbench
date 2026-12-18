@@ -1,15 +1,4 @@
-/**
- * 纯 API 模式（无浏览器）：服务端脱离 Web 端单独跑通的证明。
- *
- * 这是拆分方案「服务端是产品本体」的第一档门禁——不启 Chromium，只 spawn 服务进程，
- * 用 `WORKBENCH_UI=off` 断言四件事：
- * 1. `/` 给一段纯文本说明（不是 404 / 500）；
- * 2. `/api/health`、`/api/info` 正常；
- * 3. `POST /api/query` 能取视图（读路径通）；
- * 4. `POST /api/dispatch` 能落命令（写路径通）。
- *
- * 与 `helpers/launch.ts` 的区别：这里不建页面，所以不需要 Chromium；数据目录仍然一次性隔离。
- */
+/** 无浏览器也须跑通读写：服务端脱离 Web 仍是完整产品。 */
 import { expect, test } from '@playwright/test'
 import type { ChildProcess } from 'node:child_process'
 import { spawn } from 'node:child_process'

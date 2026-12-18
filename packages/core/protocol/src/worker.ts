@@ -14,7 +14,6 @@ import type { ExecutorIO, Receipt, Turn } from './executor'
 /** 远端 Worker 协议版本：帧形状变化时递增。 */
 export const WORKER_PROTOCOL_VERSION = 1
 
-/** 帧类型全集（`hello` / `claim` / `heartbeat` / `event` / `receipt` / `cancel`）。 */
 export const WORKER_FRAME_TYPES = [
   'hello',
   'claim',
@@ -26,7 +25,7 @@ export const WORKER_FRAME_TYPES = [
 
 export type WorkerFrameType = (typeof WORKER_FRAME_TYPES)[number]
 
-/** worker 自报身份：本机标识 + 支持的执行器键（`executorKey` 列表，不写死产品名）。 */
+/** 支持的执行器键由 worker 自报，不写死产品名。 */
 export interface WorkerDescriptor {
   id: string
   name: string
@@ -48,7 +47,6 @@ export interface WorkerHelloFrame {
   worker: WorkerDescriptor
 }
 
-/** 宿主 → worker：把一轮执行派给远端。 */
 export interface WorkerClaimFrame {
   v: typeof WORKER_PROTOCOL_VERSION
   type: 'claim'
@@ -56,14 +54,14 @@ export interface WorkerClaimFrame {
   turn: Turn
 }
 
-/** worker → 宿主：续租（内核按 `leaseId` 匹配，迟到心跳零事实）。 */
+/** 续租按 `leaseId` 匹配；迟到心跳不产生事实。 */
 export interface WorkerHeartbeatFrame {
   v: typeof WORKER_PROTOCOL_VERSION
   type: 'heartbeat'
   claim: WorkerClaim
 }
 
-/** worker → 宿主：执行中的增量（与本地执行器 `ExecutorIO.emit` 同形状）。 */
+/** 执行中的增量，与本地执行器的 `ExecutorIO.emit` 同形。 */
 export interface WorkerEventFrame {
   v: typeof WORKER_PROTOCOL_VERSION
   type: 'event'
@@ -71,7 +69,7 @@ export interface WorkerEventFrame {
   event: RunEvent
 }
 
-/** worker → 宿主：终态回执（原样带回 `leaseId` / `turn`）。 */
+/** 终态回执须原样带回 `leaseId` 与 `turn`。 */
 export interface WorkerReceiptFrame {
   v: typeof WORKER_PROTOCOL_VERSION
   type: 'receipt'
@@ -91,12 +89,7 @@ export type HostToWorkerFrame = WorkerClaimFrame | WorkerCancelFrame
 export type WorkerToHostFrame =
   WorkerHelloFrame | WorkerHeartbeatFrame | WorkerEventFrame | WorkerReceiptFrame
 
-/**
- * 宿主注入给远端执行器的传输端口（M7 只定义形状，不提供网络实现）。
- *
- * `execute` 必须像本地执行器一样遵守 `signal`：abort 后尽快回一条
- * `status='cancelled'` 的回执，并保证不再写帧。
- */
+/** `execute` 必须响应 `signal`：abort 后尽快回 `cancelled`，且不再写帧。 */
 export interface RemoteTransport {
   execute(turn: Turn, io: ExecutorIO, signal: AbortSignal): Promise<Receipt>
   /** 取消正在执行的 run（幂等；不存在的 run 直接返回） */
@@ -106,10 +99,6 @@ export interface RemoteTransport {
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
-/**
- * 解析一行 worker 输出帧；未知 / 非法 / 非本版本一律返回 `null`。
- * 纯函数：不碰网络与文件，测试直接喂字符串。
- */
 export function parseWorkerFrame(line: string): WorkerToHostFrame | null {
   let value: unknown
   try {
@@ -177,7 +166,6 @@ export function parseWorkerFrame(line: string): WorkerToHostFrame | null {
   }
 }
 
-/** 编码宿主 → worker 帧（JSONL 单行）。 */
 export function encodeWorkerFrame(frame: HostToWorkerFrame): string {
   return JSON.stringify(frame) + '\n'
 }

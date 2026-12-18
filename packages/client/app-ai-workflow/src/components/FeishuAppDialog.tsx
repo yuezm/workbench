@@ -24,10 +24,8 @@ export interface FeishuAppDialogProps {
   onClose: () => void
 }
 
-/** 正在进行的动作：新建 / 发起登录 / 轮询授权 / 删除，其余为空闲 */
 type Busy = 'add' | 'login' | 'poll' | 'remove' | null
 
-/** profile 行里的「token 状态」徽标：有 token 才显示成功色，其余一律未登录 */
 function tokenTone(profile: LarkProfileView): { text: string; cls: string } {
   if (profile.tokenStatus !== null && profile.tokenStatus !== '') {
     return { text: profile.tokenStatus, cls: 'bg-success/15 text-success' }
@@ -35,17 +33,6 @@ function tokenTone(profile: LarkProfileView): { text: string; cls: string } {
   return { text: '未登录', cls: 'bg-warning/15 text-warning' }
 }
 
-/**
- * 本机飞书应用管理：一张 profile 表 + 行内操作。
- *
- * profile 本身就是列表数据（名字 / 应用 / 登录人 / token 状态），所以按表格铺开：
- * 新建是顶部主操作，登录与删除是行内操作——登录进行中的授权指引挂在该行下面，
- * 删除只有点开的那一行进确认态，不打断别的行。分段控件（新建 / 登录 / 删除）会把
- * 「这台机器上有哪几个应用、各自什么状态」这一层信息拆散到三屏里，看不了全貌。
- *
- * 边界：secret 单向交给 `lark-cli profile add`（不经工作台落库、不回显）；
- * 删除 profile 连带它的 App Secret 与登录 token，先抬一次确认态。
- */
 export function FeishuAppDialog({
   profiles,
   onChanged,
@@ -55,11 +42,9 @@ export function FeishuAppDialog({
   const [error, setError] = useState<string | null>(null)
   const [creating, setCreating] = useState(profiles.length === 0)
   const [app, setApp] = useState({ name: '', appId: '', secret: '' })
-  /** 登录进行中的那一行与它的设备码（同一时刻只登一个） */
   const [login, setLogin] = useState<(LarkLoginStart & { profile: string }) | null>(null)
   /** 正在发起登录的 profile：设备码还没回来时也要让那一行显示「发起中…」 */
   const [loginPending, setLoginPending] = useState<string | null>(null)
-  /** 进确认态的删除目标 */
   const [confirmRemove, setConfirmRemove] = useState<string | null>(null)
 
   const addProfile = (): void => {
@@ -114,7 +99,6 @@ export function FeishuAppDialog({
 
   const finishLogin = (): void => {
     if (login === null || login.deviceCode === undefined) return
-    // 上面已排除 deviceCode === undefined：就地取出（const 收窄），闭包里不必再兜底
     const deviceCode = login.deviceCode
     const profile = login.profile
     setBusy('poll')
@@ -370,8 +354,7 @@ export function FeishuAppDialog({
                       {loggingIn && login?.verificationUrl !== undefined && (
                         <tr className="border-t border-border bg-muted">
                           <td colSpan={5} className="px-3 py-2">
-                            {/* 授权链接只给短标签：设备码 URL 长且不可换行，直接铺开会把表格撑宽、
-                                把右侧操作列挤出可视区（这也是一次真机缺陷）。完整地址放 title / href。 */}
+                            {/* 授权链接只给短标签：设备码 URL 不可换行，铺开会撑宽表格挤走操作列；完整地址放 title */}
                             <div className="flex items-center gap-2">
                               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                                 给「{profile.name}」授权：打开链接确认后回来点右侧按钮

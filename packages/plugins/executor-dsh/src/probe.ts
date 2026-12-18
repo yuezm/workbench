@@ -1,9 +1,4 @@
-/**
- * dsh 运行时探测（dsh 专属判据）：
- * `v=1`、`protocol_version=1`、`runtime='dsh'` 三个条件都满足才算 ready。
- *
- * 只读：不写库、不改运行时配置；结论由调用方（IPC/表单）持久化。
- */
+/** 仅当 v=1、protocol_version=1、runtime='dsh' 同时满足才算 ready；只读探测。 */
 import type { RuntimeProbe } from '@workbench/protocol/entities'
 import type { ExecutorContext } from '@workbench/capabilities/types'
 import { tail, withStderr } from '@workbench/plugins-kit/text'
@@ -18,7 +13,6 @@ import type { DshFrame } from './frames'
 import { collect, errMsg, readCliVersion, type DshOptions } from './process'
 import { parseFrame } from '@workbench/plugins-kit/jsonl'
 
-/** 探测：--probe 帧 + CLI 版本；结论由调用方写库 */
 export async function probeDshRuntime(
   ctx: ExecutorContext,
   options: DshOptions = {},

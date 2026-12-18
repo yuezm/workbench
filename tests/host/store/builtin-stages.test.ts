@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 启动补齐内置阶段（M18）：`store.ensureBuiltinStages()`。
- *
- * 真实内核 + 真实 store：老工作流（M18 之前的事实：阶段没有 `builtin` 键）在启动补齐后
- * 变成「待办 / 已阻塞 / 已完成 / 已取消」四件套，并按规范顺序重排位置；补建与改写都走
- * 「追加事实 + 应用投影」，因此重建后与实时投影逐表全等，重复调用幂等。
- */
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
@@ -82,10 +75,6 @@ function stageRow(
   }
 }
 
-/**
- * 把「M18 之前会写出来的事实」直接追加成老库：workflow.created + 若干 stage.created，
- * 阶段行没有 `builtin` 键。再 `rebuild()` 让投影与事实一致（等价于老库首启）。
- */
 function seedLegacy(
   db: DatabaseSync,
   store: Store,

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 派单配置的归一与深比较（`scopes/workflow/stage-handoffs.ts`）的边缘臂。
- *
- * 两块：M7 老两列归一成触发条件时「没有 judge、只有 gate」这一支；以及深比较遇到
- * `null` / `undefined` 一侧时按空清单处理（保存前判断要不要落 `stage.updated`）。
- */
 import { describe, expect, it } from 'vitest'
 import { legacyHandoffs, sameHandoffs } from '@workbench/kernel/scopes/workflow/stage-handoffs'
 

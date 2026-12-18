@@ -1,12 +1,6 @@
 import * as React from 'react'
 import { cn } from '@workbench/client-ui-kit/cn'
 
-/**
- * 基座：shadcn/ui v4 input（new-york-v4 基线）。
- *
- * 高度 h-9（与上游控件一致）、焦点环用 ring-[3px] + ring-ring/50，
- * 非法值走 aria-invalid:border-destructive。
- */
 function Input({ className, type, ...props }: React.ComponentProps<'input'>) {
   return (
     <input

@@ -1,12 +1,4 @@
-/**
- * 线程（纯函数，M6.5）：行级原语、会话现算、生命周期判定。
- *
- * 本文件只做「线程行怎么变」与「从视图读什么」，**不做规则匹配**（在 `kernel/rules`）：
- * 事件归并 / 复用任务 / 合并 queued run 由 `eventThreadFacts` 组合这些原语。
- *
- * 线程行随事实整行携带（`thread.*` 的 payload 是完整 `ThreadRow`），所以这里每个
- * `withXxx` 都返回**新行**：调用方按事实顺序演进，重建 fold 得到同一结果。
- */
+/** 线程行原语与会话现算；每个变更返回新行，由事实顺序演进保证重建与增量 fold 一致。 */
 import type { RunRow, Task } from '@workbench/protocol/entities'
 import { isTaskOver, taskPhaseOf, type TaskPhase } from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
@@ -97,12 +89,7 @@ export function withEvent(thread: ThreadRow, event: EventReceivedPayload, at: Is
   }
 }
 
-/**
- * 任务挂进线程：`rootTaskIds` 收「在本线程里没有父任务」的任务（任务树根）。
- *
- * 不直接看 `parentTaskId === null`：交接产物（M7）挂的是**别的线程里**的来源任务，
- * 它在新线程里就是根，否则线程树会认为这条线程没有根任务。
- */
+/** rootTaskIds 收线程内无父任务者；交接任务虽挂来源父任务（在别线程），在本线程仍是根。 */
 export function withTask(thread: ThreadRow, task: Task, at: Iso): ThreadRow {
   const taskIds = thread.taskIds.includes(task.id) ? thread.taskIds : [...thread.taskIds, task.id]
   const parentInThread = task.parentTaskId !== null && thread.taskIds.includes(task.parentTaskId)
@@ -150,7 +137,7 @@ export function tasksOfThread(view: View, thread: ThreadRow): Task[] {
   return tasks
 }
 
-/** 任务的阶段语义（M53：结束与否只看阶段类别，与归档无关）。 */
+/** 任务的阶段语义（结束与否只看阶段类别，与归档无关）。 */
 export function phaseOf(view: View, task: Task): TaskPhase {
   return taskPhaseOf(
     task.currentStageId === null ? undefined : view.stages.get(task.currentStageId),
@@ -176,15 +163,7 @@ function settledRuns(view: View, match: (run: RunRow) => boolean): RunRow[] {
     )
 }
 
-/**
- * 线程内每个 agentId 最近一次终态 run 的 `sessionId`（不落线程行，按 runs 现算）。
- *
- * **仅供视图展示**（`thread.byId.sessions`，界面上的「各智能体最近会话」）。
- * 派活的续接口径是 `taskSessions`：同一线程的另一个任务不得复用这份历史。
- *
- * 排序：`endedAt`（缺省 `createdAt`）→ `createdAt` → `id`，后写覆盖先写；
- * 只有终态且带 `sessionId` 的 run 才算数（首轮没有会话可续接）。
- */
+/** threadSessions 仅供展示；派活续接只看 taskSessions，同线程其它任务不得复用这段会话历史。 */
 export function threadSessions(view: View, threadId: Id): Record<Id, Id> {
   const sessions: Record<Id, Id> = {}
   for (const run of settledRuns(
@@ -197,13 +176,7 @@ export function threadSessions(view: View, threadId: Id): Record<Id, Id> {
   return sessions
 }
 
-/**
- * 任务内每个 agentId 最近一次终态 run 的 `sessionId`（M15：会话键下沉到任务）。
- *
- * 这是派活的唯一续接口径：同一任务打回重做 / 追加反馈 / `turn+1` 续接同一会话，
- * 换任务、换智能体都开新会话（跨任务上下文靠「任务索引 + 产物路径」按需读取，
- * 不靠共享对话历史）。排序与终态判定与 `threadSessions` 同口径。
- */
+/** 派活唯一续接键：同任务同智能体跨轮共享，换任务或智能体开新会话；跨任务上下文靠索引与产物。 */
 export function taskSessions(view: View, taskId: Id): Record<Id, Id> {
   const sessions: Record<Id, Id> = {}
   for (const run of settledRuns(
@@ -224,13 +197,7 @@ export function runCountOfTask(view: View, taskId: Id): number {
   return count
 }
 
-/**
- * 该任务在该阶段已经跑过几轮（M28：从 `commands/run.ts` 挪过来，供派活与提示词共用）。
- *
- * 轮次**派生**而不是加 `runs` 列：加列要物理重建 `runs` 表，而这里只需要一个计数
- * （沿用 review-handoff D2 的口径：不扩 `RunRow` 契约）。`running` / `queued` 都算一轮，
- * 因为「本阶段跑过几轮」在派活那一刻就该反映刚结束的那一轮。
- */
+/** 阶段轮次由 run 派生而不扩 RunRow；running/queued 也计一轮，使派活时已反映刚结束轮次。 */
 export function stageRoundCount(view: View, taskId: Id, stageId: Id): number {
   let count = 0
   for (const run of view.runs.values()) {
@@ -335,13 +302,7 @@ export function boundFacts(
 
 // ---------- 生命周期 ----------
 
-/**
- * 本批已挂进该话题的行（M50）：`thread.task_attached` 的 payload 是挂任务之后的整行，
- * 取最后一条同 id 的即可。
- *
- * 用途是归档判定：同一批里刚派出去 / 刚派生的卡还不在视图里，只看视图会让话题在
- * 「刚生出下一张卡」的瞬间被归档（下一轮 run 就落到一条已归档的话题里）。
- */
+/** 归档判定须合并本批 thread.task_attached 的最新行；刚派生的任务未进视图，漏算会立即归档话题。 */
 export function threadWithBatchTasks(
   thread: ThreadRow | undefined,
   facts: readonly FactDraft[],
@@ -356,20 +317,11 @@ export function threadWithBatchTasks(
   return row
 }
 
-/**
- * `task.finished` 的 `outcome` → 任务阶段语义（完成 / 取消）。
- *
- * 单独成函数是因为同一条映射有两处要读（本批阶段覆盖表、父任务 rollup 覆盖表），
- * 各写一份三元表达式早晚会漂——取消不能当完成，这条口径只留一处。
- */
+/** outcome 到阶段语义只映射一处，确保取消不会被覆盖表误作完成。 */
 export function finishedPhaseOf(outcome: 'done' | 'cancelled'): TaskPhase {
   return outcome === 'done' ? 'finished' : 'cancelled'
 }
 
-/**
- * 本批新建的任务（`task.created`）在结束判定里的阶段语义：按**它自己的落点阶段**判（视图里
- * 还没有这张卡）；本批刚完成 / 删除的任务按事实记成终态（M53：阶段语义，不再用 `status`）。
- */
 export function batchTaskPhases(
   view: View,
   facts: readonly FactDraft[],
@@ -393,11 +345,7 @@ export function batchTaskPhases(
   return phases
 }
 
-/**
- * 线程内任务全部完成（已删的任务视为完成）→ `thread.closed{all-tasks-done}`。
- *
- * `overrides` 用于「同一批事实里刚完成 / 刚删除 / 刚建出来的任务」：视图里它们还是旧状态。
- */
+/** 任务全部完成后关线程；同批刚完成、删除或新建的任务尚未反映到视图，须用 overrides 修正判定。 */
 export function closeIfAllDone(
   view: View,
   thread: ThreadRow | undefined,
@@ -415,14 +363,7 @@ export function closeIfAllDone(
   return closedFacts(withStatus(thread, 'closed', now), 'all-tasks-done', actor, now)
 }
 
-/**
- * 线程内的任务行已被删光 → `thread.removed`（线程连同执行记录一起消失）。
- *
- * `removedTaskId` 是本批刚删的任务——视图里它还在，判定时跳过。**只要还剩一条任务行就不删**：
- * 那种情况属于 `closeIfAllDone` 的归档（线程保留，历史还能回看）。
- * 与 `thread.remove` 同口径：线程行删掉，线程内执行记录由各任务自己的 `run.removed` 逐条清掉
- * （任务都删过了，这里不再补），落盘归档由宿主按 `thread.removed` 清 `<artifacts>/threads/<id>/`。
- */
+/** 仅当线程内任务行删光才删除线程；本批刚删任务需跳过，尚有任务则归档保留。执行记录由各任务 run.removed 清理。 */
 export function removedIfNoTasksLeft(
   view: View,
   thread: ThreadRow | undefined,

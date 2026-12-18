@@ -1,8 +1,4 @@
 // @vitest-environment node
-/**
- * source 宿主 hub（M7 T4）：启停、事件转发（唯一入口 `event.received`）、失败隔离、
- * 状态记录与 stopAll 幂等。全部用假来源/假 effects，不涉及真实网络与数据库。
- */
 import { describe, expect, it, vi } from 'vitest'
 import type { RawEvent } from '@workbench/protocol/inputs'
 import type { PluginManifest } from '@workbench/protocol/manifest'

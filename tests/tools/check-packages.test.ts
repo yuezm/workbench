@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 包边界门禁（拆分方案 B0）：`scripts/check-packages.mjs` 得真的能判定越界。
- *
- * 三条检测各有正反两组用例——manifest 方向、headless 闭包、跨包相对 import。
- * 伪造在临时目录上做：脚本以「自身所在目录的上一级」为仓库根，所以整体复制过去即可，
- * 不动仓库里的真实结构（与 kernel-budget.test.ts 同款手法）。
- */
 import { execFile } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

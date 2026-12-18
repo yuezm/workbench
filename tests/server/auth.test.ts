@@ -1,10 +1,5 @@
 // @vitest-environment node
-/**
- * 服务端鉴权：一个共享 token，三种带法（请求头 / Bearer / HttpOnly cookie）。
- *
- * 断言口径：没带口令不等于口令对；错口令一律拒绝；cookie 必须带 HttpOnly + SameSite=Strict
- * （前者防 XSS 偷，后者防跨站提交）。
- */
+/** Cookie 必须 HttpOnly + SameSite=Strict，分别防脚本偷取与跨站提交。 */
 import { describe, expect, it } from 'vitest'
 import {
   SESSION_COOKIE,

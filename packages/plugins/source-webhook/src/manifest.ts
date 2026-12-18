@@ -1,10 +1,4 @@
-/**
- * webhook 来源插件清单（`src/plugins/sources/webhook/manifest.ts`）。
- *
- * 只声明 `net`：监听与 HMAC 验签都经 `ctx.sdk.net`（宿主 `host/net.ts` 原件），
- * 插件不碰 node 内置、不自己算签名。`secret` 是 secret 字段：只在设置页写入、
- * 不回显明文；未配置时来源不监听（见 `index.ts`）。
- */
+/** 只声明 net：监听与 HMAC 验签都经 sdk.net 由宿主完成；未配置 secret 时来源不监听。 */
 import type { PluginManifest } from '@workbench/protocol/manifest'
 
 export const webhookManifest: PluginManifest = {

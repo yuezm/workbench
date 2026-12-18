@@ -21,10 +21,8 @@ import { FeishuConnections } from './FeishuConnections'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-/** 空态：引用稳定，未就绪时不每次渲染都新建数组 */
 const EMPTY_PLUGINS: PluginView[] = []
 
-/** 状态中文映射：口径由契约 `PluginStatus` 给，UI 不推导装载规则 */
 const STATUS_LABELS: Record<PluginStatus, string> = {
   ready: '可用',
   disabled: '已停用',
@@ -33,7 +31,6 @@ const STATUS_LABELS: Record<PluginStatus, string> = {
   manifest_error: '清单不合法',
 }
 
-/** 状态徽标配色：可用 = 短休息绿，未授权 = 琥珀，异常 / 清单不合法 = 红 */
 const STATUS_TONES: Record<PluginStatus, string> = {
   ready: 'bg-success/15 text-success',
   disabled: 'bg-accent text-faint-foreground',
@@ -49,13 +46,11 @@ const KIND_LABELS: Record<PluginKind, string> = {
   app: '应用',
 }
 
-/** 表单草稿：文本 / 数字 / 下拉存字符串，布尔单列（保存时按字段类型转回标量） */
 interface ConfigDraft {
   text: Record<string, string>
   flags: Record<string, boolean>
 }
 
-/** 按当前视图值初始化 config 表单（缺省值由 manifest 的 default 给；secret 不在表单值里） */
 function initialConfig(plugin: PluginView): ConfigDraft {
   const draft: ConfigDraft = { text: {}, flags: {} }
   for (const field of plugin.configFields) {
@@ -71,20 +66,14 @@ function initialConfig(plugin: PluginView): ConfigDraft {
   return draft
 }
 
-/**
- * 数字字段的草稿校验：非空却不是数字就报错——不能静默跳过、把落库值退回缺省
- * （用户看到自己填的数字「消失了」，却没有任何解释）。
- */
+/** 非空却不是数字要报错，不能静默回落缺省让输入消失 */
 export function numberFieldError(raw: string): string | null {
   const text = raw.trim()
   if (text === '' || Number.isFinite(Number(text))) return null
   return '必须是数字，留空用缺省值'
 }
 
-/**
- * 逐个数字字段做校验：表单项里没有这个 key（缺省）按空值处理，不算非法。
- * 抽成纯函数后，缺省这一支可以直接用构造输入覆盖。
- */
+/** 缺省字段按空值处理不算非法；逐字段校验便于单测覆盖 */
 export function numberFieldErrors(
   fields: ConfigField[],
   text: Record<string, string>,
@@ -98,20 +87,12 @@ export function numberFieldErrors(
   return invalid
 }
 
-/** 一个下拉候选：显示 label，落库 value。 */
 export interface ConfigChoice {
   value: string
   label: string
 }
 
-/**
- * 下拉字段的候选与当前选中值（纯函数）。
- *
- * - 静态 `options`：值即文案；
- * - 动态 `optionsFrom: 'agents'`：显示名称、落库 id（改名不影响绑定）；
- * - 当前值不在候选里（智能体被删了 / 旧配置存的是名字）：**留一条说明项**而不是静默清空；
- *   旧配置存名字时按名字认出来、仍按 id 选中，显示照旧是名字。
- */
+/** 下拉候选取值：失效旧值保留说明项；旧配置存名字时仍按 id 匹配 */
 export function choicesOf(
   field: ConfigField,
   current: string,
@@ -171,7 +152,6 @@ function ChevronIcon(): ReactElement {
   )
 }
 
-/** 启停开关：列表与详情共用（走上游 `Switch`，忙态由调用方给） */
 function PluginSwitch({
   plugin,
   disabled,
@@ -192,7 +172,6 @@ function PluginSwitch({
   )
 }
 
-/** 名称 + 状态 + 内置/外部 + 种类 · 版本：列表与详情题头共用的一行概览 */
 function PluginMeta({ plugin }: { plugin: PluginView }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -210,12 +189,6 @@ function PluginMeta({ plugin }: { plugin: PluginView }): ReactElement {
   )
 }
 
-/**
- * 列表行：只放概览——图标、名称、可用性、种类 / 版本、一行描述 + 启停开关。
- *
- * 授权勾选、config 表单、secret、错误详情都收进详情页，列表因此能一眼扫完；
- * 点行内主区进入详情，开关在本行直接发 `plugin.set{enabled}`（不乐观更新）。
- */
 function PluginSummaryRow({
   plugin,
   busy,
@@ -253,13 +226,6 @@ function PluginSummaryRow({
   )
 }
 
-/**
- * 插件详情：授权 / config / secret / 错误原因都在这里，保存一次 `plugin.set` 合并提交。
- *
- * - 启停直接发 `plugin.set{enabled}`（等事实失效后的视图回显，不乐观更新）；
- * - 授权 / config / secret 先在本地编辑，保存时统一提交；
- * - secret 只写不回显：输入框始终从空开始，已写入的键由视图 `secretKeys` 标记「已设置」。
- */
 function PluginDetail({
   plugin,
   onBack,
@@ -274,20 +240,15 @@ function PluginDetail({
   const [secrets, setSecrets] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [actionError, setActionError] = useState<string | null>(null)
-  /** 字段级校验（数字写法）：就地展示在对应输入框下方 */
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const declared = plugin.declared
   const grantedSet = new Set(granted)
   const secretKeys = new Set(plugin.secretKeys)
-  /**
-   * 字段分两档渲染：常用字段直接铺开，标了 `advanced` 的收进「高级」里默认不出现
-   * （不需要的配置项不该占版面）。校验与保存仍按**全部**字段走：收起不等于丢掉。
-   */
+  /** 高级字段默认收起；校验与保存仍覆盖全部字段，收起不等于丢弃 */
   const fields = plugin.configFields
   const commonFields = fields.filter((field) => field.advanced !== true)
   const advancedFields = fields.filter((field) => field.advanced === true)
-  /** 动态下拉的候选来源：设置页自己订阅（清单里只写「去哪取」，不塞业务数据） */
   const agents = useKernelView('agents.all') ?? []
 
   const run = (command: () => Promise<unknown>): void => {
@@ -335,12 +296,7 @@ function PluginDetail({
     setConfig((current) => ({ ...current, flags: { ...current.flags, [key]: value } }))
   }
 
-  /**
-   * 按字段类型把草稿转成标量。
-   *
-   * 空字符串通常不写入（保留 manifest 缺省值）；**下拉例外**：选回「未设置」要把空值写进去，
-   * 否则旧值会一直留着（用户选了「不指定智能体」，保存后却照旧带着旧绑定）。
-   */
+  /** 草稿转标量时空字符串通常不写入；下拉例外，选回未设置须显式写空以免旧值残留 */
   const configPatch = (): Record<string, string | number | boolean> => {
     const patch: Record<string, string | number | boolean> = {}
     for (const field of fields) {
@@ -404,8 +360,6 @@ function PluginDetail({
       )
     }
     if (field.type === 'select') {
-      // 候选来自静态 options 或动态来源（agents）：显示名称、落库 id
-      // initialConfig 给每个字段都写入了字符串（缺省空串），所以 text[key] 恒有值
       const { choices, selected } = choicesOf(field, config.text[field.key], agents)
       const empty = field.optionsFrom === 'agents' ? '不指定智能体（只发卡）' : '未设置'
       const hint =
@@ -459,8 +413,7 @@ function PluginDetail({
         key={field.key}
         label={field.label}
         className="min-w-0"
-        // 数字字段用文本输入：浏览器的 number 控件会把非法输入悄悄清成空串，
-        // 用户既看不到自己填了什么，也得不到「为什么没保存成功」的解释
+        // 数字用文本输入：number 控件会把非法输入静默清空，用户看不到原因
         hint={field.type === 'number' ? (field.help ?? '只填数字；留空用缺省值') : field.help}
         error={fieldErrors[field.key]}
       >
@@ -528,8 +481,6 @@ function PluginDetail({
           <p className="text-xs text-faint-foreground">未授权：勾选能力并保存后启动。</p>
         )}
 
-        {/* M45：飞书的多连接（每连接一个 profile/应用/智能体）用专用面板，不塞进标量表单；
-            对飞书插件它是主体，放在标量配置之前——先接上连接，再看默认值。 */}
         {plugin.id === 'feishu' && (
           <div className="border-t border-border pt-3">
             <FeishuConnections plugin={plugin} />
@@ -593,14 +544,6 @@ function PluginDetail({
   )
 }
 
-/**
- * 设置区「插件」页（M7）：读宿主视图 `plugins.all`，写一律 `plugin.set`。
- *
- * 两级：列表只给概览（名称 / 可用性 / 开关 / 种类版本 / 一行描述），
- * 授权、config、secret 与错误原因都在插件详情里。
- * 插件该不该启动、是否授权足够、secret 写没写成功都由宿主按视图与命令结果表达，
- * 组件不推导装载规则、不轮询、不新增通道。
- */
 export function PluginsManager(): ReactElement {
   const pluginsState = useKernelViewState('plugins.all')
   const plugins = pluginsState.data ?? EMPTY_PLUGINS
@@ -608,7 +551,6 @@ export function PluginsManager(): ReactElement {
   const loading = pluginsState.data === undefined && error === null
   /** 详情页当前插件 id；插件被移除时自动回落到列表 */
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  /** 列表级启停失败（详情页有自己的错误槽） */
   const [toggleError, setToggleError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
 

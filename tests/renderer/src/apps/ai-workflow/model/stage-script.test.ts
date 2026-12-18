@@ -53,7 +53,6 @@ describe('model/stage-script（M40 / M42）', () => {
   })
 
   it('cleanScript：只留当前契约的字段，老数据里的 command / args 脱落（命令以运行时为准）', () => {
-    // 老数据（M40 的一条 args）：保存时就地升级成「一步」，不留两个执行配置源
     const legacy = {
       runtimeId: 'rt-1',
       command: 'pnpm',

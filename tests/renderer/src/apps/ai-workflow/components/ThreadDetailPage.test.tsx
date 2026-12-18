@@ -211,7 +211,6 @@ describe('ThreadDetailPage', () => {
   })
 
   it('整行都可点：阶段徽标上也进任务详情', async () => {
-    // 徽标文案来自阶段语义（M53）：父任务停在 s0 这个自己添加的阶段上 → 「进行中」
     kernel.setView('workflows.all', undefined, [
       {
         id: 'w1',
@@ -518,7 +517,6 @@ describe('ThreadDetailPage', () => {
     // 弹窗里的数字与说明都来自线程行：3 个任务、执行记录一起删
     expect(dialog).toHaveTextContent('3 个任务')
     expect(dialog).toHaveTextContent('执行记录')
-    // M50：话题里可能挂着别的流程的工单，删除前要说清连带范围
     expect(dialog).toHaveTextContent('跨流程的工单会一起删除')
 
     await user.click(within(dialog).getByRole('button', { name: '删除' }))

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * HTTP 接口契约：真起一个 `node:http` 服务（端口 0），用真请求断言——
- * 鉴权、信封、错误码、静态托管、SSE 推送与跨站拒绝。
- *
- * 假装配只实现路由/飞书/事件流这几条接缝；契约就是「连接行为」，用假对象证不了。
- */
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'

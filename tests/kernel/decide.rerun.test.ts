@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * `task.rerun`（失败重跑）：执行器崩了 / 关机 / CLI 坏了导致 run 失败后，原地再排一轮。
- *
- * 与 `task.comment{rerun}` 共用进入阶段效果（`turn+1`、线程上下文、会话续接、项目工作目录），
- * 区别只是不追加反馈正文；任务行不动，阶段与闸门预算都保留。
- */
 import { describe, expect, it } from 'vitest'
 import type {
   Agent,
@@ -322,13 +316,7 @@ describe('kernel/decide task.rerun', () => {
   })
 })
 
-/**
- * `task.reask`（R5）：闸门跑完却没给结论时，在同一会话里只补一次回执。
- *
- * 形态是「同阶段新开一轮 run」，不是复用同一 run——复用会让第二轮终态归档覆盖第一轮的
- * `output.md`（评审正文就没了）。额度按「该阶段跑过几轮」算（`stageRoundCount`），
- * 补过一次仍无结论就交给人。
- */
+/** 补回执须同阶段新开一轮 run，复用会让终态归档覆盖上一轮 output.md。 */
 describe('kernel/decide task.reask', () => {
   const gateStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
     stage({ judge: { maxFails: 2 }, acceptance: ['无 Required 问题'], ...over })
@@ -425,10 +413,6 @@ describe('kernel/decide task.reask', () => {
   })
 })
 
-/**
- * `task.reask` 第二形态（2026-11-21）：修复阶段跑完仍有阻断项（blocker / high）没逐条回应时，
- * 只补 `addresses`。与闸门补 `verdict` 同一纪律：续接会话、专用短提示词、有限额度。
- */
 describe('kernel/decide task.reask：修复阶段补评审回执', () => {
   const reviewStage = (): WorkflowStage =>
     stage({

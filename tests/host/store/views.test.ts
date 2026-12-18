@@ -59,8 +59,6 @@ const taskOther = sample.task({
   createdAt: SAMPLE_AT,
 })
 
-// ---------- runs / conversations / messages 样例行 ----------
-
 const runQueued = sample.run({
   id: 'run-queued',
   taskId: 'tk-1',
@@ -146,8 +144,6 @@ const runWaitingBare = sample.run({
 })
 const conversation = sample.conversation({ id: 'cv-1', title: '排查问题' })
 const message = sample.message({ id: 'ms-1', conversationId: 'cv-1', content: '你好' })
-
-// ---------- cards 样例行（读路径：按状态 / 按 run 过滤与排序） ----------
 
 const CARD_AT_2 = '2025-12-02T00:00:00.000Z'
 const CARD_AT_3 = '2025-12-03T00:00:00.000Z'
@@ -408,7 +404,6 @@ describe('loadView：按 viewSpec 装载切片', () => {
     expect(claimView.runs.size).toBe(9)
     expect(claimView.runtimes.size).toBe(2)
     expect(claimView.tasks.size).toBe(0)
-    // M27：领取窗口按智能体算，`pickClaims` 要读 `view.agents`——切片必须带上 agents
     expect(claimView.agents.size).toBe(1)
     expect(claimView.conversations.size).toBe(0)
     expect(claimView.messages.size).toBe(0)
@@ -696,7 +691,6 @@ describe('queryView：运行历史与负载（T16 读路径收口）', () => {
       output: '',
       usage: null,
     })
-    // IPC 行字段与 M1 一致：不含 purpose / lease / attempts 等调度列
     for (const key of ['purpose', 'conversationId', 'leaseId', 'attempts', 'queueSeq']) {
       expect(runs[0]).not.toHaveProperty(key)
     }
@@ -870,7 +864,6 @@ describe('queryView：M5 客户端视图（tasks.executing / runtimes.statuses /
       { runtimeId: 'rt-2', workload: { running: 0, queued: 0 } },
       { runtimeId: 'rt-1', workload: { running: 2, queued: 3 } },
     ])
-    // M27：并发上限属于智能体，不再随运行时负载一起给出
     for (const row of queryView(db, 'runtimes.statuses') as RuntimeStatus[]) {
       expect(Object.keys(row.workload).sort()).toEqual(['queued', 'running'])
     }
@@ -909,8 +902,6 @@ describe('queryView：M5 客户端视图（tasks.executing / runtimes.statuses /
     expect((workdir as StoreError).code).toBe('invalid_input')
   })
 })
-
-// ---------- M6 规则投影 ----------
 
 const RULE_SET_AT = '2026-05-01T08:00:00.000Z'
 
@@ -1042,8 +1033,6 @@ describe('loadView / queryView：规则投影（M6）', () => {
     expect(queryView(db, 'rules.all')).toEqual({ version: 4, rules: [ruleCron] })
   })
 })
-
-// ---------- M6.5 线程 ----------
 
 const THREAD_AT = '2026-06-01T00:00:00.000Z'
 const THREAD_AT_2 = '2026-06-02T00:00:00.000Z'

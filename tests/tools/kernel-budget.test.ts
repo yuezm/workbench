@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * 内核预算门禁（M37）：`scripts/check-kernel-budget.mjs` 得真的能判定超限。
- *
- * 两条用例：现状通过；伪造一个超预算的 core 文件时必须 exit 1（守卫要能失败才叫守卫）。
- * 伪造在临时副本上做——脚本按 `process.cwd()` 找 `src/kernel`，所以把脚本复制进临时
- * 目录再跑，不改动仓库。
- */
 import { execFile } from 'node:child_process'
 import { cpSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

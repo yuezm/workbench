@@ -1,6 +1,3 @@
-/**
- * 线程命令（R2 从 `decide.ts` 拆出，行为不变）。
- */
 import type { Input } from '@workbench/protocol/inputs'
 import type { Decision, Environment, FactDraft, Iso, View } from '../../core/types'
 import {
@@ -17,10 +14,7 @@ import {
 } from '../threads'
 import { done, OWNER, ownerDraft, reject, runsOfTask } from './common'
 
-/**
- * 开一条空话题（M47）：入口键给了就必须唯一——同一入口只能有一个话题，
- * 否则「这条消息属于哪个话题」永远说不清。
- */
+/** 入口键必须唯一：同一入口只能有一个话题，否则无法判定消息归属。 */
 export function openThread(
   view: View,
   input: Extract<Input, { type: 'thread.open' }>,
@@ -80,16 +74,7 @@ export function bindThread(
   return done(boundFacts(bound, source, externalRef, OWNER, now))
 }
 
-/**
- * 删除线程（连同它的执行记录）：线程行消失，线程内各任务的 run 记录逐条清除。
- *
- * 口径与 `task.remove` 对齐（D13）：先逐条 `run.removed`，再删任务行，最后删线程行——
- * 重建时先删 run 再删任务，与「删线程」的可见结果一致；评论 / 评审报告由投影层按
- * `task_id` 联删，落盘归档（`<artifacts>/threads/<threadId>/`）由宿主按 threadId 清理。
- *
- * 线程内还有执行中的 run 时 reject：车队还在跑，删掉的执行记录会被后续回执写回来。
- * 线程不存在按幂等删除（零事实）。
- */
+/** 先逐条删 run 再删任务与线程，保证重建结果一致；仍有执行中的 run 时拒绝删除。 */
 export function removeThread(
   view: View,
   input: Extract<Input, { type: 'thread.remove' }>,
@@ -106,7 +91,6 @@ export function removeThread(
   }
   const facts: FactDraft[] = []
   for (const taskId of thread.taskIds) {
-    // 执行记录先删（与 task.remove 同序）：run 行没了，run_events / 卡片随之联删
     for (const run of runsOfTask(view, taskId)) {
       facts.push(ownerDraft('run.removed', { runId: run.id }, now))
     }

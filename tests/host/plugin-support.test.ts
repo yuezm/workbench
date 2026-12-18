@@ -1,11 +1,4 @@
 // @vitest-environment node
-/**
- * `tests/host/plugin-support.ts` 这层**测试侧**适配器自己的用例。
- *
- * 它把「旧后端形态」的执行结果适配成执行器插件的回执：timeout 折成
- * `failed + errorCode='timeout'`、退出码 / 会话 / 续接拒绝标志按缺省透传。
- * 这层代码也被计入覆盖率，所以适配规则本身要有钉子用例。
- */
 import { describe, expect, it } from 'vitest'
 import type { ExecutorIO, Turn } from '@workbench/protocol/executor'
 import { pluginFromBackend, testContext, type TestBackendOutcome } from './plugin-support'

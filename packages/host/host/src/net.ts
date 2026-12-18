@@ -1,18 +1,4 @@
-/**
- * 宿主网络原件（M7 D7）：`NetCapability` 的唯一实现。
- *
- * 边界与取舍：
- * - **只在这里出现 `node:http` / `node:https` / `node:crypto`**：插件层（`src/plugins/**`）
- *   被 ESLint 禁止 import Node 内置，验签与传输必须由宿主代做；插件只经 `sdk.net` 调用。
- * - `fetch` 只回 `{status, headers, body}`：不暴露流、socket 与重定向语义，响应体上限
- *   1 MiB，超时默认 10 s（插件可缩短，不可超过宿主上限）。
- * - `listen` **只绑 `127.0.0.1`**，不接受插件指定地址；端口 0 表示由系统分配（实际端口经
- *   `NetListener.port` 回读），其余必须是 1..65535 的整数；请求体上限 1 MiB，超限回 413
- *   且不调用 handler。
- * - `verifyHmacSha256` 用 `timingSafeEqual` 做常数时间比较；secret / message 只作参数，
- *   不落日志（失败原因也不含两者）。
- * - handler 抛错只降级为 500（并记一条不含正文的日志），不让单个请求打断监听。
- */
+/** 只在这里使用 Node 网络与加密内置：插件经 sdk.net 调用，监听只绑 127.0.0.1。 */
 import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
   createServer,
@@ -33,25 +19,18 @@ import type {
   NetResponse,
 } from '@workbench/capabilities/types'
 
-/** 网络原件的硬上限（宿主强制；插件无法放大）。 */
+/** 宿主强制的上限，插件无法放大。 */
 export const NET_LIMITS = {
-  /** `fetch` 默认超时（毫秒） */
   timeoutMs: 10_000,
-  /** 插件可指定的最大超时（毫秒） */
   maxTimeoutMs: 60_000,
-  /** `fetch` 响应体上限 */
   responseBytes: 1024 * 1024,
-  /** `listen` 请求体上限 */
   requestBytes: 1024 * 1024,
-  /** `listen` 唯一允许绑定的地址 */
   listenHost: '127.0.0.1',
-  /** `listen` 允许的端口上界（0 表示系统分配） */
   maxPort: 65_535,
 } as const
 
 const errMsg = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
-/** 响应头统一成单值字符串（多值头按 `, ` 合并，与 fetch 口径一致）。 */
 const headerRecord = (headers: IncomingMessage['headers']): Record<string, string> => {
   const record: Record<string, string> = {}
   for (const [key, value] of Object.entries(headers)) {
@@ -60,7 +39,6 @@ const headerRecord = (headers: IncomingMessage['headers']): Record<string, strin
   return record
 }
 
-/** 插件传入的超时只允许缩短：非正数 / 非整数回退默认值，超过宿主上限按上限截断。 */
 const normalizeTimeout = (timeoutMs: number | undefined): number => {
   if (timeoutMs === undefined || !Number.isInteger(timeoutMs) || timeoutMs <= 0) {
     return NET_LIMITS.timeoutMs
@@ -68,7 +46,6 @@ const normalizeTimeout = (timeoutMs: number | undefined): number => {
   return Math.min(timeoutMs, NET_LIMITS.maxTimeoutMs)
 }
 
-/** 校验 `listen` 端口：0 交给系统分配，其余必须是 1..65535 的整数。 */
 const normalizePort = (port: number): number => {
   if (!Number.isInteger(port) || port < 0 || port > NET_LIMITS.maxPort) {
     throw new Error(`net_listen_port: 端口必须是 0..${NET_LIMITS.maxPort} 的整数`)
@@ -76,7 +53,6 @@ const normalizePort = (port: number): number => {
   return port
 }
 
-/** 校验 handler 的应答：形状不合法按 500 处理（不把插件异常透给调用方）。 */
 const normalizeReply = (
   reply: NetReply | undefined,
 ): { status: number; body: string; headers: Record<string, string> } => {
@@ -96,7 +72,6 @@ const normalizeReply = (
   return { status, body, headers }
 }
 
-/** 读取请求体（超限返回 null，调用方回 413）。 */
 const readRequestBody = (request: IncomingMessage): Promise<string | null> =>
   new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
@@ -116,20 +91,17 @@ const readRequestBody = (request: IncomingMessage): Promise<string | null> =>
     request.on('error', reject)
   })
 
-/** 关闭监听：先停止接收新连接，再销毁存量连接（keep-alive 不会拖住退出）。 */
 const closeServer = (server: Server, sockets: Set<Socket>): Promise<void> =>
   new Promise((resolve) => {
     server.close(() => resolve())
     for (const socket of sockets) socket.destroy()
   })
 
-/** `createNetCapability` 的可注入项（只有日志；测试注入空实现）。 */
 export interface NetOptions {
-  /** 监听侧诊断日志（不含请求正文、头与 secret） */
+  /** 诊断日志不得包含请求正文、头或 secret。 */
   log?: (line: string) => void
 }
 
-/** 组装网络原件：`fetch` / `listen` / `verifyHmacSha256` 三个方法共用同一套上限。 */
 export function createNetCapability(options: NetOptions = {}): NetCapability {
   const log = options.log ?? ((line: string): void => console.warn(line))
 
@@ -267,8 +239,7 @@ export function createNetCapability(options: NetOptions = {}): NetCapability {
         socket.on('close', () => sockets.delete(socket))
       })
       server.on('error', (error: Error) => {
-        // 绑定失败（如端口占用）由 reject 表达；已 resolve 后 reject 是空操作，
-        // 因此这一句同时承担「监听期错误」的诊断日志。
+        // 绑定失败由 reject 表达；resolve 后的 reject 无操作，这里仍要记录监听期错误。
         log(`[net] 监听错误：${errMsg(error)}`)
         reject(error)
       })

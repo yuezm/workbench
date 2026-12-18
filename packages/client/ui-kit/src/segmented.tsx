@@ -10,11 +10,9 @@ export interface SegmentedProps<T extends string> {
   value: T
   onChange: (value: T) => void
   options: SegmentedOption<T>[]
-  /** 无障碍名称，供读屏区分多个分段控件 */
   ariaLabel?: string
 }
 
-/** macOS 风格分段控件：同一互斥视图的若干选项 */
 export function Segmented<T extends string>({
   value,
   onChange,

@@ -1,10 +1,4 @@
 // @vitest-environment node
-/**
- * 静默哨兵（M55）：`clock.tick` 扫「没人管的任务」→ 阶段错误 → 进「已阻塞」→ 停机卡。
- *
- * 判据全在 `core/stall.ts`（没有活跃 run / 没有开着的卡 / 会派活的阶段 / 静默 ≥10 分钟），
- * 这里只验「命中之后做什么」「不该命中的别误报」「下一次唤醒算得到」。
- */
 import { describe, expect, it } from 'vitest'
 import type { Card, RunRow, Task, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { StageErroredPayload } from '@workbench/protocol/facts'
@@ -197,12 +191,7 @@ const view = (over: Partial<View> = {}): View => ({
   ...over,
 })
 
-/**
- * 阶段表在第 `dropAt` 次 `get` 落空、其余照常：投影在「扫描 → 收口」之间被并发重建的那一瞬。
- *
- * 判据（`core/stall.ts`）与收口（`scopes/stall.ts`）读同一张表，两次读之间行被删掉这一支
- * 在产品路径上不会自然发生，但它正是「文案不能依赖行还在」的那条防御臂。
- */
+/** 判据与收口间投影可能被并发重建，收口文案不能依赖阶段行仍在。 */
 function stagesMissingOn(dropAt: number, rows: WorkflowStage[]): Map<string, WorkflowStage> {
   const stages = new Map(rows.map((row) => [row.id, row]))
   const read = stages.get.bind(stages)
@@ -298,7 +287,6 @@ describe('M55 进入「会喊人」的阶段', () => {
     const row = (opened?.payload as { card: Card }).card
     expect(row.kind).toBe('stall')
     expect(row.title).toBe('轮到你：人工验收')
-    // M57：这一步没有「正在等的那一轮」，卡不挂 run——塞空串会在投影侧撞 cards.run_id 的外键
     expect(row.runId).toBeNull()
   })
 

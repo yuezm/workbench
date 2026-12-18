@@ -6,7 +6,7 @@ status: active
 # Spec: host（宿主）与客户端
 
 > Module ids：`host`（常驻服务里的宿主层）、`server`（装配根 + HTTP/SSE）与 `shell`（Web 外壳）。索引见
-> [CAPABILITY-MAP.md](../CAPABILITY-MAP.md)。总纲见 [ARCHITECTURE.md](../ARCHITECTURE.md)。
+> [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)。总纲见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 > 边界：**宿主是唯一有副作用的层**；renderer 是纯客户端，不持有业务权威状态。
 
 ## 宿主职责
@@ -88,7 +88,7 @@ status: active
   `PRAGMA integrity_check`，失败先备份坏库、再从事实重建。
 - 事务：追加事实 + 应用投影 + 更新 `projection_meta.seq` 在同一事务内完成；提交成功才向调用方应答。
 - 宿主兜底写入：执行器不可达、超时或取消无回执时，宿主以 `run.host_settled` 输入写终态（`run.failed` 的 `timeout`/`executor_lost`，或 `run.cancelled` 的
-  `cancelled`；见 SPEC-kernel「输入目录」），不让 run 悬空。
+  `cancelled`；见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」），不让 run 悬空。
 - 执行器进程超时（M26）：`Turn.timeoutMs` 取本轮 `deadlineAt` 减当前时刻（`remainingRunMs`），不再用调度器常量；内核按阶段算 deadline（阶段 `runTimeoutMs`
   优先，缺省 60 min），进程与内核只有一套时限。
 - **M3 结构升级**：`runtimes` 从旧列 `protocol_family`（旧字段，仅迁移归一用）改成 `executor_key` + `args_template`；旧列被 CHECK 引用、不能
@@ -225,7 +225,7 @@ export type WorkbenchEvent =
   不进事实日志、不进日志、不进视图（视图只回 `secretKeys`）；外部插件拿到 secret 的唯一路径是启动时 `welcome` 帧（仅授权后下发），不进命令行与子进程环境。
 - 外部插件子进程：环境变量走白名单（`PATH` / `SystemRoot` / `SystemDrive` / `COMSPEC` / `PATHEXT` / `TEMP` / `TMP` / `USERPROFILE` /
   `APPDATA` / `LOCALAPPDATA` / `HOME` / `SHELL` / `LANG` + `LC_*`，子进程就是本机 node，不再借 `ELECTRON_RUN_AS_NODE`），
-  **不继承`process.env` 其他键**；能力授权是信任门不是 OS 沙箱（SPEC-plugins 已写明）。
+  **不继承`process.env` 其他键**；能力授权是信任门不是 OS 沙箱（[SPEC-plugins-内置与扩展.md](./SPEC-plugins-内置与扩展.md) 已写明）。
 - 本机监听：除服务本体（`WORKBENCH_HOST` / `WORKBENCH_PORT`）外，只有 `webhook` 来源自己监听，且**只绑 `127.0.0.1`**、端口/路径/签名密钥必须显式配置、未配置不监听。
 - 外部链接：服务端不代理外部链接；页面里只放 `http(s)` 直链，由浏览器自己打开。
 - 数据目录（M36-H）：启动时把数据目录（`WORKBENCH_DATA_DIR`，默认 `~/.workbench`）收紧——Unix `chmod 0700`，Windows

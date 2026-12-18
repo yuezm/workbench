@@ -322,7 +322,7 @@ export function AgentDialog({
       >
         {/*
         必须有高度上限：System Prompt 能写几千字，`field-sizing-content` 的 textarea 会把
-        弹窗撑到比视口还高，而 DialogContent 是 fixed + translate 居中（SPEC-ui §4「Dialog 的
+        弹窗撑到比视口还高，而 DialogContent 是 fixed + translate 居中（SPEC-ui-基础与组件.md §4「Dialog 的
         尺寸」），超出的上下两端会被裁到屏幕外，保存按钮点不到。改为头部 / 底部固定、
         字段区自己滚动的列布局。
       */}

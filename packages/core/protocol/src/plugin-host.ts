@@ -92,7 +92,7 @@ const nonEmptyString = (value: unknown, max: number): value is string =>
 
 const CONFIG_FIELD_TYPES = ['text', 'secret', 'select', 'number', 'boolean'] as const
 
-/** `ConfigField` 的形状校验（与 SPEC-plugins 的 manifest 一致）。 */
+/** `ConfigField` 的形状校验（与 SPEC-plugins-模型与注册.md 的 manifest 一致）。 */
 function parseConfigField(value: unknown, index: number): ConfigField | string {
   if (typeof value !== 'object' || value === null) return `config[${index}] 不是对象`
   const record = value as Record<string, unknown>

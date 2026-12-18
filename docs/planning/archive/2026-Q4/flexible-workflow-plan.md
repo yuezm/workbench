@@ -9,7 +9,7 @@ status: archived
 > 状态：**M19–M23 已实现（2026-11-10）**，实施口径与偏离见文末「实施记录」。M19 可独立上线，M20 起含 DDL 变更（`KERNEL_VERSION = M20.0.0`，首启重建投影）。
 > 关联：[SPEC-ai-workflow](../../../specs/SPEC-ai-workflow.md)（阶段语义与提示词段序）、
 > [SPEC-review-handoff](../../../specs/SPEC-review-handoff.md)（findings 硬门与 artifacts 落盘）、
-> [SPEC-task-fanout](../../../specs/SPEC-task-fanout.md)（D10「拆归 Agent、落点归内核」）、[ARCHITECTURE](../../../ARCHITECTURE.md)。
+> [SPEC-task-fanout](../../../specs/SPEC-task-fanout.md)（D10「拆归 Agent、落点归内核」）、[ARCHITECTURE](../../../specs/ARCHITECTURE.md)。
 
 ## 方案结论
 

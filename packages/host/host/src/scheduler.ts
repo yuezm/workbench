@@ -65,7 +65,7 @@ export interface SchedulerLimits {
   heartbeatMs: number
   runTimeoutMs: number
   maxFramesPerBatch: number
-  /** 取消宽限：abort 后等执行器自己收尾的时长（缺省 3s，见 SPEC-kernel Limits） */
+  /** 取消宽限：abort 后等执行器自己收尾的时长（缺省 3s，见 SPEC-kernel-契约与输入.md） */
   cancelGraceMs?: number
   /** 宽限到期强杀后再等回执的时长（缺省 2s）；仍无回执由宿主写兜底终态 */
   killAfterMs?: number

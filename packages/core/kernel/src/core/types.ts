@@ -258,7 +258,7 @@ export interface View {
  * 内核限制：容量 / 租约 / 退避 / 超时 / 帧批次。
  *
  * `maxStagesPerWorkflow` 与 `maxArrayLength` 是 M1 留下的边界保护（阶段数量、
- * 事实 payload 数组长度）；其余取 SPEC-kernel「类型契约」的原值，宿主可注入缩短
+ * 事实 payload 数组长度）；其余取 SPEC-kernel-契约与输入.md「类型契约」的原值，宿主可注入缩短
  * （测试用），但语义不变。
  */
 export interface Limits {

@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 
 const KERNEL_ROOT = resolve(import.meta.dirname, '../../packages/core/kernel/src')
 
-/** 禁用模块：宿主/Node 能力与反向依赖（ARCHITECTURE「边界守则 1」）。 */
+/** 禁用模块：宿主/Node 能力与反向依赖（docs/specs/ARCHITECTURE-边界与验收.md「边界守则（可检查）」第 1 条）。 */
 const FORBIDDEN_MODULES = [
   'electron',
   'node:fs',

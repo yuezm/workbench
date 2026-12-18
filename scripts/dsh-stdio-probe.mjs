@@ -2,7 +2,7 @@
  * dsh `--stdio` 协议探针（M24 真机收尾用，一次性诊断脚本）。
  *
  * 目的：确认 dsh 的 execute 帧认不认 `mcp_servers` 字段、元素形状是什么。
- * 步骤命中一次就够，结论抄进 docs/specs/SPEC-plugins.md 的「工具通道」段。
+ * 步骤命中一次就够，结论抄进 docs/specs/SPEC-plugins-接口-source与executor.md 的「工具通道」段。
  *
  * 用法（在仓库根目录）：
  *   node scripts/dsh-stdio-probe.mjs                 # 只起进程，看 ready 帧（不花 token）
@@ -12,7 +12,7 @@
  * 读法：
  *   - 出现 `mcp_servers` 相关 `protocol_error` / `STARTUP_FAILED` → 形状不认，改元素字段再试；
  *   - 只有 `ready` / `session` / `text` / `result`，没有报错 → 字段被接受（或忽略），
- *     再把 `mcp_servers` 换成一个真实 server 跑一轮工具调用（见 SPEC「工具通道」第 5 条）。
+ *     再把 `mcp_servers` 换成一个真实 server 跑一轮工具调用（见 SPEC-plugins-接口-source与executor.md「工具通道」）。
  */
 import { spawn } from 'node:child_process'
 

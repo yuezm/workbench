@@ -8,7 +8,7 @@
  * 事实名与输入名不是一回事：`run.heartbeat` 是输入，它产的事实叫
  * `run.lease_extended`（D1）；`run.cancel` 产 `run.cancel_requested`。
  *
- * `Receipt` 是执行器一轮执行的回报（SPEC-plugins「executor」），D15 要求它原样
+ * `Receipt` 是执行器一轮执行的回报（SPEC-plugins-接口-source与executor.md「executor」），D15 要求它原样
  * 带回 `leaseId` 与 `turn`，内核据此拒绝迟到尝试。`Turn` 属于执行器端口契约，
  * 随 host 执行链（T9）落地，不在这里。
  */

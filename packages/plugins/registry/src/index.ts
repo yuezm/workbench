@@ -80,7 +80,7 @@ export function executorById(key: string): ExecutorRegistryEntry {
   return found
 }
 
-/** 一条通道注册项（SPEC-plugins「channel」）：key = manifest.id，写进 `card.delivered.ref`。 */
+/** 一条通道注册项（SPEC-plugins-接口-channel与app.md「channel」）：key = manifest.id，写进 `card.delivered.ref`。 */
 export interface ChannelRegistryEntry {
   key: string
   label: string
@@ -129,7 +129,7 @@ export function channelById(key: string): ChannelRegistryEntry {
   return found
 }
 
-/** 一条来源注册项（SPEC-plugins「source」）：key = manifest.id。 */
+/** 一条来源注册项（SPEC-plugins-接口-source与executor.md「source」）：key = manifest.id。 */
 export interface SourceRegistryEntry {
   key: string
   label: string

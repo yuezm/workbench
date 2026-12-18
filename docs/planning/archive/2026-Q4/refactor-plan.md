@@ -7,7 +7,7 @@ status: archived
 
 > 状态：M0–M8 全部落地（M0–M2、M8 见本文件勾选，M3–M7 见 [CONSTRAINTS-HISTORY](../../../testing/CONSTRAINTS-HISTORY.md) 的逐里程碑复核记录）。
 
-> 依据 [ARCHITECTURE.md](../../../ARCHITECTURE.md) 与三份新 Spec。目标：**行为不回退、真相源唯一、扩展只改插件**。
+> 依据 [ARCHITECTURE.md](../../../specs/ARCHITECTURE.md) 与三份新 Spec。目标：**行为不回退、真相源唯一、扩展只改插件**。
 > 起点：现有 ai-workflow 功能可用、`pnpm check` 全绿（覆盖率 99.60/96.68/99.39/99.79）。
 
 ## 总原则

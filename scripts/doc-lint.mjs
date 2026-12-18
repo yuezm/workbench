@@ -9,7 +9,7 @@
  *
  * 设计约束:
  * - 只读，不改文件。
- * - 每个判定对应一条可执行规则（见 docs/README.md 的「文档规则」表）。
+ * - 每个判定对应一条可执行规则（见 docs/AGENTS.md §三「文档规则」表）。
  * - 行数按正文算（不含 frontmatter）；索引类文件按自身预算判。
  */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'
@@ -335,8 +335,249 @@ for (const [base, owners] of partOwners) {
     )
 }
 
-if (!existsSync(join(ROOT, 'README.md')))
-  add('error', 'index-missing', 'README.md', 0, 'docs/README.md 不存在：没有唯一入口')
+// ---------- 唯一入口与槽位路由：docs/AGENTS.md §二 写表 ↔ docs/ 实有一级目录 ----------
+const ROUTER_FILE = 'AGENTS.md'
+const routerPath = join(ROOT, ROUTER_FILE)
+if (!existsSync(routerPath)) {
+  add('error', 'index-missing', ROUTER_FILE, 0, 'docs/AGENTS.md 不存在：没有唯一入口')
+} else {
+  const routerText = readFileSync(routerPath, 'utf8')
+  const slotStart = routerText.search(/^##\s+二、写[:：]/m)
+  if (slotStart < 0) {
+    add(
+      'error',
+      'slot-routing-missing',
+      ROUTER_FILE,
+      0,
+      '找不到「## 二、写：内容 → 槽位」路由表小节',
+    )
+  } else {
+    const afterSlot = routerText.slice(slotStart)
+    const nextHeading = afterSlot.slice(1).search(/^##\s/m)
+    const slotBlock = nextHeading >= 0 ? afterSlot.slice(0, nextHeading + 1) : afterSlot
+    // 只认表格第一列里的 `docs/<槽位>/`，说明文字里提到别的目录不算登记。
+    const declared = new Set()
+    for (const line of slotBlock.split('\n')) {
+      if (!line.startsWith('|')) continue
+      const firstCell = line.split('|')[1] ?? ''
+      for (const m of firstCell.matchAll(/`docs\/([A-Za-z0-9_-]+)\//g)) declared.add(m[1])
+    }
+    if (declared.size === 0) {
+      add(
+        'error',
+        'slot-routing-empty',
+        ROUTER_FILE,
+        0,
+        '槽位路由表没有数据行：第一列未声明任何 docs/<槽位>/',
+      )
+    } else {
+      const actualSlots = readdirSync(ROOT, { withFileTypes: true })
+        .filter((entry) => entry.isDirectory())
+        .map((entry) => entry.name)
+        .sort()
+      for (const dir of actualSlots) {
+        if (!declared.has(dir))
+          add(
+            'error',
+            'slot-unregistered',
+            `${dir}/`,
+            0,
+            `docs/${dir}/ 没登记进 docs/AGENTS.md §二 槽位路由表`,
+          )
+      }
+      for (const dir of declared) {
+        if (!actualSlots.includes(dir))
+          add(
+            'error',
+            'slot-missing',
+            `${dir}/`,
+            0,
+            `docs/AGENTS.md 登记了 docs/${dir}/，但该目录不存在`,
+          )
+      }
+    }
+  }
+}
+
+// ---------- 分册治理：按特性命名、母索引登记、§N 节级指针 ----------
+const relOf = (abs) => relative(ROOT, abs).replaceAll('\\', '/')
+const baseOf = (abs) => abs.split(/[\\/]/).pop()
+const isArchivedFile = (abs) => {
+  const rel = relOf(abs)
+  if (ARCHIVE_DIR.test(rel)) return true
+  const raw = readFileSync(abs, 'utf8')
+  return /^status:\s*archived\s*$/m.test(raw.slice(0, raw.indexOf('\n---') + 5))
+}
+const fmBodyLines = (raw) => {
+  const ls = raw.replace(/\r\n/g, '\n').split('\n')
+  let start = 0
+  if (ls[0]?.trim() === '---') {
+    const end = ls.indexOf('---', 1)
+    if (end > 0) start = end + 1
+  }
+  return ls.length - start
+}
+
+// 1. 禁新增按大小编号的分册：在用文档里出现 `-part-NN.md` 即报错；归档件不追溯。
+for (const abs of files) {
+  const rel = relOf(abs)
+  if (!/-part-\d+\.md$/.test(rel)) continue
+  if (!isArchivedFile(abs))
+    add('error', 'part-numbered', rel, 1, '按编号硬切的分册已禁用：按特性命名、写进母索引的分册表')
+}
+
+// 2. 配置中的分册族：母索引存在、正文 ≤60 行、每个 `<族>-<特性>.md` 都被母索引链接。
+const families = RULES.splitFamilies ?? []
+const byBasename = (dir) => {
+  const map = new Map()
+  for (const abs of files) if (dirname(abs) === dir) map.set(baseOf(abs), abs)
+  return map
+}
+const headingNumsCache = new Map()
+const headingNums = (abs) => {
+  if (headingNumsCache.has(abs)) return headingNumsCache.get(abs)
+  const set = new Set()
+  const raw = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')
+  let inFence = false
+  for (const line of raw.split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const m = /^#{1,6}\s+(\d+(?:\.\d+)*)(?:[.、．]|\s|$)/.exec(line.trim())
+    if (m) set.add(m[1])
+  }
+  headingNumsCache.set(abs, set)
+  return set
+}
+for (const family of families) {
+  const specDir = join(ROOT, 'specs')
+  const testDir = join(ROOT, 'testing')
+  const motherAbs = [specDir, testDir, ROOT]
+    .map((dir) => join(dir, `${family}.md`))
+    .find((p) => existsSync(p))
+  if (!motherAbs) {
+    add(
+      'error',
+      'split-mother-missing',
+      `${family}.md`,
+      0,
+      `分册族 ${family} 没有母索引 ${family}.md`,
+    )
+    continue
+  }
+  const dir = dirname(motherAbs)
+  const motherRel = relOf(motherAbs)
+  const motherText = readFileSync(motherAbs, 'utf8').replace(/\r\n/g, '\n')
+  const bodyLines = fmBodyLines(motherText)
+  if (bodyLines > BUDGET.maxParentLines)
+    add(
+      'warn',
+      'mother-index-long',
+      motherRel,
+      1,
+      `母索引正文 ${bodyLines} 行 > ${BUDGET.maxParentLines}，母文件只放分册表与入口说明`,
+    )
+  const linked = new Set()
+  for (const m of motherText.matchAll(/\]\(([^)\s]+)\)/g)) {
+    const target = m[1].split('#')[0]
+    if (/^[a-z]+:/i.test(target)) continue
+    linked.add(relative(dir, resolve(dir, target)).replaceAll('\\', '/'))
+  }
+  const siblings = byBasename(dir)
+  for (const [name, abs] of siblings) {
+    if (name === `${family}.md` || !name.startsWith(`${family}-`) || !name.endsWith('.md')) continue
+    if (isArchivedFile(abs)) continue
+    if (!linked.has(name))
+      add(
+        'error',
+        'split-unlisted',
+        motherRel,
+        0,
+        `分册 ${name} 未登记在母索引的分册表（母索引要链接每个在用分册）`,
+      )
+  }
+}
+
+// 3. 节级指针：`文件名.md §N` 要文件存在且有编号 N 的节；源码注释同查。归档件与机器台账是历史，不追。
+const activeDocs = files.filter((abs) => {
+  const rel = relOf(abs)
+  return !ARCHIVE_DIR.test(rel) && rel !== 'testing/CONSTRAINTS-HISTORY.md'
+})
+const docsMap = new Map(activeDocs.map((abs) => [baseOf(abs), abs]))
+const familyFiles = (mod) =>
+  activeDocs.filter((abs) => {
+    const name = baseOf(abs)
+    return name === `${mod}.md` || name.startsWith(`${mod}-`)
+  })
+const checkSectionPointer = (fileLabel, label, modOrFile, num, lineNo) => {
+  let targets
+  if (modOrFile.endsWith('.md')) {
+    const b = modOrFile.split('/').pop()
+    const abs = docsMap.get(b)
+    if (!abs) {
+      add(
+        'error',
+        'section-ref-file-missing',
+        fileLabel,
+        lineNo,
+        `节级指针 ${label} 指向的文件不存在`,
+      )
+      return
+    }
+    targets = [abs]
+  } else {
+    targets = familyFiles(modOrFile)
+    if (targets.length === 0) {
+      add(
+        'error',
+        'section-ref-file-missing',
+        fileLabel,
+        lineNo,
+        `节级指针 ${label} 的模块 ${modOrFile} 没有任何在用文件`,
+      )
+      return
+    }
+  }
+  if (!targets.some((abs) => headingNums(abs).has(num)))
+    add(
+      'error',
+      'section-ref-missing',
+      fileLabel,
+      lineNo,
+      `节级指针 ${label}：目标文件没有编号为 ${num} 的节`,
+    )
+}
+const POINTER_FILE = /([A-Za-z0-9_\u4e00-\u9fff.-]+\.md)\s*§\s*(\d+(?:\.\d+)*)/g
+const POINTER_MODULE = /(SPEC-[a-z][A-Za-z0-9-]*)\s*§\s*(\d+(?:\.\d+)*)/g
+const scanPointers = (text, fileLabel) => {
+  const lines = text.split('\n')
+  lines.forEach((line, i) => {
+    for (const m of line.matchAll(POINTER_FILE))
+      checkSectionPointer(fileLabel, m[0], m[1], m[2], i + 1)
+    for (const m of line.matchAll(POINTER_MODULE))
+      checkSectionPointer(fileLabel, m[0], m[1], m[2], i + 1)
+  })
+}
+for (const abs of activeDocs)
+  scanPointers(readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'), relOf(abs))
+
+const SOURCE_DIRS = ['packages', 'apps', 'scripts', 'tests', 'resources']
+const SOURCE_EXT = /\.(ts|tsx|mts|mjs|js|jsx|css)$/
+const collectSources = (dir, acc = []) => {
+  if (!existsSync(dir)) return acc
+  for (const e of readdirSync(dir, { withFileTypes: true })) {
+    if (['node_modules', 'dist', 'out', 'coverage', '.stryker-tmp'].includes(e.name)) continue
+    const p = join(dir, e.name)
+    if (e.isDirectory()) collectSources(p, acc)
+    else if (SOURCE_EXT.test(e.name)) acc.push(p)
+  }
+  return acc
+}
+const sourceFiles = SOURCE_DIRS.flatMap((dir) => collectSources(dir))
+for (const abs of sourceFiles)
+  scanPointers(readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'), relOf(abs))
 
 const errors = findings.filter((f) => f.level === 'error')
 const warns = findings.filter((f) => f.level === 'warn')

@@ -109,7 +109,7 @@ export const COMMAND_LIMITS = {
   askOptions: 20,
   /** 卡片补充说明上限（与卡片正文 `text` 同量级） */
   cardNote: 2000,
-  /** 事件摘要上限（SPEC-kernel：≤200 字） */
+  /** 事件摘要上限（SPEC-kernel-安全与重建.md：≤200 字） */
   summary: 200,
   /** 时间戳字符串长度上限（ISO 8601 远小于此） */
   iso: 64,
@@ -1275,7 +1275,7 @@ const checkFindingAddress = (value: unknown, at: string): Check => {
   return null
 }
 
-/** 执行器回执：`leaseId` / `turn` 必填（D15），其余按 SPEC-plugins 逐项校验。 */
+/** 执行器回执：`leaseId` / `turn` 必填（D15），其余按 SPEC-plugins-接口-source与executor.md 逐项校验。 */
 const checkReceipt = (value: unknown): Check => {
   const receipt = asRecord(value)
   if (!receipt) return 'receipt 必须是对象'

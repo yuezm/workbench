@@ -189,8 +189,8 @@ dsh 子进程自带 `read` / `glob` / `grep`，直接读绝对路径即可；沙
 | `src/host/scheduler.ts:505` | 改调 `withRunArtifacts` |
 | `src/host/store/views.ts` | `loadView` 增 `artifactsRoot` 入参并写进 `View`；测试工厂默认 `null` |
 | `src/main/index.ts:552` 一带 | 把 `artifactsRoot` 同时传给 `loadView`（现在只传给 scheduler） |
-| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-part-03.md#会话与续接) | 会话续接口径改为「同任务续接，跨任务新会话」 |
-| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-part-03.md#会话与续接) | 删「工作流任务每次 run 全新会话」，改为任务级续接口径 |
+| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-运行时.md#会话与续接) | 会话续接口径改为「同任务续接，跨任务新会话」 |
+| [SPEC-ai-workflow-part-03.md](../../../specs/SPEC-ai-workflow-运行时.md#会话与续接) | 删「工作流任务每次 run 全新会话」，改为任务级续接口径 |
 | `docs/specs/SPEC-host.md:51` | 上下文段清单加入「任务索引」，注明独立预算 |
 | `docs/specs/SPEC-review-handoff.md:119` | artifacts 布局补 `output.md` |
 

@@ -25,7 +25,7 @@ import type { DetectedRuntime } from '@workbench/protocol/entities'
 import type { ExecutorPlugin, SdkHost } from '@workbench/capabilities/types'
 
 /**
- * 执行器插件注册表契约（SPEC-plugins「Manifest / 测试 / 内置插件清单」）。
+ * 执行器插件注册表契约（SPEC-plugins-模型与注册.md「Manifest」/ SPEC-plugins-内置与扩展.md「Plugins 测试」「内置插件清单」）。
  *
  * 新增协议 = `src/plugins/executors/<id>/` + registry 一行；本文件守住两件事：
  * ① 清单本身合法（id/kind/version/capabilities/run）；

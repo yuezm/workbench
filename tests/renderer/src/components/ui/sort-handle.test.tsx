@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { SortHandle } from '@workbench/client-ui-kit/sort-handle'
 
 /**
- * 拖拽抓手：拖拽本身不可键盘操作，抓手上的 ↑ / ↓ 是排序的键盘路径（SPEC-ui §10 可操作性）。
+ * 拖拽抓手：拖拽本身不可键盘操作，抓手上的 ↑ / ↓ 是排序的键盘路径（SPEC-ui-视觉与交互规范.md §10 可操作性）。
  * 这里守两件事：按键命中时才 preventDefault；没传到头的方向（首行上移 / 末行下移）不响应。
  */
 describe('SortHandle', () => {

@@ -5,7 +5,7 @@
  * 宿主在这里补齐两条**通用**行为，避免每个插件各写一遍：
  *
  * - 续接被拒：`resume_rejected` → 清掉续接会话、用完整历史提示词（`fallbackPrompt`）重试一次；
- *   仍被拒按 `failed` 收口（SPEC-plugins「executor」）。
+ *   仍被拒按 `failed` 收口（SPEC-plugins-接口-source与executor.md「executor」）。
  * - 聊天失败文案：失败轮次没给 `error` 时补「执行失败」（旧 ChatService 口径）。
  *
  * 终态归一（`timeout → failed + errorCode='timeout'`）属于协议适配，由插件内部完成；

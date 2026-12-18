@@ -5,7 +5,7 @@
  * 内核不读时钟、不取随机数：`now` 与 `Limits` 由宿主注入，`leaseUntil` / `deadlineAt`
  * 只做「now + 时长」的纯算术（`new Date(iso)` 仅用于解析宿主传入的时刻，不读当前时间）。
  *
- * 排序口径见 SPEC-kernel「调度」：按 `notBefore` 升序、同序按 seq。`RunRow.queueSeq`
+ * 排序口径见 SPEC-kernel-流程与调度.md「调度」：按 `notBefore` 升序、同序按 seq。`RunRow.queueSeq`
  * 是入队事实的 seq（由 `project` 在 `run.queued` 时回填），M1 存量导入的行没有
  * 各自的入队 seq，回退到 `createdAt` + `id` 保持稳定顺序。
  */
@@ -196,7 +196,7 @@ const isTerminalStatus = (status: RunRow['status']): boolean =>
   status === 'succeeded' || status === 'failed' || status === 'cancelled'
 
 /**
- * 回执校验（SPEC-kernel「调度」）：先看终态，再比租约，最后比轮次。
+ * 回执校验（SPEC-kernel-流程与调度.md「调度」）：先看终态，再比租约，最后比轮次。
  * - `terminal`：run 已落终态，迟到 / 重复回执只审计；
  * - `lease_mismatch`：旧 attempt 或别的租约；
  * - `turn_mismatch`：上一轮的回执。
@@ -321,7 +321,7 @@ export function deadlineReached(run: RunRow, now: Iso): boolean {
   return run.status === 'running' && run.deadlineAt !== null && run.deadlineAt <= now
 }
 
-/** 退避时长：`backoffBaseMs × 2^(attempts-1)`，封顶 `backoffCapMs`（SPEC-kernel「调度」）。 */
+/** 退避时长：`backoffBaseMs × 2^(attempts-1)`，封顶 `backoffCapMs`（SPEC-kernel-流程与调度.md「调度」）。 */
 export function backoffMs(attempts: number, limits: Limits): number {
   return Math.min(limits.backoffBaseMs * 2 ** (attempts - 1), limits.backoffCapMs)
 }

@@ -10,7 +10,7 @@ status: archived
 
 > 状态：**S1a / S1b / S2 / 来源工单段 / `retry` / S4 旧列清理全部落地（M29 – M34，2026-11-12）**。
 > 关联：[SPEC-ai-workflow](../../../specs/SPEC-ai-workflow.md)（阶段状态机、闸门）、
-> [SPEC-review-handoff](../../../specs/SPEC-review-handoff.md)、[ARCHITECTURE](../../../ARCHITECTURE.md)。
+> [SPEC-review-handoff](../../../specs/SPEC-review-handoff.md)、[ARCHITECTURE](../../../specs/ARCHITECTURE.md)。
 
 ## 不做
 

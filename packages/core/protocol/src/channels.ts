@@ -311,7 +311,7 @@ export interface ChannelContext {
 }
 
 /**
- * 通道插件（SPEC-plugins「channel」）：一个通道 = 一个目录 + registry 一行。
+ * 通道插件（SPEC-plugins-接口-channel与app.md「channel」）：一个通道 = 一个目录 + registry 一行。
  * `start` 返回 dispose；dispose 必须可重复调用（宿主退出时 best-effort 等待）。
  */
 export interface ChannelPlugin {

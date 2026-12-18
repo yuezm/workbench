@@ -56,7 +56,7 @@ const SOURCE_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 /** `type` 形状：kebab-case（允许点分段，如 `issues.opened`）。 */
 const TYPE_PATTERN = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/
 
-/** 事件缺省来源（与 SPEC-plugins 的 `source` 清单一致）。 */
+/** 事件缺省来源（与 SPEC-plugins-内置与扩展.md 的 `source` 清单一致）。 */
 export const DEFAULT_EVENT_SOURCE = 'webhook'
 
 /** 未配置时的 dispose：来源本来就没监听，调用无副作用且可重复。 */

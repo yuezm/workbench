@@ -12,7 +12,7 @@ node scripts/doc-lint.mjs docs          # 人读摘要
 node scripts/doc-lint.mjs docs --json    # 全量明细
 ```
 
-每条 finding 带 `rule`，按 rule 决定手法，不要凭感觉改。规则与阈值的真相源是 `docs/README.md` 的「文档规则」表；阈值有分歧时改那张表，不改脚本。
+每条 finding 带 `rule`，按 rule 决定手法，不要凭感觉改。规则与阈值的真相源是 `docs/AGENTS.md` §三「文档规则」表；阈值有分歧时改那张表，不改脚本。
 
 ## 三档处理
 
@@ -27,7 +27,7 @@ node scripts/doc-lint.mjs docs --json    # 全量明细
 | `h1-multi` / `h1-missing` | 多余 H1 降级为 H2；代码块内的 `#` 不算标题（脚本已跳过） |
 | `heading-jump` | 补中间层级 |
 | `archive-misplaced` / `archive-mismatch` | plan 完结 → `status: archived` + 移入 `planning/archive/<年>-Q<季>/`；移动后重算全部相对链接 |
-| `index-missing` / `index-too-long` | 建或瘦身 `docs/README.md`，只放链接与规则表 |
+| `index-missing` / `index-too-long` | 建或瘦身 `docs/AGENTS.md`，只放读/写路由与规则表 |
 | `fm-date-format` | 统一 `YYYY-MM-DD` |
 | `meta-talk` / `vague-word` | 删词；模糊词改成数字或明确条件（"尽量快" → "p95 < 200ms"） |
 

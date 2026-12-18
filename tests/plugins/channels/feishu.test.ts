@@ -45,7 +45,7 @@ import { cardOf, channelHarness, type AnswerCall, type ChannelHarness } from './
  * 飞书通道（M42）：卡片渲染、CLI 适配、点击解析与 `start` 编排。
  *
  * 全部走假进程（`FakeChild`）：不发真消息、不连真长连接，只断言「命令怎么拼、卡片 JSON 长什么样、
- * 失败怎么记」。真实链路（`lark-cli` 登录态 + 飞书卡片回调）由人工验收覆盖，见 SPEC-plugins。
+ * 失败怎么记」。真实链路（`lark-cli` 登录态 + 飞书卡片回调）由人工验收覆盖，见 SPEC-plugins-接口-channel与app.md。
  */
 
 const inst = (overrides: Partial<Card> = {}): Card => cardOf(overrides)

@@ -21,7 +21,7 @@ export class StoreError extends Error {
  * 事务内发现 `facts.seq` 与装载视图时的 `view.seq` 不一致：另一个写者已提交。
  *
  * 只在 store 内部流转：`dispatch` 捕获后重读视图重试一次，仍冲突才转成
- * `StoreError('conflict')` 交给 IPC（SPEC-kernel「错误」）。
+ * `StoreError('conflict')` 交给 IPC（SPEC-kernel-安全与重建.md「错误」）。
  */
 export class SeqConflictError extends Error {
   constructor() {

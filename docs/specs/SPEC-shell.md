@@ -5,7 +5,7 @@ status: active
 
 # Spec: shell（工作台外壳）
 
-> Module id：`shell`。索引见 [CAPABILITY-MAP.md](../CAPABILITY-MAP.md)。确认日期：2026-10-28。
+> Module id：`shell`。索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)。确认日期：2026-10-28。
 
 ## Shell Objective
 

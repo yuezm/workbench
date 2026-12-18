@@ -7,7 +7,7 @@ status: archived
 
 > 2026-11-16。本文定义仓库从「单包 `src/<层>`」迁到「`apps/*` + `packages/<域>/<包>`」的目标形态、边界与批次。
 > 结构参照 `D:\Codes\github\agents\packages\deepseek-harness`，但**只借结构，不借它的运行时机制**（cordis、逐包 tsdown、plugin market 等，见 §8）。
-> 现状分层与依赖方向仍以 [ARCHITECTURE](../../../ARCHITECTURE.md)、[CAPABILITY-MAP](../../../CAPABILITY-MAP.md) 为准；本文只改「这些层怎么落成包」。
+> 现状分层与依赖方向仍以 [ARCHITECTURE](../../../specs/ARCHITECTURE.md)、[CAPABILITY-MAP](../../../specs/CAPABILITY-MAP.md) 为准；本文只改「这些层怎么落成包」。
 
 ## 0. 一句话
 

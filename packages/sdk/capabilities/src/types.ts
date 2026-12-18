@@ -248,13 +248,13 @@ export interface SourceContext {
   signal: AbortSignal
 }
 
-/** 来源插件（SPEC-plugins「source」）：一个有副作用的插件只暴露 `start`。 */
+/** 来源插件（SPEC-plugins-接口-source与executor.md「source」）：一个有副作用的插件只暴露 `start`。 */
 export interface SourcePlugin {
   start(ctx: SourceContext): Promise<() => void>
 }
 
 /**
- * 执行器插件（SPEC-plugins「接口/executor」）。
+ * 执行器插件（SPEC-plugins-接口-source与executor.md「executor」）。
  *
  * - `run` 必选：宿主领取后调用一轮，返回回执；插件不领活、不写库、不决定派给谁。
  * - `probe` / `models`：运行时配置与表单用，不参与调度。

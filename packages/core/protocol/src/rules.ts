@@ -88,7 +88,7 @@ export interface RuleTarget {
 }
 
 /**
- * 自动化规则（SPEC-kernel「规则」）。
+ * 自动化规则（SPEC-kernel-流程与调度.md「规则」）。
  * `when` 二选一：事件条件或 cron；同一事件命中多条规则时全部建任务，不排序。
  */
 export interface AutomationRule {

@@ -18,7 +18,7 @@
 //      brand≥4.5（对 card 与 muted 两个底色；light / dark 两套主题分别校验）
 //   7. 表单校验静默失败守卫：`if (!x.trim()) return` 这类「点了没反应」
 //   8. 文字按钮静止态可辨认：`ghost` 只能在图标按钮或自带边界（border）的按钮上用，
-//      文字型行内操作走 `quiet` / `quiet-destructive`（SPEC-ui §12）
+//      文字型行内操作走 `quiet` / `quiet-destructive`（SPEC-ui-视觉与交互规范.md §12）
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -201,7 +201,7 @@ for (const [theme, body] of [
 const BUILTIN_COLOR =
   /\b(?:text|bg|border|ring|ring-offset|from|to|via|fill|stroke|outline|divide|accent|placeholder|caret|decoration)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b/
 
-/** 静默校验（SPEC-ui §11）：`if (!title.trim()) return` 让点击毫无反馈，禁止 */
+/** 静默校验（SPEC-ui-视觉与交互规范.md §11）：`if (!title.trim()) return` 让点击毫无反馈，禁止 */
 const SILENT_GUARD = /if\s*\(\s*![^)]*\.trim\(\)\s*\)\s*return\b/
 
 /** 任意 px 字号：当前没有豁免（计时器类大号数字随番茄钟一起移除） */
@@ -506,5 +506,5 @@ if (findings.length === 0) {
 }
 console.error(`check-ui-rules: ${findings.length} 处违反 SPEC-ui.md：`)
 for (const f of findings) console.error(`  [${f.rule}] ${f.file}: ${f.detail}`)
-console.error('\n规则见 docs/specs/SPEC-ui.md；改样式，不改规则。')
+console.error('\n规则见 docs/specs/SPEC-ui.md 分册；改样式，不改规则。')
 process.exit(1)

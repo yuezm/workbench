@@ -4,7 +4,7 @@ import { join, relative, resolve, sep } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 /**
- * 插件边界门禁（SPEC-plugins「插件边界与审查要点 / 测试」）。
+ * 插件边界门禁（SPEC-plugins-内置与扩展.md「插件边界与审查要点」）。
  *
  * 拆包后（B4）插件各自是 `packages/plugins/<包>/`，边界变成两条可判定的规则：
  * ① 相对 import 解析后必须仍在自己的包里（跨包只能写包名）；

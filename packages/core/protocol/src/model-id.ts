@@ -2,7 +2,7 @@
  * 模型 id 解析（协议层纯函数，M28）。
  *
  * 放在 protocol 而不是 `plugins/shared`：内核（`kernel/commands/agent.ts`）保存智能体时
- * 要按同一口径归一，而 kernel 只能依赖 `src/protocol`（见 SPEC-kernel 分层与
+ * 要按同一口径归一，而 kernel 只能依赖 `src/protocol`（见 docs/specs/ARCHITECTURE-内核与分层.md 与
  * `tests/kernel/purity.test.ts`）。原 `plugins/shared/model-id.ts` 已删除，没有任何转出层：
  * 调度器与执行器用例都直接 import 这里。
  *

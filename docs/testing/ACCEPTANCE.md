@@ -202,4 +202,4 @@ status: active
 ```
 
 能进自动化的就补进去：几何类问题写进 `ui-geometry.spec.ts` 的场景，交互类写进对应 `tests/e2e/*.spec.ts`，规则类先写失败用例再改实现（见
-[TESTING](./TESTING.md)「何时写哪层测试」）。
+[TESTING-分层与命令](./TESTING-分层与命令.md)「何时写哪层测试」）。

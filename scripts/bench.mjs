@@ -1,5 +1,5 @@
 /**
- * 性能基线（M36-G）：把 ARCHITECTURE 验收表里那些数字变成仪器读数。
+ * 性能基线（M36-G）：把 docs/specs/ARCHITECTURE-边界与验收.md 验收表里那些数字变成仪器读数。
  *
  * 用法：`node scripts/bench.mjs [--facts=100000] [--tasks=5000] [--samples=200] [--json]`
  *

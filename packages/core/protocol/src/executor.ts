@@ -3,7 +3,7 @@
  *
  * 分层：`kernel` 只认事实；`host/scheduler` 只认本文件的 `ExecutorPort`；
  * 具体协议适配（dsh 的 stdio JSONL）在 `main/ai-workflow/runtime/**`，M3 搬进插件。
- * 端口是窄接口：**执行器不领活、不写库、不决定派给谁**（SPEC-plugins「executor」）。
+ * 端口是窄接口：**执行器不领活、不写库、不决定派给谁**（SPEC-plugins-接口-source与executor.md「executor」）。
  *
  * `Turn` 与 `Receipt` 是这个边界的两端：`Turn` 由宿主按模板拼好（提示词、目录、
  * 权限、超时都已确定），`Receipt` 原样带回 `leaseId` 与 `turn`（D15），

@@ -3,7 +3,7 @@
  *
  * 归属：`@workbench/protocol/authority`，只放类型、常量与**纯归一函数**——不读写文件、
  * 不读时钟、不认识具体产品。`Authority` 不单独成表：它作为 `RuleSetRow.authority` 的
- * 可选块随 `rules.replace` 整批替换，版本号就是 `rulesVersion`（见 SPEC-authority §概念）。
+ * 可选块随 `rules.replace` 整批替换，版本号就是 `rulesVersion`（见 SPEC-authority-概念与契约.md §概念）。
  *
  * 兼容口径：规则集里没有 `authority` 块时用 `compatAuthority()`，行为等价 M45
  * 「事件命中即建任务」；历史行、缺字段、非法值一律经 `normalizeAuthority` 收敛，

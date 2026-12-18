@@ -5,12 +5,12 @@
  * 判定分两层——先按来源找策略，再按身份（人 / 机器人 / 系统）× 是否点名 × 名单
  * 选准入表的一格，最后由接受模式决定推断候选能不能接。
  *
- * 三个口径按 SPEC-authority §准入表 与 §模式矩阵：
+ * 三个口径按 SPEC-authority-准入授权与研判.md §准入表 与 §模式矩阵：
  *
  * - **兼容模式**（规则集没有 `authority` 块，`authority === null`）：不做判定，全部
  *   `explicit` / `basis='manual'`，行为等价 M45「事件命中即建任务」。
  * - **未点名**：只有 `receiveAll=true` 的来源才看「未点名」那两格；否则一律拒绝
- *   （`not-listed`），与 SPEC-kernel「事件必须点名」的口径一致。
+ *   （`not-listed`），与 SPEC-kernel-契约与输入.md的口径一致。
  * - **拒绝原因只有五个码**：被准入表设成 `ignore` 的格记 `not-listed`（身份不在允许
  *   范围），`inferred` 格在 `off` 模式下记 `mode-off`，机器人不在名单记
  *   `bot-not-listed`。`no-rule` 与 `assess-failed` 由调用方（规则匹配 / 研判）自己填。

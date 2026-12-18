@@ -7,7 +7,7 @@ status: archived
 
 > 状态：已完成（v1 MVP）。运行时 v2 重做见 [SPEC-ai-workflow](../../../specs/SPEC-ai-workflow.md)；T1–T14 保留为历史记录。
 
-> 依据：[SPEC-ai-workflow.md](../../../specs/SPEC-ai-workflow.md)（已确认）、[CAPABILITY-MAP.md](../../../CAPABILITY-MAP.md)。
+> 依据：[SPEC-ai-workflow.md](../../../specs/SPEC-ai-workflow.md)（已确认）、[CAPABILITY-MAP.md](../../../specs/CAPABILITY-MAP.md)。
 > 任务详情（验收标准/验证/依赖/涉及文件）见 [ai-workflow-todo.md](./ai-workflow-todo.md)，本文件为顺序索引与决策记录。
 > v1 的 [plan.md](./plan.md) / [todo.md](./todo.md) 保持不动。
 >

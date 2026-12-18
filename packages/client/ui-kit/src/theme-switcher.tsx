@@ -11,7 +11,7 @@ import { Button } from '@workbench/client-ui-primitives/button'
  * - 浮层向下弹出（挂在顶部栏右侧，向下不遮内容），三个图标按钮即选即用。
  * - 鼠标移出后延迟关闭（`CLOSE_DELAY_MS`），给「从触发器移到浮层」的途中留余量。
  * - 键盘可达：触发器是按钮（Enter / Space 开关），浮层内按钮可 Tab 到，Esc 关闭。
- * - 视觉走语义 token（`bg-card` / `border-input/60`），不用玻璃拟态（SPEC-ui §6）。
+ * - 视觉走语义 token（`bg-card` / `border-input/60`），不用玻璃拟态（SPEC-ui-视觉与交互规范.md §6）。
  */
 
 /** 三个偏好项：值、文案、图标 */

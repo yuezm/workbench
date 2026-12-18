@@ -6,9 +6,9 @@ status: draft
 # 计划：零人工分诊（档位）
 
 > 2026-12-10。回答一个问题：需求五花八门、不可能入口先筛选，怎么让流程自己决定轻重。
-> 关联：[SPEC-ai-workflow](../specs/SPEC-ai-workflow-part-02.md)（柔性工作流 M19–M34）、
+> 关联：[SPEC-ai-workflow](../specs/SPEC-ai-workflow-柔性工作流.md)（柔性工作流 M19–M34）、
 > [plan-acceptance-ownership](./archive/2026-Q4/plan-acceptance-ownership.md)（M34 验收归属）、
-> [ARCHITECTURE](../ARCHITECTURE.md)。
+> [ARCHITECTURE](../specs/ARCHITECTURE.md)。
 
 ## 判断
 

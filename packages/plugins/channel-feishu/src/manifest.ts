@@ -3,7 +3,7 @@
  *
  * 只声明 `spawn`：发送都经本机 `lark-cli`（凭据与 WebSocket 长连接都在 CLI 侧），
  * 因此**不需要公网地址、也不把 app secret 存进工作台**；`net` 用不上。
- * 卡片正文与选项只作 argv / stdin 参数，不拼命令行字符串（SPEC-plugins「channel」）。
+ * 卡片正文与选项只作 argv / stdin 参数，不拼命令行字符串（SPEC-plugins-接口-channel与app.md「channel」）。
  *
  * 产品口径（只做 AI 自动化，不做聊天）：**只把需要人拍板的事推到飞书**——`ask` 卡进群 / 私聊，
  * 点按钮即答复，其余一律不打扰；通道不订阅入站消息、不回帖进展。

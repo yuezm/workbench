@@ -5,7 +5,7 @@
  * 「将来远端 worker 用同一形状」的协议面，宿主侧实现由 `RemoteTransport` 端口注入
  * （测试用进程内假传输；生产环境未配置传输时执行器直接回 `runtime_missing`）。
  *
- * 形状与 SPEC-kernel「调度」一致：领取按 run 粒度、租约 + 心跳、回执原样带回
+ * 形状与 SPEC-kernel-流程与调度.md「调度」一致：领取按 run 粒度、租约 + 心跳、回执原样带回
  * `leaseId` / `turn`——远端与本地走同一条回执校验链路，不引入第二套终态语义。
  */
 import type { RunEvent } from './entities'

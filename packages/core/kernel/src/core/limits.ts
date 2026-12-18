@@ -12,7 +12,7 @@ import type { Limits } from './types'
 
 /**
  * M1 的两项（阶段上限与 `protocol/validate` 一致、数组上限取迁移/帧批次量级）
- * + M2 的调度口径（SPEC-kernel「类型契约」原值；测试可注入缩短，语义不变）。
+ * + M2 的调度口径（SPEC-kernel-契约与输入.md「类型契约」原值；测试可注入缩短，语义不变）。
  */
 export const DEFAULT_LIMITS: Limits = {
   maxStagesPerWorkflow: 50,

@@ -27,7 +27,7 @@ export type EntityTable = (typeof ENTITY_TABLES)[number]
 /**
  * 执行器键（M3）：运行时配置指向 `src/plugins/registry.ts` 里的执行器插件。
  * 只校验形状（slug），**不校验取值**——取值合法性由宿主入口按注册表判断，
- * 内核因此不认识任何产品名（SPEC-kernel「派活单位」）。
+ * 内核因此不认识任何产品名（SPEC-kernel-契约与输入.md「派活单位：智能体」）。
  */
 export const EXECUTOR_KEY_PATTERN = /^[a-z][a-z0-9-]{0,63}$/
 
@@ -860,7 +860,7 @@ export type RunTerminalStatus = (typeof RUN_TERMINAL_STATUSES)[number]
 /**
  * 运行失败归类：UI 按此给出可操作提示。
  * `executor_lost` 是 M2 新增的第 10 个取值（租约过期达 `maxAttempts` 后宿主兜底），
- * 只增不改，语义见 SPEC-kernel「调度」。
+ * 只增不改，语义见 SPEC-kernel-流程与调度.md「调度」。
  */
 export const RUN_ERROR_CODES = [
   'spawn_failed',
@@ -1179,7 +1179,7 @@ export interface CardChannelRef {
  * 「一行事实 → 一行投影」，重建无需回查。
  *
  * 卡片正文是智能体产出的文字：只能作为平台/通知 API 的参数，不得拼进命令行、
- * 脚本或 HTML（SPEC-plugins「channel」）。投递按 `(通道, id, version)` 去重：同一通道同一
+ * 脚本或 HTML（SPEC-plugins-接口-channel与app.md「channel」）。投递按 `(通道, id, version)` 去重：同一通道同一
  * 版本只投一次，更新（`version+1`）重新进 `pending`。
  */
 export interface Card {

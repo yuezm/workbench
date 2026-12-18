@@ -43,7 +43,7 @@ if (typeof breakThreshold !== 'number' || breakThreshold < MIN_BREAK_THRESHOLD) 
 if (!config.ignoreStatic) {
   problems.push(
     'ignoreStatic 必须为 true：静态变异体（模块级常量）每个都要重跑全量用例，' +
-      '实测占变异耗时的 68%；常量改用显式断言钉住（见 docs/testing/TESTING.md）',
+      '实测占变异耗时的 68%；常量改用显式断言钉住（见 docs/testing/TESTING-假绿防护.md）',
   )
 }
 

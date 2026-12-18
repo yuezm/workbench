@@ -19,7 +19,7 @@
  * 机器人：消息不混、事件长连接不抢（同一个飞书应用全局只允许一处 event bus）。连接配置为空时
  * 退化成原来的单连接行为（旧字段照旧生效）。
  *
- * 边界（SPEC-plugins「channel」）：
+ * 边界（SPEC-plugins-接口-channel与app.md「channel」）：
  * - 只读卡片、只回报 `delivered` / `answer`；不改卡片内容；
  * - 卡片正文 / 选项只作卡片 JSON 字段或 CLI 参数，整串作为参数 / stdin，不拼命令行；
  * - 任何一步失败只记日志（`sdk.log`，不记正文），不伪造送达、不影响其它通道与内核；

@@ -1,5 +1,5 @@
 /**
- * 回执块解析（M4，唯一口径见 SPEC-plugins「回执与执行约定」；M24 抽出字段校验）：
+ * 回执块解析（M4，唯一口径见 SPEC-plugins-接口-source与executor.md「回执与执行约定」；M24 抽出字段校验）：
  *
  * 执行器的最终输出里可以带一个 ```json 围栏块，对象只要含
  * `ask / notices / resolves / later / events / spawn / notes / verdict / checks /

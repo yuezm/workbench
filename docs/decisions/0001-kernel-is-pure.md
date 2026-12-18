@@ -5,7 +5,7 @@ status: active
 
 # ADR-0001：内核不读时钟、随机数、文件与网络
 
-> 决策日期 2026-11-04。总纲见 [ARCHITECTURE](../ARCHITECTURE.md)，行为规格见 [SPEC-kernel](../specs/SPEC-kernel.md)。
+> 决策日期 2026-11-04。总纲见 [ARCHITECTURE](../specs/ARCHITECTURE.md)，行为规格见 [SPEC-kernel](../specs/SPEC-kernel.md)。
 
 ## 背景
 

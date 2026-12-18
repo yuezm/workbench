@@ -15,7 +15,7 @@ export default async function run({ page, shot, sql, artifacts }) {
   const dialog = () => page.getByRole('dialog')
   const stageChips = () => dialog().getByLabel(/^阶段\d+$/)
   const openEditor = async () => {
-    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.getByRole('navigation', { name: '设置栏目' }).waitFor({ timeout: 10000 })
     await page.getByRole('button', { name: '工作流', exact: true }).click()

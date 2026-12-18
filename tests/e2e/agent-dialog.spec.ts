@@ -52,7 +52,7 @@ test('智能体编辑：超长提示词下弹窗不超视口，字段区自己�
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '智能体', exact: true }).click()
   await page.getByRole('button', { name: '编辑智能体 test-engineer' }).click()

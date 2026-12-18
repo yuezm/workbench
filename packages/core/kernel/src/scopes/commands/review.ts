@@ -22,7 +22,7 @@ export function exportReview(
   if (task === undefined) return reject('not_found', '任务不存在: ' + input.taskId)
   const project = task.projectId === null ? undefined : view.projects.get(task.projectId)
   if (project === undefined) {
-    return reject('conflict', '任务未归属项目，无法落到 docs/reviews（先给任务选一个项目）')
+    return reject('conflict', '任务未归属工作区，无法落到 docs/reviews（先给任务选一个工作区）')
   }
   const report = findReportForExport(view, input.taskId, input.reportId)
   if (report === undefined) {

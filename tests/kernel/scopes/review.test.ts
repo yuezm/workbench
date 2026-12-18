@@ -833,7 +833,7 @@ describe('kernel/review 提升为文档（M14 S5）', () => {
     expect(decision.reject).toBeUndefined()
   })
 
-  it('任务不存在 → not_found；未归属项目 → conflict；没有报告 → conflict', () => {
+  it('任务不存在 → not_found；未归属工作区 → conflict；没有报告 → conflict', () => {
     expect(
       exportReview(exportView(), { type: 'review.export', commandId: 'c1', taskId: 't-x' }).reject
         ?.code,
@@ -844,7 +844,7 @@ describe('kernel/review 提升为文档（M14 S5）', () => {
         commandId: 'c1',
         taskId: 'task-1',
       }).reject?.message,
-    ).toContain('未归属项目')
+    ).toContain('未归属工作区')
     expect(
       exportReview(exportView({ reviewReports: new Map() }), {
         type: 'review.export',

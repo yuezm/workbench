@@ -8,7 +8,7 @@
  * 只做一件事：用界面新建一张卡，再从库里复查它落在哪条工作流的哪一列。
  */
 export default async function exampleDrive({ page, shot, sql }) {
-  await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
   await page.getByRole('heading', { name: /工作流「/ }).waitFor()
 
   await page.getByRole('button', { name: '新建任务', exact: true }).click()

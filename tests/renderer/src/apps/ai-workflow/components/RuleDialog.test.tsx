@@ -372,15 +372,15 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
       />,
     )
 
-    // 新规则默认落在第一个项目：避免一建规则就批量产出没有工作目录的默认目录任务
-    expect(screen.getByRole('combobox', { name: '规则目标项目' })).toHaveTextContent('工作台')
+    // 新规则默认落在第一个工作区：避免一建规则就批量产出没有工作目录的默认目录任务
+    expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('工作台')
     await user.type(screen.getByLabelText('规则名称'), 'Issue 规则')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onSubmit.mock.calls[0][0].to).toMatchObject({ workflowId: 'w1', projectId: 'p1' })
 
     // 仍可改选其它项目
-    await choose(user, '规则目标项目', '笔记')
+    await choose(user, '规则目标工作区', '笔记')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onSubmit.mock.calls[1][0].to).toMatchObject({ projectId: 'p2' })
   })
@@ -400,7 +400,7 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
     )
 
     // 老规则没有 to.projectId：显示默认目录，保存后仍不带该字段
-    expect(screen.getByRole('combobox', { name: '规则目标项目' })).toHaveTextContent('默认目录')
+    expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('默认目录')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onSubmit.mock.calls[0][0].to.projectId).toBeUndefined()
   })
@@ -419,7 +419,7 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
       />,
     )
 
-    expect(screen.getByRole('combobox', { name: '规则目标项目' })).toHaveTextContent('默认目录')
+    expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('默认目录')
     await user.type(screen.getByLabelText('规则名称'), 'Issue 规则')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -516,12 +516,12 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
     )
 
     // 新建默认落在第一个项目
-    expect(screen.getByRole('combobox', { name: '规则目标项目' })).toHaveTextContent('工作台')
-    await choose(user, '规则目标项目', '默认目录')
+    expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('工作台')
+    await choose(user, '规则目标工作区', '默认目录')
     // 空值项在 Radix 里显示 placeholder：文案与迁移前一致
-    expect(screen.getByRole('combobox', { name: '规则目标项目' })).toHaveTextContent('默认目录')
+    expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('默认目录')
     // 该项确实被选中（而不是没选上）
-    await user.click(screen.getByRole('combobox', { name: '规则目标项目' }))
+    await user.click(screen.getByRole('combobox', { name: '规则目标工作区' }))
     expect(await screen.findByRole('option', { name: '默认目录' })).toHaveAttribute(
       'data-state',
       'checked',

@@ -59,7 +59,6 @@ export function WorkflowSwitcher({
             <SelectValue placeholder="未选择" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="">未选择</SelectItem>
             {workflows.map((w) => (
               <SelectItem key={w.id} value={w.id}>
                 {w.name}

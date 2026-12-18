@@ -11,7 +11,7 @@ status: active
 ## 意图来源
 
 - 「常驻服务 + Web 界面」的工作台：自用、单用户、本地运行、无登录。
-- 内置 app 是 `ai-workflow`（AI 工作流），定位是 AI 自动化运行：运行时 / 智能体 / 多阶段工作流 / 看板。
+- 内置 app 是 `ai-workflow`（顶部标签「看板」），定位是 AI 自动化运行：运行时 / 智能体 / 多阶段工作流 / 看板。
 - **不再提供的界面能力**：聊天（2026-11-17 起产品只跑自动化，工作台没有会话清单与消息输入；内核仍留 `chat.*` 命令、`conversations` / `messages` 投影与
   `purpose='chat'` 运行，供历史数据与重建用，只是没有界面入口、不再产生新对话）、番茄钟（`app-pomodoro` 整个包已删，注册表只剩 `ai-workflow`）。
 - v1 数据不落盘；明确不做：历史统计、任务关联、全局快捷键、开机自启、云同步、多语言。（服务形态下没有窗口与托盘：关掉页面服务照常在跑，常驻交给进程管理器。）
@@ -85,7 +85,7 @@ status: active
 
 ### `app-ai-workflow`
 
-- **职责**：AI 工作流 app 插件：运行时/智能体/多阶段工作流/看板/设置，全部经 `dispatch` + `query` 访问内核
+- **职责**：看板 app 插件（`ai-workflow`）：运行时/智能体/多阶段工作流/看板/设置，全部经 `dispatch` + `query` 访问内核
 - **依赖**：`shell`、`plugins`
 - **Spec**：[SPEC-ai-workflow.md](./specs/SPEC-ai-workflow.md)（行为基线）
 

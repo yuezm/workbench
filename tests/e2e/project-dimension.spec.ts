@@ -45,19 +45,19 @@ test('项目维度：切项目 → 看板任务换回本项目的', async () => 
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
-  await expect(page.getByRole('heading', { name: 'AI 工作流' })).toBeVisible()
+  await page.getByRole('button', { name: '看板' }).click()
+  await expect(page.getByRole('button', { name: '看板' })).toHaveAttribute('aria-current', 'page')
 
   // 项目切换器常驻侧栏顶部
-  await expect(page.getByRole('region', { name: '项目列表' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '工作区列表' })).toBeVisible()
 
   // 切到项目乙：看板是乙的任务
-  await page.getByRole('button', { name: `项目：${seeded.projectB.name}` }).click()
+  await page.getByRole('button', { name: `工作区：${seeded.projectB.name}` }).click()
   await expect(page.getByText('乙任务')).toBeVisible()
   await expect(page.getByText('甲任务')).toHaveCount(0)
 
   // 切到项目甲：看板换成甲的任务
-  await page.getByRole('button', { name: `项目：${seeded.projectA.name}` }).click()
+  await page.getByRole('button', { name: `工作区：${seeded.projectA.name}` }).click()
   await expect(page.getByText('甲任务')).toBeVisible()
   await expect(page.getByText('乙任务')).toHaveCount(0)
 

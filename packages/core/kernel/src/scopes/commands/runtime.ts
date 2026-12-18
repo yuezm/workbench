@@ -139,11 +139,11 @@ export function createProject(
 ): Decision {
   const form = input.input
   const name = form.name?.trim()
-  if (!name) return reject('invalid_input', '项目名称必填')
+  if (!name) return reject('invalid_input', '工作区名称必填')
   const path = form.path?.trim()
-  if (!path) return reject('invalid_input', '项目文件夹必填')
-  if (projectNamed(view, name, '')) return reject('conflict', '项目名称已存在: ' + name)
-  if (projectAtPath(view, path, '')) return reject('conflict', '该文件夹已作为项目添加: ' + path)
+  if (!path) return reject('invalid_input', '工作区文件夹必填')
+  if (projectNamed(view, name, '')) return reject('conflict', '工作区名称已存在: ' + name)
+  if (projectAtPath(view, path, '')) return reject('conflict', '该文件夹已作为工作区添加: ' + path)
   const project: Project = {
     id: env.nextId('project'),
     name,
@@ -161,16 +161,16 @@ export function updateProject(
   now: Iso,
 ): Decision {
   const current = view.projects.get(input.id)
-  if (!current) return reject('not_found', '项目不存在: ' + input.id)
+  if (!current) return reject('not_found', '工作区不存在: ' + input.id)
   const patch = input.patch
   const name = patch.name?.trim() || current.name
   const path = patch.path === undefined ? current.path : patch.path.trim()
-  if (!path) return reject('invalid_input', '项目文件夹必填')
+  if (!path) return reject('invalid_input', '工作区文件夹必填')
   if (name !== current.name && projectNamed(view, name, current.id)) {
-    return reject('conflict', '项目名称已存在: ' + name)
+    return reject('conflict', '工作区名称已存在: ' + name)
   }
   if (path !== current.path && projectAtPath(view, path, current.id)) {
-    return reject('conflict', '该文件夹已作为项目添加: ' + path)
+    return reject('conflict', '该文件夹已作为工作区添加: ' + path)
   }
   const project: Project = {
     ...current,
@@ -192,7 +192,7 @@ export function removeProject(
   if (!current) return done([])
   // 只有「执行中」拦删除：跑着的任务失去项目就没了工作目录，先停再删由人来决定
   if (projectActiveTasks(view, current.id).length > 0) {
-    return reject('conflict', '项目下有执行中的任务，无法删除: ' + current.name)
+    return reject('conflict', '工作区下有执行中的任务，无法删除: ' + current.name)
   }
   const facts: FactDraft[] = []
   // 已完成 / 未开始的任务不随项目消失：同 M11 的会话口径，归到默认目录（`projectId: null`），

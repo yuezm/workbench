@@ -21,7 +21,7 @@ describe('ai-workflow 注册入口（index.tsx）', () => {
 
   it('AppPlugin 形状：id / 名称 / 图标 / 组件', () => {
     expect(aiWorkflowApp.id).toBe('ai-workflow')
-    expect(aiWorkflowApp.name).toBe('AI 工作流')
+    expect(aiWorkflowApp.name).toBe('看板')
     expect(aiWorkflowApp.component).toBe(AiWorkflowPage)
     expect(typeof aiWorkflowApp.icon).toBe('function')
 
@@ -30,9 +30,10 @@ describe('ai-workflow 注册入口（index.tsx）', () => {
     unmount()
   })
 
-  it('组件可渲染：进到工作台能看到标题与空态（没有工作流时给指路）', () => {
+  it('组件可渲染：进到工作台能看到工作区列表与空态（没有工作流时给指路）', () => {
     const { container } = render(<aiWorkflowApp.component />)
-    expect(container.textContent).toContain('AI 工作流')
+    expect(container.textContent).toContain('工作区')
+    expect(container.textContent).not.toContain('AI 工作流')
     expect(container.textContent).toContain('尚无工作流')
   })
 })

@@ -13,12 +13,14 @@ test.afterEach(async () => {
   await launched.close()
 })
 
-test('AI 工作流：顶部标签可进入，侧栏是项目 + 工作流，设置里各配置页且新建才弹表单', async () => {
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
-  await expect(page.getByRole('heading', { name: 'AI 工作流' })).toBeVisible()
+test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应用标题，设置里各配置页且新建才弹表单', async () => {
+  await page.getByRole('button', { name: '看板' }).click()
+  await expect(page.getByRole('button', { name: '看板' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'AI 工作流' })).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: '工作区' })).toHaveCount(0)
 
   // 工作台只有任务一栏：侧栏顶部是项目切换器 + 工作流切换器；没有栏目切换条与消息输入
-  await expect(page.getByRole('region', { name: '项目列表' })).toBeVisible()
+  await expect(page.getByRole('region', { name: '工作区列表' })).toBeVisible()
   await expect(page.getByRole('combobox', { name: '选择工作流' })).toBeVisible()
   await expect(page.getByRole('navigation', { name: '工作台栏目' })).toBeHidden()
   await expect(page.getByLabel('消息输入')).toBeHidden()

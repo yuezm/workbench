@@ -36,7 +36,7 @@ async function listOrder(): Promise<string[]> {
  * 这里用真鼠标证明「拖得动、落得下」）：整行可拖、松手占位、顺序进本地偏好并跨刷新保留。
  */
 test('设置 → 工作流：整行拖拽调顺序，松手后占位并跨刷新保留', async () => {
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '工作流', exact: true }).click()
 
@@ -52,7 +52,7 @@ test('设置 → 工作流：整行拖拽调顺序，松手后占位并跨刷新
 
   // 顺序是渲染层偏好（localStorage）：刷新后仍在
   await page.reload()
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '工作流', exact: true }).click()
   await expect.poll(listOrder).toEqual(['乙流', '甲流'])

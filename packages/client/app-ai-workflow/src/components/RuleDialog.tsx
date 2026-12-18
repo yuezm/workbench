@@ -356,10 +356,10 @@ export function RuleDialog({
                 </SelectContent>
               </Select>
             </Field>
-            <Field label="项目（可选）">
+            <Field label="工作区（可选）">
               {/* M11：空值 = 不指定项目 → 任务落默认目录（与聊天同口径） */}
               <Select value={projectId} onValueChange={setProjectId}>
-                <SelectTrigger aria-label="规则目标项目" className="w-full">
+                <SelectTrigger aria-label="规则目标工作区" className="w-full">
                   <SelectValue placeholder="默认目录" />
                 </SelectTrigger>
                 <SelectContent>

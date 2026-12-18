@@ -12,13 +12,13 @@ export default async function run({ page, shot, sql, state, artifacts, api }) {
     }
     return steps.at(-1).ok
   }
-  const row = (name) => page.getByRole('button', { name: `项目：${name}` })
+  const row = (name) => page.getByRole('button', { name: `工作区：${name}` })
 
-  await step('入口：AI 工作流 看板 + 侧栏项目列表', async () => {
-    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+  await step('入口：看板 + 侧栏工作区列表', async () => {
+    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
     await page.getByRole('heading', { name: /^工作流「/ }).waitFor({ timeout: 10000 })
     await row('验证项目').waitFor({ timeout: 8000 })
-    const list = (await page.getByRole('button', { name: /^项目：/ }).allInnerTexts()).map((t) => t.replaceAll('\n', ' '))
+    const list = (await page.getByRole('button', { name: /^工作区：/ }).allInnerTexts()).map((t) => t.replaceAll('\n', ' '))
     return `已有项目=${JSON.stringify(list)}`
   })
 
@@ -26,7 +26,7 @@ export default async function run({ page, shot, sql, state, artifacts, api }) {
     await page.getByRole('button', { name: '+ 添加' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 8000 })
-    await dialog.getByLabel('项目名称').fill('验收项目')
+    await dialog.getByLabel('工作区名称').fill('验收项目')
     await dialog.getByLabel('文件夹路径').fill(state.dataDir)
     await shot('project-dialog')
     await dialog.getByRole('button', { name: '保存' }).click()
@@ -47,10 +47,10 @@ export default async function run({ page, shot, sql, state, artifacts, api }) {
 
   await step('project-edit 改名', async () => {
     await row('验收项目').click()
-    await page.getByRole('button', { name: '编辑项目 验收项目' }).click()
+    await page.getByRole('button', { name: '编辑工作区 验收项目' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 8000 })
-    await dialog.getByLabel('项目名称').fill('验收项目-改名')
+    await dialog.getByLabel('工作区名称').fill('验收项目-改名')
     await dialog.getByRole('button', { name: '保存' }).click()
     await row('验收项目-改名').waitFor({ timeout: 10000 })
     const db = sql('SELECT name FROM projects')
@@ -60,10 +60,10 @@ export default async function run({ page, shot, sql, state, artifacts, api }) {
 
   await step('project-remove 删除项目', async () => {
     await row('验收项目-改名').click()
-    await page.getByRole('button', { name: '编辑项目 验收项目-改名' }).click()
+    await page.getByRole('button', { name: '编辑工作区 验收项目-改名' }).click()
     const dialog = page.getByRole('dialog')
     await dialog.waitFor({ timeout: 8000 })
-    await dialog.getByRole('button', { name: '删除项目' }).click()
+    await dialog.getByRole('button', { name: '删除工作区' }).click()
     await row('验收项目-改名').waitFor({ state: 'hidden', timeout: 10000 })
     const db = sql("SELECT name FROM projects WHERE name LIKE '验收项目%'")
     if (db.length > 0) throw new Error(`库里还有：${JSON.stringify(db)}`)
@@ -74,7 +74,7 @@ export default async function run({ page, shot, sql, state, artifacts, api }) {
   await step('default-dir 默认目录行（落无项目任务）', async () => {
     await page.getByRole('button', { name: '默认目录' }).click()
     const current = await page.getByRole('button', { name: '默认目录' }).getAttribute('aria-current')
-    const editVisible = await page.getByRole('button', { name: /^编辑项目 / }).count()
+    const editVisible = await page.getByRole('button', { name: /^编辑工作区 / }).count()
     // 造一张无项目任务，证明默认目录看的是 tasks.unassigned
     await api.dispatch({
       type: 'task.create',

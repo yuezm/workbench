@@ -54,7 +54,7 @@ async function expectHealthyShell(page: Page, label: string): Promise<void> {
     `${label}：顶部 app 导航`,
   ).toBeVisible()
   await expect(
-    page.getByRole('heading', { name: 'AI 工作流' }),
+    page.getByRole('region', { name: '工作区列表' }),
     `${label}：默认 app 首屏`,
   ).toBeVisible()
   await expect(page.getByText('界面没有加载成功'), `${label}：启动了兜底页`).toHaveCount(0)

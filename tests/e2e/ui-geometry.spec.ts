@@ -73,8 +73,8 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
     `审计器自检失败：注入的已知缺陷没被全部识别（识别到 ${[...probeKinds].join(',') || '无'}）`,
   ).toEqual(expect.arrayContaining(['clipped', 'overlap', 'row-misaligned', 'tiny-target']))
 
-  // 1) 首屏：默认 app 是 AI 工作流，落在任务看板
-  await expect(page.getByRole('heading', { name: 'AI 工作流' })).toBeVisible()
+  // 1) 首屏：默认 app 是看板，侧栏工作区列表可见
+  await expect(page.getByRole('region', { name: '工作区列表' })).toBeVisible()
   await audit('首屏：任务看板')
 
   // 2) 新建任务弹窗（表单布局最容易错位：label 与输入框宽度、底部按钮行）

@@ -14,7 +14,7 @@ export default async function run({ page, shot, artifacts, state, url }) {
   }
 
   await step('settings-enter 从工作台进设置', async () => {
-    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
     await page.getByRole('heading', { name: /^工作流「/ }).waitFor({ timeout: 10000 })
     await page.getByRole('button', { name: '设置', exact: true }).click()
     await page.getByRole('navigation', { name: '设置栏目' }).waitFor({ timeout: 10000 })

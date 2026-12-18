@@ -82,7 +82,7 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 →
   await expect(page).toHaveTitle('Workbench')
 
   // 1) 建手工任务：自动挂隐式线程（source=manual / externalRef=null）
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '新建任务', exact: true }).click()
   await page.getByLabel('任务标题').fill('e2e 线程任务')
   await page.getByRole('button', { name: '创建' }).click()
@@ -183,7 +183,7 @@ test('删除线程：连带任务与执行记录一起清掉，并回到看板�
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   // 布局：归档条压在阶段列下方，比单列宽（横排一条，不再挤占列宽）
   const archive = page.getByRole('group', { name: '归档区' })
@@ -244,7 +244,7 @@ test('新建任务弹窗：标题 + 描述落到指定起始阶段，agent 阶�
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   /**
    * 弹窗建一张卡：起始阶段默认首阶段，要别的阶段就显式选。

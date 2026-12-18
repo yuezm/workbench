@@ -671,7 +671,7 @@ export function validateRuleBatch(
     }
     // M10：规则任务的所属项目必须存在（老规则缺省 → 不校验，任务落在「未归属」）
     if (rule.to.projectId !== undefined && !view.projects.has(rule.to.projectId)) {
-      return { error: `规则「${name}」: 项目不存在: ${rule.to.projectId}` }
+      return { error: `规则「${name}」: 工作区不存在: ${rule.to.projectId}` }
     }
     normalized.push({ ...rule, id, name })
   }

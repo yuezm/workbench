@@ -155,7 +155,7 @@ export type WorkbenchEvent =
   `runtimes.workloads`、`tasks.byWorkflow`、`task.byId`、`runs.active-by-task`、`runs.active-by-conversation`、
   `runs.byTask`、`run.byId`、`run.events`、`run.last-event-seq`、`runs.stale-chat`、`conversations.all`、
   `messages.byConversation`、`cards.open`、`cards.byRun`、`runs.waiting`、**M5 新增** `tasks.executing`、
-  `projects.executing`（项目列表「执行中」状态）、`runtimes.statuses`、`kernel.seq`、`runtimes.executors`、
+  `projects.executing`（工作区列表「执行中」状态）、`runtimes.statuses`、`kernel.seq`、`runtimes.executors`、
   `runtimes.detected`、`runtimes.models`、
   **M6 新增** `rules.all`、**M6.5 新增** `thread.byId`（线程行 + 任务树 + 各智能体最近会话）、
   **M10 新增** `projects.all`、`tasks.byProject`、`tasks.unassigned`、**M11 新增** `conversations.byProject`、
@@ -165,7 +165,7 @@ export type WorkbenchEvent =
 - `conversations.byProject` / `conversations.unassigned`（M11）：会话清单按项目取，口径与
   `tasks.byProject` / `tasks.unassigned` 一致——聊天和任务都落在项目上，`projectId = null` 即默认目录。
 - `tasks.executing`：存在 `queued/running/waiting` run 的任务 id 去重集合；看板「执行中」只读它。
-- `projects.executing`：项目列表转圈的只读状态（不带数量）。`projectIds` 是存在
+- `projects.executing`：工作区列表转圈的只读状态（不带数量）。`projectIds` 是存在
   `queued/running/waiting` 阶段 run 或当前阶段为内置「已阻塞」的未归档任务的项目 id（去重、升序）；
   `unassigned` 表示默认目录下是否有这类任务。
 - `kernel.seq`：事实日志最大 seq，kernelStore 的启动快照水位。
@@ -178,7 +178,7 @@ export type WorkbenchEvent =
 - `shell/kernelStore.ts`：快照 `seq` + 视图缓存 + 失效表；收到 facts 只做失效，视图按需重取（v1 不做
   乐观更新）。`useKernelView(view, params)` 用 `useSyncExternalStore` 实现；需要展示读失败时用
   `useKernelViewState(view, params)`（`{data,error,loading}`）。组件不自己拼派生状态（看板「执行中」由
-  `tasks.executing` 给，项目列表转圈由 `projects.executing` 给）、不轮询、不重复订阅。
+  `tasks.executing` 给，工作区列表转圈由 `projects.executing` 给）、不轮询、不重复订阅。
 - 失效表按**前缀取首条命中**，未知类型全量失效兜底。两条容易漏的口径：①删除类事实要连带被级联删掉的
   投影一起失效——`run.removed` 按 `run_id` 联删 `cards`、`task.removed` 按 `task_id` 联删**不挂 run** 的
   卡片（M57 的停机卡），所以这两条各自单开一条排在通用 `run.` / `task.` 之前，额外失效

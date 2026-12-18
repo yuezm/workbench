@@ -113,7 +113,7 @@ describe('ensureProjectAgents', () => {
     expect(readFileSync(target, 'utf8')).toBe(mine)
   })
 
-  it('项目目录不存在时不造目录，返回可读诊断', () => {
+  it('工作区目录不存在时不造目录，返回可读诊断', () => {
     const missing = join(tmp(), 'no-such-project')
     const result = ensureProjectAgents(missing, 'x')
 

@@ -314,7 +314,7 @@ describe('kernel/decide 对话归属项目（M11）', () => {
     })
   })
 
-  it('项目不存在：reject not_found 且零事实', () => {
+  it('工作区不存在：reject not_found 且零事实', () => {
     expect(
       decide(
         view({ agents: [agent()], projects: [] }),
@@ -322,10 +322,10 @@ describe('kernel/decide 对话归属项目（M11）', () => {
         NOW,
         env(),
       ),
-    ).toEqual({ facts: [], reject: { code: 'not_found', message: '项目不存在: pj-9' } })
+    ).toEqual({ facts: [], reject: { code: 'not_found', message: '工作区不存在: pj-9' } })
   })
 
-  it('无项目 / 空字符串项目：落 null（默认目录）', () => {
+  it('无项目 / 空字符串工作区：落 null（默认目录）', () => {
     for (const projectId of [undefined, null, '', '   ']) {
       const decision = decide(
         view({ agents: [agent()] }),

@@ -43,11 +43,9 @@ interface TaskDialogProps {
   defaultWorkflowId: string
   /**
    * 当前项目（M11）：`undefined` = 默认目录（类别与聊天同口径，`projectId` 传 null）。
-   * 弹窗只读展示「建在哪个目录」，选择由侧栏顶层的项目切换器负责。
+   * 弹窗只读展示所属工作区名称（不展示路径），选择由侧栏顶层的工作区切换器负责。
    */
   project?: Project
-  /** 默认目录的绝对路径（宿主视图）；未知时为空串 */
-  defaultPath: string
   onSave: (input: TaskInput) => Promise<void>
   onCancel: () => void
 }
@@ -77,7 +75,6 @@ export function TaskDialog({
   workflows,
   defaultWorkflowId,
   project,
-  defaultPath,
   onSave,
   onCancel,
 }: TaskDialogProps): ReactElement {
@@ -162,17 +159,14 @@ export function TaskDialog({
           <DialogTitle>新建任务</DialogTitle>
         </DialogHeader>
         <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
-          <Field label="所属项目">
+          <Field label="所属工作区">
             {/* 只读行：项目在侧栏顶层选好了，弹窗里再放开选择只会让「建在哪个目录」变得含糊 */}
             <div
-              aria-label="所属项目"
-              className="flex flex-col gap-0.5 rounded-lg border border-border bg-accent px-3 py-2"
+              aria-label="所属工作区"
+              className="rounded-lg border border-border bg-accent px-3 py-2"
             >
-              <span className="truncate text-sm text-foreground">
+              <span className="block truncate text-sm text-foreground">
                 {project?.name ?? '默认目录'}
-              </span>
-              <span className="truncate text-xs text-faint-foreground">
-                {project?.path ?? (defaultPath === '' ? '未配置项目时的工作目录' : defaultPath)}
               </span>
             </div>
           </Field>

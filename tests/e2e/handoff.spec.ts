@@ -39,7 +39,7 @@ test('跨工作流派单：完成阶段在目标工作流建关联工单（同�
   launched = await launchApp({ userDataDir })
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   // 1) 源任务当前在 A 的首阶段：把它移到内置「已完成」→ 触发派单
   await page.evaluate(
@@ -104,7 +104,7 @@ test('派单显式 thread=new：另开 source=handoff 的话题（独立事项�
   launched = await launchApp({ userDataDir })
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   await page.evaluate(
     ({ taskId, doneStageId }) => {

@@ -124,12 +124,12 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
 
   it('导出失败：就地展示后端文案，不显示路径', async () => {
     const onExport = vi.fn(async () => {
-      throw new Error('任务未归属项目，无法落到 docs/reviews')
+      throw new Error('任务未归属工作区，无法落到 docs/reviews')
     })
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
     await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
     await waitFor(() =>
-      expect(screen.getByText('任务未归属项目，无法落到 docs/reviews')).toBeTruthy(),
+      expect(screen.getByText('任务未归属工作区，无法落到 docs/reviews')).toBeTruthy(),
     )
     expect(screen.queryByText(/已写入/)).toBeNull()
   })

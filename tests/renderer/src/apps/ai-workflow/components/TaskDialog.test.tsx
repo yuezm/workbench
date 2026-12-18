@@ -44,10 +44,8 @@ const project: Project = {
   updatedAt: 't',
 }
 
-const DEFAULT_PATH = 'C:\\Users\\me\\.workbench'
-
 describe('TaskDialog', () => {
-  it('填写标题/描述后创建，默认从首阶段开始，并带上所属项目；取消回调', async () => {
+  it('填写标题/描述后创建，默认从首阶段开始，并带上所属工作区；取消回调', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const onCancel = vi.fn()
     const user = userEvent.setup()
@@ -56,7 +54,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={onCancel}
       />,
@@ -78,56 +75,37 @@ describe('TaskDialog', () => {
     expect(onCancel).toHaveBeenCalled()
   })
 
-  it('所属项目是只读展示：项目名 + 文件夹路径', () => {
+  it('所属工作区是只读展示：只显示工作区名称，不展示路径', () => {
     render(
       <TaskDialog
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
     )
     expect(screen.getByText('工作台')).toBeInTheDocument()
-    expect(screen.getByText('D:\\Codes\\workbench')).toBeInTheDocument()
-    // 项目在工作台顶层选好了，弹窗里没有可改项目的控件
-    expect(screen.queryByRole('combobox', { name: '所属项目' })).not.toBeInTheDocument()
+    expect(screen.queryByText('D:\\Codes\\workbench')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('所属工作区').textContent).toBe('工作台')
+    // 工作区在侧栏顶层选好了，弹窗里没有可改工作区的控件
+    expect(screen.queryByRole('combobox', { name: '所属工作区' })).not.toBeInTheDocument()
   })
 
-  it('默认目录：展示默认目录与宿主路径，创建时 projectId 传 null', async () => {
+  it('默认目录：只展示默认目录名称，创建时 projectId 传 null', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <TaskDialog
-        workflows={[wf]}
-        defaultWorkflowId="w1"
-        defaultPath={DEFAULT_PATH}
-        onSave={onSave}
-        onCancel={vi.fn()}
-      />,
+      <TaskDialog workflows={[wf]} defaultWorkflowId="w1" onSave={onSave} onCancel={vi.fn()} />,
     )
-    const row = screen.getByLabelText('所属项目')
-    expect(row).toHaveTextContent('默认目录')
-    expect(row).toHaveTextContent(DEFAULT_PATH)
+    const row = screen.getByLabelText('所属工作区')
+    expect(row.textContent).toBe('默认目录')
+    expect(row.querySelectorAll('span')).toHaveLength(1)
 
     await user.type(screen.getByLabelText('任务标题'), '落在默认目录')
     await user.click(screen.getByRole('button', { name: '创建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({ projectId: null })
-  })
-
-  it('默认目录路径未知时给兜底文案', () => {
-    render(
-      <TaskDialog
-        workflows={[wf]}
-        defaultWorkflowId="w1"
-        defaultPath=""
-        onSave={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-    expect(screen.getByLabelText('所属项目')).toHaveTextContent('未配置项目时的工作目录')
   })
 
   it('可以指定从其它阶段开始', async () => {
@@ -138,7 +116,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -159,7 +136,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -179,7 +155,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -194,7 +169,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -210,7 +184,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -231,7 +204,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -251,7 +223,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -271,7 +242,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -289,7 +259,6 @@ describe('TaskDialog', () => {
         workflows={[{ ...wf, stages: [] }]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -310,7 +279,6 @@ describe('TaskDialog', () => {
         workflows={[wf, wfOther]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -338,7 +306,6 @@ describe('TaskDialog', () => {
         workflows={[wf, wfOther]}
         defaultWorkflowId="已被删掉的工作流"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -355,7 +322,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -386,7 +352,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -409,7 +374,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={vi.fn()}
       />,
@@ -431,7 +395,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
@@ -454,7 +417,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={onCancel}
       />,
@@ -471,7 +433,6 @@ describe('TaskDialog', () => {
         workflows={[wf]}
         defaultWorkflowId="w1"
         project={project}
-        defaultPath={DEFAULT_PATH}
         onSave={vi.fn()}
         onCancel={onCancel}
       />,
@@ -481,15 +442,7 @@ describe('TaskDialog', () => {
   })
 
   it('一条工作流都没有（视图未就绪 / 全被删）：下拉只给占位，不崩', async () => {
-    render(
-      <TaskDialog
-        workflows={[]}
-        defaultWorkflowId=""
-        defaultPath={DEFAULT_PATH}
-        onSave={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
+    render(<TaskDialog workflows={[]} defaultWorkflowId="" onSave={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByRole('combobox', { name: '所属工作流' })).toHaveTextContent('请选择')
     expect(screen.getByRole('combobox', { name: '起始阶段' })).toHaveTextContent('请选择')
   })

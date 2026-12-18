@@ -28,7 +28,7 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   // 先到「交付流程」的看板：默认选中项由视图顺序决定，不靠假设，显式切一次
   const switcher = page.getByRole('combobox', { name: '选择工作流' })

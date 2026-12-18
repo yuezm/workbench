@@ -121,7 +121,7 @@ test('失败 → 原地重跑 → 闸门通过：任务停在原阶段等重跑�
   expect(readFileSync(path.join(userDataDir, 'attempts.txt'), 'utf8').trim()).toBe('2')
 
   // 看板同步：切到本条工作流后，卡片真的在「收尾」列
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   // 应用可能停在任务详情（上一轮点开过）：先退回看板
   const back = page.getByRole('button', { name: '返回', exact: true })
   if (await back.isVisible().catch(() => false)) await back.click()

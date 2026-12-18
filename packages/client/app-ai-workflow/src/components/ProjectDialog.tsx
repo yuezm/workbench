@@ -30,7 +30,7 @@ type ProjectField = 'name' | 'path'
 
 /** 字段 → 控件 aria-label（聚焦出错字段用） */
 const FIELD_CONTROL: Record<ProjectField, string> = {
-  name: '项目名称',
+  name: '工作区名称',
   path: '文件夹路径',
 }
 
@@ -83,7 +83,7 @@ export function ProjectDialog({
   }
 
   const validate = (): { field: ProjectField; message: string } | null => {
-    if (name.trim() === '') return { field: 'name', message: '项目名称必填' }
+    if (name.trim() === '') return { field: 'name', message: '工作区名称必填' }
     if (path.trim() === '') return { field: 'path', message: '文件夹路径必填' }
     return null
   }
@@ -148,18 +148,18 @@ export function ProjectDialog({
         {/* 高度上限 + 内部滚动：长备注 / 窄窗口下不把弹窗顶出视口（SPEC-ui §4「Dialog 的尺寸」） */}
         <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing ? '编辑项目' : '新建项目'}</DialogTitle>
+            <DialogTitle>{editing ? '编辑工作区' : '新建工作区'}</DialogTitle>
           </DialogHeader>
           <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
             <Field
-              label="项目名称"
+              label="工作区名称"
               required
               hint="保存时去掉首尾空格"
               error={fieldErrors.name ?? null}
             >
               <Input
-                aria-label="项目名称"
-                placeholder="用来区分项目的名字"
+                aria-label="工作区名称"
+                placeholder="用来区分工作区的名字"
                 value={name}
                 onChange={(e) => {
                   setName(e.target.value)
@@ -216,15 +216,15 @@ export function ProjectDialog({
 
             <Field label="备注">
               <Textarea
-                aria-label="项目备注"
+                aria-label="工作区备注"
                 className="max-h-48 min-h-20 resize-y"
-                placeholder="这个项目在做什么（可空）"
+                placeholder="这个工作区在做什么（可空）"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
               />
             </Field>
 
-            <p className="text-xs text-faint-foreground">项目文件夹 = 该项目任务的运行目录。</p>
+            <p className="text-xs text-faint-foreground">工作区文件夹 = 该工作区任务的运行目录。</p>
 
             <FormError message={submitError} onDismiss={() => setSubmitError(null)} />
 
@@ -247,7 +247,7 @@ export function ProjectDialog({
                       disabled={busy}
                       onClick={() => remove(project.id, onRemove)}
                     >
-                      删除项目
+                      删除工作区
                     </Button>
                   )}
                 </div>

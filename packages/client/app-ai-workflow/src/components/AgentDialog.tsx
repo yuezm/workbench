@@ -501,7 +501,7 @@ export function AgentDialog({
                 <Field
                   label="工作目录"
                   className="col-span-2"
-                  hint="留空 = 项目文件夹，没有项目时用默认目录（WORKBENCH_WORKDIR，缺省 ~/.workbench）"
+                  hint="留空 = 工作区文件夹，没有工作区时用默认目录（WORKBENCH_WORKDIR，缺省 ~/.workbench）"
                 >
                   {/* 路径手输 + 选择器同占一行：手输留着给粘贴，选择器负责不猜错目录 */}
                   <div className="flex items-center gap-2">

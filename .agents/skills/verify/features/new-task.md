@@ -4,7 +4,7 @@
 
 ## Sub-features
 
-- `new-dialog` 看板右上「新建任务」打开弹窗（所属项目只读展示落点目录）。
+- `new-dialog` 看板右上「新建任务」打开弹窗（所属工作区只读展示落点目录）。
 - `title-required` 标题必填：空标题点「创建」给 `role="alert"` 文案「任务标题必填」，焦点回标题框，弹窗不关。
 - `choose-workflow` 弹窗里可换工作流，起始阶段候选随之整批换掉。
 - `choose-stage` 起始阶段默认该工作流首阶段（内置「待办」），可改任意阶段。
@@ -21,7 +21,7 @@
 Preconditions:
 
 - `doctor` 全 `OK`；默认种子在跑（工作流 `验证流程`、项目 `验证项目`）。
-- 脚本用 `await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()` 先进 app。
+- 脚本用 `await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()` 先进 app。
 
 - **打开弹窗。** `await page.getByRole('button', { name: '新建任务', exact: true }).click()`；`const dialog = page.getByRole('dialog')`。
   「所属工作流」显示当前工作流、「起始阶段」显示 `待办`；先 `shot('new-task-dialog')` 留动作证据。
@@ -34,6 +34,6 @@ Preconditions:
 
 - 起始阶段默认是工作流**首阶段**（内置「待办」），不是看板当前停留的列。
 - 建成后侧栏会自动切到任务所属工作流；否则卡片不出现，人只会当成没建成。
-- 弹窗里的「所属项目」只读：项目在左侧切换器里选，弹窗只展示落在哪个目录。
+- 弹窗里的「所属工作区」只读：项目在左侧切换器里选，弹窗只展示落在哪个目录。
 - 描述有总字数上限（含字段段头），超长会被拒并在弹窗内提示，不会静默丢弃。
 - 标题 `maxLength` 与协议一致；填满后再输入不会继续增长，assert 用渲染值。

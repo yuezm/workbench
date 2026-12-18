@@ -24,7 +24,8 @@ describe('WorkflowSwitcher', () => {
       />,
     )
     await user.click(screen.getByRole('combobox', { name: '选择工作流' }))
-    expect(screen.getAllByRole('option')).toHaveLength(3)
+    // 只有真实工作流可选，没有「未选择」这一项
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual(['A', 'B'])
     await user.click(screen.getByRole('option', { name: 'B' }))
     expect(onSelect).toHaveBeenCalledWith('w2')
     await user.click(screen.getByRole('button', { name: '新建工作流' }))

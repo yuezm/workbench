@@ -116,7 +116,7 @@ export function createConversation(
   // M11：聊天和任务共用项目这一顶层上下文；没给项目 = 默认目录（`projectId` 落 null）
   const projectId = input.projectId?.trim() || null
   if (projectId !== null && !view.projects.has(projectId)) {
-    return reject('not_found', '项目不存在: ' + projectId)
+    return reject('not_found', '工作区不存在: ' + projectId)
   }
   // M47：话题是会话的上一层（threads 行的身份是 (source, externalRef)，由调用方给 id）
   const threadId = input.threadId?.trim() || null

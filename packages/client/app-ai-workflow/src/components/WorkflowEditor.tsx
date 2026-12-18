@@ -1250,7 +1250,7 @@ export function WorkflowEditor({
                     <Input
                       aria-label={`阶段${n}脚本工作目录`}
                       value={script.cwd ?? ''}
-                      placeholder="留空 = 项目文件夹"
+                      placeholder="留空 = 工作区文件夹"
                       onChange={(event) =>
                         patchScript(index, { cwd: event.target.value.trim() || null })
                       }

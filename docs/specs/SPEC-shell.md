@@ -168,7 +168,7 @@ export function TopBar({ apps, activeId, onSelect }: TopBarProps) {
 
 ## Success Criteria
 
-1. `pnpm dev` 起服务与 Web dev server 后打开页面：顶部栏按注册表顺序显示 app 标签（当前只有「AI 工作流」一项，且处于选中态、内容区挂载它），点标签即切换，无整页刷新。
+1. `pnpm dev` 起服务与 Web dev server 后打开页面：顶部栏按注册表顺序显示 app 标签（当前只有「看板」一项，且处于选中态、内容区挂载它），点标签即切换，无整页刷新。
 2. 新增一个 app 只需三步：新建 `packages/client/app-<id>/`、实现 `AppPlugin`、注册表加一行；外壳代码（TopBar/Workbench/桥接）零改动。（验收方式：
    `ai-workflow` 就是按这三步接进来的，外加 registry 的类型与用例约束。）
 3. `apps` 注册表被类型与测试双重约束：id 重复或字段缺失会在编译期/测试期暴露。

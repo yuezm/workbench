@@ -68,9 +68,9 @@ describe('ProjectDialog', () => {
     const user = userEvent.setup()
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
-    expect(screen.getByText('新建项目')).toBeInTheDocument()
+    expect(screen.getByText('新建工作区')).toBeInTheDocument()
     // 新建态没有可删的东西
-    expect(screen.queryByRole('button', { name: '删除项目' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '删除工作区' })).not.toBeInTheDocument()
     // 名称与路径都空：保存不可点，且写明为什么
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
     expect(screen.getByText(/名称与文件夹路径都必填/)).toBeInTheDocument()
@@ -83,9 +83,9 @@ describe('ProjectDialog', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('文件夹路径')).toHaveValue('D:\\Codes\\workbench'),
     )
-    expect(screen.getByLabelText('项目名称')).toHaveValue('workbench')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('workbench')
 
-    await user.type(screen.getByLabelText('项目备注'), '个人工作台')
+    await user.type(screen.getByLabelText('工作区备注'), '个人工作台')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     // 第二个参数是编辑用的 id：新建时不传
@@ -116,7 +116,7 @@ describe('ProjectDialog', () => {
     await user.click(within(picker()).getByRole('button', { name: '取消' }))
 
     expect(screen.getByLabelText('文件夹路径')).toHaveValue('')
-    expect(screen.getByLabelText('项目名称')).toHaveValue('')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('')
   })
 
   it('选择器里翻目录：点子目录再确认，路径落到子目录', async () => {
@@ -138,7 +138,7 @@ describe('ProjectDialog', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('文件夹路径')).toHaveValue('D:\\Codes\\workbench'),
     )
-    expect(screen.getByLabelText('项目名称')).toHaveValue('workbench')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('workbench')
   })
 
   it('名称为空时保存禁用（路径已填写也一样）', async () => {
@@ -147,8 +147,8 @@ describe('ProjectDialog', () => {
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('文件夹路径'), 'D:\\Codes\\workbench')
-    await user.type(screen.getByLabelText('项目名称'), '临时')
-    await user.clear(screen.getByLabelText('项目名称'))
+    await user.type(screen.getByLabelText('工作区名称'), '临时')
+    await user.clear(screen.getByLabelText('工作区名称'))
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onSave).not.toHaveBeenCalled()
@@ -159,10 +159,10 @@ describe('ProjectDialog', () => {
     const user = userEvent.setup()
     render(<ProjectDialog project={project} onSave={onSave} onCancel={vi.fn()} />)
 
-    expect(screen.getByText('编辑项目')).toBeInTheDocument()
-    expect(screen.getByLabelText('项目名称')).toHaveValue('工作台')
+    expect(screen.getByText('编辑工作区')).toBeInTheDocument()
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('工作台')
     expect(screen.getByLabelText('文件夹路径')).toHaveValue('D:\\Codes\\workbench')
-    expect(screen.getByLabelText('项目备注')).toHaveValue('个人工作台')
+    expect(screen.getByLabelText('工作区备注')).toHaveValue('个人工作台')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
@@ -173,21 +173,21 @@ describe('ProjectDialog', () => {
   })
 
   it('编辑态「删除项目」调用 onRemove(id)；失败就地展示且弹窗不关', async () => {
-    const onRemove = vi.fn().mockRejectedValue(new Error('项目下有执行中的任务'))
+    const onRemove = vi.fn().mockRejectedValue(new Error('工作区下有执行中的任务'))
     const user = userEvent.setup()
     render(
       <ProjectDialog project={project} onSave={vi.fn()} onRemove={onRemove} onCancel={vi.fn()} />,
     )
 
-    await user.click(screen.getByRole('button', { name: '删除项目' }))
+    await user.click(screen.getByRole('button', { name: '删除工作区' }))
     expect(onRemove).toHaveBeenCalledWith('p1')
-    expect(await screen.findByText('项目下有执行中的任务')).toBeInTheDocument()
-    expect(screen.getByText('编辑项目')).toBeInTheDocument()
+    expect(await screen.findByText('工作区下有执行中的任务')).toBeInTheDocument()
+    expect(screen.getByText('编辑工作区')).toBeInTheDocument()
 
     // 删除失败的文案贴在删除按钮上方，可单独关掉，不影响表单里的输入
     await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
-    expect(screen.queryByText('项目下有执行中的任务')).not.toBeInTheDocument()
-    expect(screen.getByLabelText('项目名称')).toHaveValue('工作台')
+    expect(screen.queryByText('工作区下有执行中的任务')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('工作台')
   })
 
   it('取消回调 onCancel', async () => {
@@ -203,7 +203,7 @@ describe('ProjectDialog', () => {
     const user = userEvent.setup()
     render(<ProjectDialog onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('项目名称'), '我起的名字')
+    await user.type(screen.getByLabelText('工作区名称'), '我起的名字')
     await user.click(screen.getByRole('button', { name: '选择文件夹' }))
     const panel = picker()
     await waitFor(() => expect(within(panel).getByText('D:\\Codes\\workbench')).toBeInTheDocument())
@@ -212,7 +212,7 @@ describe('ProjectDialog', () => {
     await waitFor(() =>
       expect(screen.getByLabelText('文件夹路径')).toHaveValue('D:\\Codes\\workbench'),
     )
-    expect(screen.getByLabelText('项目名称')).toHaveValue('我起的名字')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('我起的名字')
   })
 
   it('选中文件系统根目录时名称回退为路径本身（末段为空不填空白名）', async () => {
@@ -226,7 +226,7 @@ describe('ProjectDialog', () => {
     await user.click(within(panel).getByRole('button', { name: '选这个文件夹' }))
 
     await waitFor(() => expect(screen.getByLabelText('文件夹路径')).toHaveValue('/'))
-    expect(screen.getByLabelText('项目名称')).toHaveValue('/')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('/')
   })
 
   it('列目录失败（非 Error）就在选择器里展示原因，字段不变', async () => {
@@ -242,7 +242,7 @@ describe('ProjectDialog', () => {
     expect(screen.getByLabelText('文件夹路径')).toHaveValue('')
     // 失败不算致命：仍可手填后保存
     await user.type(screen.getByLabelText('文件夹路径'), 'D:\\tmp')
-    await user.type(screen.getByLabelText('项目名称'), '临时')
+    await user.type(screen.getByLabelText('工作区名称'), '临时')
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
   })
 
@@ -253,22 +253,22 @@ describe('ProjectDialog', () => {
 
     await user.type(screen.getByLabelText('文件夹路径'), 'D:\\Codes\\workbench')
     // 名称留空：保存按钮禁用，但表单提交事件本身会到达 submit 处理器
-    await user.click(screen.getByLabelText('项目名称'))
+    await user.click(screen.getByLabelText('工作区名称'))
     await user.keyboard('{Enter}')
     // 弹窗内容渲染在 portal 里，表单不在 render 容器内：从弹窗里取
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement)
 
     expect(onSave).not.toHaveBeenCalled()
-    expect(await screen.findByText('项目名称必填')).toBeInTheDocument()
-    expect(screen.getByLabelText('项目名称')).toHaveFocus()
-    expect(screen.getByText('新建项目')).toBeInTheDocument()
+    expect(await screen.findByText('工作区名称必填')).toBeInTheDocument()
+    expect(screen.getByLabelText('工作区名称')).toHaveFocus()
+    expect(screen.getByText('新建工作区')).toBeInTheDocument()
   })
 
   it('只有名称没有路径：提交落到路径字段错误并聚焦', async () => {
     const onSave = vi.fn()
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: '临时' } })
+    fireEvent.change(screen.getByLabelText('工作区名称'), { target: { value: '临时' } })
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement)
 
     expect(onSave).not.toHaveBeenCalled()
@@ -281,11 +281,11 @@ describe('ProjectDialog', () => {
     const user = userEvent.setup()
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
-    fireEvent.change(screen.getByLabelText('项目名称'), { target: { value: ' workbench ' } })
+    fireEvent.change(screen.getByLabelText('工作区名称'), { target: { value: ' workbench ' } })
     fireEvent.change(screen.getByLabelText('文件夹路径'), {
       target: { value: ' D:\\Codes\\workbench ' },
     })
-    fireEvent.change(screen.getByLabelText('项目备注'), { target: { value: ' 备注 ' } })
+    fireEvent.change(screen.getByLabelText('工作区备注'), { target: { value: ' 备注 ' } })
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
@@ -301,13 +301,13 @@ describe('ProjectDialog', () => {
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('文件夹路径'), 'D:\\bad')
-    await user.type(screen.getByLabelText('项目名称'), '坏目录')
+    await user.type(screen.getByLabelText('工作区名称'), '坏目录')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('路径不可写')).toBeInTheDocument()
-    expect(screen.getByText('新建项目')).toBeInTheDocument()
+    expect(screen.getByText('新建工作区')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
-    expect(screen.getByLabelText('项目名称')).toHaveValue('坏目录')
+    expect(screen.getByLabelText('工作区名称')).toHaveValue('坏目录')
 
     // 错误条可关掉继续改，输入不丢
     await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
@@ -321,7 +321,7 @@ describe('ProjectDialog', () => {
     const user = userEvent.setup()
     render(<ProjectDialog onSave={onSave} onCancel={onCancel} />)
 
-    await user.type(screen.getByLabelText('项目名称'), '工作台')
+    await user.type(screen.getByLabelText('工作区名称'), '工作台')
     await user.click(screen.getByRole('button', { name: '关闭' }))
 
     expect(onCancel).toHaveBeenCalledTimes(1)
@@ -334,7 +334,7 @@ describe('ProjectDialog', () => {
     render(<ProjectDialog onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('文件夹路径'), 'D:\\bad')
-    await user.type(screen.getByLabelText('项目名称'), '坏目录')
+    await user.type(screen.getByLabelText('工作区名称'), '坏目录')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('磁盘满了')).toBeInTheDocument()
   })

@@ -428,7 +428,8 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
       task.projectId === null
         ? null
         : (store.query('projects.all').find((item) => item.id === task.projectId) ?? null)
-    if (project === null) throw new StoreError('conflict', '任务未归属项目，无法落到 docs/reviews')
+    if (project === null)
+      throw new StoreError('conflict', '任务未归属工作区，无法落到 docs/reviews')
     const target = writeProjectDoc(
       path.join(project.path, 'docs', 'reviews'),
       reviewDocFileName(task.title, task.id, report.rev),

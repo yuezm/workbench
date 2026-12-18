@@ -24,8 +24,8 @@ export default async function run({ page, shot, sql, artifacts }) {
     throw new Error(`找不到可点控件「${name}」`)
   }
 
-  await step('入口：AI 工作流 看板', async () => {
-    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+  await step('入口：看板', async () => {
+    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
     await page.getByRole('heading', { name: /^工作流「/ }).waitFor({ timeout: 10000 })
     return await page.getByRole('heading', { name: /^工作流「/ }).innerText()
   })

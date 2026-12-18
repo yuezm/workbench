@@ -55,7 +55,7 @@ export function agentsDocText(projectName: string): string {
     '',
     '---',
     '',
-    '这段导航由 workbench 在添加项目时生成，只是起点：按本项目实际情况增删，之后由你维护。',
+    '这段导航由 workbench 在添加工作区时生成，只是起点：按本工作区实际情况增删，之后由你维护。',
     '用不上的条目删掉比留一堆空目录好——这份文件的价值是让人和 agent 知道「该读哪一份」，不是目录齐全。',
     '',
   ].join('\n')
@@ -81,7 +81,7 @@ export function ensureProjectAgents(projectPath: string, projectName: string): P
     return { path: target, created: false, error: null }
   }
   if (statSync(projectPath, { throwIfNoEntry: false })?.isDirectory() !== true) {
-    return { path: target, created: false, error: `项目目录不存在，未生成 ${AGENTS_FILE}` }
+    return { path: target, created: false, error: `工作区目录不存在，未生成 ${AGENTS_FILE}` }
   }
   try {
     writeProjectDoc(projectPath, AGENTS_FILE, agentsDocText(projectName))

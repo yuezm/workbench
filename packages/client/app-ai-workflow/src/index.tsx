@@ -23,7 +23,7 @@ function AiWorkflowIcon({ size = 18 }: AppIconProps): ReactElement {
 
 export const aiWorkflowApp: AppPlugin = {
   id: 'ai-workflow',
-  name: 'AI 工作流',
+  name: '看板',
   icon: AiWorkflowIcon,
   component: AiWorkflowPage,
 }

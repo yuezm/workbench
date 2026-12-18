@@ -2475,7 +2475,7 @@ describe('kernel/decide 进入效果（run.queued）', () => {
     expect(run.prompt).not.toContain('sys')
   })
 
-  it('脚本阶段缺配置 / 缺运行时 / 任务没有项目：零 run 或回落脚本工作目录（M40）', () => {
+  it('脚本阶段缺配置 / 缺运行时 / 任务没有工作区：零 run 或回落脚本工作目录（M40）', () => {
     const script = {
       runtimeId: 'rt-1',
       steps: [{ label: '', args: ['check'] }],

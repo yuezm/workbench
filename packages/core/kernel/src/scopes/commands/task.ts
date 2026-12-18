@@ -76,7 +76,7 @@ export function createTask(
   // 给了就必须存在（存在性只在视图里判，不靠外键）。
   const requestedProjectId = form.projectId?.trim() ?? ''
   if (requestedProjectId !== '' && !view.projects.has(requestedProjectId)) {
-    return reject('not_found', '项目不存在: ' + requestedProjectId)
+    return reject('not_found', '工作区不存在: ' + requestedProjectId)
   }
   // 子任务与父任务同项目：父任务没有项目（默认目录）时子任务也落默认目录；
   // 父任务有项目时子任务继承，显式给了别的项目仍拒绝（M8 判定）
@@ -85,7 +85,7 @@ export function createTask(
     if (parent.projectId === null) {
       projectId = null
     } else if (projectId !== null && projectId !== parent.projectId) {
-      return reject('invalid_input', '子任务必须属于父任务的项目: ' + parent.projectId)
+      return reject('invalid_input', '子任务必须属于父任务的工作区: ' + parent.projectId)
     } else {
       projectId = parent.projectId
     }

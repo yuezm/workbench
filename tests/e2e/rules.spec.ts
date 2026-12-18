@@ -38,7 +38,7 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   await expect(page).toHaveTitle('Workbench')
 
   // 1) 设置 → 规则配置 → 新建规则（事件来源 webhook / issues.opened）
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '规则', exact: true }).click()
   await page.getByRole('button', { name: '新建规则' }).click()

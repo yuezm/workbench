@@ -1311,7 +1311,7 @@ describe('createCommandRouter：review.export（M14 提升为文档）', () => {
     expect(text).toContain('`pnpm check` → 退出码 1')
   })
 
-  it('没有报告 / 报告 id 不存在 / 任务未归属项目：分别给出可读的拒绝文案', async () => {
+  it('没有报告 / 报告 id 不存在 / 任务未归属工作区：分别给出可读的拒绝文案', async () => {
     const h = setup()
     const project = await h.router.dispatch({
       commandId: 'p2',
@@ -1343,7 +1343,7 @@ describe('createCommandRouter：review.export（M14 提升为文档）', () => {
     ).resolves.toBeTruthy()
   })
 
-  it('任务没有项目：拒绝（docs/reviews 需要一个仓库落脚）', async () => {
+  it('任务没有工作区：拒绝（docs/reviews 需要一个仓库落脚）', async () => {
     const h = setup()
     const workflow = await h.router.dispatch(workflowCommand('w3'))
     const created = await h.router.dispatch({
@@ -1353,7 +1353,7 @@ describe('createCommandRouter：review.export（M14 提升为文档）', () => {
     })
     await expect(
       h.router.dispatch({ commandId: 'e5', type: 'review.export', taskId: idOf(created) }),
-    ).rejects.toThrow('未归属项目')
+    ).rejects.toThrow('未归属工作区')
   })
 })
 
@@ -1424,7 +1424,7 @@ describe('createCommandRouter：review.export 的宿主侧判空（内核已先�
     ).rejects.toThrow('任务不存在: t-ghost')
   })
 
-  it('任务未归属项目：报告与任务都在也拒绝（docs/reviews 需要一个仓库落脚）', async () => {
+  it('任务未归属工作区：报告与任务都在也拒绝（docs/reviews 需要一个仓库落脚）', async () => {
     const h = setup()
     const workflow = await h.router.dispatch(workflowCommand('hw1'))
     const created = await h.router.dispatch({
@@ -1439,10 +1439,10 @@ describe('createCommandRouter：review.export 的宿主侧判空（内核已先�
     )
     await expect(
       hostOnlyRouter(h.store).dispatch({ commandId: 'hx4', type: 'review.export', taskId }),
-    ).rejects.toThrow('未归属项目')
+    ).rejects.toThrow('未归属工作区')
   })
 
-  it('项目行已不存在（脏投影）：同样按「未归属项目」拒绝，不抛原始错误', async () => {
+  it('项目行已不存在（脏投影）：同样按「未归属工作区」拒绝，不抛原始错误', async () => {
     const h = setup()
     const project = await h.router.dispatch({
       commandId: 'hp2',
@@ -1469,7 +1469,7 @@ describe('createCommandRouter：review.export 的宿主侧判空（内核已先�
     h.db.prepare('DELETE FROM projects WHERE id = ?').run((project.value as { id: string }).id)
     await expect(
       hostOnlyRouter(h.store).dispatch({ commandId: 'hx5', type: 'review.export', taskId }),
-    ).rejects.toThrow('未归属项目')
+    ).rejects.toThrow('未归属工作区')
   })
 })
 
@@ -1492,7 +1492,7 @@ describe('host/commands 项目 AGENTS.md（M53）', () => {
     const ensure = vi.fn((): ProjectAgentsInit => ({
       path: 'D:/work/AGENTS.md',
       created: false,
-      error: '项目目录不存在',
+      error: '工作区目录不存在',
     }))
     const warn = vi.fn()
     const { router, store } = setup({ projectAgents: ensure, warn })

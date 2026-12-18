@@ -205,7 +205,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'invalid_input', message: '项目名称必填' })
+    ).toEqual({ code: 'invalid_input', message: '工作区名称必填' })
 
     expect(
       decide(
@@ -214,7 +214,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'invalid_input', message: '项目文件夹必填' })
+    ).toEqual({ code: 'invalid_input', message: '工作区文件夹必填' })
 
     expect(
       decide(
@@ -223,7 +223,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'conflict', message: '项目名称已存在: 工作台' })
+    ).toEqual({ code: 'conflict', message: '工作区名称已存在: 工作台' })
 
     expect(
       decide(
@@ -232,7 +232,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'conflict', message: '该文件夹已作为项目添加: D:/work' })
+    ).toEqual({ code: 'conflict', message: '该文件夹已作为工作区添加: D:/work' })
 
     const ok = decide(
       view(),
@@ -263,7 +263,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'not_found', message: '项目不存在: pj-missing' })
+    ).toEqual({ code: 'not_found', message: '工作区不存在: pj-missing' })
 
     const other = project({ id: 'pj-2', name: '另一个', path: 'D:/other' })
     expect(
@@ -273,7 +273,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'conflict', message: '项目名称已存在: 另一个' })
+    ).toEqual({ code: 'conflict', message: '工作区名称已存在: 另一个' })
 
     expect(
       decide(
@@ -282,7 +282,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'conflict', message: '该文件夹已作为项目添加: D:/other' })
+    ).toEqual({ code: 'conflict', message: '该文件夹已作为工作区添加: D:/other' })
 
     expect(
       decide(
@@ -291,7 +291,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'invalid_input', message: '项目文件夹必填' })
+    ).toEqual({ code: 'invalid_input', message: '工作区文件夹必填' })
 
     const ok = decide(
       view(),
@@ -326,7 +326,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'conflict', message: '项目下有执行中的任务，无法删除: 工作台' })
+    ).toEqual({ code: 'conflict', message: '工作区下有执行中的任务，无法删除: 工作台' })
 
     // 没在跑的任务（含已完成）不拦：归默认目录，`projectId` 不悬空
     const ok = decide(
@@ -381,7 +381,7 @@ describe('kernel/decide 项目（M10）', () => {
     expect(ok.facts.map((fact) => fact.type)).toEqual(['project.removed'])
   })
 
-  it('task.create：省项目成功且 projectId=null（默认目录）；项目不存在被拒', () => {
+  it('task.create：省项目成功且 projectId=null（默认目录）；工作区不存在被拒', () => {
     const base = view({
       stages: [stage({ entryMode: 'agent', agentId: 'ag-1' })],
       agents: [agent()],
@@ -419,7 +419,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'not_found', message: '项目不存在: pj-9' })
+    ).toEqual({ code: 'not_found', message: '工作区不存在: pj-9' })
 
     const ok = decide(
       base,
@@ -455,7 +455,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'invalid_input', message: '子任务必须属于父任务的项目: pj-1' })
+    ).toEqual({ code: 'invalid_input', message: '子任务必须属于父任务的工作区: pj-1' })
 
     const ok = decide(
       seeded,
@@ -468,7 +468,7 @@ describe('kernel/decide 项目（M10）', () => {
     )
     expect(createdTaskOf(ok).projectId).toBe('pj-1')
 
-    // 子任务不显式给项目：继承父任务的项目
+    // 子任务不显式给工作区：继承父任务的项目
     const inherited = decide(
       seeded,
       command({
@@ -519,7 +519,7 @@ describe('kernel/decide 项目（M10）', () => {
         NOW,
         env(),
       ).reject,
-    ).toEqual({ code: 'invalid_input', message: '规则「早报」: 项目不存在: pj-9' })
+    ).toEqual({ code: 'invalid_input', message: '规则「早报」: 工作区不存在: pj-9' })
 
     const ok = decide(view(), command({ type: 'rules.replace', rules: [rule('pj-1')] }), NOW, env())
     expect(ok.reject).toBeUndefined()

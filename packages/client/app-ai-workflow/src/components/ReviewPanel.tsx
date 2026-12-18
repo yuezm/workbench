@@ -151,7 +151,7 @@ export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactEleme
           variant="secondary"
           size="sm"
           disabled={busy}
-          title="写进项目的 docs/reviews/"
+          title="写进工作区的 docs/reviews/"
           onClick={exportDoc}
         >
           {busy ? '正在写文件…' : '提升为文档'}

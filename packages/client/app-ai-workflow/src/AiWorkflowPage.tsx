@@ -113,9 +113,6 @@ export function AiWorkflowPage(): ReactElement {
   /** 默认目录任务（`projectId = null`）：老数据、老规则建的任务与「默认目录」下的新任务 */
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
-  /** 默认目录的绝对路径（宿主视图）：切换器与新建任务弹窗都要交代「落在哪个文件夹」 */
-  const defaultPathState = useKernelViewState('runtimes.default-workdir')
-  const defaultPath = defaultPathState.data ?? ''
   /**
    * 选中的目标：项目 id / `DEFAULT_PROJECT_ID` / undefined（还没选）。
    * 失效（被删 / 还没选）时回落：第一个项目，其次是默认目录，回落值都由视图派生。
@@ -174,7 +171,6 @@ export function AiWorkflowPage(): ReactElement {
       projectsState.error,
       executingProjectsState.error,
       unassignedState.error,
-      defaultPathState.error,
     ].find((message) => message !== null) ?? null
   const shownError = error ?? readError
 
@@ -369,17 +365,12 @@ export function AiWorkflowPage(): ReactElement {
     // 两栏：单列侧栏（w-64）+ 内容区，吃满 shell 顶部栏以下的高度
     <div className="flex h-full min-h-0">
       <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-card/60">
-        {/* 应用标识：顶部栏只显示 app 标签，进到 app 内用次级标题交代当前所在 */}
-        <h2 className="shrink-0 px-4 pt-3.5 pb-1 text-base font-medium text-foreground">
-          AI 工作流
-        </h2>
         {view === 'workspace' ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
-            {/* 项目在最顶层：任务落在项目文件夹里 */}
+            {/* 工作区在最顶层：任务落在工作区文件夹里 */}
             <ProjectSwitcher
               projects={projects}
               activeId={activeProject?.id ?? DEFAULT_PROJECT_ID}
-              defaultPath={defaultPath}
               executingProjectIds={executingProjectIds}
               defaultExecuting={executingProjects?.unassigned ?? false}
               onSelect={selectProject}
@@ -387,7 +378,7 @@ export function AiWorkflowPage(): ReactElement {
               onEdit={(project) => setProjectDialog({ project })}
             />
             <div className="h-px shrink-0 bg-border" />
-            {/* 工作流在项目下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
+            {/* 工作流在工作区下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
             <WorkflowSwitcher workflows={workflows} activeId={activeId} onSelect={setSelectedId} />
           </div>
         ) : (
@@ -550,9 +541,8 @@ export function AiWorkflowPage(): ReactElement {
         <TaskDialog
           workflows={workflows}
           defaultWorkflowId={activeId ?? ''}
-          // 默认目录不传 project：弹窗只读展示落点路径
+          // 默认目录不传 project：弹窗只读展示所属工作区名称
           project={activeProject}
-          defaultPath={defaultPath}
           onSave={createTask}
           onCancel={() => setDialogOpen(false)}
         />

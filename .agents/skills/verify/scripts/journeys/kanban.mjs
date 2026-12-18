@@ -18,8 +18,8 @@ export default async function run({ page, shot, sql, artifacts }) {
   const card = () => page.getByRole('button', { name: `任务：${TITLE}` })
   const column = (name) => page.getByRole('group', { name: `阶段：${name}` })
 
-  await step('入口：顶部 AI 工作流 标签', async () => {
-    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: 'AI 工作流' }).click()
+  await step('入口：顶部 看板 标签', async () => {
+    await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
     await page.getByRole('heading', { name: /^工作流「/ }).waitFor({ timeout: 10000 })
     return (await page.getByRole('heading', { name: /^工作流「/ }).innerText())
   })

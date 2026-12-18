@@ -33,7 +33,7 @@ test('任务派生：人工挂子任务继承父线程，子任务完成后父�
   launched = await launchApp({ userDataDir })
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
-  await page.getByRole('button', { name: 'AI 工作流' }).click()
+  await page.getByRole('button', { name: '看板' }).click()
 
   // 1) 人工挂子任务
   await page.evaluate(

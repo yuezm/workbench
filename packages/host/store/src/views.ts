@@ -44,6 +44,7 @@ import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
 import type {
   ActiveRun,
+  ExecutingProjects,
   RuntimeWorkload,
   StaleChatRun,
   ThreadDetail,
@@ -447,6 +448,37 @@ const readActiveTaskIds = (db: DatabaseSync): Set<string> => {
     )
     .all() as unknown as Array<{ task_id: string }>
   return new Set(rows.map((row) => row.task_id))
+}
+
+/**
+ * 项目列表的「执行中」状态：未归档任务里，存在活跃的 stage run
+ * （queued / running / waiting，同 `tasks.executing`）或当前阶段是内置「已阻塞」的项目。
+ * 只要状态不要数量：项目 id 去重后按 id 升序，默认目录单列 `unassigned`。
+ */
+const readExecutingProjects = (db: DatabaseSync): ExecutingProjects => {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT t.project_id AS projectId
+       FROM tasks t
+       LEFT JOIN workflow_stages s ON s.id = t.current_stage_id
+       WHERE t.archived_at IS NULL
+         AND (
+           s.builtin = 'blocked'
+           OR EXISTS (
+             SELECT 1 FROM runs r
+             WHERE r.task_id = t.id AND r.purpose = 'stage'
+               AND r.status IN ('queued','running','waiting')
+           )
+         )`,
+    )
+    .all() as unknown as Array<{ projectId: string | null }>
+  const projectIds = new Set<string>()
+  let unassigned = false
+  for (const row of rows) {
+    if (row.projectId === null) unassigned = true
+    else projectIds.add(row.projectId)
+  }
+  return { projectIds: [...projectIds].sort(), unassigned }
 }
 
 /**
@@ -1211,6 +1243,9 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'tasks.executing':
       // M5：看板「执行中」只认内核集合（与 loadView 的 activeTaskIds 同口径）
       return [...readActiveTaskIds(db)]
+    case 'projects.executing':
+      // 项目列表的转圈：活跃 stage run（同 tasks.executing）∪ 停在内置「已阻塞」的任务
+      return readExecutingProjects(db)
     case 'runtimes.statuses':
       return readRuntimeStatuses(db)
     case 'kernel.seq':

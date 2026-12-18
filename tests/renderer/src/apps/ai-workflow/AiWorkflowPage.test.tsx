@@ -593,6 +593,26 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByText('tb')).toBeInTheDocument()
   })
 
+  it('项目列表的「执行中」转圈来自 projects.executing：项目行与默认目录行都显示', async () => {
+    seedBase()
+    kernel.setView('projects.executing', undefined, { projectIds: ['p1'], unassigned: true })
+    render(<AiWorkflowPage />)
+
+    const busy = await screen.findByRole('button', { name: '项目：工作台，执行中' })
+    expect(busy.querySelector('[data-slot="executing-indicator"]')).not.toBeNull()
+    const fallback = screen.getByRole('button', { name: '默认目录，执行中' })
+    expect(fallback.querySelector('[data-slot="executing-indicator"]')).not.toBeNull()
+  })
+
+  it('projects.executing 视图失效后查询失败展示错误', async () => {
+    seedBase()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('button', { name: '项目：工作台' })
+
+    kernel.failView('projects.executing', undefined, 'executing-projects-boom')
+    expect(await screen.findByText('executing-projects-boom')).toBeInTheDocument()
+  })
+
   it('工作流视图失效后查询失败展示错误', async () => {
     seedBase()
     render(<AiWorkflowPage />)

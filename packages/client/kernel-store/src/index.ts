@@ -74,6 +74,7 @@ export interface KernelStore {
  */
 const RUN_VIEWS: readonly ViewId[] = [
   'tasks.executing',
+  'projects.executing',
   'runtimes.statuses',
   'runs.byTask',
   'run.byId',
@@ -97,6 +98,7 @@ const TASK_VIEWS: readonly ViewId[] = [
   'tasks.unassigned',
   'task.byId',
   'tasks.executing',
+  'projects.executing',
   'comments.byTask',
 ]
 

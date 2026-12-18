@@ -12,6 +12,7 @@ import {
   VIEW_IDS,
   VIEW_PARAM_FIELDS,
   type ActiveRun,
+  type ExecutingProjects,
   type RunApproval,
   type RuntimeWorkload,
   type StaleChatRun,
@@ -83,6 +84,7 @@ describe('protocol/views', () => {
       'cards.byRun',
       'runs.waiting',
       'tasks.executing',
+      'projects.executing',
       'runtimes.statuses',
       'kernel.seq',
       'runtimes.executors',
@@ -125,6 +127,8 @@ describe('protocol/views', () => {
     expect(openThreadsNoParams).toBe(true)
     expect(byThreadParams).toBe(true)
     expect(resultByView).toBe(true)
+    expect(executingProjectsNoParams).toBe(true)
+    expect(executingProjectsResult).toBe(true)
   })
 
   it('活跃 run 只暴露内核判断所需字段', () => {
@@ -218,6 +222,9 @@ const modelsParams: Assert<Equal<ViewParams<'runtimes.models'>, { runtimeId: str
 const approvalsParams: Assert<Equal<ViewParams<'run.approvals'>, { runId: string }>> = true
 const approvalsResult: Assert<Equal<ViewResult<'run.approvals'>, RunApproval[]>> = true
 const executingResult: Assert<Equal<ViewResult<'tasks.executing'>, string[]>> = true
+const executingProjectsNoParams: Assert<Equal<ViewParams<'projects.executing'>, undefined>> = true
+const executingProjectsResult: Assert<Equal<ViewResult<'projects.executing'>, ExecutingProjects>> =
+  true
 const seqResult: Assert<Equal<ViewResult<'kernel.seq'>, number>> = true
 const hostViewIdsCovered: Assert<
   Equal<

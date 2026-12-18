@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Project } from '@workbench/protocol/entities'
@@ -158,5 +158,83 @@ describe('ProjectSwitcher', () => {
     expect(screen.queryByText('还没有项目，可先落到默认目录')).not.toBeInTheDocument()
     // 默认目录行只占一行，不带数量徽标（它不是伪项目聚合）
     expect(screen.queryByText('没有项目的任务')).not.toBeInTheDocument()
+  })
+
+  it('有执行中任务的项目名行首显示转圈，没有的不显示；读屏名称带「执行中」', () => {
+    render(
+      <ProjectSwitcher
+        projects={projects}
+        activeId="p1"
+        defaultPath={DEFAULT_PATH}
+        onSelect={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        executingProjectIds={new Set(['p2'])}
+        defaultExecuting={false}
+      />,
+    )
+
+    const idle = screen.getByRole('button', { name: '项目：工作台' })
+    expect(idle.querySelector('[data-slot="executing-indicator"]')).toBeNull()
+    expect(idle).not.toHaveAttribute('title')
+
+    const busy = screen.getByRole('button', { name: '项目：笔记，执行中' })
+    const indicator = busy.querySelector('[data-slot="executing-indicator"]')
+    expect(indicator).not.toBeNull()
+    expect(indicator).toHaveAttribute('aria-hidden', 'true')
+    expect(indicator).toHaveClass('animate-spin')
+    expect(busy).toHaveAttribute('title', '执行中')
+    // 仍然只显示名字，不显示数量
+    expect(busy).not.toHaveTextContent(/\d/)
+  })
+
+  it('默认目录行同样有前导槽：defaultExecuting 为 true 时转圈并更新读屏名称', () => {
+    render(
+      <ProjectSwitcher
+        projects={projects}
+        activeId="p1"
+        defaultPath={DEFAULT_PATH}
+        onSelect={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        executingProjectIds={new Set()}
+        defaultExecuting={true}
+      />,
+    )
+
+    const row = screen.getByRole('button', { name: '默认目录，执行中' })
+    expect(row.querySelector('[data-slot="executing-indicator"]')).toHaveClass('animate-spin')
+    expect(row).toHaveAttribute('title', '执行中')
+    expect(screen.getByRole('button', { name: '项目：工作台' })).toBeInTheDocument()
+  })
+
+  it('项目名与路径同处前导槽右侧的文字列：整体缩进、两行左对齐', () => {
+    render(
+      <ProjectSwitcher
+        projects={projects}
+        activeId="p1"
+        defaultPath={DEFAULT_PATH}
+        onSelect={vi.fn()}
+        onCreate={vi.fn()}
+        onEdit={vi.fn()}
+        executingProjectIds={new Set(['p1'])}
+        defaultExecuting={false}
+      />,
+    )
+
+    const row = screen.getByRole('button', { name: '项目：工作台，执行中' })
+    const name = within(row).getByText('工作台')
+    const path = within(row).getByText('D:\\Codes\\workbench')
+    const textColumn = name.parentElement
+    expect(textColumn).toBe(path.parentElement)
+    expect(textColumn).toHaveClass('flex-col')
+    // 文字列与前导槽并排：项目名和路径一起缩进到转圈右侧
+    const content = textColumn?.parentElement
+    expect(content).toHaveClass('gap-1.5')
+    expect(content?.contains(row.querySelector('[data-slot="executing-indicator"]'))).toBe(true)
+
+    const defaultRow = screen.getByRole('button', { name: '默认目录' })
+    const defaultName = within(defaultRow).getByText('默认目录')
+    expect(defaultName.parentElement).toBe(within(defaultRow).getByText(DEFAULT_PATH).parentElement)
   })
 })

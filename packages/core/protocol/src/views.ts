@@ -62,6 +62,7 @@ export const VIEW_IDS = [
   'cards.byRun',
   'runs.waiting',
   'tasks.executing',
+  'projects.executing',
   'runtimes.statuses',
   'kernel.seq',
   'runtimes.executors',
@@ -160,6 +161,22 @@ export interface WaitingRun {
   leaseId: string | null
   turn: number
   hasOpenCard: boolean
+}
+
+/**
+ * 项目列表「执行中」指示（`projects.executing`）：只给状态、不给数量。
+ *
+ * 一个项目算「执行中」= 它下面有未归档的任务满足任一条件：
+ * - 存在 `queued` / `running` / `waiting` 的 `purpose='stage'` run（同 `tasks.executing`）；
+ * - 当前阶段是内置「已阻塞」（`workflow_stages.builtin = 'blocked'`）。
+ *
+ * 默认目录（`projectId = null`）不是项目行，单独用 `unassigned` 表达。
+ */
+export interface ExecutingProjects {
+  /** 有执行中任务的项目 id：去重、按 id 升序 */
+  projectIds: string[]
+  /** 默认目录下是否有执行中任务 */
+  unassigned: boolean
 }
 
 /**
@@ -396,6 +413,8 @@ export interface ViewResults {
   'runs.waiting': WaitingRun[]
   /** 存在 queued/running/waiting run 的 taskId 去重集合（看板 M5 只读它判断「执行中」） */
   'tasks.executing': string[]
+  /** 项目列表的「执行中」状态（看板侧栏转圈只读它）：含活跃 stage run 的任务与停在「已阻塞」的任务 */
+  'projects.executing': ExecutingProjects
   /** 各运行时实时负载（`runtimes.all` + `runtimes.workloads` 拼装，展示用） */
   'runtimes.statuses': RuntimeStatus[]
   /** 事实日志最大 seq（kernelStore 快照水位；无事实时为 0） */

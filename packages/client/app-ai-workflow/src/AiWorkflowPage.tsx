@@ -106,6 +106,10 @@ export function AiWorkflowPage(): ReactElement {
    */
   const projectsState = useKernelViewState('projects.all')
   const projects = projectsState.data ?? []
+  /** 项目列表的「执行中」状态（含已阻塞）：侧栏只画转圈，不自己扫任务 / run */
+  const executingProjectsState = useKernelViewState('projects.executing')
+  const executingProjects = executingProjectsState.data
+  const executingProjectIds = new Set(executingProjects?.projectIds ?? [])
   /** 默认目录任务（`projectId = null`）：老数据、老规则建的任务与「默认目录」下的新任务 */
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
@@ -168,6 +172,7 @@ export function AiWorkflowPage(): ReactElement {
       tasksState.error,
       cardsState.error,
       projectsState.error,
+      executingProjectsState.error,
       unassignedState.error,
       defaultPathState.error,
     ].find((message) => message !== null) ?? null
@@ -375,6 +380,8 @@ export function AiWorkflowPage(): ReactElement {
               projects={projects}
               activeId={activeProject?.id ?? DEFAULT_PROJECT_ID}
               defaultPath={defaultPath}
+              executingProjectIds={executingProjectIds}
+              defaultExecuting={executingProjects?.unassigned ?? false}
               onSelect={selectProject}
               onCreate={() => setProjectDialog({})}
               onEdit={(project) => setProjectDialog({ project })}

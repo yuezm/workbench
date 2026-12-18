@@ -380,6 +380,35 @@ describe('renderer/shell/kernelStore', () => {
     offTask()
   })
 
+  it('项目列表执行中视图随 run.* / task.* 事实失效（含 run.removed / task.removed）', async () => {
+    const fake = fakeTransport({ 'projects.executing': { projectIds: [], unassigned: false } })
+    const store = createKernelStore(fake.transport)
+    await started(store)
+    const off = store.watch('projects.executing', undefined, () => {})
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const count = (): number =>
+      fake.queries.filter((entry) => entry.view === 'projects.executing').length
+    const before = count()
+    const facts = [
+      'run.queued',
+      'run.waiting',
+      'run.succeeded',
+      'run.removed',
+      'task.moved',
+      'task.archived',
+      'task.removed',
+    ] as const
+    for (const [index, type] of facts.entries()) {
+      fake.emit({ kind: 'facts', seq: index + 2, types: [type] })
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(count()).toBe(before + index + 1)
+    }
+    off()
+  })
+
   it('缓存键包含参数：不同 taskId 各自缓存，重复订阅同一键不再查询', async () => {
     const fake = fakeTransport()
     const store = createKernelStore(fake.transport)

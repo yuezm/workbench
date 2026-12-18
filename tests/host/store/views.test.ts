@@ -1477,6 +1477,136 @@ describe('项目视图（M10）', () => {
   })
 })
 
+describe('项目列表「执行中」视图（projects.executing）', () => {
+  const seedExecutingProjects = (db: DatabaseSync): void => {
+    const writer = createProjectionWriter(db)
+    const workflow = sample.workflow({ id: 'wf-1' })
+    writer.apply({ table: 'workflows', key: workflow.id, row: workflow }, SAMPLE_AT)
+    for (const stage of [
+      sample.stage({ id: 'st-work', workflowId: workflow.id, position: 0 }),
+      sample.stage({
+        id: 'st-blocked',
+        workflowId: workflow.id,
+        position: 1,
+        name: '已阻塞',
+        builtin: 'blocked',
+      }),
+      sample.stage({
+        id: 'st-done',
+        workflowId: workflow.id,
+        position: 2,
+        name: '已完成',
+        builtin: 'done',
+      }),
+    ]) {
+      writer.apply({ table: 'workflow_stages', key: stage.id, row: stage }, SAMPLE_AT)
+    }
+    for (const task of [
+      sample.task({ id: 'tk-queued', projectId: 'pj-a', currentStageId: 'st-work' }),
+      sample.task({ id: 'tk-running', projectId: 'pj-a', currentStageId: 'st-work' }),
+      sample.task({ id: 'tk-waiting', projectId: 'pj-b', currentStageId: 'st-work' }),
+      sample.task({ id: 'tk-blocked', projectId: 'pj-c', currentStageId: 'st-blocked' }),
+      sample.task({
+        id: 'tk-blocked-archived',
+        projectId: 'pj-d',
+        currentStageId: 'st-blocked',
+        archivedAt: SAMPLE_AT,
+      }),
+      sample.task({ id: 'tk-chat-only', projectId: 'pj-e', currentStageId: 'st-work' }),
+      sample.task({ id: 'tk-done', projectId: 'pj-f', currentStageId: 'st-done' }),
+      sample.task({
+        id: 'tk-active-archived',
+        projectId: 'pj-g',
+        currentStageId: 'st-work',
+        archivedAt: SAMPLE_AT,
+      }),
+      sample.task({ id: 'tk-unassigned', projectId: null, currentStageId: 'st-work' }),
+    ]) {
+      writer.apply({ table: 'tasks', key: task.id, row: task }, SAMPLE_AT)
+    }
+    for (const run of [
+      sample.run({
+        id: 'run-queued',
+        taskId: 'tk-queued',
+        stageId: 'st-work',
+        status: 'queued',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-running',
+        taskId: 'tk-running',
+        stageId: 'st-work',
+        status: 'running',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-waiting',
+        taskId: 'tk-waiting',
+        stageId: 'st-work',
+        status: 'waiting',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-chat',
+        taskId: 'tk-chat-only',
+        stageId: 'st-work',
+        purpose: 'chat',
+        status: 'running',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-done',
+        taskId: 'tk-done',
+        stageId: 'st-done',
+        status: 'succeeded',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-archived',
+        taskId: 'tk-active-archived',
+        stageId: 'st-work',
+        status: 'queued',
+        agentId: null,
+        runtimeId: null,
+      }),
+      sample.run({
+        id: 'run-unassigned',
+        taskId: 'tk-unassigned',
+        stageId: 'st-work',
+        status: 'queued',
+        agentId: null,
+        runtimeId: null,
+      }),
+    ]) {
+      writer.apply({ table: 'runs', key: run.id, row: run }, SAMPLE_AT)
+    }
+  }
+
+  it('活跃 stage run（含 waiting）或停在「已阻塞」的未归档任务都算，按项目去重；默认目录单列', () => {
+    const db = memory()
+    seedExecutingProjects(db)
+
+    expect(queryView(db, 'projects.executing')).toEqual({
+      projectIds: ['pj-a', 'pj-b', 'pj-c'],
+      unassigned: true,
+    })
+    // 口径与看板的 tasks.executing 不同：停在「已阻塞」的 tk-blocked 不进看板执行中集合
+    const executingTasks = queryView(db, 'tasks.executing') as string[]
+    expect(executingTasks).not.toContain('tk-blocked')
+  })
+
+  it('空库返回空集合', () => {
+    const db = memory()
+
+    expect(queryView(db, 'projects.executing')).toEqual({ projectIds: [], unassigned: false })
+  })
+})
+
 describe('会话视图（M11：聊天归属项目）', () => {
   const conversationAt = (id: string, projectId: string | null, updatedAt: string): Conversation =>
     sample.conversation({

@@ -201,8 +201,10 @@ status: active
 
 ### `Button`
 
-- **上游形态要点**：`variant`: `default` / `secondary` / `outline` / `ghost` / `quiet` / `quiet-destructive` / `destructive`
-  / `link`；`size`: `default` / `xs` / `sm` / `lg` / `icon` 系列；`asChild` 挂到子元素
+- **上游形态要点**：`variant`: `default` / `secondary` / `outline` / `ghost` /
+  `ghost-destructive` / `quiet` / `quiet-destructive` / `destructive` / `link`；
+  `size`: `default` / `xs` / `sm` / `lg` / `icon` 系列；`asChild` 挂到子元素
+- `ghost` 是纯图标按钮的默认外观（透明无描边、中性图标、hover / 激活才出中性底色）；`ghost-destructive` 同形态的危险图标变体，口径见视觉规范 §12。
 
 ### `Input`
 
@@ -223,6 +225,13 @@ status: active
 ### `Dialog`
 
 - **上游形态要点**：复合：`Dialog` > `DialogContent` > `DialogHeader` / `DialogTitle` / `DialogDescription` / `DialogFooter`
+
+### `Tooltip`
+
+- **上游形态要点**：复合：`Tooltip` > `TooltipTrigger`（`asChild`） + `TooltipContent`；默认延迟 350ms，悬停与聚焦均可触发
+- 视觉：无边框、`rounded-lg`、`bg-foreground text-background`
+  （暗色 `dark:bg-accent dark:text-accent-foreground`），`shadow-lg`，`pointer-events-none`
+- 原生 `title` 不再用于提示；禁用按钮由可聚焦的 `span` 包住按钮作为触发器
 
 ### Select 的空值项（Radix 语义，踩过的坑）
 

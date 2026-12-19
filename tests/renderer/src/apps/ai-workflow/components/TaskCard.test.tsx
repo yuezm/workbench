@@ -52,7 +52,6 @@ describe('TaskCard', () => {
     )
     expect(screen.getByText('写代码')).toBeInTheDocument()
     expect(screen.getByText('细节')).toBeInTheDocument()
-    expect(screen.getByText('拖动推进')).toBeInTheDocument()
 
     const card = screen.getByLabelText('任务：写代码')
     expect(card).toHaveAttribute('draggable', 'true')
@@ -63,8 +62,8 @@ describe('TaskCard', () => {
     expect(onDragEnd).toHaveBeenCalled()
   })
 
-  it('档位徽标（M58）：quick 不显示；standard 标「标准」，full 标「全档」', () => {
-    const { unmount } = render(
+  it('V2 简约：非 user 阶段不再渲染逐卡提示文案，状态不套彩色胶囊', () => {
+    render(
       <TaskCard
         task={task}
         stage={stage('none')}
@@ -73,33 +72,12 @@ describe('TaskCard', () => {
         onDragEnd={vi.fn()}
       />,
     )
-    // 缺省档不占位置（标出来只是噪音）
-    expect(screen.queryByText('标准')).toBeNull()
-    expect(screen.queryByText('全档')).toBeNull()
-    unmount()
-
-    const { unmount: unmountStandard } = render(
-      <TaskCard
-        task={{ ...task, tier: 'standard' }}
-        stage={stage('none')}
-        executing={false}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    )
-    expect(screen.getByText('标准')).toBeInTheDocument()
-    unmountStandard()
-
-    render(
-      <TaskCard
-        task={{ ...task, tier: 'full' }}
-        stage={stage('none')}
-        executing={false}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    )
-    expect(screen.getByText('全档')).toBeInTheDocument()
+    expect(screen.queryByText('拖动推进')).not.toBeInTheDocument()
+    expect(screen.queryByText('可拖走重试')).not.toBeInTheDocument()
+    expect(screen.queryByText('等待执行脚本')).not.toBeInTheDocument()
+    expect(screen.getByText('写代码')).toBeInTheDocument()
+    expect(screen.getByLabelText('任务：写代码')).toHaveAttribute('draggable', 'true')
+    expect(screen.queryByRole('button', { name: '通过' })).not.toBeInTheDocument()
   })
 
   it('拖拽中卡片半透明', () => {
@@ -126,7 +104,7 @@ describe('TaskCard', () => {
         onDragEnd={vi.fn()}
       />,
     )
-    expect(screen.getByText('等待你处理')).toBeInTheDocument()
+    expect(screen.getByText('等你处理')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '通过' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '打回' })).not.toBeInTheDocument()
   })
@@ -148,7 +126,7 @@ describe('TaskCard', () => {
     expect(card.className).toContain('cursor-default')
   })
 
-  it('agent 阶段失败后没有活跃 run：可拖走重试并给出提示', () => {
+  it('agent 阶段失败后没有活跃 run：不显示执行中提示，卡片可拖', () => {
     render(
       <TaskCard
         task={task}
@@ -158,7 +136,6 @@ describe('TaskCard', () => {
         onDragEnd={vi.fn()}
       />,
     )
-    expect(screen.getByText('可拖走重试')).toBeInTheDocument()
     expect(screen.queryByText('执行中…')).not.toBeInTheDocument()
     expect(screen.getByLabelText('任务：写代码')).toHaveAttribute('draggable', 'true')
   })
@@ -174,7 +151,7 @@ describe('TaskCard', () => {
       />,
     )
     expect(screen.getByText('执行中…')).toBeInTheDocument()
-    expect(screen.queryByText('等待你处理')).not.toBeInTheDocument()
+    expect(screen.queryByText('等你处理')).not.toBeInTheDocument()
     expect(screen.getByLabelText('任务：写代码')).toHaveAttribute('draggable', 'false')
   })
 
@@ -309,7 +286,7 @@ describe('TaskCard', () => {
       />,
     )
     const entry = screen.getByRole('button', { name: '打开线程：写代码' })
-    expect(entry).toHaveTextContent('线程')
+    expect(entry.querySelector('svg')).not.toBeNull()
     fireEvent.click(entry)
     expect(onOpenThread).toHaveBeenCalledWith('th1')
   })

@@ -1,4 +1,13 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
+import {
+  ArchiveIcon,
+  ArchiveRestoreIcon,
+  CircleCheckIcon,
+  ListChecksIcon,
+  MessageSquareIcon,
+  RotateCcwIcon,
+  SquareIcon,
+} from 'lucide-react'
 import type {
   Task,
   TaskPhase,
@@ -26,6 +35,7 @@ import { TaskCommentForm } from './TaskCommentForm'
 import { TaskInfoPanel } from './TaskInfoPanel'
 import { MandateSection } from './MandateSection'
 import { ReviewPanel } from './ReviewPanel'
+import { StageRail } from './StageRail'
 import { isTaskOver, phaseOfTask } from '../model/task-phase'
 import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
 
@@ -238,70 +248,78 @@ export function TaskDetailPage({
         hint={hint}
         onBack={onBack}
         actions={
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1">
             {threadId !== null && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
+                aria-label="打开线程"
+                title="打开线程"
                 onClick={() => onOpenThread(threadId)}
               >
-                打开线程
+                <MessageSquareIcon className="size-4" />
               </Button>
             )}
             {canRerunStage && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
+                aria-label="重新执行"
                 disabled={action !== null}
                 title={`重新执行「${rerunStageLabel(stageName)}」这一轮（失败后原地重排）`}
                 onClick={rerunStage}
               >
-                {action === 'rerun' ? '正在重排…' : '重新执行'}
+                <RotateCcwIcon className="size-4" />
               </Button>
             )}
             {canReask && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
+                aria-label="补一次回执"
                 disabled={action !== null}
                 title="上一轮停在闸门且没给结论：在同一会话里只让它补一次 verdict / checks"
                 onClick={reaskGate}
               >
-                {action === 'reask' ? '正在补回执…' : '补一次回执'}
+                <ListChecksIcon className="size-4" />
               </Button>
             )}
             {task !== null && executing && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
                 className="text-warning"
+                aria-label="停止执行"
+                title="停止执行"
                 disabled={action !== null}
                 onClick={stopInteraction}
               >
-                {action === 'stop' ? '正在停止…' : '停止执行'}
+                <SquareIcon className="size-4" />
               </Button>
             )}
             {task !== null && !isTaskOver(phase) && doneStage !== undefined && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
+                aria-label="移到已完成"
                 disabled={executing || action !== null}
                 title={executing ? '执行中：先停止执行' : '移到「已完成」：任务仍在看板上'}
                 onClick={() => finishTask(doneStage)}
               >
-                {action === 'complete' ? '正在移动…' : '移到已完成'}
+                <CircleCheckIcon className="size-4" />
               </Button>
             )}
             {task !== null && (
               <Button
                 type="button"
                 variant="secondary"
-                size="sm"
+                size="icon-sm"
+                aria-label={task.archivedAt === null ? '归档' : '取消归档'}
                 disabled={executing || action !== null}
                 title={
                   executing
@@ -312,11 +330,11 @@ export function TaskDetailPage({
                 }
                 onClick={() => toggleArchive(task)}
               >
-                {action === 'archive'
-                  ? '正在处理…'
-                  : task.archivedAt === null
-                    ? '归档'
-                    : '取消归档'}
+                {task.archivedAt === null ? (
+                  <ArchiveIcon className="size-4" />
+                ) : (
+                  <ArchiveRestoreIcon className="size-4" />
+                )}
               </Button>
             )}
             {task !== null && task.archivedAt !== null && (
@@ -336,104 +354,113 @@ export function TaskDetailPage({
             任务不存在
           </p>
         ) : (
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-6">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
             <FormError message={actionError} />
-            <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
-
-            <MandateSection taskId={task.id} scopeLabel={hint} />
-
-            {/* 卡片视图读失败时卡片会「凭空少一块」，run 却停在 waiting：把原因就地写出来 */}
-            <FormError message={cardsState.error} />
-            <ApprovalCards cards={cards} focusCardId={focusCardId} />
-
-            <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
-
-            {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
-            <FormError message={childrenState.error} />
-            {children.length > 0 && (
-              <section aria-label="子任务" className="flex flex-col gap-2">
-                <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-                  子任务
-                  <span className={badgeCls}>
-                    {children.filter((child) => phaseOfChild(child) === 'finished').length}/
-                    {children.length}
-                  </span>
-                </h3>
-                <ul className="flex flex-col gap-1.5">
-                  {children.map((child) => (
-                    <li key={child.id}>
-                      <button
-                        type="button"
-                        disabled={onOpenTask === undefined}
-                        onClick={() => onOpenTask?.(child.id)}
-                        className="flex w-full items-center gap-2 rounded-xl border border-border bg-accent px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:cursor-default"
-                      >
-                        <span className="min-w-0 flex-1 truncate">{child.title}</span>
-                        <span className="shrink-0 text-xs text-faint-foreground">
-                          {stageNameOf(child)}
-                        </span>
-                        <span
-                          className={[
-                            'shrink-0 rounded-sm px-1.5 py-0.5 text-xs',
-                            taskPhaseMeta(phaseOfChild(child)).chip,
-                            taskPhaseMeta(phaseOfChild(child)).text,
-                          ].join(' ')}
-                          data-task-phase={phaseOfChild(child)}
-                        >
-                          {TASK_PHASE_LABEL[phaseOfChild(child)]}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
+            {stage !== undefined && workflow !== undefined && (
+              <StageRail stages={workflow.stages} currentStageId={stage.id} />
             )}
+            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+              <div className="flex min-w-0 flex-col gap-5">
+                {/* 卡片视图读失败时卡片会「凭空少一块」，run 却停在 waiting：把原因就地写出来 */}
+                <FormError message={cardsState.error} />
+                <ApprovalCards cards={cards} focusCardId={focusCardId} />
 
-            <FormError message={reviewsState.error} />
-            <ReviewPanel reports={reviews} onExport={exportReview} />
+                <FormError message={reviewsState.error} />
+                <ReviewPanel reports={reviews} onExport={exportReview} />
 
-            <section aria-label="上下文" className="flex flex-col gap-3">
-              <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-                上下文
-                <span className={badgeCls}>运行 {runs.length}</span>
-                <span className={badgeCls}>反馈 {comments.length}</span>
-              </h3>
-              {runsState.error !== null && (
-                <FormError message={runsState.error} className="rounded-xl" />
-              )}
-              {commentsState.error !== null && (
-                <FormError message={commentsState.error} className="rounded-xl" />
-              )}
-              <TaskActivity runs={runs} comments={comments} stages={workflow?.stages ?? []} />
-              <TaskCommentForm
-                value={draft}
-                onChange={setDraft}
-                rerun={rerun}
-                onRerunChange={setRerun}
-                canRerun={canRerun}
-                busy={posting}
-                error={postError}
-                onSubmit={submit}
-              />
-            </section>
+                {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
+                <FormError message={childrenState.error} />
+                {children.length > 0 && (
+                  <section aria-label="子任务" className="flex flex-col gap-2">
+                    <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                      子任务
+                      <span className={badgeCls}>
+                        {children.filter((child) => phaseOfChild(child) === 'finished').length}/
+                        {children.length}
+                      </span>
+                    </h3>
+                    <ul className="flex flex-col gap-1.5">
+                      {children.map((child) => (
+                        <li key={child.id}>
+                          <button
+                            type="button"
+                            disabled={onOpenTask === undefined}
+                            onClick={() => onOpenTask?.(child.id)}
+                            className="flex w-full items-center gap-2 rounded-xl border border-border bg-accent px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:cursor-default"
+                          >
+                            <span className="min-w-0 flex-1 truncate">{child.title}</span>
+                            <span className="shrink-0 text-xs text-faint-foreground">
+                              {stageNameOf(child)}
+                            </span>
+                            <span
+                              className={[
+                                'shrink-0 rounded-sm px-1.5 py-0.5 text-xs',
+                                taskPhaseMeta(phaseOfChild(child)).chip,
+                                taskPhaseMeta(phaseOfChild(child)).text,
+                              ].join(' ')}
+                              data-task-phase={phaseOfChild(child)}
+                            >
+                              {TASK_PHASE_LABEL[phaseOfChild(child)]}
+                            </span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
-            <div
-              role="group"
-              aria-label="页面动作"
-              className="flex items-center justify-between gap-3 border-t border-border pt-3"
-            >
-              <p className="text-xs text-faint-foreground">删除会清掉运行记录、反馈与落盘归档。</p>
-              <div className="flex shrink-0 items-center gap-2">
-                <Button
-                  type="button"
-                  variant="destructive"
-                  size="sm"
-                  disabled={action !== null}
-                  onClick={() => setConfirmRemove(true)}
+                <section aria-label="上下文" className="flex flex-col gap-3">
+                  <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                    执行记录
+                    <span className={badgeCls}>运行 {runs.length}</span>
+                    <span className={badgeCls}>反馈 {comments.length}</span>
+                  </h3>
+                  {runsState.error !== null && (
+                    <FormError message={runsState.error} className="rounded-xl" />
+                  )}
+                  {commentsState.error !== null && (
+                    <FormError message={commentsState.error} className="rounded-xl" />
+                  )}
+                  <TaskActivity runs={runs} comments={comments} stages={workflow?.stages ?? []} />
+                  <TaskCommentForm
+                    value={draft}
+                    onChange={setDraft}
+                    rerun={rerun}
+                    onRerunChange={setRerun}
+                    canRerun={canRerun}
+                    busy={posting}
+                    error={postError}
+                    onSubmit={submit}
+                  />
+                </section>
+
+                <div
+                  role="group"
+                  aria-label="页面动作"
+                  className="flex items-center justify-between gap-3 border-t border-border pt-3"
                 >
-                  删除任务
-                </Button>
+                  <p className="text-xs text-faint-foreground">
+                    删除会清掉运行记录、反馈与落盘归档。
+                  </p>
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      size="sm"
+                      disabled={action !== null}
+                      onClick={() => setConfirmRemove(true)}
+                    >
+                      删除任务
+                    </Button>
+                  </div>
+                </div>
               </div>
+
+              <aside className="flex min-w-0 flex-col gap-4">
+                <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
+                <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
+                <MandateSection taskId={task.id} scopeLabel={hint} />
+              </aside>
             </div>
           </div>
         )}

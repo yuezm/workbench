@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { PencilIcon, PlusIcon, WorkflowIcon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
@@ -17,6 +18,23 @@ interface WorkflowSwitcherProps {
   onEdit?: () => void
 }
 
+function StageRail({ workflow }: { workflow: WorkflowWithStages }): ReactElement {
+  return (
+    <div
+      className="mt-2 flex items-center gap-1 px-0.5"
+      aria-hidden="true"
+      title={workflow.stages.map((stage) => stage.name).join(' → ')}
+    >
+      {workflow.stages.map((stage, index) => (
+        <span key={`${stage.id}-${index}`} className="flex min-w-0 flex-1 items-center gap-1">
+          {index > 0 && <span className="h-px flex-1 bg-border" />}
+          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
+        </span>
+      ))}
+    </div>
+  )
+}
+
 export function WorkflowSwitcher({
   workflows,
   activeId,
@@ -28,56 +46,55 @@ export function WorkflowSwitcher({
   const hasActive = active !== undefined
   return (
     <div className="flex items-center gap-2">
-      <div className="flex items-center gap-2 rounded-lg border border-border bg-muted py-1 pr-1.5 pl-3 transition-colors duration-150 hover:border-input">
-        <svg
-          width="14"
-          height="14"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.8"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-          className="text-faint-foreground"
-        >
-          <rect x="3" y="4" width="5" height="16" rx="1.2" />
-          <rect x="10" y="4" width="5" height="10" rx="1.2" />
-          <rect x="17" y="4" width="4" height="13" rx="1.2" />
-        </svg>
-        {/* 侧栏窄：标签与徽标不收缩，长名称交给下拉截断，免得「工作流」折行 */}
-        <span className="shrink-0 text-xs whitespace-nowrap text-faint-foreground">工作流</span>
-        <Select value={active?.id ?? ''} onValueChange={onSelect}>
-          <SelectTrigger
-            aria-label="选择工作流"
-            size="sm"
-            className="w-auto max-w-56 border-0 bg-transparent px-1 hover:border-0 focus:bg-transparent"
-          >
-            <SelectValue placeholder="未选择" />
-          </SelectTrigger>
-          <SelectContent>
-            {workflows.map((w) => (
-              <SelectItem key={w.id} value={w.id}>
-                {w.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        {active && (
-          <span className="shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
-            {active.stages.length} 阶段
-          </span>
-        )}
+      <div className="min-w-0 flex-1 rounded-xl border border-border bg-card px-2.5 py-2">
+        <div className="flex items-center gap-2">
+          <WorkflowIcon className="size-4 shrink-0 text-faint-foreground" aria-hidden="true" />
+          <Select value={active?.id ?? ''} onValueChange={onSelect}>
+            <SelectTrigger
+              aria-label="选择工作流"
+              size="sm"
+              className="h-6 w-auto min-w-0 flex-1 border-0 bg-transparent px-0 text-sm font-medium hover:border-0 focus:bg-transparent"
+            >
+              <SelectValue placeholder="未选择" />
+            </SelectTrigger>
+            <SelectContent>
+              {workflows.map((w, index) => (
+                <SelectItem key={`${w.id}-${index}`} value={w.id}>
+                  {w.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {active && (
+            <span className="shrink-0 text-xs whitespace-nowrap text-faint-foreground tabular-nums">
+              {active.stages.length} 阶段
+            </span>
+          )}
+        </div>
+        {active && <StageRail workflow={active} />}
       </div>
 
       {onNew && (
-        <Button variant="default" size="sm" onClick={onNew}>
-          新建工作流
+        <Button
+          variant="default"
+          size="icon-sm"
+          aria-label="新建工作流"
+          title="新建工作流"
+          onClick={onNew}
+        >
+          <PlusIcon className="size-4" />
         </Button>
       )}
       {onEdit && (
-        <Button variant="secondary" size="sm" disabled={!hasActive} onClick={onEdit}>
-          编辑
+        <Button
+          variant="secondary"
+          size="icon-sm"
+          aria-label="编辑"
+          title="编辑"
+          disabled={!hasActive}
+          onClick={onEdit}
+        >
+          <PencilIcon className="size-4" />
         </Button>
       )}
     </div>

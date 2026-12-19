@@ -55,7 +55,7 @@ describe('ProjectSwitcher', () => {
         onEdit={vi.fn()}
       />,
     )
-    await user.click(screen.getByRole('button', { name: '+ 添加' }))
+    await user.click(screen.getByRole('button', { name: '添加工作区' }))
     expect(onCreate).toHaveBeenCalled()
   })
 
@@ -97,7 +97,7 @@ describe('ProjectSwitcher', () => {
     )
     expect(screen.getByText('还没有工作区，可先落到默认目录')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认目录' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '+ 添加' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加工作区' })).toBeInTheDocument()
   })
 
   it('「默认目录」行常驻：只显示名称，可选中且没有编辑入口', async () => {
@@ -203,11 +203,11 @@ describe('ProjectSwitcher', () => {
     const row = screen.getByRole('button', { name: '工作区：工作台，执行中' })
     const name = within(row).getByText('工作台')
     const content = name.parentElement
-    expect(content).toHaveClass('items-center', 'gap-1.5')
+    expect(content).toHaveClass('items-center', 'gap-2')
+    expect(content?.firstElementChild?.tagName.toLowerCase()).toBe('svg')
     expect(
-      content?.firstElementChild?.querySelector('[data-slot="executing-indicator"]'),
+      content?.lastElementChild?.querySelector('[data-slot="executing-indicator"]'),
     ).not.toBeNull()
-    expect(content?.lastElementChild).toBe(name)
     // 路径不再出现在行里
     expect(within(row).queryByText('D:\\Codes\\workbench')).not.toBeInTheDocument()
   })

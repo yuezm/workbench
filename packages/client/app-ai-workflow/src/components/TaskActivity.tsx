@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { SparklesIcon } from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -294,11 +295,11 @@ function RunBlock({
   return (
     <div className="rounded-xl border border-border bg-card px-4 py-3">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-brand">
+        <span className="rounded-sm border border-border px-1.5 py-0.5 text-muted-foreground">
           {stageLabelOf(stages, run.stageId)}
         </span>
         <span className="text-faint-foreground tabular-nums">第 {turn} 轮</span>
-        <span className={cn('rounded-sm bg-accent px-2 py-0.5', STATUS_TONE[run.status])}>
+        <span className={cn('rounded-sm px-2 py-0.5', STATUS_TONE[run.status])}>
           {STATUS_LABEL[run.status]}
         </span>
         {/* 内核存 ISO（UTC），这里给人看本机时刻：直接渲染原文会让界面比真实时间早 8 小时 */}
@@ -404,14 +405,25 @@ export function TaskActivity({ runs, comments, stages }: TaskActivityProps): Rea
   }
 
   return (
-    <ol aria-label="上下文" className="flex flex-col gap-2.5">
+    <ol aria-label="上下文" className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={`${item.kind}:${item.id}`}>
-          {item.kind === 'run' ? (
-            <RunBlock run={item.run} turn={item.turn} stages={stages} />
-          ) : (
-            <CommentBlock comment={item.comment} />
-          )}
+        <li key={`${item.kind}:${item.id}`} className="flex gap-2.5">
+          <span
+            aria-hidden="true"
+            className={cn(
+              'mt-1.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-border text-xs text-faint-foreground',
+              item.kind === 'comment' && 'bg-foreground text-background',
+            )}
+          >
+            {item.kind === 'run' ? <SparklesIcon className="size-3.5" /> : '我'}
+          </span>
+          <div className="min-w-0 flex-1">
+            {item.kind === 'run' ? (
+              <RunBlock run={item.run} turn={item.turn} stages={stages} />
+            ) : (
+              <CommentBlock comment={item.comment} />
+            )}
+          </div>
         </li>
       ))}
     </ol>

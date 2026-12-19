@@ -1,11 +1,12 @@
 import { useState, type DragEvent, type ReactElement } from 'react'
-import { stageKindOf, type Task, type WorkflowWithStages } from '@workbench/protocol/entities'
+import { ArchiveIcon, BellIcon, PlusIcon } from 'lucide-react'
+import type { Task, WorkflowWithStages } from '@workbench/protocol/entities'
 import { phaseOfTask } from '../model/task-phase'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
-import { STAGE_KIND_META } from '../model/stage-kinds'
 import { ArchivedTasksDialog } from './ArchivedTasksDialog'
+import { StageGlyph } from './StageGlyph'
 import { TaskCard } from './TaskCard'
 
 interface KanbanBoardProps {
@@ -16,28 +17,11 @@ interface KanbanBoardProps {
   onNewTask: () => void
   onOpenTask?: (task: Task) => void
   onOpenThread?: (threadId: string) => void
+  pendingCount?: number
+  onOpenPending?: () => void
 }
 
-/** 「归档」落点：不是阶段（不叫「已完成」，免得和同名阶段混淆），用哨兵值参与高亮判断 */
 const DONE_TARGET = '__done__'
-
-function BoardIcon(): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      aria-hidden="true"
-    >
-      <rect x="3" y="4" width="5" height="16" rx="1.5" />
-      <rect x="10" y="4" width="5" height="10" rx="1.5" />
-      <rect x="17" y="4" width="4" height="13" rx="1.5" />
-    </svg>
-  )
-}
 
 export function KanbanBoard({
   workflow,
@@ -47,14 +31,14 @@ export function KanbanBoard({
   onNewTask,
   onOpenTask,
   onOpenThread,
+  pendingCount = 0,
+  onOpenPending,
 }: KanbanBoardProps): ReactElement {
   const [dragging, setDragging] = useState<Task | null>(null)
   const [overTarget, setOverTarget] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
 
   const boardTasks = tasks.filter((t) => t.workflowId === workflow.id)
-
-  /** 列内按最近活动倒序：视图给的是创建升序，不翻过来老卡永远压在下面 */
   const activeTasks = boardTasks
     .filter((t) => t.archivedAt === null)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
@@ -62,7 +46,7 @@ export function KanbanBoard({
   const archivedCount = archivedTasks.length
 
   const executingIds = new Set(useKernelView('tasks.executing') ?? [])
-  /** 执行中的任务不给落点：内核会拒绝，别让人白拖一次再吃错误 */
+  const executingCount = activeTasks.filter((task) => executingIds.has(task.id)).length
   const draggingExecuting = dragging !== null && executingIds.has(dragging.id)
   const titleById = new Map(boardTasks.map((task) => [task.id, task.title]))
   const childStats = new Map<string, { done: number; total: number }>()
@@ -80,7 +64,6 @@ export function KanbanBoard({
   }
 
   const allowDrop = (target: string, event: DragEvent<HTMLElement>): void => {
-    // 执行中的任务不接落点：既不高亮，也不 preventDefault（不 preventDefault 就不会 drop）
     if (dragging === null || draggingExecuting) return
     event.preventDefault()
     setOverTarget(target)
@@ -98,30 +81,66 @@ export function KanbanBoard({
     event.preventDefault()
     const task = dragging
     stopDrag()
-    // 执行中的任务归档必被内核拒绝（task.complete）：落点侧再兜一层
     if (task && !executingIds.has(task.id)) onArchiveTask(task.id)
   }
 
   return (
     <section className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-base font-medium text-foreground">
-          <span className="text-brand">
-            <BoardIcon />
+      <div className="flex items-center gap-3">
+        <h2 className="text-lg font-semibold text-foreground">{workflow.name}</h2>
+        {executingCount > 0 && (
+          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+            {executingCount} 个任务执行中
           </span>
-          工作流「{workflow.name}」
-          <span className="text-xs font-normal text-faint-foreground">拖拽换阶段</span>
-        </h2>
-        <Button type="button" variant="default" size="sm" onClick={onNewTask}>
-          新建任务
-        </Button>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          {pendingCount > 0 && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`待你处理 ${pendingCount} 项`}
+              title={`${pendingCount} 项待你处理`}
+              onClick={onOpenPending}
+              disabled={onOpenPending === undefined}
+            >
+              <BellIcon className="size-4" />
+              <span className="text-xs text-warning tabular-nums">{pendingCount}</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            aria-label="查看归档任务"
+            title={archivedCount === 0 ? '还没有归档任务' : '查看已归档的任务'}
+            disabled={archivedCount === 0}
+            onClick={() => setArchivedOpen(true)}
+          >
+            <ArchiveIcon className="size-4" />
+            {archivedCount > 0 && (
+              <span className="text-xs text-muted-foreground tabular-nums">{archivedCount}</span>
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="default"
+            size="icon-sm"
+            aria-label="新建任务"
+            title="新建任务"
+            onClick={onNewTask}
+          >
+            <PlusIcon className="size-4" />
+          </Button>
+        </div>
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
-        <div className="flex min-h-0 min-w-0 flex-1 gap-3 overflow-x-auto pb-2">
+
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
+        <div className="flex min-h-0 min-w-0 flex-1 gap-4 overflow-x-auto pb-2">
           {workflow.stages.map((stage, index) => {
             const cards = activeTasks.filter((t) => t.currentStageId === stage.id)
             const isOver = overTarget === stage.id
-            const kindMeta = STAGE_KIND_META[stageKindOf(stage)]
             return (
               <div
                 key={stage.id}
@@ -131,27 +150,16 @@ export function KanbanBoard({
                 onDragLeave={() => setOverTarget(null)}
                 onDrop={(e) => dropOnStage(stage.id, e)}
                 className={cn(
-                  // 固定列宽（不随列数拉伸）：列再多就横向滚动，卡片宽度稳定、扫读节奏一致
-                  'flex w-64 shrink-0 flex-col gap-2.5 rounded-xl border p-2.5',
+                  'flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-transparent p-2',
                   'animate-rise transition-colors duration-150',
-                  isOver
-                    ? 'border-ring/60 bg-primary/[0.07]'
-                    : 'border-border bg-card hover:border-input',
+                  isOver && 'bg-primary/[0.04]',
                 )}
                 style={{ animationDelay: `${index * 60}ms` }}
               >
-                <div className="flex items-center justify-between px-1.5 pt-0.5 pb-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={cn('size-1.5 shrink-0 rounded-full', kindMeta.dot)}
-                      aria-hidden="true"
-                    />
-                    {/* 列头只留阶段名：状态由圆点颜色表达，不再旁挂类别文案 */}
-                    <span className="truncate text-base font-medium text-foreground">
-                      {stage.name}
-                    </span>
-                  </div>
-                  <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums">
+                <div className="flex items-center gap-2 px-1 pb-1">
+                  <StageGlyph stage={stage} className="text-faint-foreground" />
+                  <span className="truncate text-sm font-medium text-foreground">{stage.name}</span>
+                  <span className="ml-auto text-xs text-faint-foreground tabular-nums">
                     {cards.length}
                   </span>
                 </div>
@@ -178,13 +186,11 @@ export function KanbanBoard({
                     />
                   ))
                 )}
-                <div className="h-px w-full bg-accent" aria-hidden="true" />
               </div>
             )
           })}
         </div>
 
-        {/* 终端落点：看板最下面一条横排（不挤占阶段列宽度），拖到这里 = 任务走完、归档出看板 */}
         <div
           role="group"
           aria-label="归档区"
@@ -192,37 +198,11 @@ export function KanbanBoard({
           onDragLeave={() => setOverTarget(null)}
           onDrop={dropOnDone}
           className={cn(
-            'flex w-full shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed px-3 py-2',
-            'transition-colors duration-150',
-            overTarget === DONE_TARGET
-              ? 'border-success/60 bg-success/[0.07]'
-              : 'border-border/70 bg-transparent',
+            'flex h-6 w-full shrink-0 items-center justify-center gap-2 border-t border-border/70 text-xs text-faint-foreground transition-colors',
+            overTarget === DONE_TARGET && 'text-foreground',
           )}
         >
-          <div className="flex shrink-0 items-center gap-2">
-            <span className="text-base font-medium text-muted-foreground">归档</span>
-            <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted-foreground tabular-nums">
-              {archivedCount}
-            </span>
-          </div>
-          <p className="flex min-w-40 flex-1 flex-wrap items-center justify-center gap-x-2 rounded-lg px-3 py-1.5 text-sm text-faint-foreground">
-            <span>{dragging ? '松手归档' : '拖到这里归档'}</span>
-            <span aria-hidden="true">·</span>
-            <span>执行中的任务不能归档</span>
-          </p>
-          {/* 归档不是删除：给一条回看入口，能翻出已归档的任务（做完的 / 取消的 / 不想跟了的） */}
-          <Button
-            type="button"
-            variant="quiet"
-            size="xs"
-            className="shrink-0"
-            aria-label="查看归档任务"
-            title={archivedCount === 0 ? '还没有归档任务' : '查看已归档的任务'}
-            disabled={archivedCount === 0}
-            onClick={() => setArchivedOpen(true)}
-          >
-            查看归档
-          </Button>
+          {dragging && <span>{draggingExecuting ? '执行中的任务不能归档' : '松手归档'}</span>}
         </div>
       </div>
 

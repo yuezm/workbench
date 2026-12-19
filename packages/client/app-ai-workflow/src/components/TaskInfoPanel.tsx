@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
+import { CalendarDaysIcon, CopyIcon, HandIcon, MessagesSquareIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
-import { TASK_PHASE_LABEL } from '../model/stage-kinds'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 
@@ -11,20 +11,25 @@ const ORIGIN_LABEL: Record<Task['origin'], string> = {
   spawn: 'Agent 派生',
 }
 
-function Meta({
+function MetaRow({
+  icon,
   label,
   value,
   mono = false,
 }: {
+  icon: ReactElement
   label: string
   value: string
   mono?: boolean
 }): ReactElement {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div className="flex items-center gap-2">
+      <dt className="flex w-14 shrink-0 items-center gap-1.5 text-xs text-faint-foreground">
+        {icon}
+        {label}
+      </dt>
       <dd
-        className={cn('truncate text-xs text-muted-foreground', mono && 'font-mono')}
+        className={cn('min-w-0 flex-1 truncate text-xs text-muted-foreground', mono && 'font-mono')}
         title={value}
       >
         {value}
@@ -39,36 +44,63 @@ export interface TaskInfoPanelProps {
   phase: TaskPhase
 }
 
-export function TaskInfoPanel({ task, stageName, phase }: TaskInfoPanelProps): ReactElement {
+export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
+  const copyId = (): void => {
+    void navigator.clipboard?.writeText(task.id)
+  }
+
   return (
-    <section aria-label="任务信息" className="flex flex-col gap-3">
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 rounded-xl border border-border bg-card px-4 py-3 sm:grid-cols-3">
-        <Meta label="阶段语义" value={TASK_PHASE_LABEL[phase]} />
-        <Meta label="阶段" value={stageName ?? '未知阶段'} />
-        <Meta label="来源" value={ORIGIN_LABEL[task.origin]} />
-        <Meta label="线程" value={task.threadId ?? '未挂线程'} mono={task.threadId !== null} />
-        {/* 时间字段内核存 ISO（UTC），展示一律换成本机时区（口径见 client-ui-kit/time） */}
-        <Meta label="创建时间" value={formatLocalDateTime(task.createdAt)} mono />
-        <Meta label="更新时间" value={formatLocalDateTime(task.updatedAt)} mono />
-        <div className="col-span-2 flex min-w-0 flex-col gap-0.5 sm:col-span-3">
-          <dt className="text-xs text-muted-foreground">任务 ID</dt>
-          <dd className="truncate font-mono text-sm text-muted-foreground" title={task.id}>
-            {task.id}
-          </dd>
-        </div>
+    <section
+      aria-label="任务信息"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
+    >
+      <div className="flex items-center gap-2">
+        <h3 className="text-sm font-medium text-foreground">任务信息</h3>
+        <button
+          type="button"
+          aria-label="复制任务 ID"
+          title="复制任务 ID"
+          onClick={copyId}
+          className="ml-auto inline-flex size-6 items-center justify-center rounded-md text-faint-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+        >
+          <CopyIcon className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+      <dl className="flex flex-col gap-1.5">
+        <MetaRow
+          icon={<HandIcon className="size-3.5" aria-hidden="true" />}
+          label="来源"
+          value={ORIGIN_LABEL[task.origin]}
+        />
+        <MetaRow
+          icon={<CalendarDaysIcon className="size-3.5" aria-hidden="true" />}
+          label="创建"
+          value={formatLocalDateTime(task.createdAt)}
+        />
+        <MetaRow
+          icon={<MessagesSquareIcon className="size-3.5" aria-hidden="true" />}
+          label="线程"
+          value={task.threadId ?? '未挂线程'}
+          mono={task.threadId !== null}
+        />
+        {task.labels.length > 0 && (
+          <div className="flex items-center gap-2">
+            <dt className="flex w-14 shrink-0 items-center gap-1.5 text-xs text-faint-foreground">
+              <TagIcon className="size-3.5" aria-hidden="true" />
+              标签
+            </dt>
+            <dd className="min-w-0 flex-1">
+              <ul aria-label="标签" className="flex flex-wrap gap-1">
+                {task.labels.map((label) => (
+                  <li key={label} className="text-xs text-muted-foreground">
+                    {label}
+                  </li>
+                ))}
+              </ul>
+            </dd>
+          </div>
+        )}
       </dl>
-      {task.labels.length > 0 && (
-        <ul aria-label="标签" className="flex flex-wrap gap-1.5">
-          {task.labels.map((label) => (
-            <li
-              key={label}
-              className="rounded-sm bg-accent px-2 py-0.5 text-xs text-muted-foreground"
-            >
-              {label}
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   )
 }

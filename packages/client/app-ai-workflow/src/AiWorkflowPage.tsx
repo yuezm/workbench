@@ -297,14 +297,13 @@ export function AiWorkflowPage(): ReactElement {
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="w-full justify-start text-muted-foreground"
+              size="icon-sm"
+              className="text-muted-foreground"
               aria-label="设置"
               title="设置"
               onClick={() => changeView('settings')}
             >
               <SettingsIcon />
-              设置
             </Button>
           </div>
         )}
@@ -333,6 +332,10 @@ export function AiWorkflowPage(): ReactElement {
                     onNewTask={() => setDialogOpen(true)}
                     onOpenTask={(task) => openTask(task.id)}
                     onOpenThread={openThread}
+                    pendingCount={openCards.length}
+                    onOpenPending={() => {
+                      openCards.slice(0, 1).forEach((card) => openCard(card))
+                    }}
                   />
                 ) : (
                   <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-faint-foreground">

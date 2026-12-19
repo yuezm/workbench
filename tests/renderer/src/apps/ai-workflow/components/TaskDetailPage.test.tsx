@@ -142,15 +142,18 @@ describe('TaskDetailPage', () => {
     expect(screen.getByText('研发 · 执行')).toBeInTheDocument()
     expect(screen.getByText('把接口改完')).toBeInTheDocument()
 
+    const rail = screen.getByRole('list', { name: '流程进度' })
+    expect(rail).toHaveTextContent('待办')
+    expect(rail).toHaveTextContent('执行')
+    expect(rail).toHaveTextContent('已完成')
+
     const info = screen.getByRole('region', { name: '任务信息' })
-    expect(info).toHaveTextContent('进行中')
-    expect(info).toHaveTextContent('执行')
     expect(info).toHaveTextContent('规则创建')
     expect(info).toHaveTextContent('未挂线程')
     // 时间按本机时区渲染，具体时刻随机器时区变；ISO 原文不该再出现在界面上
     expect(info).toHaveTextContent(formatLocalDateTime('2026-11-06T09:00:00.000Z'))
     expect(info).not.toHaveTextContent('2026-11-06T09:00:00.000Z')
-    expect(info).toHaveTextContent('t1')
+    expect(within(info).getByRole('button', { name: '复制任务 ID' })).toBeInTheDocument()
 
     const labels = screen.getByRole('list', { name: '标签' })
     expect(labels).toHaveTextContent('urgent')
@@ -699,16 +702,12 @@ describe('TaskDetailPage', () => {
     expect(screen.getByText('研发 · 执行')).toBeInTheDocument()
   })
 
-  it('任务说明单独成卡：带「初始输入」徽标，位置在上下文之前', async () => {
+  it('任务说明单独成卡：带「初始输入」徽标（右栏）', async () => {
     setup()
 
     const brief = await screen.findByRole('region', { name: '任务说明' })
     expect(brief).toHaveTextContent('把接口改完')
     expect(within(brief).getByText('初始输入')).toBeInTheDocument()
-
-    const context = screen.getByRole('region', { name: '上下文' })
-    // 先读要求（任务说明）再看过程（上下文）
-    expect(brief.compareDocumentPosition(context) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })
 
   it('任务说明空描述：卡片仍在，给占位文案', async () => {
@@ -1128,5 +1127,35 @@ describe('rerunStageLabel', () => {
     expect(rerunStageLabel('执行')).toBe('执行')
     expect(rerunStageLabel(undefined)).toBe('当前阶段')
     expect(rerunStageLabel(null)).toBe('当前阶段')
+  })
+})
+
+describe('TaskDetailPage · 流程轨道缺数据与复制 ID', () => {
+  it('当前阶段查不到（脏投影）：不渲染流程轨道，详情照常', async () => {
+    setup({ ...task, currentStageId: 's-missing' })
+    expect(await screen.findByRole('heading', { name: '任务A' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '流程进度' })).toBeNull()
+  })
+
+  it('currentStageId 为 null（脏投影）：不渲染流程轨道，详情照常', async () => {
+    setup({ ...task, currentStageId: null })
+    expect(await screen.findByRole('heading', { name: '任务A' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '流程进度' })).toBeNull()
+  })
+
+  it('工作流查不到：不渲染流程轨道，详情照常', async () => {
+    setup({ ...task, workflowId: 'w-missing' })
+    expect(await screen.findByRole('heading', { name: '任务A' })).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '流程进度' })).toBeNull()
+  })
+
+  it('点「复制任务 ID」把任务 id 写进剪贴板', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    setup()
+    await screen.findByRole('heading', { name: '任务A' })
+    await user.click(screen.getByRole('button', { name: '复制任务 ID' }))
+    expect(writeText).toHaveBeenCalledWith('t1')
   })
 })

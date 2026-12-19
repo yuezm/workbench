@@ -167,12 +167,12 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                     id={cardDomId(card.id)}
                     data-card-id={card.id}
                     className={cn(
-                      'overflow-hidden rounded-xl border border-warning/25 bg-card',
+                      'overflow-hidden rounded-xl border border-border bg-card',
                       'transition-[border-color,box-shadow] duration-200 ease-out',
                       'data-[focused=true]:border-brand/60 data-[focused=true]:ring-2 data-[focused=true]:ring-brand/30',
                     )}
                   >
-                    <div className="flex items-center gap-2 border-b border-warning/20 bg-warning/[0.07] px-4 py-2">
+                    <div className="flex items-center gap-2 px-4 pt-3 pb-1">
                       <span
                         aria-hidden="true"
                         className="size-1.5 shrink-0 rounded-full bg-warning"
@@ -213,8 +213,8 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                                 'transition-colors duration-150 ease-out outline-none',
                                 'focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50',
                                 active
-                                  ? 'border-brand/60 bg-brand/10'
-                                  : 'border-border bg-muted/50 hover:bg-accent',
+                                  ? 'border-brand bg-card'
+                                  : 'border-border bg-card hover:bg-accent',
                                 'disabled:pointer-events-none disabled:opacity-50',
                               )}
                             >

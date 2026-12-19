@@ -125,6 +125,20 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
   实现见`model/entity-order.ts`（拖动落点`moveInEntityOrderTo`，键盘 `moveInEntityOrder`）；同一份顺序被设置页清单与工作台的工作流切换器共用：调完回工作台，
   默认落哪条流程跟着换。
 
+### V2 简约改版（2026-12-19，看板 + 任务详情；覆盖上文同项旧描述）
+
+- 看板：标题只显示工作流名（`KanbanBoard` 的 h2），不再带「工作流『X』」与「拖拽换阶段」。列头改用
+  `components/StageGlyph.tsx` 的阶段图标（待办 Inbox / 智能体 Sparkles / 人工 UserRoundCheck / 阻塞 OctagonAlert /
+  完成 CircleCheck / 取消 CircleX），不再用类别色点。
+- 看板头部：新建任务、查看归档（带计数）、待你处理（有 open 卡时显示计数）是 icon-only `Button`，可访问名走
+  `aria-label`（新建任务 / 查看归档任务 / 待你处理 N 项）。`KanbanBoard` 接收 `pendingCount` 与 `onOpenPending`。
+  底部归档区收成一条细线，只有拖动时才显示「松手归档 / 执行中的任务不能归档」。
+- 卡片：去掉 `entryMode` 提示文案；user 阶段显示「等你处理」；执行中「执行中…」+ 细条；线程入口用 MessageSquare 图标，
+  `aria-label` 仍为「打开线程：<标题>」。子任务进度仍显示 `子任务 d/t`。
+- 详情：`DetailHeader` 返回为 ChevronLeft 图标按钮（`aria-label=返回`）。新增 `StageRail` 流程进度（过滤已阻塞 / 已取消，
+  当前停在那里时保留）。正文在 ≥xl 拆两栏：左列审批 / 评审 / 执行记录 / 反馈，右列任务说明 / 任务信息 / 授权。
+  `TaskInfoPanel` 只列来源 / 创建 / 线程 / 标签 + 「复制任务 ID」图标按钮。头部动作全部 icon-only（aria-label 同原文案）。
+
 ## Tech Stack
 
 - 与 shell 相同：Electron 45 + electron-vite 6 + React 19 + TypeScript 6（strict）。

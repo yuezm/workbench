@@ -109,15 +109,13 @@ describe('KanbanBoard', () => {
         onNewTask={onNewTask}
       />,
     )
-    expect(screen.getByText('工作流「研发」')).toBeInTheDocument()
-    expect(screen.getByText('拖拽换阶段')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '研发' })).toBeInTheDocument()
     expect(screen.getByText('待办')).toBeInTheDocument()
     expect(screen.getByText('审核')).toBeInTheDocument()
     expect(screen.getByText('卡片任务')).toBeInTheDocument()
     expect(screen.queryByText('已完成的活')).not.toBeInTheDocument()
 
-    const done = screen.getByRole('group', { name: '归档区' })
-    expect(within(done).getByText('1')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看归档任务' })).toHaveTextContent('1')
     expect(screen.queryByText('执行中…')).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '新建任务' }))
@@ -145,7 +143,7 @@ describe('KanbanBoard', () => {
     expect(screen.getByText('卡片任务')).toBeInTheDocument()
     expect(screen.queryByText('别家的任务')).not.toBeInTheDocument()
     // 已完成数也只算本工作流的：别家那条 completed 不计入
-    expect(within(screen.getByRole('group', { name: '归档区' })).getByText('0')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '查看归档任务' })).toBeDisabled()
   })
 
   it('拖到其它阶段列触发 moveToStage，拖拽中空列提示落点', () => {
@@ -215,14 +213,13 @@ describe('KanbanBoard', () => {
     // t2 无活跃 run：可拖，且文案按进入方式提示
     expect(screen.getByLabelText('任务：待办任务')).toHaveAttribute('draggable', 'true')
     expect(screen.getByLabelText('任务：待办任务').className).toContain('cursor-grab')
-    expect(screen.getByText('拖动推进')).toBeInTheDocument()
   })
 
-  it('agent 阶段失败后无活跃 run：显示可拖走重试文案', async () => {
+  it('agent 阶段失败后无活跃 run：卡片可拖，不显示执行中', async () => {
     kernel.setView('tasks.executing', undefined, [])
     setup([task], agentWf)
 
-    expect(await screen.findByText('可拖走重试')).toBeInTheDocument()
+    expect(screen.queryByText('执行中…')).not.toBeInTheDocument()
     const card = screen.getByLabelText('任务：卡片任务')
     expect(card).toHaveAttribute('draggable', 'true')
     expect(card.className).toContain('cursor-grab')
@@ -284,17 +281,17 @@ describe('KanbanBoard', () => {
   it('执行中的任务不给落点：拖动途中进入执行中后阶段列与归档区都不高亮、不触发回调', async () => {
     kernel.setView('tasks.executing', undefined, [])
     const { onMoveToStage, onArchiveTask } = setup([task], agentWf)
-    // 先把规则写在归档区上，别让用户拖过去才吃内核的「执行中的阶段不能完成」
-    expect(screen.getByText('执行中的任务不能归档')).toBeInTheDocument()
 
     fireEvent.dragStart(screen.getByLabelText('任务：卡片任务'))
     expect(screen.getByText('拖到这里')).toBeInTheDocument()
+    expect(screen.getByText('松手归档')).toBeInTheDocument()
 
     // 拖动途中任务进入执行中（run 开跑 / tasks.executing 刷新）
     kernel.setView('tasks.executing', undefined, ['t1'])
     await waitFor(() =>
       expect(screen.getByLabelText('任务：卡片任务')).toHaveAttribute('draggable', 'false'),
     )
+    expect(screen.getByText('执行中的任务不能归档')).toBeInTheDocument()
 
     const stageCol = screen.getByRole('group', { name: '阶段：待办' })
     fireEvent.dragOver(stageCol)
@@ -505,7 +502,7 @@ describe('KanbanBoard 列内顺序', () => {
   })
 })
 
-describe('KanbanBoard 列头类别', () => {
+describe('KanbanBoard 列头图标', () => {
   const withBuiltins = (): WorkflowWithStages => ({
     ...wf,
     stages: [
@@ -514,14 +511,17 @@ describe('KanbanBoard 列头类别', () => {
       { ...stage('s2', '已阻塞', 2, 'none'), builtin: 'blocked' },
       { ...stage('s3', '已完成', 3, 'none'), builtin: 'done' },
       { ...stage('s4', '已取消', 4, 'none'), builtin: 'cancelled' },
+      { ...stage('s5', '脚本', 5, 'script'), builtin: null },
     ],
   })
 
-  /** 列头圆点（`aria-hidden` 的圆点，不带可访问文案） */
-  const dotOf = (columnName: string): Element | null =>
-    screen.getByRole('group', { name: `阶段：${columnName}` }).querySelector('span.rounded-full')
+  const iconClassOf = (columnName: string): string =>
+    screen
+      .getByRole('group', { name: `阶段：${columnName}` })
+      .querySelector('svg')
+      ?.getAttribute('class') ?? ''
 
-  it('列头圆点按阶段类别取色：未开始 / 进行中 / 已完成 / 已关闭', () => {
+  it('列头用阶段图标表示类别：待办 / 人工 / 阻塞 / 完成 / 取消', () => {
     render(
       <KanbanBoard
         workflow={withBuiltins()}
@@ -532,12 +532,12 @@ describe('KanbanBoard 列头类别', () => {
       />,
     )
 
-    expect(dotOf('待办')?.className).toContain('bg-muted-foreground')
-    // 自己添加的阶段一律「进行中」
-    expect(dotOf('审核')?.className).toContain('bg-brand')
-    expect(dotOf('已阻塞')?.className).toContain('bg-brand')
-    expect(dotOf('已完成')?.className).toContain('bg-success')
-    expect(dotOf('已取消')?.className).toContain('bg-destructive')
+    expect(iconClassOf('待办')).toContain('lucide-inbox')
+    expect(iconClassOf('审核')).toContain('lucide-user-round-check')
+    expect(iconClassOf('已阻塞')).toContain('lucide-octagon-alert')
+    expect(iconClassOf('已完成')).toContain('lucide-circle-check')
+    expect(iconClassOf('已取消')).toContain('lucide-circle-x')
+    expect(iconClassOf('脚本')).toContain('lucide-terminal')
   })
 
   it('列头只显示阶段名，不挂类别文案', () => {
@@ -556,7 +556,6 @@ describe('KanbanBoard 列头类别', () => {
     expect(within(todo).queryByText('未开始')).not.toBeInTheDocument()
     const blocked = screen.getByRole('group', { name: '阶段：已阻塞' })
     expect(within(blocked).queryByText('进行中')).not.toBeInTheDocument()
-    // 自己添加的阶段同样不带类别文案
     const review = screen.getByRole('group', { name: '阶段：审核' })
     expect(within(review).queryByText('进行中')).not.toBeInTheDocument()
   })

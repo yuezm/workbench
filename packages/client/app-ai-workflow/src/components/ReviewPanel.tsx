@@ -52,10 +52,10 @@ export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactEleme
   const open = latest.findings.filter((finding) => finding.status === 'open').length
   const verdictCls =
     latest.verdict === 'fail'
-      ? 'bg-warning/15 text-warning'
+      ? 'text-warning'
       : latest.verdict === 'pass'
-        ? 'bg-success/15 text-success'
-        : 'bg-accent text-muted-foreground'
+        ? 'text-success'
+        : 'text-muted-foreground'
 
   const exportDoc = (): void => {
     setBusy(true)

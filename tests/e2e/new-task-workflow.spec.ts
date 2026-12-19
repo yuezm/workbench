@@ -25,9 +25,9 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
   // 先到「交付流程」的看板：默认选中项由视图顺序决定，不靠假设，显式切一次
   const switcher = page.getByRole('combobox', { name: '选择工作流' })
   await switcher.click()
-  await page.getByRole('option', { name: seed.firstWorkflowName }).click()
+  await page.getByRole('option', { name: seed.firstWorkflowName, exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: new RegExp(`工作流「${seed.firstWorkflowName}」`) }),
+    page.getByRole('heading', { name: seed.firstWorkflowName, exact: true }),
   ).toBeVisible()
 
   // 弹窗默认停在同一工作流；换一条后起始阶段回落到新工作流的首阶段（内置「待办」）
@@ -41,7 +41,7 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
 
   await dialog.getByLabel('任务标题').fill('投给缺陷流程的任务')
   await inDialogWorkflow.click()
-  await page.getByRole('option', { name: seed.secondWorkflowName }).click()
+  await page.getByRole('option', { name: seed.secondWorkflowName, exact: true }).click()
   await expect(inDialogWorkflow).toContainText(seed.secondWorkflowName)
   await expect(inDialogStage).toContainText('待办')
 
@@ -55,7 +55,7 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
   await expect(dialog).toBeHidden()
   // 建成后看板自动切到任务所属的工作流：不切就看不到刚建的卡
   await expect(
-    page.getByRole('heading', { name: new RegExp(`工作流「${seed.secondWorkflowName}」`) }),
+    page.getByRole('heading', { name: seed.secondWorkflowName, exact: true }),
   ).toBeVisible()
   const card = page.getByRole('button', { name: '任务：投给缺陷流程的任务' })
   await expect(card).toBeVisible()
@@ -65,9 +65,9 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
 
   // 切回第一条流程：这张卡不该出现在别人的看板上
   await switcher.click()
-  await page.getByRole('option', { name: seed.firstWorkflowName }).click()
+  await page.getByRole('option', { name: seed.firstWorkflowName, exact: true }).click()
   await expect(
-    page.getByRole('heading', { name: new RegExp(`工作流「${seed.firstWorkflowName}」`) }),
+    page.getByRole('heading', { name: seed.firstWorkflowName, exact: true }),
   ).toBeVisible()
   await expect(page.getByRole('button', { name: '任务：投给缺陷流程的任务' })).toBeHidden()
 

@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { FolderIcon, HomeIcon, PencilIcon, PlusIcon } from 'lucide-react'
 import type { Project } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -62,11 +63,12 @@ export function ProjectSwitcher({
         <Button
           type="button"
           variant="quiet"
-          size="sm"
-          className="h-6 px-2 text-sm"
+          size="icon-xs"
+          aria-label="添加工作区"
+          title="添加工作区"
           onClick={onCreate}
         >
-          + 添加
+          <PlusIcon className="size-3.5" />
         </Button>
       </div>
 
@@ -90,9 +92,13 @@ export function ProjectSwitcher({
                 className={rowCls(isActive)}
                 onClick={() => onSelect(project.id)}
               >
-                <span className="flex w-full min-w-0 items-center gap-1.5">
-                  <ExecutingSlot executing={executing} />
+                <span className="flex w-full min-w-0 items-center gap-2">
+                  <FolderIcon
+                    className="size-4 shrink-0 text-faint-foreground"
+                    aria-hidden="true"
+                  />
                   <span className="min-w-0 flex-1 truncate font-medium">{project.name}</span>
+                  <ExecutingSlot executing={executing} />
                 </span>
               </button>
 
@@ -101,14 +107,15 @@ export function ProjectSwitcher({
                 <button
                   type="button"
                   aria-label={`编辑工作区 ${project.name}`}
+                  title="编辑工作区"
                   className={cn(
-                    'shrink-0 rounded-md px-1.5 py-0.5 text-sm font-medium text-faint-foreground',
+                    'inline-flex size-6 shrink-0 items-center justify-center rounded-md text-faint-foreground',
                     'transition-colors duration-150 outline-none',
                     'hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60',
                   )}
                   onClick={() => onEdit(project)}
                 >
-                  编辑
+                  <PencilIcon className="size-3.5" aria-hidden="true" />
                 </button>
               )}
             </li>
@@ -125,9 +132,10 @@ export function ProjectSwitcher({
             className={rowCls(defaultActive)}
             onClick={() => onSelect(DEFAULT_PROJECT_ID)}
           >
-            <span className="flex w-full min-w-0 items-center gap-1.5">
-              <ExecutingSlot executing={defaultExecuting} />
+            <span className="flex w-full min-w-0 items-center gap-2">
+              <HomeIcon className="size-4 shrink-0 text-faint-foreground" aria-hidden="true" />
               <span className="min-w-0 flex-1 truncate font-medium">默认目录</span>
+              <ExecutingSlot executing={defaultExecuting} />
             </span>
           </button>
         </li>

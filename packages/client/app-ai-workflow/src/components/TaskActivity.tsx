@@ -129,6 +129,43 @@ function ProcessFold({ process }: { process: RunEvent[] }): ReactElement {
   )
 }
 
+function ContentToggle({
+  expandLabel,
+  expanded,
+  contentId,
+  onToggle,
+}: {
+  expandLabel: string
+  expanded: boolean
+  contentId: string
+  onToggle: () => void
+}): ReactElement {
+  const label = expanded ? '收起' : expandLabel
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          className="self-center"
+          aria-label={label}
+          aria-expanded={expanded}
+          aria-controls={contentId}
+          onClick={onToggle}
+        >
+          {expanded ? (
+            <ChevronsUpIcon className="size-4" aria-hidden="true" />
+          ) : (
+            <ChevronsDownIcon className="size-4" aria-hidden="true" />
+          )}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
+  )
+}
+
 function RunEvents({ run }: { run: Run }): ReactElement | null {
   const state = useKernelViewState('run.events', { runId: run.id })
   const [expanded, setExpanded] = useState(false)
@@ -155,63 +192,50 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
     }
 
     const summary = summarizeBody(bodyText)
-    const hidden = summary.length < bodyText.length || process.length > 0
+    // 尾随换行 / 空白不构成可展开内容，否则点开看不到任何新增文本
+    const hidden = bodyText.trimEnd() !== summary.trimEnd() || process.length > 0
     const expandLabel = `展开全部（约 ${bodyText.length} 字）`
+
+    if (!hidden) {
+      return (
+        <div className="mt-2 flex flex-col gap-1">
+          <div id={contentId} className="min-w-0">
+            <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
+          </div>
+        </div>
+      )
+    }
 
     if (!expanded) {
       return (
-        <div className="mt-2 flex items-start gap-2">
-          <div id={contentId} className="min-w-0 flex-1">
+        <div className="mt-2 flex flex-col gap-1">
+          <div id={contentId} className="min-w-0">
             <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
           </div>
-          {hidden && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="shrink-0"
-                  aria-label={expandLabel}
-                  aria-expanded={false}
-                  aria-controls={contentId}
-                  onClick={() => setExpanded(true)}
-                >
-                  <ChevronsDownIcon className="size-4" aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{expandLabel}</TooltipContent>
-            </Tooltip>
-          )}
+          <ContentToggle
+            expandLabel={expandLabel}
+            expanded={false}
+            contentId={contentId}
+            onToggle={() => setExpanded(true)}
+          />
         </div>
       )
     }
 
     return (
-      <div className="mt-2 flex flex-col gap-1.5">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              className="sticky top-0 z-10 shrink-0 self-end"
-              aria-label="收起"
-              aria-expanded
-              aria-controls={contentId}
-              onClick={() => setExpanded(false)}
-            >
-              <ChevronsUpIcon className="size-4" aria-hidden="true" />
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>收起</TooltipContent>
-        </Tooltip>
-        <div id={contentId} className="flex flex-col gap-1.5 pr-10">
+      <div className="mt-2 flex flex-col gap-1">
+        <div id={contentId} className="flex flex-col gap-1.5">
           {body.map((event) => (
             <RunEventLine key={event.seq} event={event} />
           ))}
           {process.length > 0 && <ProcessFold process={process} />}
         </div>
+        <ContentToggle
+          expandLabel={expandLabel}
+          expanded
+          contentId={contentId}
+          onToggle={() => setExpanded(false)}
+        />
       </div>
     )
   }

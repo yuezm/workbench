@@ -319,7 +319,7 @@ export function AgentDialog({
               )}
 
               <div className="grid grid-cols-2 gap-3">
-                <Field label="名称" required hint="保存时去掉首尾空格" error={nameError}>
+                <Field label="名称" required error={nameError}>
                   <Input
                     aria-label="智能体名称"
                     value={name}
@@ -467,11 +467,7 @@ export function AgentDialog({
                   </Select>
                 </Field>
 
-                <Field
-                  label="工作目录"
-                  className="col-span-2"
-                  hint="留空 = 工作区文件夹，没有工作区时用默认目录（WORKBENCH_WORKDIR，缺省 ~/.workbench）"
-                >
+                <Field label="工作目录" className="col-span-2" hint="留空 = 工作区文件夹或默认目录">
                   {/* 路径手输 + 选择器同占一行：手输留着给粘贴，选择器负责不猜错目录 */}
                   <div className="flex items-center gap-2">
                     <Input

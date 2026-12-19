@@ -351,7 +351,7 @@ describe('AiWorkflowPage', () => {
 
     await openSection(user, '用量')
     expect(await screen.findByRole('heading', { name: '用量' })).toBeInTheDocument()
-    expect(await screen.findByText('近 7 天还没有已结束的轮次。')).toBeInTheDocument()
+    expect(await screen.findByText('还没有已结束的轮次。')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '规则' })).not.toBeInTheDocument()
 
     await openSection(user, '插件')
@@ -1482,7 +1482,7 @@ describe('AiWorkflowPage', () => {
     )
   })
 
-  it('设置 → 服务：显示「进程 · 数据目录 · 版本」那一栏', async () => {
+  it('设置 → 服务：进入服务栏', async () => {
     seedBase()
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -1491,7 +1491,7 @@ describe('AiWorkflowPage', () => {
     await openSection(user, '服务')
     expect(await screen.findByRole('heading', { name: '服务' })).toBeInTheDocument()
     // 没有注入服务信息时给「还没取到」的只读说明，而不是空白
-    expect(screen.getByText('还没有取到服务信息。')).toBeInTheDocument()
+    expect(screen.getByText('暂无服务信息。')).toBeInTheDocument()
   })
 
   it('工作流视图的 id 缺失（脏投影）：新建任务弹窗的默认工作流按空串兜底', async () => {

@@ -259,7 +259,7 @@ describe('RuntimeManager', () => {
 
     render(<RuntimeManager />)
 
-    expect(await screen.findByText('正在扫描本机 PATH…')).toBeInTheDocument()
+    expect(await screen.findByText('正在扫描…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '扫描中…' })).toBeDisabled()
 
     await act(async () => {

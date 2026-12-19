@@ -822,7 +822,7 @@ describe('AgentDialog', () => {
     expect(save).toBeDisabled()
   })
 
-  it('工作目录：留空时占位提示宿主默认目录，并说明用 WORKBENCH_WORKDIR 覆盖', async () => {
+  it('工作目录：留空时占位提示宿主默认目录', async () => {
     setup({ defaultWorkdir: 'C:/Users/me/.workbench' })
     render(
       <AgentDialog
@@ -839,7 +839,7 @@ describe('AgentDialog', () => {
         'C:/Users/me/.workbench',
       ),
     )
-    expect(screen.getByText(/WORKBENCH_WORKDIR/)).toBeInTheDocument()
+    expect(screen.getByText('留空 = 工作区文件夹或默认目录')).toBeInTheDocument()
   })
 
   it('默认工作目录读取失败：占位回落到「留空用默认目录」，不留错误条', async () => {

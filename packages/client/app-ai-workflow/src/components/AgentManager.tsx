@@ -112,7 +112,6 @@ export function AgentManager(): ReactElement {
           <h3 className="text-base font-medium text-foreground">已配置智能体</h3>
           <span className={cn(badgeCls)}>{agents.length}</span>
           {/* 顺序是本地偏好（不进事实日志）：给一句话说明，否则空手去拖没人知道能拖 */}
-          <span className="text-xs text-faint-foreground">拖动行调整顺序</span>
           <Button
             type="button"
             variant="default"

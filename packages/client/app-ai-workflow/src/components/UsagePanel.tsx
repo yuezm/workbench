@@ -70,7 +70,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
       {loading && <p className="text-sm text-muted-foreground">读取中…</p>}
 
       {!dailyState.loading && dailyState.error === null && rounds === 0 && (
-        <p className="text-sm text-muted-foreground">近 {DAYS} 天还没有已结束的轮次。</p>
+        <p className="text-sm text-muted-foreground">还没有已结束的轮次。</p>
       )}
 
       {!dailyState.loading && dailyState.error === null && rounds > 0 && (

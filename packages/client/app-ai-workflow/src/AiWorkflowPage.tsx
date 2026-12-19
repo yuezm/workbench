@@ -47,11 +47,10 @@ export function trailForCard(card: Card): TaskRoute[] | null {
   return landing.kind === 'task' ? [{ kind: 'task', taskId: landing.taskId }] : null
 }
 
-function SectionHeader({ title, hint }: { title: string; hint: string }): ReactElement {
+function SectionHeader({ title }: { title: string }): ReactElement {
   return (
-    <header className="mb-4 flex flex-col gap-0.5">
+    <header className="mb-4">
       <h2 className="text-lg font-semibold text-foreground">{title}</h2>
-      <span className="text-xs text-faint-foreground">{hint}</span>
     </header>
   )
 }
@@ -375,48 +374,48 @@ export function AiWorkflowPage(): ReactElement {
           <div className="flex min-h-0 flex-1 flex-col overflow-auto p-6">
             {section === 'runtimes' && (
               <>
-                <SectionHeader title="运行时" hint="本机 CLI" />
+                <SectionHeader title="运行时" />
                 <RuntimeManager />
               </>
             )}
 
             {section === 'agents' && (
               <>
-                <SectionHeader title="智能体" hint="运行时 + 提示词" />
+                <SectionHeader title="智能体" />
                 <AgentManager />
               </>
             )}
 
             {section === 'workflows' && (
               <>
-                <SectionHeader title="工作流" hint="阶段与流转" />
+                <SectionHeader title="工作流" />
                 <WorkflowManager />
               </>
             )}
 
             {section === 'rules' && (
               <>
-                <SectionHeader title="规则" hint="条件自动建任务" />
+                <SectionHeader title="规则" />
                 <RulesManager />
               </>
             )}
 
             {section === 'usage' && (
               <>
-                <SectionHeader title="用量" hint="近 7 天轮次与成本" />
+                <SectionHeader title="用量" />
                 <UsagePanel />
               </>
             )}
 
             {section === 'plugins' && (
               <>
-                <SectionHeader title="插件" hint="外部能力与授权" />
+                <SectionHeader title="插件" />
                 <PluginsManager />
               </>
             )}
             {section === 'service' && (
               <>
-                <SectionHeader title="服务" hint="进程 · 数据目录 · 版本" />
+                <SectionHeader title="服务" />
                 <ServerInfoPanel />
               </>
             )}

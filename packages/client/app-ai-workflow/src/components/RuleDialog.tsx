@@ -230,7 +230,7 @@ export function RuleDialog({
             <Field
               label="规则名称"
               required
-              hint={`最多 ${RULE_LIMITS.name} 字，保存时去掉首尾空格`}
+              hint={`最多 ${RULE_LIMITS.name} 字`}
               error={fieldErrors.name ?? null}
               className="w-56"
             >

@@ -45,11 +45,11 @@ afterEach(() => {
 })
 
 describe('MandateSection', () => {
-  it('没有授权行：说明是兼容模式或历史任务，不显示空白', async () => {
+  it('没有授权行：只显示一句占位，不显示空白', async () => {
     fake.setView('mandates.byTask', { taskId: 'task-1' }, null)
     render(<MandateSection taskId="task-1" scopeLabel="研发 · 实现" />)
     await waitFor(() => expect(screen.getByText('无记录')).toBeTruthy())
-    expect(screen.getByText(/兼容模式/)).toBeTruthy()
+    expect(screen.getByText('没有授权记录。')).toBeTruthy()
   })
 
   it('有效授权：强度 / 依据 / 范围 / 权限上限 / 策略版本 / 命中规则', async () => {

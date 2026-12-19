@@ -128,12 +128,7 @@ export function ProjectDialog({
             <DialogTitle>{editing ? '编辑工作区' : '新建工作区'}</DialogTitle>
           </DialogHeader>
           <form className="flex flex-col gap-3" noValidate onSubmit={submit}>
-            <Field
-              label="工作区名称"
-              required
-              hint="保存时去掉首尾空格"
-              error={fieldErrors.name ?? null}
-            >
+            <Field label="工作区名称" required error={fieldErrors.name ?? null}>
               <Input
                 aria-label="工作区名称"
                 placeholder="用来区分工作区的名字"

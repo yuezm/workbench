@@ -42,7 +42,7 @@ const report = (over: Partial<ReviewReport> = {}): ReviewReport => ({
 describe('ReviewPanel（任务详情里的评审结论）', () => {
   it('没有报告：给空态文案，不渲染清单', () => {
     render(<ReviewPanel reports={[]} onExport={async () => ''} />)
-    expect(screen.getByText(/还没有评审结论/)).toBeTruthy()
+    expect(screen.getByText('暂无评审结论。')).toBeTruthy()
     expect(screen.queryByLabelText('待改清单')).toBeNull()
   })
 
@@ -110,7 +110,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       />,
     )
     expect(screen.getByText('无判定')).toBeTruthy()
-    expect(screen.getByText(/这份评审没有列出待改条目/)).toBeTruthy()
+    expect(screen.getByText('没有待改条目。')).toBeTruthy()
   })
 
   it('提升为文档：点了才调用注入的 onExport（带最新报告 id），成功回显路径', async () => {

@@ -233,7 +233,7 @@ export function RuntimeManager(): ReactElement {
 
         {detected.length === 0 ? (
           <p className="rounded-xl border border-dashed border-border px-3 py-4 text-sm text-faint-foreground">
-            {detecting ? '正在扫描本机 PATH…' : '未检测到 CLI，可在下方手动新建。'}
+            {detecting ? '正在扫描…' : '未检测到 CLI'}
           </p>
         ) : (
           <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
@@ -271,7 +271,7 @@ export function RuntimeManager(): ReactElement {
                         variant="quiet"
                         size="sm"
                         disabled
-                        title="当前版本只接入了 DSH 协议，暂时无法把该 CLI 作为运行时接入"
+                        title="当前版本只支持 DSH 协议"
                       >
                         不支持
                       </Button>

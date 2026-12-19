@@ -98,7 +98,7 @@ describe('UsagePanel（M36-E）', () => {
     kernel.setViewAnyParams('usage.byAgent', [])
 
     render(<UsagePanel now={() => AT} />)
-    await waitFor(() => expect(screen.getByText('近 7 天还没有已结束的轮次。')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('还没有已结束的轮次。')).toBeInTheDocument())
   })
 
   it('读取失败：文案透传到面板', async () => {
@@ -122,7 +122,7 @@ describe('UsagePanel（M36-E）', () => {
     kernel.setViewAnyParams('usage.daily', [])
     kernel.setViewAnyParams('usage.byAgent', [])
     render(<UsagePanel />)
-    await waitFor(() => expect(screen.getByText('近 7 天还没有已结束的轮次。')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByText('还没有已结束的轮次。')).toBeInTheDocument())
   })
 
   it('卸载后停止订阅（不残留监听）', () => {

@@ -12,7 +12,8 @@ describe('ServerInfoPanel', () => {
 
   it('还没取到服务信息时给一句说明，不编造读数', () => {
     render(<ServerInfoPanel />)
-    expect(screen.getByText('还没有取到服务信息。')).toBeInTheDocument()
+    expect(screen.getByText('暂无服务信息。')).toBeInTheDocument()
+    expect(screen.queryByText(/数据目录放库/)).toBeNull()
   })
 
   it('取到后展示版本、内核、数据目录、默认工作目录与进程号', () => {

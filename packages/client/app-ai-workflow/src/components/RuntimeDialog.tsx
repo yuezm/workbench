@@ -150,7 +150,7 @@ export function RuntimeDialog({
 
         <form className="flex flex-col gap-4" noValidate onSubmit={submit}>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="名称" required hint="保存时去掉首尾空格" error={nameError}>
+            <Field label="名称" required error={nameError}>
               <Input
                 aria-label="运行时名称"
                 value={name}
@@ -183,12 +183,7 @@ export function RuntimeDialog({
                 </SelectContent>
               </Select>
             </Field>
-            <Field
-              label="命令"
-              required
-              hint="命令名或绝对路径；脚本阶段用的就是这条；保存前会探测能否起来"
-              error={commandError}
-            >
+            <Field label="命令" required hint="命令名或绝对路径" error={commandError}>
               <Input
                 aria-label="运行时命令"
                 className="font-mono"

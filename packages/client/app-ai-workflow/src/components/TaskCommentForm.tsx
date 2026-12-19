@@ -90,7 +90,7 @@ export function TaskCommentForm({
 
       <p className="text-xs text-muted-foreground">
         {canRerun
-          ? '反馈进提示词的「反馈记录」；勾选后若当前没有运行中的轮次，会立刻再跑一轮。'
+          ? '勾选后若没有运行中的轮次，会立刻再跑一轮。'
           : '当前阶段不交给智能体：反馈只记上下文。'}
       </p>
     </form>

@@ -551,7 +551,7 @@ function ThreadContent({
         className="flex items-center justify-between gap-3 border-t border-border pt-3"
       >
         <p className="text-xs text-faint-foreground">
-          {closed ? '线程已归档。' : '归档只改界面；删除会清掉任务与执行记录。'}
+          {closed ? '线程已归档。' : '删除不可撤销。'}
         </p>
         <div className="flex shrink-0 items-center gap-2">
           {!closed && (

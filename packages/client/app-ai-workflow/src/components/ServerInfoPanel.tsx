@@ -22,10 +22,10 @@ export function ServerInfoPanel(): ReactElement {
       <Panel>
         <div className="flex items-center justify-between px-4 py-3">
           <span className="text-sm font-medium">服务</span>
-          <span className="text-xs text-muted-foreground">只读 · 改配置请设环境变量后重启</span>
+          <span className="text-xs text-muted-foreground">只读 · 改配置走环境变量</span>
         </div>
         {info === null ? (
-          <p className="px-4 py-3 text-xs text-muted-foreground">还没有取到服务信息。</p>
+          <p className="px-4 py-3 text-xs text-muted-foreground">暂无服务信息。</p>
         ) : (
           <>
             <Row label="地址" value={origin} />
@@ -38,18 +38,6 @@ export function ServerInfoPanel(): ReactElement {
             <Row label="进程号" value={String(info.pid)} />
           </>
         )}
-      </Panel>
-
-      <Panel>
-        <div className="px-4 py-3">
-          <p className="text-xs text-muted-foreground">
-            数据目录放库（ai-workflow.db）、产物（artifacts/）、插件（plugins/）与主密钥（secret.key）。
-            备份就是拷这个目录。
-          </p>
-          <p className="mt-2 text-xs text-muted-foreground">
-            监听地址、端口、token、Web 产物目录由 WORKBENCH_* 环境变量决定。
-          </p>
-        </div>
       </Panel>
     </div>
   )

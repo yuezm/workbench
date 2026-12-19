@@ -901,7 +901,7 @@ describe('TaskDetailPage', () => {
 
     // 位置与线程详情页一致：内容区底部的「页面动作」组里，左侧说明右侧按钮；页头不留删除
     const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveTextContent('删除会清掉运行记录、反馈与落盘归档')
+    expect(bar).toHaveTextContent('删除不可撤销')
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: '删除任务' }),
     ).toBeNull()
@@ -1066,7 +1066,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     render(
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
-    expect(await screen.findByText(/还没有评审结论/)).toBeTruthy()
+    expect(await screen.findByText('暂无评审结论。')).toBeTruthy()
     expect(screen.queryByRole('button', { name: '提升为文档' })).toBeNull()
   })
 

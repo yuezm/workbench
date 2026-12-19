@@ -137,8 +137,7 @@ export function WorkflowManager(): ReactElement {
         onDismiss={actionError === null ? undefined : () => setActionError(null)}
       />
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-faint-foreground">拖动行调整顺序</p>
+      <div className="flex items-center justify-end gap-3">
         <Menu
           label="新建工作流"
           variant="default"

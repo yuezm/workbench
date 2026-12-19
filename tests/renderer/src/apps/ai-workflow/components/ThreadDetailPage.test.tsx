@@ -507,7 +507,7 @@ describe('ThreadDetailPage', () => {
 
     // 位置与任务详情页一致：内容区底部的「页面动作」组里，左侧说明右侧按钮；页头不留删除
     const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveTextContent('删除会清掉任务与执行记录')
+    expect(bar).toHaveTextContent('删除不可撤销')
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: '删除线程' }),
     ).toBeNull()

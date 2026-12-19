@@ -440,9 +440,7 @@ export function TaskDetailPage({
                   aria-label="页面动作"
                   className="flex items-center justify-between gap-3 border-t border-border pt-3"
                 >
-                  <p className="text-xs text-faint-foreground">
-                    删除会清掉运行记录、反馈与落盘归档。
-                  </p>
+                  <p className="text-xs text-faint-foreground">删除不可撤销。</p>
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
                       type="button"

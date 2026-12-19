@@ -32,11 +32,11 @@ const STATUS_LABELS: Record<PluginStatus, string> = {
 }
 
 const STATUS_TONES: Record<PluginStatus, string> = {
-  ready: 'bg-success/15 text-success',
-  disabled: 'bg-accent text-faint-foreground',
-  unauthorized: 'bg-warning/15 text-warning',
-  error: 'bg-destructive/15 text-destructive',
-  manifest_error: 'bg-destructive/15 text-destructive',
+  ready: 'text-success',
+  disabled: 'text-faint-foreground',
+  unauthorized: 'text-warning',
+  error: 'text-destructive',
+  manifest_error: 'text-destructive',
 }
 
 const KIND_LABELS: Record<PluginKind, string> = {

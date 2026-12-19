@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
+import { ActivityIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import type {
   DetectedRuntime,
   Runtime,
@@ -210,11 +211,22 @@ export function RuntimeManager(): ReactElement {
     <div className="flex flex-col gap-4">
       <Panel className="flex animate-rise flex-col gap-3 p-5">
         <div className="flex items-center gap-2">
-          <ScanIcon className="text-brand" />
+          <ScanIcon className="text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已安装的运行时</h3>
           <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
-          <Button type="button" variant="quiet" size="sm" disabled={detecting} onClick={rescan}>
-            {detecting ? '扫描中…' : '重新扫描'}
+          <Button
+            type="button"
+            variant="quiet"
+            size="icon-sm"
+            disabled={detecting}
+            aria-label={detecting ? '扫描中…' : '重新扫描'}
+            title="重新扫描"
+            onClick={rescan}
+          >
+            <RefreshCwIcon
+              className={cn('size-4', detecting && 'animate-spin')}
+              aria-hidden="true"
+            />
           </Button>
         </div>
 
@@ -280,17 +292,19 @@ export function RuntimeManager(): ReactElement {
 
       <Panel className="flex animate-rise flex-col gap-3 p-5 [animation-delay:80ms]">
         <div className="flex items-center gap-2">
-          <ListIcon className="text-muted-foreground" />
+          <ListIcon className="text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已配置运行时</h3>
           <span className={cn(badgeCls)}>{items.length}</span>
           <Button
             type="button"
             variant="default"
-            size="sm"
+            size="icon-sm"
             className="ml-auto"
+            aria-label="新建运行时"
+            title="新建运行时"
             onClick={() => setDialog({ runtime: null, initial: newRuntimeInput() })}
           >
-            新建运行时
+            <PlusIcon className="size-4" aria-hidden="true" />
           </Button>
         </div>
 
@@ -368,21 +382,23 @@ export function RuntimeManager(): ReactElement {
                   <Button
                     type="button"
                     variant="quiet"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`测试运行时 ${r.name}`}
+                    title="测试"
                     disabled={probing}
                     onClick={() => void runProbe(r.id)}
                   >
-                    测试
+                    <ActivityIcon className="size-4" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
                     variant="quiet"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`编辑运行时 ${r.name}`}
+                    title="编辑"
                     onClick={() => setDialog({ runtime: r, initial: null })}
                   >
-                    编辑
+                    <PencilIcon className="size-4" aria-hidden="true" />
                   </Button>
                   {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                   {deletingId === r.id && (
@@ -391,12 +407,13 @@ export function RuntimeManager(): ReactElement {
                   <Button
                     type="button"
                     variant="quiet-destructive"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`删除运行时 ${r.name}`}
+                    title="删除"
                     disabled={deletingId === r.id}
                     onClick={() => void remove(r.id)}
                   >
-                    删除
+                    <Trash2Icon className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

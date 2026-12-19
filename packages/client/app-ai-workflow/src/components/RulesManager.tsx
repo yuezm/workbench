@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { PencilIcon, PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
 import type { RuleNextFire } from '@workbench/protocol/rules'
 import type { AutomationRule } from '@workbench/protocol/rules'
@@ -238,11 +239,13 @@ export function RulesManager(): ReactElement {
           <Button
             type="button"
             variant="default"
-            size="sm"
+            size="icon-sm"
             disabled={busy}
+            aria-label="新建规则"
+            title="新建规则"
             onClick={() => open(blankRule(), true)}
           >
-            新建规则
+            <PlusIcon className="size-4" aria-hidden="true" />
           </Button>
         </div>
       </div>
@@ -320,32 +323,36 @@ export function RulesManager(): ReactElement {
                   <Button
                     type="button"
                     variant="quiet"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`立即运行 ${rule.name}`}
+                    title="立即运行"
                     disabled={busy || runningId !== null || !rule.enabled}
                     onClick={() => run(rule)}
                   >
-                    {running ? '运行中…' : '立即运行'}
+                    <PlayIcon className="size-4" aria-hidden="true" />
+                    {running && <span className="sr-only">运行中…</span>}
                   </Button>
                   <Button
                     type="button"
                     variant="quiet"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`编辑规则 ${rule.name}`}
+                    title="编辑"
                     disabled={busy}
                     onClick={() => open(rule, false)}
                   >
-                    编辑
+                    <PencilIcon className="size-4" aria-hidden="true" />
                   </Button>
                   <Button
                     type="button"
                     variant="quiet-destructive"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`删除规则 ${rule.name}`}
+                    title="删除"
                     disabled={busy}
                     onClick={() => remove(rule)}
                   >
-                    删除
+                    <Trash2Icon className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

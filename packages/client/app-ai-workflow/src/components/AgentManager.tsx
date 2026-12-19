@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { Agent, AgentInput, Runtime } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { FormError } from '@workbench/client-ui-kit/form-error'
@@ -106,7 +107,7 @@ export function AgentManager(): ReactElement {
 
       <Panel className="flex animate-rise flex-col gap-3 p-5">
         <div className="flex items-center gap-2">
-          <RobotIcon className="text-brand" />
+          <RobotIcon className="text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已配置智能体</h3>
           <span className={cn(badgeCls)}>{agents.length}</span>
           {/* 顺序是本地偏好（不进事实日志）：给一句话说明，否则空手去拖没人知道能拖 */}
@@ -114,8 +115,10 @@ export function AgentManager(): ReactElement {
           <Button
             type="button"
             variant="default"
-            size="sm"
+            size="icon-sm"
             className="ml-auto"
+            aria-label="新建智能体"
+            title="新建智能体"
             onClick={() =>
               setDialog({
                 agent: null,
@@ -128,11 +131,11 @@ export function AgentManager(): ReactElement {
               })
             }
           >
-            新建智能体
+            <PlusIcon className="size-4" aria-hidden="true" />
           </Button>
         </div>
 
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <ul className="flex flex-col gap-2">
           {agents.length === 0 && (
             <li className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
               暂无智能体
@@ -147,7 +150,7 @@ export function AgentManager(): ReactElement {
                 {...drag.rowProps(a.id)}
                 className={cn(
                   // 拖拽中不显示 hover 底：半透明的源行再变色会看不出被拖走的是哪一行
-                  'flex items-center gap-2 px-3 py-3 transition-colors select-none',
+                  'flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors select-none',
                   drag.draggingId === a.id ? 'opacity-40' : 'hover:bg-accent',
                   // 落点只换底色不加边框：拖动过程中行高不能变，否则整份清单会跳
                   drag.overId === a.id && 'bg-primary/[0.08]',
@@ -179,8 +182,9 @@ export function AgentManager(): ReactElement {
                 <Button
                   type="button"
                   variant="quiet"
-                  size="sm"
+                  size="icon-sm"
                   aria-label={`编辑智能体 ${a.name}`}
+                  title="编辑"
                   onClick={() =>
                     setDialog({
                       agent: a,
@@ -198,7 +202,7 @@ export function AgentManager(): ReactElement {
                     })
                   }
                 >
-                  编辑
+                  <PencilIcon className="size-4" aria-hidden="true" />
                 </Button>
                 {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                 {removingId === a.id && (
@@ -207,12 +211,13 @@ export function AgentManager(): ReactElement {
                 <Button
                   type="button"
                   variant="quiet-destructive"
-                  size="sm"
+                  size="icon-sm"
                   aria-label={`删除智能体 ${a.name}`}
+                  title="删除"
                   disabled={removingId === a.id}
                   onClick={() => void remove(a.id)}
                 >
-                  删除
+                  <Trash2Icon className="size-4" aria-hidden="true" />
                 </Button>
               </li>
             )

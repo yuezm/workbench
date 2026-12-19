@@ -224,19 +224,34 @@ describe('TaskActivity', () => {
     expect(expand).toHaveAttribute('data-size', 'icon-sm')
     expect(expand).toHaveAttribute('aria-expanded', 'false')
     expect(expand.querySelector('svg')).toHaveClass('lucide-chevrons-down')
+    // 位置：在缩略正文之后、水平居中，不吸顶也不压在正文上
+    expect(expand).toHaveClass('self-center')
+    expect(expand).not.toHaveClass('sticky')
+    expect(expand.parentElement).toHaveClass('flex', 'flex-col')
+    const summaryContent = document.getElementById(expand.getAttribute('aria-controls') ?? '')
+    expect(summaryContent).not.toBeNull()
+    expect(summaryContent).not.toHaveClass('pr-10')
+    expect(
+      summaryContent!.compareDocumentPosition(expand) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     fireEvent.click(expand)
 
-    // 展开后：正文全文 + 过程行（默认仍收起）；收起入口是吸顶的纯图标按钮
+    // 展开后：正文全文 + 过程行（默认仍收起）；收起入口同样在内容尾部居中
     const collapse = screen.getByRole('button', { name: '收起' })
     expect(collapse).toHaveTextContent('')
     expect(collapse).toHaveAttribute('data-variant', 'ghost')
     expect(collapse).toHaveAttribute('data-size', 'icon-sm')
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
     expect(collapse.querySelector('svg')).toHaveClass('lucide-chevrons-up')
-    expect(collapse).toHaveClass('sticky', 'top-0')
-    expect(document.getElementById(collapse.getAttribute('aria-controls') ?? '')).toHaveClass(
-      'pr-10',
-    )
+    expect(collapse).toHaveClass('self-center')
+    expect(collapse).not.toHaveClass('sticky')
+    expect(collapse.parentElement).toHaveClass('flex', 'flex-col')
+    const expandedContent = document.getElementById(collapse.getAttribute('aria-controls') ?? '')
+    expect(expandedContent).not.toBeNull()
+    expect(expandedContent).not.toHaveClass('pr-10')
+    expect(
+      expandedContent!.compareDocumentPosition(collapse) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy()
     const summary = screen.getByText(/过程 · 6 条/)
     const fold = summary.closest('details')
     expect(fold).not.toBeNull()
@@ -329,6 +344,24 @@ describe('TaskActivity', () => {
     expect(screen.queryByText(/过程 ·/)).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /展开全部/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '收起' })).not.toBeInTheDocument()
+  })
+
+  it('正文恰好 6 行且只多出尾部换行 / 空行：不渲染展开图标', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [text(1, `${head6}\n\n  \n`)])
+    render(<TaskActivity runs={[makeRun()]} comments={[]} stages={stages} />)
+
+    expect(await screen.findByText(/第1行正文\s+第2行正文/)).toBeVisible()
+    expect(screen.queryByRole('button', { name: /展开全部/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '收起' })).not.toBeInTheDocument()
+  })
+
+  it('单行正文 400 字后只有尾部空白：不渲染展开图标', async () => {
+    const body = `${'x'.repeat(SUMMARY_MAX_CHARS)}\n  \n`
+    kernel.setView('run.events', { runId: 'run1' }, [text(1, body)])
+    render(<TaskActivity runs={[makeRun()]} comments={[]} stages={stages} />)
+
+    expect(await screen.findByText('x'.repeat(SUMMARY_MAX_CHARS))).toBeVisible()
+    expect(screen.queryByRole('button', { name: /展开全部/ })).not.toBeInTheDocument()
   })
 
   it('只有过程事件：正文为空，仍给出可展开的「过程」行', async () => {

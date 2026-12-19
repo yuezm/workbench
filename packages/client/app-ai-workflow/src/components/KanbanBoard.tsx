@@ -6,7 +6,6 @@ import { Button } from '@workbench/client-ui-primitives/button'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
 import { ArchivedTasksDialog } from './ArchivedTasksDialog'
-import { StageGlyph } from './StageGlyph'
 import { TaskCard } from './TaskCard'
 
 interface KanbanBoardProps {
@@ -157,7 +156,6 @@ export function KanbanBoard({
                 style={{ animationDelay: `${index * 60}ms` }}
               >
                 <div className="flex items-center gap-2 px-1 pb-1">
-                  <StageGlyph stage={stage} className="text-faint-foreground" />
                   <span className="truncate text-sm font-medium text-foreground">{stage.name}</span>
                   <span className="ml-auto text-xs text-faint-foreground tabular-nums">
                     {cards.length}

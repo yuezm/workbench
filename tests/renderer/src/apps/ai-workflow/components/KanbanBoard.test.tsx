@@ -502,7 +502,7 @@ describe('KanbanBoard 列内顺序', () => {
   })
 })
 
-describe('KanbanBoard 列头图标', () => {
+describe('KanbanBoard 列头文字', () => {
   const withBuiltins = (): WorkflowWithStages => ({
     ...wf,
     stages: [
@@ -515,13 +515,7 @@ describe('KanbanBoard 列头图标', () => {
     ],
   })
 
-  const iconClassOf = (columnName: string): string =>
-    screen
-      .getByRole('group', { name: `阶段：${columnName}` })
-      .querySelector('svg')
-      ?.getAttribute('class') ?? ''
-
-  it('列头用阶段图标表示类别：待办 / 人工 / 阻塞 / 完成 / 取消', () => {
+  it('列头只放阶段名与计数，不放阶段图标', () => {
     render(
       <KanbanBoard
         workflow={withBuiltins()}
@@ -532,12 +526,12 @@ describe('KanbanBoard 列头图标', () => {
       />,
     )
 
-    expect(iconClassOf('待办')).toContain('lucide-inbox')
-    expect(iconClassOf('审核')).toContain('lucide-user-round-check')
-    expect(iconClassOf('已阻塞')).toContain('lucide-octagon-alert')
-    expect(iconClassOf('已完成')).toContain('lucide-circle-check')
-    expect(iconClassOf('已取消')).toContain('lucide-circle-x')
-    expect(iconClassOf('脚本')).toContain('lucide-terminal')
+    expect(screen.getByRole('group', { name: '阶段：待办' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('group', { name: '阶段：审核' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('group', { name: '阶段：已阻塞' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('group', { name: '阶段：已完成' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('group', { name: '阶段：已取消' }).querySelector('svg')).toBeNull()
+    expect(screen.getByRole('group', { name: '阶段：脚本' }).querySelector('svg')).toBeNull()
   })
 
   it('列头只显示阶段名，不挂类别文案', () => {

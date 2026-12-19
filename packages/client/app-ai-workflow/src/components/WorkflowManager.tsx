@@ -19,7 +19,6 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { useEntityOrder } from '../model/entity-order'
 import { SOP_TEMPLATES, draftFromTemplate, type SopTemplate } from '../model/sop-templates'
 import { dropVanishedStages } from '../model/stage-draft'
-import { StageGlyph } from './StageGlyph'
 import { WorkflowEditor } from './WorkflowEditor'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -48,7 +47,6 @@ function StageChain({ workflow }: { workflow: WorkflowWithStages }): ReactElemen
             />
           )}
           <span className="inline-flex min-w-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
-            <StageGlyph stage={stage} className="text-faint-foreground" />
             {stage.name}
           </span>
         </span>

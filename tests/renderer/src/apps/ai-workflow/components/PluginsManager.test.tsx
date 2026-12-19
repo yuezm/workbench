@@ -59,9 +59,10 @@ async function choose(
   await user.click(await screen.findByRole('option', { name: option }))
 }
 
-/** 从列表进入某个插件的详情页 */
+/** 从列表打开某个插件的编辑弹窗 */
 async function openDetail(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
-  await user.click(screen.getByRole('button', { name: `插件 ${name} 详情` }))
+  await user.click(screen.getByRole('button', { name: `编辑插件 ${name}` }))
+  expect(screen.getByRole('dialog', { name: '编辑插件' })).toBeInTheDocument()
 }
 
 describe('PluginsManager', () => {
@@ -147,11 +148,12 @@ describe('PluginsManager', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /^保存插件/ })).toBeNull()
 
-    // 详情里才有错误原因与声明能力；返回后回到概览列表
+    // 弹窗里才有错误原因与声明能力；取消后回到概览列表
     await openDetail(user, 'notify')
     expect(screen.getByRole('alert')).toHaveTextContent('清单缺少入口文件')
-    expect(screen.getByRole('button', { name: '返回插件列表' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '返回插件列表' }))
+    expect(screen.queryByRole('button', { name: '返回插件列表' })).toBeNull()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(screen.getByText('共 6 个')).toBeInTheDocument()
 
     await openDetail(user, 'webhook')
@@ -177,6 +179,25 @@ describe('PluginsManager', () => {
     })
   })
 
+  it('编辑弹窗按 Esc 关闭：不提交草稿，再次打开回到视图值', async () => {
+    kernel.setView('plugins.all', undefined, [makePlugin()])
+    const user = userEvent.setup()
+    render(<PluginsManager />)
+    await screen.findByText('webhook')
+    await openDetail(user, 'webhook')
+
+    const port = screen.getByLabelText('webhook 端口')
+    await user.clear(port)
+    await user.type(port, '47616')
+    await user.keyboard('{Escape}')
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await openDetail(user, 'webhook')
+    expect(screen.getByLabelText('webhook 端口')).toHaveValue('47615')
+  })
+
   it('启停失败：错误留在页面上，开关保持视图值', async () => {
     kernel.onDispatch(() => Promise.reject(new Error('插件不存在: webhook')))
     kernel.setView('plugins.all', undefined, [makePlugin()])
@@ -195,7 +216,7 @@ describe('PluginsManager', () => {
     expect(screen.queryByText('插件不存在: webhook')).not.toBeInTheDocument()
   })
 
-  it('详情里同样能启停，失败留在详情内；插件从视图消失时回到列表', async () => {
+  it('弹窗里同样能启停，失败留在弹窗内；插件从视图消失时弹窗关闭', async () => {
     kernel.setView('plugins.all', undefined, [makePlugin()])
     const user = userEvent.setup()
     render(<PluginsManager />)
@@ -206,19 +227,19 @@ describe('PluginsManager', () => {
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
     expect(kernel.dispatched[0]).toMatchObject({ type: 'plugin.set', enabled: false })
 
-    // 详情里的启停失败：错误就地展示（不回列表）
+    // 弹窗里的启停失败：错误就地展示（弹窗不关）
     kernel.onDispatch(() => Promise.reject(new Error('启停失败')))
     await user.click(screen.getByRole('switch', { name: '启用插件 webhook' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('启停失败')
     expect(screen.getByRole('button', { name: '保存插件 webhook' })).toBeInTheDocument()
 
-    // 插件被移除（视图里没了）：详情自动回落到列表
+    // 插件被移除（视图里没了）：弹窗自动关闭
     kernel.setView('plugins.all', undefined, [
       makePlugin({ id: 'other', name: 'other', description: '' }),
     ])
     expect(await screen.findByText('other')).toBeInTheDocument()
     expect(screen.getByText('共 1 个')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '返回插件列表' })).toBeNull()
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 
   it('保存：一次 dispatch 合并授权 / config / secret，secret 只写不回显', async () => {
@@ -261,7 +282,10 @@ describe('PluginsManager', () => {
     const config = (command as { config: Record<string, unknown> }).config
     expect(typeof config.port).toBe('number')
     expect(config.secure).toBe(false)
-    expect(secret).toHaveValue('')
+    // 保存成功即关闭弹窗；再次打开时密钥草稿已清空
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await openDetail(user, 'webhook')
+    expect(screen.getByLabelText('webhook 密钥')).toHaveValue('')
   })
 
   it('缺省值缺失的字段按 manifest default 回显；空文本不写入 config（下拉清空写空串）', async () => {
@@ -582,7 +606,7 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
     ])
     const user = userEvent.setup()
     render(<PluginsManager />)
-    await user.click(await screen.findByRole('button', { name: '插件 webhook 详情' }))
+    await user.click(await screen.findByRole('button', { name: '编辑插件 webhook' }))
     expect(await screen.findByRole('combobox', { name: 'webhook 模式' })).toHaveTextContent(
       '未设置',
     )

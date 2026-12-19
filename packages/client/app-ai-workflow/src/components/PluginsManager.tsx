@@ -2,6 +2,12 @@ import { useState, type ReactElement } from 'react'
 import type { ConfigField, PluginKind } from '@workbench/protocol/manifest'
 import type { PluginStatus, PluginView } from '@workbench/protocol/plugins'
 import { Button } from '@workbench/client-ui-primitives/button'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '@workbench/client-ui-primitives/dialog'
 import { Field } from '@workbench/client-ui-kit/field'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Input } from '@workbench/client-ui-primitives/input'
@@ -18,6 +24,7 @@ import { cn } from '@workbench/client-ui-kit/cn'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { FeishuConnections } from './FeishuConnections'
+import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -133,25 +140,6 @@ function PluginIcon(): ReactElement {
   )
 }
 
-function ChevronIcon(): ReactElement {
-  return (
-    <svg
-      width="12"
-      height="12"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className="shrink-0 text-faint-foreground"
-    >
-      <path d="m9 6 6 6-6 6" />
-    </svg>
-  )
-}
-
 function PluginSwitch({
   plugin,
   disabled,
@@ -193,12 +181,12 @@ function PluginSummaryRow({
   plugin,
   busy,
   onToggle,
-  onOpen,
+  onEdit,
 }: {
   plugin: PluginView
   busy: boolean
   onToggle: () => void
-  onOpen: () => void
+  onEdit: () => void
 }): ReactElement {
   return (
     <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
@@ -206,32 +194,34 @@ function PluginSummaryRow({
         <PluginIcon />
       </span>
 
-      <button
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
+        <PluginMeta plugin={plugin} />
+        {plugin.description !== '' && (
+          <span className="truncate text-xs text-faint-foreground">{plugin.description}</span>
+        )}
+      </span>
+
+      <Button
         type="button"
-        aria-label={`插件 ${plugin.name} 详情`}
-        className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        onClick={onOpen}
+        variant="quiet"
+        size="icon-sm"
+        aria-label={`编辑插件 ${plugin.name}`}
+        onClick={onEdit}
       >
-        <span className="flex min-w-0 flex-1 flex-col gap-1">
-          <PluginMeta plugin={plugin} />
-          {plugin.description !== '' && (
-            <span className="truncate text-xs text-faint-foreground">{plugin.description}</span>
-          )}
-        </span>
-        <ChevronIcon />
-      </button>
+        <EditIcon className="size-3.5" />
+      </Button>
 
       <PluginSwitch plugin={plugin} disabled={busy} onToggle={onToggle} />
     </li>
   )
 }
 
-function PluginDetail({
+function PluginDialog({
   plugin,
-  onBack,
+  onClose,
 }: {
   plugin: PluginView
-  onBack: () => void
+  onClose: () => void
 }): ReactElement {
   const [granted, setGranted] = useState<string[]>(() => [...plugin.granted])
   const [config, setConfig] = useState<ConfigDraft>(() => initialConfig(plugin))
@@ -251,12 +241,13 @@ function PluginDetail({
   const advancedFields = fields.filter((field) => field.advanced === true)
   const agents = useKernelView('agents.all') ?? []
 
-  const run = (command: () => Promise<unknown>): void => {
+  const run = (command: () => Promise<unknown>, after?: () => void): void => {
     setBusy(true)
     setActionError(null)
     void (async () => {
       try {
         await command()
+        after?.()
       } catch (e) {
         setActionError(errMsg(e))
       } finally {
@@ -336,7 +327,7 @@ function PluginDetail({
         ...(hasSecrets ? { secrets } : {}),
       })
       setSecrets({})
-    })
+    }, onClose)
   }
 
   const renderControl = (field: ConfigField): ReactElement => {
@@ -429,118 +420,126 @@ function PluginDetail({
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-2">
-        <Button type="button" variant="quiet" size="sm" onClick={onBack}>
-          返回插件列表
-        </Button>
-        <span className="text-xs text-faint-foreground">插件详情</span>
-      </div>
+    <Dialog
+      open
+      onOpenChange={() => {
+        // Radix 受控弹窗无 Trigger：dismiss 只会发 false，故直接收口
+        onClose()
+      }}
+    >
+      <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-2xl">
+        <DialogHeader className="shrink-0">
+          <DialogTitle>编辑插件</DialogTitle>
+        </DialogHeader>
 
-      <section className={cn(panelCls, 'flex flex-col gap-3 p-4')}>
-        <div className="flex items-start gap-3">
-          <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-            <PluginIcon />
-          </span>
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <PluginMeta plugin={plugin} />
-            {plugin.description !== '' && (
-              <p className="text-xs text-faint-foreground">{plugin.description}</p>
+        {/* 不用 form 包裹：飞书连接弹窗经 portal 挂载，React 合成 submit 事件仍会沿组件树冒泡到外层 */}
+        <div className="flex min-h-0 flex-1 flex-col gap-4">
+          {/* 水平内边距给焦点环留位：ring 向外绘制，滚动容器按 padding box 裁剪，否则左环被裁 */}
+          <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
+            <div className="flex items-start gap-3">
+              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
+                <PluginIcon />
+              </span>
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <PluginMeta plugin={plugin} />
+                {plugin.description !== '' && (
+                  <p className="text-xs text-faint-foreground">{plugin.description}</p>
+                )}
+              </div>
+              <PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />
+            </div>
+
+            <FormError message={plugin.error} />
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span className="text-xs text-faint-foreground">声明能力</span>
+              {declared.length === 0 ? (
+                <span className="text-xs text-faint-foreground">无</span>
+              ) : (
+                declared.map((capability) => (
+                  <label
+                    key={capability}
+                    className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label={`${plugin.name} 授权 ${capability}`}
+                      className="size-3.5 accent-[var(--ring)]"
+                      checked={grantedSet.has(capability)}
+                      disabled={busy}
+                      onChange={(e) => toggleGranted(capability, e.target.checked)}
+                    />
+                    <span className="font-mono">{capability}</span>
+                  </label>
+                ))
+              )}
+            </div>
+
+            {plugin.status === 'unauthorized' && (
+              <p className="text-xs text-faint-foreground">未授权：勾选能力并保存后启动。</p>
             )}
-          </div>
-          <PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />
-        </div>
 
-        <FormError message={plugin.error} />
-
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-          <span className="text-xs text-faint-foreground">声明能力</span>
-          {declared.length === 0 ? (
-            <span className="text-xs text-faint-foreground">无</span>
-          ) : (
-            declared.map((capability) => (
-              <label
-                key={capability}
-                className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-              >
-                <input
-                  type="checkbox"
-                  aria-label={`${plugin.name} 授权 ${capability}`}
-                  className="size-3.5 accent-[var(--ring)]"
-                  checked={grantedSet.has(capability)}
-                  disabled={busy}
-                  onChange={(e) => toggleGranted(capability, e.target.checked)}
-                />
-                <span className="font-mono">{capability}</span>
-              </label>
-            ))
-          )}
-        </div>
-
-        {plugin.status === 'unauthorized' && (
-          <p className="text-xs text-faint-foreground">未授权：勾选能力并保存后启动。</p>
-        )}
-
-        {plugin.id === 'feishu' && (
-          <div className="border-t border-border pt-3">
-            <FeishuConnections plugin={plugin} />
-          </div>
-        )}
-
-        {(commonFields.length > 0 || advancedFields.length > 0) && (
-          <div
-            className={cn(
-              'flex flex-col gap-3',
-              plugin.id === 'feishu' && 'border-t border-border pt-3',
-            )}
-          >
-            {commonFields.length > 0 && (
-              <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                {commonFields.map(renderControl)}
+            {plugin.id === 'feishu' && (
+              <div className="border-t border-border pt-3">
+                <FeishuConnections plugin={plugin} />
               </div>
             )}
 
-            {advancedFields.length > 0 && (
-              <div className="flex flex-col gap-2">
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="sm"
-                  className="self-start"
-                  aria-expanded={showAdvanced}
-                  aria-label={`${plugin.name} 高级设置`}
-                  onClick={() => setShowAdvanced((cur) => !cur)}
-                >
-                  {showAdvanced ? '收起高级' : `高级（${advancedFields.length} 项）`}
-                </Button>
-                {showAdvanced && (
-                  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-                    {advancedFields.map(renderControl)}
+            {(commonFields.length > 0 || advancedFields.length > 0) && (
+              <div
+                className={cn(
+                  'flex flex-col gap-3',
+                  plugin.id === 'feishu' && 'border-t border-border pt-3',
+                )}
+              >
+                {commonFields.length > 0 && (
+                  <div className="grid grid-cols-2 gap-3">{commonFields.map(renderControl)}</div>
+                )}
+
+                {advancedFields.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      className="self-start"
+                      aria-expanded={showAdvanced}
+                      aria-label={`${plugin.name} 高级设置`}
+                      onClick={() => setShowAdvanced((cur) => !cur)}
+                    >
+                      {showAdvanced ? '收起高级' : `高级（${advancedFields.length} 项）`}
+                    </Button>
+                    {showAdvanced && (
+                      <div className="grid grid-cols-2 gap-3">
+                        {advancedFields.map(renderControl)}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             )}
           </div>
-        )}
 
-        <FormError message={actionError} />
+          <FormError message={actionError} />
 
-        <div className="flex items-center gap-2">
-          <p className="text-xs text-faint-foreground">secret 不回显。</p>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-label={`保存插件 ${plugin.name}`}
-            disabled={busy}
-            className="ml-auto"
-            onClick={save}
-          >
-            {busy ? '保存中…' : '保存'}
-          </Button>
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+            <Button type="button" variant="quiet" size="sm" onClick={onClose}>
+              取消
+            </Button>
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              aria-label={`保存插件 ${plugin.name}`}
+              disabled={busy}
+              onClick={save}
+            >
+              {busy ? '保存中…' : '保存'}
+            </Button>
+          </div>
         </div>
-      </section>
-    </div>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -549,7 +548,7 @@ export function PluginsManager(): ReactElement {
   const plugins = pluginsState.data ?? EMPTY_PLUGINS
   const error = pluginsState.error
   const loading = pluginsState.data === undefined && error === null
-  /** 详情页当前插件 id；插件被移除时自动回落到列表 */
+  /** 编辑弹窗当前插件 id；插件被移除时弹窗自动关闭 */
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [toggleError, setToggleError] = useState<string | null>(null)
   const [busyId, setBusyId] = useState<string | null>(null)
@@ -573,10 +572,6 @@ export function PluginsManager(): ReactElement {
         setBusyId(null)
       }
     })()
-  }
-
-  if (selected !== null) {
-    return <PluginDetail plugin={selected} onBack={() => setSelectedId(null)} />
   }
 
   return (
@@ -605,10 +600,14 @@ export function PluginsManager(): ReactElement {
               plugin={plugin}
               busy={busyId === plugin.id}
               onToggle={() => toggle(plugin)}
-              onOpen={() => setSelectedId(plugin.id)}
+              onEdit={() => setSelectedId(plugin.id)}
             />
           ))}
         </ul>
+      )}
+
+      {selected !== null && (
+        <PluginDialog key={selected.id} plugin={selected} onClose={() => setSelectedId(null)} />
       )}
     </div>
   )

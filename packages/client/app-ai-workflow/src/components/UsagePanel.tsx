@@ -2,6 +2,7 @@ import { useMemo, useState, type ReactElement } from 'react'
 import type { UsageAgentRow, UsageDailyRow } from '@workbench/protocol/views'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { Panel } from '@workbench/client-ui-kit/panel'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 
 const DAYS = 7
 
@@ -98,13 +99,19 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
                     key={row.date}
                     className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
                   >
-                    <div
-                      className="w-full max-w-10 rounded-t-md bg-primary/70"
-                      title={`${row.date} · ${numberFormat.format(tokenTotal(row))} tokens`}
-                      style={{
-                        height: `${shareOf(tokenTotal(row), maxDayTokens)}%`,
-                      }}
-                    />
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <div
+                          className="w-full max-w-10 rounded-t-md bg-primary/70"
+                          style={{
+                            height: `${shareOf(tokenTotal(row), maxDayTokens)}%`,
+                          }}
+                        />
+                      </TooltipTrigger>
+                      <TooltipContent>
+                        {row.date} · {numberFormat.format(tokenTotal(row))} tokens
+                      </TooltipContent>
+                    </Tooltip>
                     <span className="text-xs text-faint-foreground tabular-nums">
                       {row.date.slice(5)}
                     </span>

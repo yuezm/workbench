@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import { PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { ChevronDownIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import type {
   DetectedRuntime,
   Runtime,
@@ -8,6 +8,9 @@ import type {
   RuntimeStatus,
 } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
+import { Badge } from '@workbench/client-ui-kit/badge'
+import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -15,7 +18,7 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { RuntimeDialog } from './RuntimeDialog'
 import { RuntimeStatusBadge } from './RuntimeStatusBadge'
-import { EditIcon, TestIcon } from './icons'
+import { EditIcon, RuntimeIcon, TestIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -26,26 +29,6 @@ interface DialogState {
 
 function newRuntimeInput(): RuntimeInput {
   return { name: '' }
-}
-
-function TerminalIcon({ className }: { className?: string }): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M4 6.5 9 11l-5 4.5" />
-      <path d="M12.5 16.5H20" />
-    </svg>
-  )
 }
 
 function ListIcon({ className }: { className?: string }): ReactElement {
@@ -106,6 +89,7 @@ export function RuntimeManager(): ReactElement {
   const [expandedProbeId, setExpandedProbeId] = useState<string | null>(null)
   /** 正在删除的运行时 id：删除期间按钮禁用并说明原因，避免连点删两次 */
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<Runtime | null>(null)
 
   const scan = useCallback(async (): Promise<void> => {
     try {
@@ -217,11 +201,10 @@ export function RuntimeManager(): ReactElement {
           <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
           <Button
             type="button"
-            variant="quiet"
+            variant="ghost"
             size="icon-sm"
             disabled={detecting}
             aria-label={detecting ? '扫描中…' : '重新扫描'}
-            title="重新扫描"
             onClick={rescan}
           >
             <RefreshCwIcon
@@ -240,42 +223,33 @@ export function RuntimeManager(): ReactElement {
             {detected.map((d) => {
               const added = items.some((r) => r.command === d.command)
               return (
-                <li
-                  key={d.command}
-                  className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent"
-                >
+                <li key={d.command} className="flex items-center gap-3 px-4 py-3">
                   <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                    <TerminalIcon />
+                    <RuntimeIcon className="size-3.5" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="truncate text-sm font-medium text-foreground">{d.label}</span>
-                    <span
-                      className="truncate font-mono text-sm text-faint-foreground"
-                      title={d.path}
-                    >
-                      {d.path}
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {d.label}
+                      </span>
+                      {added ? <Badge>已添加</Badge> : !d.supported ? <Badge>不支持</Badge> : null}
                     </span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="truncate font-mono text-sm text-faint-foreground">
+                          {d.path}
+                        </span>
+                      </TooltipTrigger>
+                      <TooltipContent>{d.path}</TooltipContent>
+                    </Tooltip>
+                    {!added && !d.supported && (
+                      <span className="text-xs text-faint-foreground">仅支持 DSH 协议</span>
+                    )}
                   </span>
-                  {added ? (
-                    <span className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-muted px-3 text-sm font-medium text-faint-foreground">
-                      已添加
-                    </span>
-                  ) : d.supported ? (
+                  {!added && d.supported && (
                     <Button type="button" variant="secondary" size="sm" onClick={() => prefill(d)}>
-                      使用
+                      添加
                     </Button>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="quiet"
-                        size="sm"
-                        disabled
-                        title="当前版本只支持 DSH 协议"
-                      >
-                        不支持
-                      </Button>
-                    </span>
                   )}
                 </li>
               )
@@ -302,7 +276,6 @@ export function RuntimeManager(): ReactElement {
             size="icon-sm"
             className="ml-auto"
             aria-label="新建运行时"
-            title="新建运行时"
             onClick={() => setDialog({ runtime: null, initial: newRuntimeInput() })}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
@@ -323,12 +296,9 @@ export function RuntimeManager(): ReactElement {
             const probe = r.lastProbe
             const showDetails = expandedProbeId === r.id && probe?.state === 'unavailable'
             return (
-              <li
-                key={r.id}
-                className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent"
-              >
+              <li key={r.id} className="flex items-start gap-3 px-4 py-3">
                 <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                  <TerminalIcon />
+                  <RuntimeIcon className="size-3.5" />
                 </span>
 
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -337,12 +307,31 @@ export function RuntimeManager(): ReactElement {
                     <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
                       {executorLabel(r.executorKey)}
                     </span>
-                    <RuntimeStatusBadge
-                      probe={probe}
-                      testing={probing}
-                      expanded={expandedProbeId === r.id}
-                      onToggle={() => toggleProbeDetails(r.id)}
-                    />
+                    <RuntimeStatusBadge probe={probe} testing={probing} />
+                    {probe?.state === 'unavailable' && (
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-xs"
+                            aria-label={`探测详情：${r.name}`}
+                            aria-expanded={showDetails}
+                            aria-controls={showDetails ? `runtime-probe-${r.id}` : undefined}
+                            onClick={() => toggleProbeDetails(r.id)}
+                          >
+                            <ChevronDownIcon
+                              className={cn(
+                                'size-3 transition-transform',
+                                showDetails && 'rotate-180',
+                              )}
+                              aria-hidden="true"
+                            />
+                          </Button>
+                        </TooltipTrigger>
+                        <TooltipContent>探测详情</TooltipContent>
+                      </Tooltip>
+                    )}
                     {probe?.cliVersion && (
                       <span className="text-xs text-faint-foreground">CLI v{probe.cliVersion}</span>
                     )}
@@ -360,15 +349,23 @@ export function RuntimeManager(): ReactElement {
                   </span>
 
                   <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-faint-foreground">
-                    <span className="truncate font-mono" title={probe?.path ?? undefined}>
-                      {probe?.path ?? '未找到可执行文件'}
-                    </span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <span className="truncate font-mono">
+                          {probe?.path ?? '未找到可执行文件'}
+                        </span>
+                      </TooltipTrigger>
+                      {probe?.path && <TooltipContent>{probe.path}</TooltipContent>}
+                    </Tooltip>
                     <span className="tabular-nums">运行中 {running}</span>
                     {queued > 0 && <span className="text-warning tabular-nums">排队 {queued}</span>}
                   </span>
 
                   {showDetails && (
-                    <div className="flex flex-col gap-1 rounded-lg border border-destructive/20 bg-destructive/[0.06] px-2.5 py-2">
+                    <div
+                      id={`runtime-probe-${r.id}`}
+                      className="flex flex-col gap-1 rounded-lg border border-destructive/20 bg-destructive/[0.06] px-2.5 py-2"
+                    >
                       <p className="text-sm text-destructive">{probe?.error ?? '未知错误'}</p>
                       {probe?.output && (
                         <pre className="max-h-32 overflow-auto text-sm whitespace-pre-wrap text-faint-foreground">
@@ -380,23 +377,26 @@ export function RuntimeManager(): ReactElement {
                 </div>
 
                 <div className="flex shrink-0 items-center gap-1">
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`测试运行时 ${r.name}`}
+                        disabled={probing}
+                        onClick={() => void runProbe(r.id)}
+                      >
+                        <TestIcon className="size-3.5" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>测试</TooltipContent>
+                  </Tooltip>
                   <Button
                     type="button"
-                    variant="quiet"
-                    size="icon-sm"
-                    aria-label={`测试运行时 ${r.name}`}
-                    title="测试"
-                    disabled={probing}
-                    onClick={() => void runProbe(r.id)}
-                  >
-                    <TestIcon className="size-3.5" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="quiet"
+                    variant="ghost"
                     size="icon-sm"
                     aria-label={`编辑运行时 ${r.name}`}
-                    title="编辑"
                     onClick={() => setDialog({ runtime: r, initial: null })}
                   >
                     <EditIcon className="size-3.5" />
@@ -407,12 +407,11 @@ export function RuntimeManager(): ReactElement {
                   )}
                   <Button
                     type="button"
-                    variant="quiet-destructive"
+                    variant="ghost-destructive"
                     size="icon-sm"
                     aria-label={`删除运行时 ${r.name}`}
-                    title="删除"
                     disabled={deletingId === r.id}
-                    onClick={() => void remove(r.id)}
+                    onClick={() => setPendingRemove(r)}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -429,6 +428,18 @@ export function RuntimeManager(): ReactElement {
           initial={dialog.initial}
           onSubmit={submit}
           onCancel={() => setDialog(null)}
+        />
+      )}
+
+      {pendingRemove !== null && (
+        <ConfirmDialog
+          title="删除运行时"
+          description={`运行时「${pendingRemove.name}」删除后不可撤销。仍被智能体绑定时不会删除，并会提示原因。`}
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            setPendingRemove(null)
+            void remove(pendingRemove.id)
+          }}
         />
       )}
     </div>

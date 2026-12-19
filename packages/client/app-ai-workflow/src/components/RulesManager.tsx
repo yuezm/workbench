@@ -5,6 +5,8 @@ import type { RuleNextFire } from '@workbench/protocol/rules'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import type { Authority } from '@workbench/protocol/authority'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
+import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -14,11 +16,54 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { AuthorityPanel } from './AuthorityPanel'
 import { RuleDialog } from './RuleDialog'
 import { RulePreviewPanel } from './RulePreviewPanel'
-import { EditIcon } from './icons'
+import { EditIcon, RuleIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 const EMPTY_RULES: AutomationRule[] = []
+
+function WorkflowTemplateButton({
+  label,
+  disabled,
+  hint,
+  onClick,
+}: {
+  label: string
+  disabled: boolean
+  hint: string | undefined
+  onClick: () => void
+}): ReactElement {
+  if (hint === undefined) {
+    return (
+      <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onClick}>
+        {label}
+      </Button>
+    )
+  }
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <span
+          tabIndex={0}
+          aria-label={hint}
+          className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+        >
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            disabled
+            tabIndex={-1}
+            onClick={onClick}
+          >
+            {label}
+          </Button>
+        </span>
+      </TooltipTrigger>
+      <TooltipContent>{hint}</TooltipContent>
+    </Tooltip>
+  )
+}
 
 /** 规则 id 由 renderer 生成（内核只校验唯一）；无 WebCrypto 时退化为时间戳 + 计数。 */
 let fallbackRuleId = 0
@@ -57,25 +102,6 @@ const TEMPLATES: Record<'issue' | 'daily', () => AutomationRule> = {
   }),
 }
 
-function RuleIcon({ className }: { className?: string }): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M13 3 5 13h5l-1 8 8-11h-5z" />
-    </svg>
-  )
-}
-
 /** cron 解析在内核：这里只原样展示表达式，不解释语义 */
 function conditionLabel(rule: AutomationRule): string {
   return 'cron' in rule.when
@@ -102,6 +128,7 @@ export function RulesManager(): ReactElement {
   const [busy, setBusy] = useState(false)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [previewOpen, setPreviewOpen] = useState(false)
+  const [pendingRemove, setPendingRemove] = useState<AutomationRule | null>(null)
   const [nowForNext] = useState(() => new Date().toISOString())
   const nextFires = useKernelView('rules.next', { now: nowForNext }) ?? EMPTY_NEXT_FIRES
 
@@ -207,26 +234,18 @@ export function RulesManager(): ReactElement {
 
       <div className="flex flex-wrap items-center justify-end gap-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
+          <WorkflowTemplateButton
+            label="Issue 进研发"
             disabled={noWorkflows || busy}
-            title={noWorkflows ? '先建工作流' : undefined}
+            hint={noWorkflows ? '先建工作流' : undefined}
             onClick={() => open(TEMPLATES.issue(), true)}
-          >
-            Issue 进研发
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
+          />
+          <WorkflowTemplateButton
+            label="每日早报"
             disabled={noWorkflows || busy}
-            title={noWorkflows ? '先建工作流' : undefined}
+            hint={noWorkflows ? '先建工作流' : undefined}
             onClick={() => open(TEMPLATES.daily(), true)}
-          >
-            每日早报
-          </Button>
+          />
           <Button
             type="button"
             variant="secondary"
@@ -242,7 +261,6 @@ export function RulesManager(): ReactElement {
             size="icon-sm"
             disabled={busy}
             aria-label="新建规则"
-            title="新建规则"
             onClick={() => open(blankRule(), true)}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
@@ -281,7 +299,7 @@ export function RulesManager(): ReactElement {
                 className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-accent"
               >
                 <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                  <RuleIcon />
+                  <RuleIcon className="size-3.5" />
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                   <span className="flex items-center gap-2">
@@ -320,24 +338,27 @@ export function RulesManager(): ReactElement {
                     />
                     <span>启用</span>
                   </label>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label={`立即运行 ${rule.name}`}
+                        disabled={busy || runningId !== null || !rule.enabled}
+                        onClick={() => run(rule)}
+                      >
+                        <PlayIcon className="size-3.5" aria-hidden="true" />
+                        {running && <span className="sr-only">运行中…</span>}
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent>立即运行</TooltipContent>
+                  </Tooltip>
                   <Button
                     type="button"
-                    variant="quiet"
-                    size="icon-sm"
-                    aria-label={`立即运行 ${rule.name}`}
-                    title="立即运行"
-                    disabled={busy || runningId !== null || !rule.enabled}
-                    onClick={() => run(rule)}
-                  >
-                    <PlayIcon className="size-3.5" aria-hidden="true" />
-                    {running && <span className="sr-only">运行中…</span>}
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="quiet"
+                    variant="ghost"
                     size="icon-sm"
                     aria-label={`编辑规则 ${rule.name}`}
-                    title="编辑"
                     disabled={busy}
                     onClick={() => open(rule, false)}
                   >
@@ -345,12 +366,11 @@ export function RulesManager(): ReactElement {
                   </Button>
                   <Button
                     type="button"
-                    variant="quiet-destructive"
+                    variant="ghost-destructive"
                     size="icon-sm"
                     aria-label={`删除规则 ${rule.name}`}
-                    title="删除"
                     disabled={busy}
-                    onClick={() => remove(rule)}
+                    onClick={() => setPendingRemove(rule)}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -369,6 +389,19 @@ export function RulesManager(): ReactElement {
           projects={projects}
           onSubmit={save}
           onCancel={() => setEditing(null)}
+        />
+      )}
+
+      {pendingRemove !== null && (
+        <ConfirmDialog
+          title="删除规则"
+          description={`规则「${pendingRemove.name}」删除后不可撤销，之后不再触发；已创建的任务不受影响。`}
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            const target = pendingRemove
+            setPendingRemove(null)
+            remove(target)
+          }}
         />
       )}
     </div>

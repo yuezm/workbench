@@ -24,7 +24,7 @@ import { cn } from '@workbench/client-ui-kit/cn'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { FeishuConnections } from './FeishuConnections'
-import { EditIcon } from './icons'
+import { EditIcon, PluginIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -122,24 +122,6 @@ export function choicesOf(
   }
 }
 
-function PluginIcon(): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5" />
-    </svg>
-  )
-}
-
 function PluginSwitch({
   plugin,
   disabled,
@@ -191,7 +173,7 @@ function PluginSummaryRow({
   return (
     <li className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-accent">
       <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-        <PluginIcon />
+        <PluginIcon className="size-3.5" />
       </span>
 
       <span className="flex min-w-0 flex-1 flex-col gap-1">
@@ -203,7 +185,7 @@ function PluginSummaryRow({
 
       <Button
         type="button"
-        variant="quiet"
+        variant="ghost"
         size="icon-sm"
         aria-label={`编辑插件 ${plugin.name}`}
         onClick={onEdit}
@@ -438,7 +420,7 @@ function PluginDialog({
           <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
             <div className="flex items-start gap-3">
               <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                <PluginIcon />
+                <PluginIcon className="size-3.5" />
               </span>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <PluginMeta plugin={plugin} />

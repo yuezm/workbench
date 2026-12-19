@@ -1,8 +1,9 @@
 import { useState, type ReactElement } from 'react'
-import { ChevronRightIcon, Trash2Icon } from 'lucide-react'
+import { ChevronRightIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowInput, WorkflowTier, WorkflowWithStages } from '@workbench/protocol/entities'
 import type { StageMetric } from '@workbench/protocol/views'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import {
   Dialog,
   DialogContent,
@@ -65,6 +66,7 @@ export function WorkflowManager(): ReactElement {
   const [seed, setSeed] = useState<WorkflowInput | null>(null)
   const [saveError, setSaveError] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
+  const [pendingRemove, setPendingRemove] = useState<WorkflowWithStages | null>(null)
 
   const activeId =
     selectedId !== null && workflows.some((w) => w.id === selectedId)
@@ -140,6 +142,7 @@ export function WorkflowManager(): ReactElement {
       <div className="flex items-center justify-end gap-3">
         <Menu
           label="新建工作流"
+          icon={<PlusIcon className="size-4" aria-hidden="true" />}
           variant="default"
           sections={[
             {
@@ -217,20 +220,18 @@ export function WorkflowManager(): ReactElement {
                 <StageChain workflow={w} />
                 <div className="flex shrink-0 items-center gap-1">
                   <Button
-                    variant="quiet"
+                    variant="ghost"
                     size="icon-sm"
                     aria-label="编辑"
-                    title="编辑"
                     onClick={() => openEditor(w)}
                   >
                     <EditIcon className="size-3.5" />
                   </Button>
                   <Button
-                    variant="quiet-destructive"
+                    variant="ghost-destructive"
                     size="icon-sm"
                     aria-label={`删除工作流 ${w.name}`}
-                    title="删除"
-                    onClick={() => void remove(w.id)}
+                    onClick={() => setPendingRemove(w)}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
@@ -307,6 +308,18 @@ export function WorkflowManager(): ReactElement {
             />
           </DialogContent>
         </Dialog>
+      )}
+
+      {pendingRemove !== null && (
+        <ConfirmDialog
+          title="删除工作流"
+          description={`删除工作流「${pendingRemove.name}」会一并删除它的阶段、任务与执行记录（含落盘归档），且不可撤销。`}
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            setPendingRemove(null)
+            void remove(pendingRemove.id)
+          }}
+        />
       )}
     </div>
   )

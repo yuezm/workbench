@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Command } from '@workbench/protocol/commands'
@@ -229,7 +229,13 @@ describe('AgentManager', () => {
     })
     expect(await screen.findByText('coder')).toBeInTheDocument()
 
-    await user.click(screen.getAllByRole('button', { name: /删除智能体/ })[0])
+    await user.click(screen.getByRole('button', { name: '删除智能体 old' }))
+    expect(kernel.dispatched).toHaveLength(1)
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除智能体' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => expect(kernel.dispatched).toHaveLength(2))
     expect(kernel.dispatched[1]).toMatchObject({ type: 'agent.remove', id: 'a1' })
     // 并行全量跑时 userEvent 逐字符输入会排队：给用例更长的超时，断言一条不动
@@ -272,7 +278,12 @@ describe('AgentManager', () => {
     expect(await screen.findByText('create-fail')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '取消' }))
-    await user.click(screen.getAllByRole('button', { name: /删除智能体/ })[0])
+    await user.click(screen.getByRole('button', { name: '删除智能体 old' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除智能体' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByRole('alert')).toHaveTextContent('remove-fail')
     // 写命令的失败可手动关掉
     await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
@@ -290,7 +301,12 @@ describe('AgentManager', () => {
     render(<AgentManager />)
     expect(await screen.findByText('old')).toBeInTheDocument()
     const user = userEvent.setup()
-    await user.click(screen.getAllByRole('button', { name: /删除智能体/ })[0])
+    await user.click(screen.getByRole('button', { name: '删除智能体 old' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除智能体' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByRole('alert')).toHaveTextContent('删除纯文本失败')
   })
 
@@ -392,6 +408,22 @@ describe('AgentManager', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
+  it('删除智能体：先弹确认，取消不发命令', async () => {
+    setup([agent()], [rt])
+    const user = userEvent.setup()
+    render(<AgentManager />)
+    await screen.findByText('old')
+
+    await user.click(screen.getByRole('button', { name: '删除智能体 old' }))
+    const confirm = screen.getByRole('dialog', { name: '删除智能体' })
+    expect(confirm).toHaveTextContent('智能体「old」删除后不可撤销。')
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
+  })
+
   it('删除进行中：该行按钮禁用并说明原因', async () => {
     setup([agent()], [rt])
     handleDispatch(() => new Promise(() => {}))
@@ -400,6 +432,11 @@ describe('AgentManager', () => {
     await screen.findByText('old')
 
     await user.click(screen.getByRole('button', { name: '删除智能体 old' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除智能体' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
 
     expect(await screen.findByText('删除中…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '删除智能体 old' })).toBeDisabled()

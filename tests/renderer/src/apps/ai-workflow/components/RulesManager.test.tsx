@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
@@ -94,8 +94,9 @@ describe('RulesManager', () => {
     seed([issueRule, dailyRule], 3)
     render(<RulesManager />)
 
-    expect(await screen.findByText('Issue 进研发')).toBeInTheDocument()
-    expect(screen.getByText('事件 · github · issues.opened')).toBeInTheDocument()
+    // 模板按钮与规则行同名：等规则行自己的摘要出现后再数，避免把尚未订阅到的视图当成已渲染。
+    expect(await screen.findByText('事件 · github · issues.opened')).toBeInTheDocument()
+    expect(screen.getAllByText('Issue 进研发').length).toBeGreaterThanOrEqual(2)
     expect(screen.getByText('定时 · 0 9 * * *')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 / 待办')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 · 含提示词')).toBeInTheDocument()
@@ -123,6 +124,22 @@ describe('RulesManager', () => {
     })
   })
 
+  it('删除规则：先弹确认，取消不发命令', async () => {
+    seed([issueRule, dailyRule])
+    const user = userEvent.setup()
+    render(<RulesManager />)
+    await screen.findByText('Issue 进研发')
+
+    await user.click(screen.getByRole('button', { name: '删除规则 Issue 进研发' }))
+    const confirm = screen.getByRole('dialog', { name: '删除规则' })
+    expect(confirm).toHaveTextContent('规则「Issue 进研发」删除后不可撤销')
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
+  })
+
   it('删除：整批替换后只剩其余规则', async () => {
     seed([issueRule, dailyRule])
     const user = userEvent.setup()
@@ -130,6 +147,11 @@ describe('RulesManager', () => {
     await screen.findByText('Issue 进研发')
 
     await user.click(screen.getByRole('button', { name: '删除规则 Issue 进研发' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除规则' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
     expect(kernel.dispatched[0]).toMatchObject({ type: 'rules.replace', rules: [{ id: 'r2' }] })
   })
@@ -142,6 +164,11 @@ describe('RulesManager', () => {
     await screen.findByText('Issue 进研发')
 
     await user.click(screen.getByRole('button', { name: '删除规则 Issue 进研发' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除规则' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByRole('alert')).toHaveTextContent('整批非法')
     // 视图未刷新：行内编辑按钮仍在（列表不变）
     expect(screen.getByRole('button', { name: '编辑规则 Issue 进研发' })).toBeInTheDocument()
@@ -317,6 +344,11 @@ describe('RulesManager', () => {
     await screen.findByText('Issue 进研发')
 
     await user.click(screen.getByRole('button', { name: '删除规则 Issue 进研发' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除规则' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByRole('button', { name: '新建规则' })).toBeDisabled()
     expect(screen.getByLabelText('启用规则 Issue 进研发')).toBeDisabled()
     expect(screen.getByRole('button', { name: '立即运行 Issue 进研发' })).toBeDisabled()

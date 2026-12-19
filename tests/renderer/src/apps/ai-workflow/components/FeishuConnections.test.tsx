@@ -292,7 +292,29 @@ describe('FeishuConnections：连接列表', () => {
     expect(await screen.findByText('就绪')).toBeTruthy()
   })
 
-  it('移除连接：把剩下的写回去', async () => {
+  it('移除连接：先弹确认，取消不发命令', async () => {
+    const user = userEvent.setup()
+    render(
+      <FeishuConnections
+        plugin={pluginOf({
+          config: {
+            connections: JSON.stringify([{ label: 'A', profile: 'a', user: 'ou_1' }]),
+          },
+        })}
+      />,
+    )
+
+    await user.click(await screen.findByRole('button', { name: '移除连接 A' }))
+    const confirm = screen.getByRole('dialog', { name: '移除飞书连接' })
+    expect(confirm).toHaveTextContent('连接「A」移除后不可撤销')
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
+  })
+
+  it('移除连接：确认后把剩下的写回去', async () => {
     const user = userEvent.setup()
     render(
       <FeishuConnections
@@ -308,6 +330,11 @@ describe('FeishuConnections：连接列表', () => {
     )
 
     await user.click(await screen.findByRole('button', { name: '移除连接 A' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '移除飞书连接' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => {
       expect(kernel.dispatched).toHaveLength(1)
     })
@@ -328,6 +355,11 @@ describe('FeishuConnections：连接列表', () => {
     )
 
     await user.click(await screen.findByRole('button', { name: '移除连接 A' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '移除飞书连接' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByText('设置写不进去')).toBeTruthy()
   })
 })
@@ -627,8 +659,12 @@ describe('FeishuConnections：本机应用弹窗', () => {
     const link = await screen.findByRole('link', { name: '打开授权页' })
     expect(link.getAttribute('href')).toBe('https://accounts.feishu.cn/verify')
     // 链接文字是短标签：设备码 URL 很长且不可换行，直接铺开会把表格撑宽、挤掉右侧操作列；
-    // 完整地址仍然给得到（title + href）
-    expect(link.getAttribute('title')).toBe('https://accounts.feishu.cn/verify')
+    // 完整地址仍然给得到（自定义提示 + href），不再用原生 title
+    expect(link).not.toHaveAttribute('title')
+    await user.hover(link)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'https://accounts.feishu.cn/verify',
+    )
     expect(screen.getByText(/给「workbench」授权/)).toBeTruthy()
 
     await user.click(screen.getByRole('button', { name: '我已完成授权' }))

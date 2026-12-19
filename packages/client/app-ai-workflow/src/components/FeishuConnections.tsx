@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type ReactElement } from 're
 import type { LarkStatusView } from '@workbench/protocol/ipc'
 import type { PluginView } from '@workbench/protocol/plugins'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { toast } from '@workbench/client-ui-kit/toast'
@@ -41,6 +42,7 @@ export function FeishuConnections({ plugin }: { plugin: PluginView }): ReactElem
   const [error, setError] = useState<string | null>(null)
   const [editor, setEditor] = useState<EditorState>(null)
   const [appOpen, setAppOpen] = useState(false)
+  const [pendingRemove, setPendingRemove] = useState<{ index: number; label: string } | null>(null)
 
   const refresh = useCallback((): void => {
     setBusy('status')
@@ -181,7 +183,7 @@ export function FeishuConnections({ plugin }: { plugin: PluginView }): ReactElem
                       size="sm"
                       disabled={toolsBusy}
                       aria-label={`移除连接 ${label}`}
-                      onClick={() => removeConnection(index)}
+                      onClick={() => setPendingRemove({ index, label })}
                     >
                       移除
                     </Button>
@@ -228,6 +230,19 @@ export function FeishuConnections({ plugin }: { plugin: PluginView }): ReactElem
           profiles={profiles}
           onChanged={refresh}
           onClose={() => setAppOpen(false)}
+        />
+      )}
+
+      {pendingRemove !== null && (
+        <ConfirmDialog
+          title="移除飞书连接"
+          description={`连接「${pendingRemove.label}」移除后不可撤销，后续派卡不再发往该目标。`}
+          onCancel={() => setPendingRemove(null)}
+          onConfirm={() => {
+            const target = pendingRemove.index
+            setPendingRemove(null)
+            removeConnection(target)
+          }}
         />
       )}
     </section>

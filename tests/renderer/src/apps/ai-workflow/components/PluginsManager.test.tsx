@@ -185,6 +185,7 @@ describe('PluginsManager', () => {
     render(<PluginsManager />)
     await screen.findByText('webhook')
     await openDetail(user, 'webhook')
+    expect(screen.queryByText('secret 不回显。')).not.toBeInTheDocument()
 
     const port = screen.getByLabelText('webhook 端口')
     await user.clear(port)

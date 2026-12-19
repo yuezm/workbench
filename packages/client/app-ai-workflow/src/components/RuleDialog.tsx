@@ -32,6 +32,7 @@ import {
 } from '@workbench/client-ui-primitives/select'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { stageIdAfterWorkflowChange } from '../model/stage-draft'
+import { RuleIcon } from './icons'
 
 export interface RuleDialogProps {
   initial: AutomationRule
@@ -59,25 +60,6 @@ const FIELD_CONTROL: Record<RuleField, string> = {
 
 function focusControl(form: HTMLFormElement, label: string): void {
   form.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()
-}
-
-function RuleIcon({ className }: { className?: string }): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <path d="M13 3 5 13h5l-1 8 8-11h-5z" />
-    </svg>
-  )
 }
 
 export function RuleDialog({
@@ -212,7 +194,7 @@ export function RuleDialog({
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RuleIcon className="text-brand" />
+            <RuleIcon className="size-3.5 text-brand" />
             {isNew ? '新建规则' : '编辑规则'}
           </DialogTitle>
           <DialogDescription>命中后建任务，派活由阶段决定</DialogDescription>

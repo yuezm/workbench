@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@workbench/client-ui-primitives/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { Field } from '@workbench/client-ui-kit/field'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Input } from '@workbench/client-ui-primitives/input'
@@ -269,12 +270,14 @@ export function FeishuAppDialog({
                       <tr className="border-t border-border">
                         <th scope="row" className="px-3 py-2 font-normal">
                           <span className="flex items-center gap-1.5">
-                            <span
-                              className="block max-w-40 truncate text-sm font-medium text-foreground"
-                              title={profile.name}
-                            >
-                              {profile.name}
-                            </span>
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <span className="block max-w-40 truncate text-sm font-medium text-foreground">
+                                  {profile.name}
+                                </span>
+                              </TooltipTrigger>
+                              <TooltipContent>{profile.name}</TooltipContent>
+                            </Tooltip>
                             {profile.active && (
                               <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs whitespace-nowrap text-muted-foreground">
                                 在用
@@ -283,12 +286,16 @@ export function FeishuAppDialog({
                           </span>
                         </th>
                         <td className="px-3 py-2">
-                          <span
-                            className="block max-w-32 truncate font-mono text-xs text-muted-foreground"
-                            title={profile.appId}
-                          >
-                            {profile.appId === '' ? '—' : profile.appId}
-                          </span>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <span className="block max-w-32 truncate font-mono text-xs text-muted-foreground">
+                                {profile.appId === '' ? '—' : profile.appId}
+                              </span>
+                            </TooltipTrigger>
+                            {profile.appId !== '' && (
+                              <TooltipContent>{profile.appId}</TooltipContent>
+                            )}
+                          </Tooltip>
                         </td>
                         <td className="max-w-32 truncate px-3 py-2 text-xs whitespace-nowrap text-muted-foreground">
                           {profile.user ?? '—'}
@@ -317,10 +324,9 @@ export function FeishuAppDialog({
                               <>
                                 <Button
                                   type="button"
-                                  variant="quiet"
+                                  variant="ghost"
                                   size="icon-xs"
                                   aria-label="取消删除"
-                                  title="取消删除"
                                   disabled={busy !== null}
                                   onClick={() => setConfirmRemove(null)}
                                 >
@@ -354,20 +360,24 @@ export function FeishuAppDialog({
                       {loggingIn && login?.verificationUrl !== undefined && (
                         <tr className="border-t border-border bg-muted">
                           <td colSpan={5} className="px-3 py-2">
-                            {/* 授权链接只给短标签：设备码 URL 不可换行，铺开会撑宽表格挤走操作列；完整地址放 title */}
+                            {/* 授权链接只给短标签：设备码 URL 不可换行，铺开会撑宽表格挤走操作列；完整地址放提示 */}
                             <div className="flex items-center gap-2">
                               <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
                                 给「{profile.name}」授权：打开链接确认后回来点右侧按钮
                               </span>
-                              <a
-                                className="shrink-0 text-xs text-brand underline"
-                                href={login.verificationUrl}
-                                title={login.verificationUrl}
-                                target="_blank"
-                                rel="noreferrer"
-                              >
-                                打开授权页
-                              </a>
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <a
+                                    className="shrink-0 text-xs text-brand underline"
+                                    href={login.verificationUrl}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                  >
+                                    打开授权页
+                                  </a>
+                                </TooltipTrigger>
+                                <TooltipContent>{login.verificationUrl}</TooltipContent>
+                              </Tooltip>
                               <Button
                                 type="button"
                                 variant="secondary"

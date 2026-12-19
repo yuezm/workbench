@@ -131,7 +131,11 @@ describe('WorkflowManager', () => {
     render(<WorkflowManager />)
 
     expect(await screen.findByText('暂无工作流')).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '新建工作流' }))
+    const trigger = screen.getByRole('button', { name: '新建工作流' })
+    expect(trigger).toHaveAttribute('data-size', 'icon-sm')
+    expect(trigger).not.toHaveTextContent('新建工作流')
+    expect(trigger.querySelector('svg')).toBeInTheDocument()
+    await user.click(trigger)
     await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
     expect(screen.getByLabelText('工作流名称')).toHaveValue('')
@@ -325,6 +329,22 @@ describe('WorkflowManager', () => {
     expect(kernel.dispatched).toHaveLength(0)
   })
 
+  it('删除工作流：先弹确认并写明连带范围，取消不发命令', async () => {
+    kernel.setView('workflows.all', undefined, [wf('w1', '研发')])
+    const user = userEvent.setup()
+    render(<WorkflowManager />)
+    await screen.findByText('研发')
+
+    await user.click(screen.getByRole('button', { name: '删除工作流 研发' }))
+    const confirm = screen.getByRole('dialog', { name: '删除工作流' })
+    expect(confirm).toHaveTextContent('会一并删除它的阶段、任务与执行记录')
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
+  })
+
   it('删除工作流：dispatch workflow.remove，成功后该行消失', async () => {
     let list = [wf('w1', '研发'), wf('w2', '写作')]
     kernel.setView('workflows.all', undefined, list)
@@ -341,6 +361,11 @@ describe('WorkflowManager', () => {
     expect(await screen.findByText('写作')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '删除工作流 写作' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除工作流' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
     expect(kernel.dispatched[0]).toMatchObject({ type: 'workflow.remove', id: 'w2' })
     await waitFor(() => expect(screen.queryByText('写作')).not.toBeInTheDocument())
@@ -358,6 +383,11 @@ describe('WorkflowManager', () => {
     await screen.findByText('研发')
 
     await user.click(screen.getByRole('button', { name: '删除工作流 研发' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除工作流' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     // 写命令失败必须是可播报的 alert，并且能手动关掉
     expect(await screen.findByRole('alert')).toHaveTextContent('remove-fail')
     expect(screen.getByText('研发')).toBeInTheDocument()
@@ -388,6 +418,11 @@ describe('WorkflowManager', () => {
     // 编辑态若正指向被删项，应回落到 undefined 关掉弹窗
     // 弹窗打开后遮罩外的列表被标记为 aria-hidden，所以要带 hidden 才能取到
     fireEvent.click(screen.getByRole('button', { name: '删除工作流 研发', hidden: true }))
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: '删除工作流' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(kernel.dispatched[0]).toMatchObject({ type: 'workflow.remove', id: 'w1' })

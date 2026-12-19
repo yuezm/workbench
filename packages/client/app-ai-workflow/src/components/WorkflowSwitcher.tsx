@@ -30,50 +30,48 @@ export function WorkflowSwitcher({
   const hasActive = active !== undefined
   return (
     <div className="flex items-center gap-2">
-      <div className="min-w-0 flex-1 rounded-xl border border-border bg-card px-2.5 py-2">
-        <div className="flex items-center gap-2">
+      <Select value={active?.id ?? ''} onValueChange={onSelect}>
+        <SelectTrigger
+          aria-label="选择工作流"
+          className="w-full min-w-0 flex-1 rounded-xl border-border bg-card px-2.5 text-sm font-medium dark:bg-card"
+        >
           <WorkflowIcon className="size-3.5 shrink-0 text-faint-foreground" />
-          <Select value={active?.id ?? ''} onValueChange={onSelect}>
-            <SelectTrigger
-              aria-label="选择工作流"
-              size="sm"
-              className="h-6 w-auto min-w-0 flex-1 border-0 bg-transparent px-0 text-sm font-medium hover:border-0 focus:bg-transparent"
-            >
-              <SelectValue placeholder="未选择" />
-            </SelectTrigger>
-            <SelectContent>
-              {workflows.map((w, index) => (
-                <SelectItem key={`${w.id}-${index}`} value={w.id}>
-                  {w.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <span className="min-w-0 flex-1 truncate">
+            <SelectValue placeholder="未选择" />
+          </span>
           {active && (
-            <span className="shrink-0 text-xs whitespace-nowrap text-faint-foreground tabular-nums">
+            <span className="shrink-0 text-xs font-normal whitespace-nowrap text-faint-foreground tabular-nums">
               {active.stages.length} 阶段
             </span>
           )}
-        </div>
-      </div>
+        </SelectTrigger>
+        <SelectContent
+          position="popper"
+          align="start"
+          className="w-(--radix-select-trigger-width) rounded-xl"
+        >
+          {workflows.map((w, index) => (
+            <SelectItem
+              key={`${w.id}-${index}`}
+              value={w.id}
+              className="[&>span:last-child]:min-w-0 [&>span:last-child]:flex-1"
+            >
+              <span className="block truncate">{w.name}</span>
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
 
       {onNew && (
-        <Button
-          variant="default"
-          size="icon-sm"
-          aria-label="新建工作流"
-          title="新建工作流"
-          onClick={onNew}
-        >
+        <Button variant="default" size="icon-sm" aria-label="新建工作流" onClick={onNew}>
           <PlusIcon className="size-4" />
         </Button>
       )}
       {onEdit && (
         <Button
-          variant="secondary"
+          variant="ghost"
           size="icon-sm"
           aria-label="编辑"
-          title="编辑"
           disabled={!hasActive}
           onClick={onEdit}
         >

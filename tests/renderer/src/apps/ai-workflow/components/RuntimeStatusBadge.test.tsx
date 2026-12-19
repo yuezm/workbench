@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { RuntimeProbe } from '@workbench/protocol/entities'
 import { RuntimeStatusBadge } from '@workbench/client-app-ai-workflow/components/RuntimeStatusBadge'
 
@@ -37,31 +37,31 @@ describe('RuntimeStatusBadge', () => {
     expect(screen.queryByText('可用 · 12ms')).not.toBeInTheDocument()
   })
 
-  it('不可用且无点击回调时只做展示，title 带失败原因', () => {
+  it('不可用只做展示，悬停提示带失败原因', async () => {
+    const user = userEvent.setup()
     render(<RuntimeStatusBadge probe={probe({ state: 'unavailable', error: '登录态失效' })} />)
     const badge = screen.getByText('不可用 · 12ms')
-    expect(badge).toHaveAttribute('title', '登录态失效')
+    expect(badge).not.toHaveAttribute('title')
     expect(badge.className).toContain('text-destructive')
+    await user.hover(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('登录态失效')
   })
 
-  it('不可用且缺原因时用兜底文案', () => {
-    render(<RuntimeStatusBadge probe={probe({ state: 'unavailable', error: null })} />)
-    expect(screen.getByText('不可用 · 12ms')).toHaveAttribute('title', '探测失败')
-  })
-
-  it('不可用且有点击回调时是可展开按钮', async () => {
-    const onToggle = vi.fn()
+  it('不可用且缺原因时用兜底文案', async () => {
     const user = userEvent.setup()
-    render(
-      <RuntimeStatusBadge
-        probe={probe({ state: 'unavailable', error: '失败' })}
-        expanded
-        onToggle={onToggle}
-      />,
-    )
-    const button = screen.getByRole('button', { name: '不可用 · 12ms' })
-    expect(button).toHaveAttribute('aria-expanded', 'true')
-    await user.click(button)
-    expect(onToggle).toHaveBeenCalledTimes(1)
+    render(<RuntimeStatusBadge probe={probe({ state: 'unavailable', error: null })} />)
+    const badge = screen.getByText('不可用 · 12ms')
+    expect(badge).not.toHaveAttribute('title')
+    await user.hover(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('探测失败')
+  })
+
+  it('任何状态都是只读标签，不渲染成按钮', () => {
+    render(<RuntimeStatusBadge probe={probe({ state: 'unavailable', error: '失败' })} />)
+    const badge = screen.getByText('不可用 · 12ms')
+    expect(badge.tagName).toBe('SPAN')
+    expect(badge).toHaveAttribute('data-slot', 'badge')
+    expect(badge).toHaveAttribute('data-tone', 'danger')
+    expect(screen.queryByRole('button')).toBeNull()
   })
 })

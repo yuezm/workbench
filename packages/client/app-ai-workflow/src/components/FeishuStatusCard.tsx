@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react'
 import type { LarkStatusView } from '@workbench/protocol/ipc'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { statusToneOf } from '../model/feishu-connections'
 
@@ -25,12 +26,14 @@ function Meta({
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-faint-foreground">{label}</dt>
-      <dd
-        className={cn('truncate text-xs text-muted-foreground', mono && 'font-mono')}
-        title={title ?? value}
-      >
-        {value}
-      </dd>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <dd className={cn('truncate text-xs text-muted-foreground', mono && 'font-mono')}>
+            {value}
+          </dd>
+        </TooltipTrigger>
+        <TooltipContent>{title ?? value}</TooltipContent>
+      </Tooltip>
     </div>
   )
 }

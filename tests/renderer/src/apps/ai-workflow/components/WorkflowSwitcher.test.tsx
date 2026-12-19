@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
@@ -82,7 +82,9 @@ describe('WorkflowSwitcher', () => {
     )
 
     expect(container.querySelector('[title*="待办 → 审核"]')).toBeNull()
-    expect(screen.getByText('2 阶段')).toBeInTheDocument()
+    const trigger = screen.getByRole('combobox', { name: '选择工作流' })
+    expect(trigger).toHaveClass('w-full', 'rounded-xl', 'bg-card')
+    expect(within(trigger).getByText('2 阶段')).toBeInTheDocument()
   })
 
   it('激活的工作流已不在清单里（别处删掉 / 还没读到）：下拉回落到「未选择」，编辑禁用', () => {

@@ -1,5 +1,14 @@
 import type { ReactElement } from 'react'
 import { cn } from '@workbench/client-ui-kit/cn'
+import {
+  AgentIcon,
+  PluginIcon,
+  RuleIcon,
+  RuntimeIcon,
+  ServiceIcon,
+  UsageIcon,
+  WorkflowIcon,
+} from './icons'
 
 export type SettingsSection =
   'runtimes' | 'agents' | 'workflows' | 'rules' | 'usage' | 'plugins' | 'service'
@@ -12,25 +21,17 @@ interface SettingsNavProps {
 interface NavItem {
   value: SettingsSection
   label: string
-  path: string
+  Icon: (props: { className?: string }) => ReactElement
 }
 
 const ITEMS: NavItem[] = [
-  { value: 'runtimes', label: '运行时', path: 'M4 6.5 9 11l-5 4.5M12.5 16.5H20' },
-  {
-    value: 'agents',
-    label: '智能体',
-    path: 'M12 3a4 4 0 0 1 4 4v1a4 4 0 0 1-4 4 4 4 0 0 1-4-4V7a4 4 0 0 1 4-4ZM5 21a7 7 0 0 1 14 0z',
-  },
-  { value: 'workflows', label: '工作流', path: 'M4 6h6v5H4zM14 6h6v5h-6zM4 13h16v5H4z' },
-  { value: 'rules', label: '规则', path: 'M13 3 5 13h5l-1 8 8-11h-5z' },
-  { value: 'usage', label: '用量', path: 'M4 19V9M10 19V5M16 19v-7M22 19H2' },
-  {
-    value: 'plugins',
-    label: '插件',
-    path: 'M9 3v4M15 3v4M7 7h10v4a5 5 0 0 1-10 0zM12 16v5',
-  },
-  { value: 'service', label: '服务', path: 'M4 7h16v4H4zM4 14h16v4H4zM7 9h.01M7 16h.01' },
+  { value: 'runtimes', label: '运行时', Icon: RuntimeIcon },
+  { value: 'agents', label: '智能体', Icon: AgentIcon },
+  { value: 'workflows', label: '工作流', Icon: WorkflowIcon },
+  { value: 'rules', label: '规则', Icon: RuleIcon },
+  { value: 'usage', label: '用量', Icon: UsageIcon },
+  { value: 'plugins', label: '插件', Icon: PluginIcon },
+  { value: 'service', label: '服务', Icon: ServiceIcon },
 ]
 
 export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement {
@@ -38,6 +39,7 @@ export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement
     <nav aria-label="设置栏目" className="flex flex-col gap-1">
       {ITEMS.map((item) => {
         const active = item.value === value
+        const Icon = item.Icon
         return (
           <button
             key={item.value}
@@ -59,18 +61,7 @@ export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement
                 active ? 'text-foreground' : 'text-faint-foreground',
               )}
             >
-              <svg
-                width="12"
-                height="12"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d={item.path} />
-              </svg>
+              <Icon className="size-3" />
             </span>
             <span className="font-medium">{item.label}</span>
           </button>

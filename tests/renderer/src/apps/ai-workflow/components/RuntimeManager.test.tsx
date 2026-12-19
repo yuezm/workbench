@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Command } from '@workbench/protocol/commands'
@@ -235,14 +235,15 @@ describe('RuntimeManager', () => {
 
     const added = await screen.findByText('已添加')
     expect(added).toBeInTheDocument()
-    expect(added.className).toContain('text-sm')
-    expect(added.className).not.toContain('text-xs')
-    expect(screen.getByRole('button', { name: '使用' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '不支持' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '不支持' })).toHaveAttribute(
-      'title',
-      expect.stringContaining('DSH'),
-    )
+    expect(added.tagName).toBe('SPAN')
+    expect(added.className).toContain('text-xs')
+    expect(added.className).not.toContain('h-8')
+    expect(screen.queryByRole('button', { name: '已添加' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: '添加' })).toHaveLength(1)
+    const unsupported = screen.getByText('不支持')
+    expect(unsupported.tagName).toBe('SPAN')
+    expect(screen.queryByRole('button', { name: '不支持' })).toBeNull()
+    expect(screen.getByText('仅支持 DSH 协议')).toBeInTheDocument()
   })
 
   it('扫描中显示进行态，未检测到 CLI 时给出提示', async () => {
@@ -307,7 +308,7 @@ describe('RuntimeManager', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('executors-down')
   })
 
-  it('检测结果缺执行器键：使用后按默认执行器预填', async () => {
+  it('检测结果缺执行器键：添加后按默认执行器预填', async () => {
     setup({
       detected: [
         makeDetected({ command: 'weird', label: 'Weird CLI', executorKey: '', supported: true }),
@@ -316,7 +317,7 @@ describe('RuntimeManager', () => {
     const user = userEvent.setup()
     render(<RuntimeManager />)
 
-    await user.click(await screen.findByRole('button', { name: '使用' }))
+    await user.click(await screen.findByRole('button', { name: '添加' }))
     expect(screen.getByLabelText('运行时名称')).toHaveValue('Weird CLI')
     expect(screen.getByLabelText('运行时命令')).toHaveValue('weird')
     expect(screen.getByRole('combobox', { name: '运行时执行器' })).toHaveTextContent(
@@ -324,7 +325,7 @@ describe('RuntimeManager', () => {
     )
   })
 
-  it('检测结果「使用」预填新建表单（名称不冲突）', async () => {
+  it('检测结果「添加」预填新建表单（名称不冲突）', async () => {
     setup({
       runtimes: [makeRuntime({ name: 'ds' })],
       detected: [makeDetected({ command: 'codex', label: 'Codex CLI', path: 'C:/codex.exe' })],
@@ -332,7 +333,7 @@ describe('RuntimeManager', () => {
     const user = userEvent.setup()
     render(<RuntimeManager />)
 
-    await user.click(await screen.findByRole('button', { name: '使用' }))
+    await user.click(await screen.findByRole('button', { name: '添加' }))
 
     expect(screen.getByLabelText('运行时名称')).toHaveValue('Codex CLI')
     expect(screen.getByLabelText('运行时命令')).toHaveValue('codex')
@@ -345,7 +346,7 @@ describe('RuntimeManager', () => {
     expect(screen.queryByLabelText('运行时名称')).not.toBeInTheDocument()
   })
 
-  it('检测结果「使用」带入 executorKey（支持项），提交时携带', async () => {
+  it('检测结果「添加」带入 executorKey（支持项），提交时携带', async () => {
     setup({
       runtimes: [],
       detected: [makeDetected({ command: 'dsh', label: 'DeepSeek Harness', executorKey: 'dsh' })],
@@ -353,12 +354,12 @@ describe('RuntimeManager', () => {
     const user = userEvent.setup()
     render(<RuntimeManager />)
 
-    await user.click(await screen.findByRole('button', { name: '使用' }))
+    await user.click(await screen.findByRole('button', { name: '添加' }))
     expect(await screen.findByRole('combobox', { name: '运行时执行器' })).toHaveTextContent(
       'DeepSeek Harness',
     )
     await waitFor(() => expect(screen.getByLabelText('运行时命令')).toHaveValue('dsh'))
-    await user.click(screen.getByRole('button', { name: '添加' }))
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: '添加' }))
 
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
     expect(kernel.dispatched[0]).toMatchObject({
@@ -380,7 +381,7 @@ describe('RuntimeManager', () => {
     const user = userEvent.setup()
     render(<RuntimeManager />)
 
-    await user.click(await screen.findByRole('button', { name: '使用' }))
+    await user.click(await screen.findByRole('button', { name: '添加' }))
     expect(screen.getByLabelText('运行时名称')).toHaveValue('Codex CLI (codex)')
   })
 
@@ -569,17 +570,22 @@ describe('RuntimeManager', () => {
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
-    const badge = await screen.findByRole('button', { name: '不可用 · 8ms' })
-    expect(badge).toHaveAttribute('aria-expanded', 'false')
+    const badge = await screen.findByText('不可用 · 8ms')
+    expect(badge.tagName).toBe('SPAN')
+    expect(screen.queryByRole('button', { name: '不可用 · 8ms' })).toBeNull()
+    const details = await screen.findByRole('button', { name: '探测详情：ds' })
+    expect(details).toHaveAttribute('aria-expanded', 'false')
+    expect(details).not.toHaveAttribute('aria-controls')
     expect(screen.queryByText('登录态失效')).not.toBeInTheDocument()
 
-    await user.click(badge)
-    expect(badge).toHaveAttribute('aria-expanded', 'true')
+    await user.click(details)
+    expect(details).toHaveAttribute('aria-expanded', 'true')
+    expect(details).toHaveAttribute('aria-controls', 'runtime-probe-r1')
     expect(screen.getByText('登录态失效')).toBeInTheDocument()
     expect(screen.getByText('stderr 尾部')).toBeInTheDocument()
     expect(screen.getByText('未找到可执行文件')).toBeInTheDocument()
 
-    await user.click(badge)
+    await user.click(details)
     expect(screen.queryByText('登录态失效')).not.toBeInTheDocument()
   })
 
@@ -596,7 +602,7 @@ describe('RuntimeManager', () => {
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
-    await user.click(await screen.findByRole('button', { name: /不可用 ·/ }))
+    await user.click(await screen.findByRole('button', { name: '探测详情：ds' }))
     expect(screen.getByText('未知错误')).toBeInTheDocument()
   })
 
@@ -633,10 +639,15 @@ describe('RuntimeManager', () => {
     render(<RuntimeManager />)
     await screen.findByText('ds')
 
-    await user.click(screen.getByRole('button', { name: '不可用 · 12ms' }))
+    await user.click(screen.getByRole('button', { name: '探测详情：ds' }))
     expect(screen.getByText('坏了')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除运行时' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => expect(screen.queryByText('ds')).not.toBeInTheDocument())
     expect(screen.queryByText('坏了')).not.toBeInTheDocument()
   })
@@ -661,10 +672,15 @@ describe('RuntimeManager', () => {
     render(<RuntimeManager />)
     await screen.findByText('ds')
 
-    await user.click(screen.getByRole('button', { name: '不可用 · 12ms' }))
+    await user.click(screen.getByRole('button', { name: '探测详情：ds' }))
     expect(screen.getByText('坏了')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '删除运行时 claude' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除运行时' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     await waitFor(() => expect(screen.queryByText('claude')).not.toBeInTheDocument())
     expect(screen.getByText('坏了')).toBeInTheDocument()
   })
@@ -681,11 +697,32 @@ describe('RuntimeManager', () => {
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除运行时' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
     expect(await screen.findByRole('alert')).toHaveTextContent('remove-fail')
     expect(screen.getByText('ds')).toBeInTheDocument()
     // 写命令的失败可手动关掉
     await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
     expect(screen.queryByText('remove-fail')).not.toBeInTheDocument()
+  })
+
+  it('删除运行时：先弹确认，取消不发命令', async () => {
+    setup()
+    const user = userEvent.setup()
+    render(<RuntimeManager />)
+    await screen.findByText('ds')
+
+    await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
+    const confirm = screen.getByRole('dialog', { name: '删除运行时' })
+    expect(confirm).toHaveTextContent('运行时「ds」删除后不可撤销。')
+    expect(kernel.dispatched).toHaveLength(0)
+
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
   })
 
   it('删除进行中：该行删除按钮禁用并说明原因', async () => {
@@ -696,6 +733,11 @@ describe('RuntimeManager', () => {
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除运行时' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
 
     expect(await screen.findByText('删除中…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '删除运行时 ds' })).toBeDisabled()

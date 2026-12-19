@@ -223,7 +223,7 @@ export function WorkflowManager(): ReactElement {
                     title="编辑"
                     onClick={() => openEditor(w)}
                   >
-                    <EditIcon className="size-4" />
+                    <EditIcon className="size-3.5" />
                   </Button>
                   <Button
                     variant="quiet-destructive"
@@ -232,7 +232,7 @@ export function WorkflowManager(): ReactElement {
                     title="删除"
                     onClick={() => void remove(w.id)}
                   >
-                    <Trash2Icon className="size-4" aria-hidden="true" />
+                    <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

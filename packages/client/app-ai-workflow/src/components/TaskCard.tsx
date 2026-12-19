@@ -70,7 +70,7 @@ export function TaskCard({
             className="inline-flex items-center gap-1 text-muted-foreground"
             title="子任务完成进度"
           >
-            <ListTreeIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
             <span>
               子任务 {childProgress.done}/{childProgress.total}
             </span>
@@ -95,7 +95,7 @@ export function TaskCard({
         {isHandoff && <span title="由其它工作流阶段自动创建">交接</span>}
         {!executing && stage.entryMode === 'user' && (
           <span className="inline-flex items-center gap-1 text-warning">
-            <UserRoundCheckIcon className="size-3.5 shrink-0" aria-hidden="true" />
+            <UserRoundCheckIcon className="size-3 shrink-0" aria-hidden="true" />
             等你处理
           </span>
         )}
@@ -123,7 +123,7 @@ export function TaskCard({
               'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
             )}
           >
-            <ThreadIcon className="size-3.5" />
+            <ThreadIcon className="size-3" />
             <span className="text-xs">线程</span>
           </button>
         )}

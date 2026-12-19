@@ -658,7 +658,7 @@ export function WorkflowEditor({
   return (
     <form className="flex flex-col gap-5" onSubmit={save}>
       <div className="flex items-center gap-2">
-        <WorkflowIcon className="text-brand" />
+        <WorkflowIcon className="size-3.5 text-brand" />
         <div className="flex flex-col">
           <h3 className="text-base font-medium text-foreground">工作流定义</h3>
         </div>

@@ -69,17 +69,17 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
       </div>
       <dl className="flex flex-col gap-1.5">
         <MetaRow
-          icon={<HandIcon className="size-3.5" aria-hidden="true" />}
+          icon={<HandIcon className="size-3" aria-hidden="true" />}
           label="来源"
           value={ORIGIN_LABEL[task.origin]}
         />
         <MetaRow
-          icon={<CalendarDaysIcon className="size-3.5" aria-hidden="true" />}
+          icon={<CalendarDaysIcon className="size-3" aria-hidden="true" />}
           label="创建"
           value={formatLocalDateTime(task.createdAt)}
         />
         <MetaRow
-          icon={<ThreadIcon className="size-3.5" />}
+          icon={<ThreadIcon className="size-3" />}
           label="线程"
           value={task.threadId ?? '未挂线程'}
           mono={task.threadId !== null}
@@ -87,7 +87,7 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
         {task.labels.length > 0 && (
           <div className="flex items-center gap-2">
             <dt className="flex w-14 shrink-0 items-center gap-1.5 text-xs text-faint-foreground">
-              <TagIcon className="size-3.5" aria-hidden="true" />
+              <TagIcon className="size-3" aria-hidden="true" />
               标签
             </dt>
             <dd className="min-w-0 flex-1">

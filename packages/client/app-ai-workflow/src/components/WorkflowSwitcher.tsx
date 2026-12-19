@@ -32,7 +32,7 @@ export function WorkflowSwitcher({
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1 rounded-xl border border-border bg-card px-2.5 py-2">
         <div className="flex items-center gap-2">
-          <WorkflowIcon className="size-4 shrink-0 text-faint-foreground" />
+          <WorkflowIcon className="size-3.5 shrink-0 text-faint-foreground" />
           <Select value={active?.id ?? ''} onValueChange={onSelect}>
             <SelectTrigger
               aria-label="选择工作流"
@@ -77,7 +77,7 @@ export function WorkflowSwitcher({
           disabled={!hasActive}
           onClick={onEdit}
         >
-          <EditIcon className="size-4" />
+          <EditIcon className="size-3.5" />
         </Button>
       )}
     </div>

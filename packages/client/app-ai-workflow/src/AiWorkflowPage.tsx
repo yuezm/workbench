@@ -283,7 +283,7 @@ export function AiWorkflowPage(): ReactElement {
               aria-label="返回工作台"
               onClick={() => changeView('workspace')}
             >
-              <ArrowLeftIcon />
+              <ArrowLeftIcon className="size-3.5" />
               返回工作台
             </Button>
             <div className="h-px shrink-0 bg-border" />

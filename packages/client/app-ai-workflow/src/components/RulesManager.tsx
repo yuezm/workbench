@@ -329,7 +329,7 @@ export function RulesManager(): ReactElement {
                     disabled={busy || runningId !== null || !rule.enabled}
                     onClick={() => run(rule)}
                   >
-                    <PlayIcon className="size-4" aria-hidden="true" />
+                    <PlayIcon className="size-3.5" aria-hidden="true" />
                     {running && <span className="sr-only">运行中…</span>}
                   </Button>
                   <Button
@@ -341,7 +341,7 @@ export function RulesManager(): ReactElement {
                     disabled={busy}
                     onClick={() => open(rule, false)}
                   >
-                    <EditIcon className="size-4" />
+                    <EditIcon className="size-3.5" />
                   </Button>
                   <Button
                     type="button"
@@ -352,7 +352,7 @@ export function RulesManager(): ReactElement {
                     disabled={busy}
                     onClick={() => remove(rule)}
                   >
-                    <Trash2Icon className="size-4" aria-hidden="true" />
+                    <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

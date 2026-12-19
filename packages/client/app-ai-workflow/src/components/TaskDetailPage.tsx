@@ -258,7 +258,7 @@ export function TaskDetailPage({
                 title="打开线程"
                 onClick={() => onOpenThread(threadId)}
               >
-                <ThreadIcon className="size-4" />
+                <ThreadIcon className="size-3.5" />
                 线程
               </Button>
             )}
@@ -272,7 +272,7 @@ export function TaskDetailPage({
                 title={`重新执行「${rerunStageLabel(stageName)}」这一轮（失败后原地重排）`}
                 onClick={rerunStage}
               >
-                <RotateCcwIcon className="size-4" />
+                <RotateCcwIcon className="size-3.5" />
               </Button>
             )}
             {canReask && (
@@ -285,7 +285,7 @@ export function TaskDetailPage({
                 title="上一轮停在闸门且没给结论：在同一会话里只让它补一次 verdict / checks"
                 onClick={reaskGate}
               >
-                <ListChecksIcon className="size-4" />
+                <ListChecksIcon className="size-3.5" />
               </Button>
             )}
             {task !== null && executing && (
@@ -299,7 +299,7 @@ export function TaskDetailPage({
                 disabled={action !== null}
                 onClick={stopInteraction}
               >
-                <SquareIcon className="size-4" />
+                <SquareIcon className="size-3.5" />
               </Button>
             )}
             {task !== null && !isTaskOver(phase) && doneStage !== undefined && (
@@ -312,7 +312,7 @@ export function TaskDetailPage({
                 title={executing ? '执行中：先停止执行' : '移到「已完成」：任务仍在看板上'}
                 onClick={() => finishTask(doneStage)}
               >
-                <CircleCheckIcon className="size-4" />
+                <CircleCheckIcon className="size-3.5" />
               </Button>
             )}
             {task !== null && (
@@ -332,9 +332,9 @@ export function TaskDetailPage({
                 onClick={() => toggleArchive(task)}
               >
                 {task.archivedAt === null ? (
-                  <ArchiveIcon className="size-4" />
+                  <ArchiveIcon className="size-3.5" />
                 ) : (
-                  <ArchiveRestoreIcon className="size-4" />
+                  <ArchiveRestoreIcon className="size-3.5" />
                 )}
               </Button>
             )}

@@ -49,7 +49,7 @@ export function SortHandle({
         className,
       )}
     >
-      <GripVerticalIcon className="size-4" />
+      <GripVerticalIcon className="size-3.5" />
     </button>
   )
 }

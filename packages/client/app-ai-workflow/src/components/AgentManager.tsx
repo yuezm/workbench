@@ -202,7 +202,7 @@ export function AgentManager(): ReactElement {
                     })
                   }
                 >
-                  <EditIcon className="size-4" />
+                  <EditIcon className="size-3.5" />
                 </Button>
                 {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                 {removingId === a.id && (
@@ -217,7 +217,7 @@ export function AgentManager(): ReactElement {
                   disabled={removingId === a.id}
                   onClick={() => void remove(a.id)}
                 >
-                  <Trash2Icon className="size-4" aria-hidden="true" />
+                  <Trash2Icon className="size-3.5" aria-hidden="true" />
                 </Button>
               </li>
             )

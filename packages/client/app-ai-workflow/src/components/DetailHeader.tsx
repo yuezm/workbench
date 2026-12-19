@@ -23,7 +23,7 @@ export function DetailHeader({ title, hint, onBack, actions }: DetailHeaderProps
           'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
         )}
       >
-        <ChevronLeftIcon className="size-4" aria-hidden="true" />
+        <ChevronLeftIcon className="size-3.5" aria-hidden="true" />
       </button>
       <div className="flex min-w-0 flex-1 flex-col">
         <h2 className="truncate text-lg font-semibold text-foreground">{title}</h2>

@@ -225,7 +225,7 @@ export function RuntimeManager(): ReactElement {
             onClick={rescan}
           >
             <RefreshCwIcon
-              className={cn('size-4', detecting && 'animate-spin')}
+              className={cn('size-3.5', detecting && 'animate-spin')}
               aria-hidden="true"
             />
           </Button>
@@ -389,7 +389,7 @@ export function RuntimeManager(): ReactElement {
                     disabled={probing}
                     onClick={() => void runProbe(r.id)}
                   >
-                    <TestIcon className="size-4" />
+                    <TestIcon className="size-3.5" />
                   </Button>
                   <Button
                     type="button"
@@ -399,7 +399,7 @@ export function RuntimeManager(): ReactElement {
                     title="编辑"
                     onClick={() => setDialog({ runtime: r, initial: null })}
                   >
-                    <EditIcon className="size-4" />
+                    <EditIcon className="size-3.5" />
                   </Button>
                   {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                   {deletingId === r.id && (
@@ -414,7 +414,7 @@ export function RuntimeManager(): ReactElement {
                     disabled={deletingId === r.id}
                     onClick={() => void remove(r.id)}
                   >
-                    <Trash2Icon className="size-4" aria-hidden="true" />
+                    <Trash2Icon className="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

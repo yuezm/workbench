@@ -104,7 +104,7 @@ export function KanbanBoard({
               onClick={onOpenPending}
               disabled={onOpenPending === undefined}
             >
-              <BellIcon className="size-4" />
+              <BellIcon className="size-3.5" />
               <span className="text-xs text-warning tabular-nums">{pendingCount}</span>
             </Button>
           )}
@@ -117,7 +117,7 @@ export function KanbanBoard({
             disabled={archivedCount === 0}
             onClick={() => setArchivedOpen(true)}
           >
-            <ArchiveIcon className="size-4" />
+            <ArchiveIcon className="size-3.5" />
             {archivedCount > 0 && (
               <span className="text-xs text-muted-foreground tabular-nums">{archivedCount}</span>
             )}

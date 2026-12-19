@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { ChevronRightIcon } from 'lucide-react'
 import type { Card } from '@workbench/protocol/entities'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -72,13 +73,8 @@ function Row({
   onOpen: (card: Card) => void
 }): ReactElement {
   const target = targetOf(card)
-  return (
-    <button
-      type="button"
-      disabled={target === null}
-      onClick={() => onOpen(card)}
-      className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left transition-colors hover:bg-accent disabled:cursor-default"
-    >
+  const content = (
+    <>
       <span className="min-w-0 flex-1 truncate text-base font-medium text-foreground">
         {card.title}
       </span>
@@ -88,8 +84,32 @@ function Row({
         </span>
       )}
       {target !== null && (
-        <span className="shrink-0 text-xs text-faint-foreground">{TARGET_LABEL[target]}</span>
+        <>
+          <span className="shrink-0 text-xs text-faint-foreground">{TARGET_LABEL[target]}</span>
+          <ChevronRightIcon
+            className="size-3.5 shrink-0 text-faint-foreground"
+            aria-hidden="true"
+          />
+        </>
       )}
+    </>
+  )
+
+  if (target === null) {
+    return (
+      <div className="flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left">
+        {content}
+      </div>
+    )
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(card)}
+      className="flex w-full items-center gap-2 rounded-md border border-border bg-muted px-2 py-1 text-left transition-colors hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
+    >
+      {content}
     </button>
   )
 }

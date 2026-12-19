@@ -918,21 +918,18 @@ describe('AiWorkflowPage', () => {
     )
   })
 
-  it('项目弹窗：删除失败时文案同时挂到页面顶部错误条，弹窗不关', async () => {
+  it('删除工作区：先弹确认，取消不发命令', async () => {
     seedBase()
-    dispatchWith(() => Promise.reject(new Error('工作区下有执行中的任务')))
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
 
-    await user.click(await screen.findByRole('button', { name: '编辑工作区 工作台' }))
-    await user.click(screen.getByRole('button', { name: '删除工作区' }))
+    await user.click(await screen.findByRole('button', { name: '删除工作区 工作台' }))
+    const confirm = screen.getByRole('dialog', { name: '删除工作区' })
+    expect(confirm).toHaveTextContent('工作区「工作台」删除后任务与会话归到默认目录，不可撤销。')
 
-    // 页面顶部错误条 + 弹窗内就地提示各一份
-    await waitFor(async () =>
-      expect((await screen.findAllByText('工作区下有执行中的任务')).length).toBeGreaterThan(0),
-    )
-    expectDispatched({ type: 'project.remove', id: 'p1' })
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.click(within(confirm).getByRole('button', { name: '取消' }))
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(kernel.dispatched).toHaveLength(0)
   })
 
   it('默认目录：入口常驻，选中后看板展示没有项目的任务，新建入口仍在', async () => {
@@ -1174,7 +1171,7 @@ describe('AiWorkflowPage', () => {
     })
   })
 
-  it('任务卡线程入口打开线程详情页；线程内点任务进详情；Esc 逐级返回看板', async () => {
+  it('看板卡片无线程入口；任务详情打开线程；线程内点任务进详情；Esc 逐级返回', async () => {
     seedBase()
     const threadedTask: Task = { ...task, threadId: 'th1' }
     kernel.setView('tasks.byProject', { projectId: 'p1' }, [threadedTask])
@@ -1192,7 +1189,10 @@ describe('AiWorkflowPage', () => {
     render(<AiWorkflowPage />)
     await screen.findByRole('heading', { name: '研发' })
 
-    await user.click(screen.getByRole('button', { name: '打开线程：任务A' }))
+    expect(screen.queryByRole('button', { name: /打开线程/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '任务：任务A' }))
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    await user.click(await screen.findByRole('button', { name: '打开线程' }))
     expect(await screen.findByRole('region', { name: '线程详情' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: '线程 · 任务A 的线程' })).toBeInTheDocument()
@@ -1206,10 +1206,15 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '返回' }))
     expect(await screen.findByRole('region', { name: '线程详情' })).toBeInTheDocument()
 
-    // Esc 逐级回退：回到看板
+    // Esc 逐级回退：线程 → 入口任务 → 看板
     await user.keyboard('{Escape}')
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: '线程详情' })).not.toBeInTheDocument(),
+    )
+    expect(screen.getByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument(),
     )
     expect(screen.getByRole('heading', { name: '研发' })).toBeInTheDocument()
   })
@@ -1291,6 +1296,7 @@ describe('AiWorkflowPage', () => {
     seedBase()
     const threadedTask: Task = { ...task, threadId: 'th1' }
     kernel.setView('tasks.byProject', { projectId: 'p1' }, [threadedTask])
+    kernel.setView('task.byId', { taskId: 't1' }, threadedTask)
     kernel.setView(
       'thread.byId',
       { threadId: 'th1' },
@@ -1299,7 +1305,9 @@ describe('AiWorkflowPage', () => {
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
 
-    await user.click(await screen.findByRole('button', { name: '打开线程：任务A' }))
+    await user.click(await screen.findByRole('button', { name: '任务：任务A' }))
+    await screen.findByRole('region', { name: '任务详情' })
+    await user.click(await screen.findByRole('button', { name: '打开线程' }))
     await screen.findByRole('region', { name: '线程详情' })
 
     await user.click(screen.getByRole('button', { name: '删除线程' }))
@@ -1428,7 +1436,7 @@ describe('AiWorkflowPage', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 
-  it('项目弹窗：删除项目成功后关闭弹窗，项目从侧栏消失', async () => {
+  it('删除工作区：二次确认后才 dispatch，项目从侧栏消失并回落默认目录', async () => {
     seedBase()
     dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {
       if (command.type === 'project.remove') {
@@ -1439,8 +1447,10 @@ describe('AiWorkflowPage', () => {
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
 
-    await user.click(await screen.findByRole('button', { name: '编辑工作区 工作台' }))
-    await user.click(screen.getByRole('button', { name: '删除工作区' }))
+    await user.click(await screen.findByRole('button', { name: '删除工作区 工作台' }))
+    const confirm = screen.getByRole('dialog', { name: '删除工作区' })
+    expect(kernel.dispatched).toHaveLength(0)
+    await user.click(within(confirm).getByRole('button', { name: '删除' }))
 
     await waitFor(() => expectDispatched({ type: 'project.remove', id: 'p1' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
@@ -1450,20 +1460,22 @@ describe('AiWorkflowPage', () => {
     expect(screen.getByRole('button', { name: '新建任务' })).toBeInTheDocument()
   })
 
-  it('项目弹窗：删除失败为非 Error 时按字符串展示，弹窗不关', async () => {
+  it('删除工作区失败为非 Error：确认弹窗关闭，按字符串挂到页面错误条，项目保留', async () => {
     seedBase()
     dispatchWith(() => Promise.reject('纯文本删除失败'))
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
 
-    await user.click(await screen.findByRole('button', { name: '编辑工作区 工作台' }))
-    await user.click(screen.getByRole('button', { name: '删除工作区' }))
+    await user.click(await screen.findByRole('button', { name: '删除工作区 工作台' }))
+    await user.click(
+      within(screen.getByRole('dialog', { name: '删除工作区' })).getByRole('button', {
+        name: '删除',
+      }),
+    )
 
-    await waitFor(async () => expect((await screen.findAllByText('纯文本删除失败')).length).toBe(2))
-    expect(screen.getByRole('dialog')).toBeInTheDocument()
-    // 弹窗开着时背景被 Radix 标成 aria-hidden，背景按钮不再是断言对象：
-    // 这条用例断言的是「失败文案按字符串展示」且「弹窗不关」
-    expect(within(screen.getByRole('dialog')).getByText('纯文本删除失败')).toBeInTheDocument()
+    expect(await screen.findByText('纯文本删除失败')).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：工作台' })).toBeInTheDocument()
   })
 
   it('项目弹窗：取消关闭弹窗且不发任何项目命令', async () => {
@@ -1524,15 +1536,15 @@ describe('trailForCard', () => {
 })
 
 describe('AiWorkflowPage：通知条里的无任务卡（聊天卡）', () => {
-  it('整行禁用；即使被程序化点击也不会误跳任务详情', async () => {
+  it('只读展示；没有按钮语义，点击也不会误跳任务详情', async () => {
     seedBase()
     kernel.setView('cards.open', undefined, [{ ...card, taskId: null }])
     render(<AiWorkflowPage />)
 
-    const row = await screen.findByRole('button', { name: /继续吗/ })
-    expect(row).toBeDisabled()
-    // 禁用行的 click 不会进 onClick：即使硬派发事件也仍停在看板，不产生「任务不存在」的详情页
-    fireEvent.click(row)
+    const title = await screen.findByText(/继续吗/)
+    expect(title.closest('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /继续吗/ })).toBeNull()
+    fireEvent.click(title)
     expect(screen.queryByText('任务不存在')).toBeNull()
   })
 })

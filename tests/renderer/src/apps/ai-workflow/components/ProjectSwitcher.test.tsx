@@ -27,6 +27,7 @@ describe('ProjectSwitcher', () => {
         onSelect={onSelect}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
 
@@ -53,14 +54,16 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={onCreate}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
     await user.click(screen.getByRole('button', { name: '添加工作区' }))
     expect(onCreate).toHaveBeenCalled()
   })
 
-  it('选中项高亮，且只有选中项露出「编辑」按钮', async () => {
+  it('选中项高亮；编辑与删除图标绝对定位浮在名称上方，不占行宽，hover 或聚焦才显现', async () => {
     const onEdit = vi.fn()
+    const onRemove = vi.fn()
     const user = userEvent.setup()
     render(
       <ProjectSwitcher
@@ -69,6 +72,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={onEdit}
+        onRemove={onRemove}
       />,
     )
 
@@ -79,10 +83,39 @@ describe('ProjectSwitcher', () => {
       'aria-current',
     )
 
-    // 编辑只挂在选中项上：非选中项不出现编辑入口
-    expect(screen.queryByRole('button', { name: '编辑工作区 工作台' })).not.toBeInTheDocument()
+    for (const name of ['工作台', '笔记']) {
+      const edit = screen.getByRole('button', { name: `编辑工作区 ${name}` })
+      const remove = screen.getByRole('button', { name: `删除工作区 ${name}` })
+      const rowButton = screen.getByRole('button', { name: `工作区：${name}` })
+      const actions = edit.parentElement
+      for (const button of [edit, remove]) {
+        expect(button.parentElement).toBe(actions)
+        expect(button.parentElement?.parentElement).toHaveClass('group')
+        expect(button).not.toHaveClass('opacity-0')
+      }
+      expect(actions).toHaveClass(
+        'absolute',
+        'right-1.5',
+        'top-1/2',
+        'z-10',
+        '-translate-y-1/2',
+        'bg-accent',
+        'pointer-events-none',
+        'opacity-0',
+        'group-hover:pointer-events-auto',
+        'group-hover:opacity-100',
+        'group-focus-within:pointer-events-auto',
+        'group-focus-within:opacity-100',
+      )
+      expect(actions?.parentElement).toHaveClass('relative')
+      expect(rowButton.parentElement).toBe(actions?.parentElement)
+      expect(rowButton).toHaveClass('flex-1')
+    }
+
     await user.click(screen.getByRole('button', { name: '编辑工作区 笔记' }))
     expect(onEdit).toHaveBeenCalledWith(projects[1])
+    await user.click(screen.getByRole('button', { name: '删除工作区 工作台' }))
+    expect(onRemove).toHaveBeenCalledWith(projects[0])
   })
 
   it('没有工作区时给空态与引导文案，默认目录行仍然可用', () => {
@@ -93,6 +126,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
     expect(screen.getByText('还没有工作区，可先落到默认目录')).toBeInTheDocument()
@@ -110,6 +144,7 @@ describe('ProjectSwitcher', () => {
         onSelect={onSelect}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
 
@@ -133,6 +168,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
       />,
     )
     expect(screen.getByRole('button', { name: '默认目录' })).not.toHaveAttribute('aria-current')
@@ -141,7 +177,8 @@ describe('ProjectSwitcher', () => {
     expect(screen.queryByText('没有项目的任务')).not.toBeInTheDocument()
   })
 
-  it('有执行中任务的工作区名行首显示转圈，没有的不显示；读屏名称带「执行中」', () => {
+  it('有执行中任务的工作区名行首显示转圈，没有的不显示；读屏名称带「执行中」', async () => {
+    const user = userEvent.setup()
     render(
       <ProjectSwitcher
         projects={projects}
@@ -149,6 +186,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
         executingProjectIds={new Set(['p2'])}
         defaultExecuting={false}
       />,
@@ -163,12 +201,15 @@ describe('ProjectSwitcher', () => {
     expect(indicator).not.toBeNull()
     expect(indicator).toHaveAttribute('aria-hidden', 'true')
     expect(indicator).toHaveClass('animate-spin')
-    expect(busy).toHaveAttribute('title', '执行中')
+    expect(busy).not.toHaveAttribute('title')
+    await user.hover(busy)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('执行中')
     // 只显示状态，不显示数量
     expect(busy).not.toHaveTextContent(/\d/)
   })
 
-  it('默认目录行同样有前导槽：defaultExecuting 为 true 时转圈并更新读屏名称', () => {
+  it('默认目录行同样有前导槽：defaultExecuting 为 true 时转圈并更新读屏名称', async () => {
+    const user = userEvent.setup()
     render(
       <ProjectSwitcher
         projects={projects}
@@ -176,6 +217,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
         executingProjectIds={new Set()}
         defaultExecuting={true}
       />,
@@ -183,7 +225,9 @@ describe('ProjectSwitcher', () => {
 
     const row = screen.getByRole('button', { name: '默认目录，执行中' })
     expect(row.querySelector('[data-slot="executing-indicator"]')).toHaveClass('animate-spin')
-    expect(row).toHaveAttribute('title', '执行中')
+    expect(row).not.toHaveAttribute('title')
+    await user.hover(row)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('执行中')
     expect(screen.getByRole('button', { name: '工作区：工作台' })).toBeInTheDocument()
   })
 
@@ -195,6 +239,7 @@ describe('ProjectSwitcher', () => {
         onSelect={vi.fn()}
         onCreate={vi.fn()}
         onEdit={vi.fn()}
+        onRemove={vi.fn()}
         executingProjectIds={new Set(['p1'])}
         defaultExecuting={false}
       />,

@@ -75,13 +75,14 @@ describe('ApprovalBar', () => {
     expect(within(notices).getByText('版本不一致')).toBeInTheDocument()
   })
 
-  it('不挂任务的卡（历史会话卡）：整行禁用、不写落点标签，点了不跳转', () => {
+  it('不挂任务的卡（历史会话卡）：只读展示、不写落点标签，不是按钮', () => {
     const orphan: Card = { ...card, id: 'card-4', taskId: null, conversationId: 'c-1' }
     const onOpen = vi.fn()
     render(<ApprovalBar cards={[orphan]} onOpen={onOpen} />)
 
-    const row = screen.getByRole('button', { name: /包名怎么定/ })
-    expect(row).toBeDisabled()
+    const row = screen.getByText('包名怎么定')
+    expect(row.closest('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /包名怎么定/ })).toBeNull()
     expect(screen.queryByText('任务')).toBeNull()
     fireEvent.click(row)
     expect(onOpen).not.toHaveBeenCalled()
@@ -197,7 +198,7 @@ describe('ApprovalBar', () => {
     render(<ApprovalBar cards={[notice, { ...notice, id: 'card-9' }]} onOpen={vi.fn()} />)
 
     const notices = screen.getByRole('region', { name: '通知' })
-    expect(within(notices).getAllByRole('button')).toHaveLength(1)
+    expect(within(notices).queryAllByRole('button')).toHaveLength(0)
     expect(within(notices).getByText('×2')).toBeInTheDocument()
     expect(within(notices).queryByText('任务')).toBeNull()
   })

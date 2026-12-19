@@ -17,7 +17,6 @@ import { Textarea } from '@workbench/client-ui-primitives/textarea'
 export interface ProjectDialogProps {
   project?: Project
   onSave: (input: ProjectInput, id?: string) => Promise<void>
-  onRemove?: (id: string) => Promise<void>
   onCancel: () => void
 }
 
@@ -39,12 +38,7 @@ function folderName(path: string): string {
   return segments[segments.length - 1] ?? path
 }
 
-export function ProjectDialog({
-  project,
-  onSave,
-  onRemove,
-  onCancel,
-}: ProjectDialogProps): ReactElement {
+export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps): ReactElement {
   const editing = project !== undefined
   const [name, setName] = useState(project?.name ?? '')
   const [path, setPath] = useState(project?.path ?? '')
@@ -52,7 +46,6 @@ export function ProjectDialog({
   const [busy, setBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProjectField, string>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
-  const [removeError, setRemoveError] = useState<string | null>(null)
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const canSave = name.trim() !== '' && path.trim() !== ''
@@ -97,20 +90,6 @@ export function ProjectDialog({
     } finally {
       setBusy(false)
     }
-  }
-
-  const remove = (id: string, run: (target: string) => Promise<void>): void => {
-    setBusy(true)
-    setRemoveError(null)
-    void (async () => {
-      try {
-        await run(id)
-      } catch (e) {
-        setRemoveError(errMsg(e))
-      } finally {
-        setBusy(false)
-      }
-    })()
   }
 
   return (
@@ -196,48 +175,23 @@ export function ProjectDialog({
 
             <FormError message={submitError} onDismiss={() => setSubmitError(null)} />
 
-            <div className="mt-2 flex flex-col gap-2">
-              <FormError message={removeError} onDismiss={() => setRemoveError(null)} />
-              {project !== undefined && onRemove !== undefined && (
-                // 删除会改任务与会话的归属：先写清后果；执行中的任务由内核拦下
-                <p className="text-xs text-faint-foreground">
-                  删除后任务与会话归到默认目录；执行中的要先停掉。
-                </p>
+            <div className="mt-2 flex flex-col items-end gap-1.5">
+              {!canSave && (
+                <p className="text-xs text-faint-foreground">名称与文件夹路径都必填。</p>
               )}
-              <div className="flex items-center justify-between gap-2">
-                {/* 删除只在编辑态出现，放左边：与右侧的「取消 / 保存」隔开，避免误点 */}
-                <div>
-                  {project !== undefined && onRemove !== undefined && (
-                    <Button
-                      type="button"
-                      variant="quiet-destructive"
-                      size="sm"
-                      disabled={busy}
-                      onClick={() => remove(project.id, onRemove)}
-                    >
-                      删除工作区
-                    </Button>
-                  )}
-                </div>
-                <div className="flex flex-col items-end gap-1.5">
-                  {!canSave && (
-                    <p className="text-xs text-faint-foreground">名称与文件夹路径都必填。</p>
-                  )}
-                  <div className="flex items-center gap-2">
-                    <Button type="button" variant="quiet" size="sm" onClick={onCancel}>
-                      取消
-                    </Button>
-                    <Button
-                      type="submit"
-                      variant="default"
-                      size="sm"
-                      disabled={busy || !canSave}
-                      className="disabled:opacity-40"
-                    >
-                      保存
-                    </Button>
-                  </div>
-                </div>
+              <div className="flex items-center gap-2">
+                <Button type="button" variant="quiet" size="sm" onClick={onCancel}>
+                  取消
+                </Button>
+                <Button
+                  type="submit"
+                  variant="default"
+                  size="sm"
+                  disabled={busy || !canSave}
+                  className="disabled:opacity-40"
+                >
+                  保存
+                </Button>
               </div>
             </div>
           </form>

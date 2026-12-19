@@ -3,6 +3,7 @@ import { ArrowLeftIcon, SettingsIcon } from 'lucide-react'
 import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import {
   clearOpenTarget,
@@ -79,6 +80,7 @@ export function AiWorkflowPage(): ReactElement {
   const [error, setError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [projectDialog, setProjectDialog] = useState<{ project?: Project } | null>(null)
+  const [projectToRemove, setProjectToRemove] = useState<Project | null>(null)
   const [trail, setTrail] = useState<TaskRoute[]>([])
   const [view, setView] = useState<View>('workspace')
   const [section, setSection] = useState<SettingsSection>('runtimes')
@@ -241,13 +243,12 @@ export function AiWorkflowPage(): ReactElement {
   }
 
   const removeProject = async (id: string): Promise<void> => {
+    setProjectToRemove(null)
     try {
       await getKernelStore().dispatch({ type: 'project.remove', commandId: '', id })
       setError(null)
-      setProjectDialog(null)
     } catch (e) {
       setError(errMsg(e))
-      throw e instanceof Error ? e : new Error(String(e))
     }
   }
 
@@ -267,6 +268,7 @@ export function AiWorkflowPage(): ReactElement {
               onSelect={selectProject}
               onCreate={() => setProjectDialog({})}
               onEdit={(project) => setProjectDialog({ project })}
+              onRemove={setProjectToRemove}
             />
             <div className="h-px shrink-0 bg-border" />
             {/* 工作流在工作区下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
@@ -299,7 +301,6 @@ export function AiWorkflowPage(): ReactElement {
               size="icon-sm"
               className="text-muted-foreground"
               aria-label="设置"
-              title="设置"
               onClick={() => changeView('settings')}
             >
               <SettingsIcon />
@@ -330,7 +331,6 @@ export function AiWorkflowPage(): ReactElement {
                     onArchiveTask={archiveTask}
                     onNewTask={() => setDialogOpen(true)}
                     onOpenTask={(task) => openTask(task.id)}
-                    onOpenThread={openThread}
                     pendingCount={openCards.length}
                     onOpenPending={() => {
                       openCards.slice(0, 1).forEach((card) => openCard(card))
@@ -437,8 +437,18 @@ export function AiWorkflowPage(): ReactElement {
         <ProjectDialog
           project={projectDialog.project}
           onSave={saveProject}
-          onRemove={projectDialog.project === undefined ? undefined : removeProject}
           onCancel={() => setProjectDialog(null)}
+        />
+      )}
+
+      {projectToRemove !== null && (
+        <ConfirmDialog
+          title="删除工作区"
+          description={`工作区「${projectToRemove.name}」删除后任务与会话归到默认目录，不可撤销。执行中的任务须先停止。`}
+          onCancel={() => setProjectToRemove(null)}
+          onConfirm={() => {
+            void removeProject(projectToRemove.id)
+          }}
         />
       )}
     </div>

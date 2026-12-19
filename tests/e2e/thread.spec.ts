@@ -90,8 +90,12 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 →
     attachedFacts: 1,
   })
 
-  // 2) 打开线程详情页（页面，不是弹窗）：未绑定、任务列表里有本任务
-  await page.getByRole('button', { name: '打开线程：e2e 线程任务' }).click()
+  // 2) 看板卡片不带线程入口；从任务详情打开线程页（页面，不是弹窗）
+  await expect(page.getByRole('button', { name: '打开线程：e2e 线程任务' })).toHaveCount(0)
+  await page.getByRole('button', { name: '任务：e2e 线程任务' }).click()
+  const taskPage = page.getByRole('region', { name: '任务详情' })
+  await expect(taskPage).toBeVisible()
+  await taskPage.getByRole('button', { name: '打开线程' }).click()
   const threadPage = page.getByRole('region', { name: '线程详情' })
   await expect(threadPage).toBeVisible()
   await expect(page.getByRole('dialog')).toBeHidden()
@@ -113,15 +117,17 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 →
   await threadPage.getByRole('button', { name: '归档' }).click()
   await expect(threadPage.getByText('已归档', { exact: true })).toBeVisible()
 
-  // 6) 页面导航：任务列表 → 任务详情页 → 返回线程 → Esc 回看板
+  // 6) 页面导航：任务列表 → 任务详情页 → 返回线程 → Esc 逐级回看板
   await threadPage.getByRole('button', { name: '打开任务：e2e 线程任务' }).click()
-  const taskPage = page.getByRole('region', { name: '任务详情' })
   await expect(taskPage).toBeVisible()
   await expect(taskPage.getByRole('region', { name: '上下文' })).toBeVisible()
   await page.getByRole('button', { name: '返回' }).click()
   await expect(threadPage).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(threadPage).toBeHidden()
+  await expect(taskPage).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(taskPage).toBeHidden()
   await expect(page.getByRole('button', { name: '新建任务', exact: true })).toBeVisible()
 
   await expect
@@ -208,7 +214,10 @@ test('删除线程：连带任务与执行记录一起清掉，并回到看板�
   if (threadId === null) throw new Error('种子库里没有线程')
 
   // 删除线程：确认弹窗写明连带任务与执行记录，确认后直接出栈回看板
-  await page.getByRole('button', { name: '打开线程：e2e 待删任务' }).click()
+  await page.getByRole('button', { name: '任务：e2e 待删任务' }).click()
+  const taskPage = page.getByRole('region', { name: '任务详情' })
+  await expect(taskPage).toBeVisible()
+  await taskPage.getByRole('button', { name: '打开线程' }).click()
   const threadPage = page.getByRole('region', { name: '线程详情' })
   await expect(threadPage).toBeVisible()
   await threadPage.getByRole('button', { name: '删除线程' }).click()

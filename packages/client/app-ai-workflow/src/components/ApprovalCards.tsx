@@ -343,7 +343,6 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                       size="icon-sm"
                       className="shrink-0 text-faint-foreground hover:text-foreground"
                       aria-label={`关闭通知：${group.notice.title}`}
-                      title="关闭通知"
                       disabled={busy === group.id}
                       onClick={() => dismiss(group)}
                     >

@@ -3,6 +3,7 @@ import { ArchiveIcon, BellIcon, PlusIcon } from 'lucide-react'
 import type { Task, WorkflowWithStages } from '@workbench/protocol/entities'
 import { phaseOfTask } from '../model/task-phase'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
 import { ArchivedTasksDialog } from './ArchivedTasksDialog'
@@ -15,7 +16,6 @@ interface KanbanBoardProps {
   onArchiveTask: (taskId: string) => void
   onNewTask: () => void
   onOpenTask?: (task: Task) => void
-  onOpenThread?: (threadId: string) => void
   pendingCount?: number
   onOpenPending?: () => void
 }
@@ -29,7 +29,6 @@ export function KanbanBoard({
   onArchiveTask,
   onNewTask,
   onOpenTask,
-  onOpenThread,
   pendingCount = 0,
   onOpenPending,
 }: KanbanBoardProps): ReactElement {
@@ -95,39 +94,64 @@ export function KanbanBoard({
         )}
         <div className="ml-auto flex items-center gap-1">
           {pendingCount > 0 && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={`待你处理 ${pendingCount} 项`}
-              title={`${pendingCount} 项待你处理`}
-              onClick={onOpenPending}
-              disabled={onOpenPending === undefined}
-            >
-              <BellIcon className="size-3.5" />
-              <span className="text-xs text-warning tabular-nums">{pendingCount}</span>
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`待你处理 ${pendingCount} 项`}
+                  onClick={onOpenPending}
+                  disabled={onOpenPending === undefined}
+                >
+                  <BellIcon className="size-3.5" />
+                  <span className="text-xs text-warning tabular-nums">{pendingCount}</span>
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>待处理 {pendingCount}</TooltipContent>
+            </Tooltip>
           )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon-sm"
-            aria-label="查看归档任务"
-            title={archivedCount === 0 ? '还没有归档任务' : '查看已归档的任务'}
-            disabled={archivedCount === 0}
-            onClick={() => setArchivedOpen(true)}
-          >
-            <ArchiveIcon className="size-3.5" />
-            {archivedCount > 0 && (
-              <span className="text-xs text-muted-foreground tabular-nums">{archivedCount}</span>
-            )}
-          </Button>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              {archivedCount === 0 ? (
+                <span
+                  tabIndex={0}
+                  aria-label="还没有归档任务"
+                  className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="查看归档任务"
+                    disabled
+                    tabIndex={-1}
+                  >
+                    <ArchiveIcon className="size-3.5" />
+                  </Button>
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="查看归档任务"
+                  onClick={() => setArchivedOpen(true)}
+                >
+                  <ArchiveIcon className="size-3.5" />
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {archivedCount}
+                  </span>
+                </Button>
+              )}
+            </TooltipTrigger>
+            <TooltipContent>{archivedCount === 0 ? '还没有归档任务' : '已归档任务'}</TooltipContent>
+          </Tooltip>
           <Button
             type="button"
             variant="default"
             size="icon-sm"
             aria-label="新建任务"
-            title="新建任务"
             onClick={onNewTask}
           >
             <PlusIcon className="size-4" />
@@ -146,7 +170,8 @@ export function KanbanBoard({
                   <div
                     role="separator"
                     aria-orientation="vertical"
-                    className="mx-2 w-px shrink-0 bg-border"
+                    // 每列连同分界线只占 272px：偶数 CSS 列距在 125%/150% 缩放下仍落在整设备像素上
+                    className="mr-1.75 ml-2 w-px shrink-0 bg-border"
                   />
                 )}
                 <div
@@ -187,7 +212,6 @@ export function KanbanBoard({
                         }
                         childProgress={childStats.get(task.id)}
                         onOpenTask={onOpenTask}
-                        onOpenThread={onOpenThread}
                         onDragStart={setDragging}
                         onDragEnd={stopDrag}
                       />

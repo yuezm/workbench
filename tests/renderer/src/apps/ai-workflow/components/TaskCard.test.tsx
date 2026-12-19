@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import { TaskCard } from '@workbench/client-app-ai-workflow/components/TaskCard'
@@ -234,30 +235,32 @@ describe('TaskCard', () => {
     // 其它按键不触发跳转
     fireEvent.keyDown(card, { key: 'a' })
     expect(onOpenTask).toHaveBeenCalledTimes(3)
+
+    // 子元素冒泡上来的按键不归整卡处理
+    fireEvent.keyDown(screen.getByRole('heading', { name: '写代码' }), { key: 'Enter' })
+    expect(onOpenTask).toHaveBeenCalledTimes(3)
   })
 
-  it('卡片内的线程入口不触发任务详情跳转', () => {
+  it('任务挂在线程上时卡片也不渲染线程入口，点击仍进入任务详情', () => {
     const onOpenTask = vi.fn()
-    const onOpenThread = vi.fn()
     render(
       <TaskCard
         task={{ ...task, threadId: 'th1' }}
         stage={stage('none')}
         executing={false}
         onOpenTask={onOpenTask}
-        onOpenThread={onOpenThread}
         onDragStart={vi.fn()}
         onDragEnd={vi.fn()}
       />,
     )
-    const entry = screen.getByRole('button', { name: '打开线程：写代码' })
-    fireEvent.click(entry)
-    expect(onOpenThread).toHaveBeenCalledWith('th1')
-    expect(onOpenTask).not.toHaveBeenCalled()
-
-    // 线程按钮上的按键会冒泡到卡片，但不应被当成打开任务详情
-    fireEvent.keyDown(entry, { key: 'Enter' })
-    expect(onOpenTask).not.toHaveBeenCalled()
+    expect(screen.queryByRole('button', { name: /打开线程/ })).not.toBeInTheDocument()
+    expect(screen.queryByText('线程')).not.toBeInTheDocument()
+    const card = screen.getByLabelText('任务：写代码')
+    expect(card).toHaveAttribute('draggable', 'true')
+    expect(card.querySelector('button')).toBeNull()
+    expect(card).not.toHaveTextContent('线程')
+    fireEvent.click(card)
+    expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
   })
 
   it('没有 onOpenTask 时点击卡片不报错', () => {
@@ -273,51 +276,8 @@ describe('TaskCard', () => {
     expect(() => fireEvent.click(screen.getByLabelText('任务：写代码'))).not.toThrow()
   })
 
-  it('有 threadId 且传了回调时提供线程入口，点击把任务交给上层', () => {
-    const onOpenThread = vi.fn()
-    render(
-      <TaskCard
-        task={{ ...task, threadId: 'th1' }}
-        stage={stage('none')}
-        executing={false}
-        onOpenThread={onOpenThread}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    )
-    const entry = screen.getByRole('button', { name: '打开线程：写代码' })
-    expect(entry.querySelector('svg')).not.toBeNull()
-    expect(entry).toHaveTextContent('线程')
-    fireEvent.click(entry)
-    expect(onOpenThread).toHaveBeenCalledWith('th1')
-  })
-
-  it('没有 threadId 或没有回调时不渲染线程入口', () => {
-    const { rerender } = render(
-      <TaskCard
-        task={task}
-        stage={stage('none')}
-        executing={false}
-        onOpenThread={vi.fn()}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    )
-    expect(screen.queryByRole('button', { name: '打开线程：写代码' })).not.toBeInTheDocument()
-
-    rerender(
-      <TaskCard
-        task={{ ...task, threadId: 'th1' }}
-        stage={stage('none')}
-        executing={false}
-        onDragStart={vi.fn()}
-        onDragEnd={vi.fn()}
-      />,
-    )
-    expect(screen.queryByRole('button', { name: '打开线程：写代码' })).not.toBeInTheDocument()
-  })
-
-  it('交接任务显示交接徽标并说明由其它工作流的阶段产出', () => {
+  it('交接任务显示交接徽标并说明由其它工作流的阶段产出', async () => {
+    const user = userEvent.setup()
     const { rerender } = render(
       <TaskCard
         task={{ ...task, origin: 'handoff', handoffFromTaskId: 't0', handoffFromStageId: 's0' }}
@@ -327,8 +287,11 @@ describe('TaskCard', () => {
         onDragEnd={vi.fn()}
       />,
     )
-    const badge = screen.getByTitle('由其它工作流阶段自动创建')
+    const badge = screen.getByText('交接')
     expect(badge).toHaveTextContent('交接')
+    expect(badge).not.toHaveAttribute('title')
+    await user.hover(badge)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('由其它工作流阶段自动创建')
     // 交接任务不再显示子任务徽标（parentTaskId 为 null）
     expect(screen.queryByText(/子任务/)).not.toBeInTheDocument()
 
@@ -342,7 +305,7 @@ describe('TaskCard', () => {
         onDragEnd={vi.fn()}
       />,
     )
-    expect(screen.getByTitle('由其它工作流阶段自动创建')).toHaveTextContent('交接')
+    expect(screen.getByText('交接')).toHaveTextContent('交接')
 
     // 普通任务没有徽标
     rerender(

@@ -65,7 +65,7 @@ describe('ProjectDialog', () => {
 
     expect(screen.getByText('新建工作区')).toBeInTheDocument()
     // 新建态没有可删的东西
-    expect(screen.queryByRole('button', { name: '删除工作区' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /删除/ })).not.toBeInTheDocument()
     // 名称与路径都空：保存不可点，且写明为什么
     expect(screen.getByRole('button', { name: '保存' })).toBeDisabled()
     expect(screen.getByText(/名称与文件夹路径都必填/)).toBeInTheDocument()
@@ -167,22 +167,14 @@ describe('ProjectDialog', () => {
     ])
   })
 
-  it('编辑态「删除项目」调用 onRemove(id)；失败就地展示且弹窗不关', async () => {
-    const onRemove = vi.fn().mockRejectedValue(new Error('工作区下有执行中的任务'))
-    const user = userEvent.setup()
-    render(
-      <ProjectDialog project={project} onSave={vi.fn()} onRemove={onRemove} onCancel={vi.fn()} />,
-    )
+  it('编辑态只改名称、路径与备注，不提供删除工作区入口', () => {
+    render(<ProjectDialog project={project} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '删除工作区' }))
-    expect(onRemove).toHaveBeenCalledWith('p1')
-    expect(await screen.findByText('工作区下有执行中的任务')).toBeInTheDocument()
     expect(screen.getByText('编辑工作区')).toBeInTheDocument()
-
-    // 删除失败的文案贴在删除按钮上方，可单独关掉，不影响表单里的输入
-    await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
-    expect(screen.queryByText('工作区下有执行中的任务')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /删除/ })).not.toBeInTheDocument()
+    expect(screen.queryByText(/任务与会话归到默认目录/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('工作区名称')).toHaveValue('工作台')
+    expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument()
   })
 
   it('取消回调 onCancel', async () => {

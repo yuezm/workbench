@@ -308,8 +308,8 @@ describe('KanbanBoard', () => {
     expect(onArchiveTask).not.toHaveBeenCalled()
   })
 
-  it('任务有 threadId 时卡片带线程入口，点击把任务交给上层', async () => {
-    const onOpenThread = vi.fn()
+  it('任务有 threadId 时看板卡片不渲染线程入口，点击仍进入任务详情', async () => {
+    const onOpenTask = vi.fn()
     render(
       <KanbanBoard
         workflow={wf}
@@ -317,12 +317,13 @@ describe('KanbanBoard', () => {
         onMoveToStage={vi.fn()}
         onArchiveTask={vi.fn()}
         onNewTask={vi.fn()}
-        onOpenThread={onOpenThread}
+        onOpenTask={onOpenTask}
       />,
     )
     const user = userEvent.setup()
-    await user.click(screen.getByRole('button', { name: '打开线程：卡片任务' }))
-    expect(onOpenThread).toHaveBeenCalledWith('th1')
+    expect(screen.queryByRole('button', { name: /打开线程/ })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '任务：卡片任务' }))
+    expect(onOpenTask).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }))
   })
 
   it('单击任务卡把任务交给上层进入详情页', async () => {
@@ -381,11 +382,16 @@ describe('KanbanBoard', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
-  it('没有已完成任务时「查看归档」禁用并说明原因', () => {
+  it('没有已完成任务时「查看归档」禁用并说明原因', async () => {
+    const user = userEvent.setup()
     setup([task])
     const view = screen.getByRole('button', { name: '查看归档任务' })
     expect(view).toBeDisabled()
-    expect(view).toHaveAttribute('title', '还没有归档任务')
+    expect(view).not.toHaveAttribute('title')
+    const wrapper = view.parentElement
+    expect(wrapper).toHaveAttribute('aria-label', '还没有归档任务')
+    await user.hover(wrapper!)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('还没有归档任务')
   })
 
   it('父任务卡显示子任务完成进度（M8）', () => {
@@ -554,7 +560,7 @@ describe('KanbanBoard 列头文字', () => {
     expect(within(review).queryByText('进行中')).not.toBeInTheDocument()
   })
 
-  it('相邻阶段列之间有竖向分界线，首列前不画', () => {
+  it('相邻阶段列之间有 1px 竖向分界线，首列前不画，列距保持偶数 CSS 像素', () => {
     render(
       <KanbanBoard
         workflow={withBuiltins()}
@@ -574,5 +580,8 @@ describe('KanbanBoard 列头文字', () => {
       'vertical',
       'vertical',
     ])
+    for (const separator of separators) {
+      expect(separator).toHaveClass('w-px', 'ml-2', 'mr-1.75')
+    }
   })
 })

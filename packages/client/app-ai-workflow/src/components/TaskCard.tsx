@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import { ListTreeIcon, UserRoundCheckIcon } from 'lucide-react'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
-import { ThreadIcon } from './icons'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 
 interface TaskCardProps {
   task: Task
@@ -14,7 +14,6 @@ interface TaskCardProps {
   parentTitle?: string
   childProgress?: { done: number; total: number }
   onOpenTask?: (task: Task) => void
-  onOpenThread?: (threadId: string) => void
 }
 
 export function TaskCard({
@@ -27,11 +26,9 @@ export function TaskCard({
   parentTitle,
   childProgress,
   onOpenTask,
-  onOpenThread,
 }: TaskCardProps): ReactElement {
   const parentId = task.parentTaskId
   const isHandoff = task.origin === 'handoff' || task.handoffFromTaskId !== null
-  const threadId = task.threadId
   const openTask = (): void => onOpenTask?.(task)
 
   return (
@@ -66,33 +63,49 @@ export function TaskCard({
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
         {childProgress !== undefined && childProgress.total > 0 && (
-          <span
-            className="inline-flex items-center gap-1 text-muted-foreground"
-            title="子任务完成进度"
-          >
-            <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
-            <span>
-              子任务 {childProgress.done}/{childProgress.total}
-            </span>
-            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-              {Array.from({ length: childProgress.total }, (_, index) => (
-                <span
-                  key={index}
-                  className={cn(
-                    'block h-1 w-2 rounded-sm',
-                    index < childProgress.done ? 'bg-foreground' : 'bg-accent',
-                  )}
-                />
-              ))}
-            </span>
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="inline-flex items-center gap-1 text-muted-foreground">
+                <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
+                <span>
+                  子任务 {childProgress.done}/{childProgress.total}
+                </span>
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+                  {Array.from({ length: childProgress.total }, (_, index) => (
+                    <span
+                      key={index}
+                      className={cn(
+                        'block h-1 w-2 rounded-sm',
+                        index < childProgress.done ? 'bg-foreground' : 'bg-accent',
+                      )}
+                    />
+                  ))}
+                </span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>子任务完成进度</TooltipContent>
+          </Tooltip>
         )}
         {parentId !== null && (
-          <span title={parentId}>
-            {parentTitle === undefined || parentTitle === '' ? '子任务' : `子任务 · ${parentTitle}`}
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span>
+                {parentTitle === undefined || parentTitle === ''
+                  ? '子任务'
+                  : `子任务 · ${parentTitle}`}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>{parentId}</TooltipContent>
+          </Tooltip>
         )}
-        {isHandoff && <span title="由其它工作流阶段自动创建">交接</span>}
+        {isHandoff && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span>交接</span>
+            </TooltipTrigger>
+            <TooltipContent>由其它工作流阶段自动创建</TooltipContent>
+          </Tooltip>
+        )}
         {!executing && stage.entryMode === 'user' && (
           <span className="inline-flex items-center gap-1 text-warning">
             <UserRoundCheckIcon className="size-3 shrink-0" aria-hidden="true" />
@@ -107,25 +120,6 @@ export function TaskCard({
             />
             执行中…
           </span>
-        )}
-        {threadId !== null && onOpenThread !== undefined && (
-          <button
-            type="button"
-            aria-label={`打开线程：${task.title}`}
-            title="打开线程"
-            onClick={(e) => {
-              e.stopPropagation()
-              onOpenThread(threadId)
-            }}
-            className={cn(
-              'ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-faint-foreground',
-              'transition-colors duration-200 hover:bg-accent hover:text-foreground',
-              'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
-            )}
-          >
-            <ThreadIcon className="size-3" />
-            <span className="text-xs">线程</span>
-          </button>
         )}
       </div>
       {executing && (

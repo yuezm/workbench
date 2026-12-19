@@ -18,23 +18,6 @@ interface WorkflowSwitcherProps {
   onEdit?: () => void
 }
 
-function StageRail({ workflow }: { workflow: WorkflowWithStages }): ReactElement {
-  return (
-    <div
-      className="mt-2 flex items-center gap-1 px-0.5"
-      aria-hidden="true"
-      title={workflow.stages.map((stage) => stage.name).join(' → ')}
-    >
-      {workflow.stages.map((stage, index) => (
-        <span key={`${stage.id}-${index}`} className="flex min-w-0 flex-1 items-center gap-1">
-          {index > 0 && <span className="h-px flex-1 bg-border" />}
-          <span className="size-1.5 shrink-0 rounded-full bg-muted-foreground" />
-        </span>
-      ))}
-    </div>
-  )
-}
-
 export function WorkflowSwitcher({
   workflows,
   activeId,
@@ -71,7 +54,6 @@ export function WorkflowSwitcher({
             </span>
           )}
         </div>
-        {active && <StageRail workflow={active} />}
       </div>
 
       {onNew && (

@@ -1,4 +1,4 @@
-import { useState, type DragEvent, type ReactElement } from 'react'
+import { Fragment, useState, type DragEvent, type ReactElement } from 'react'
 import { ArchiveIcon, BellIcon, PlusIcon } from 'lucide-react'
 import type { Task, WorkflowWithStages } from '@workbench/protocol/entities'
 import { phaseOfTask } from '../model/task-phase'
@@ -136,55 +136,65 @@ export function KanbanBoard({
       </div>
 
       <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1">
-        <div className="flex min-h-0 min-w-0 flex-1 gap-4 overflow-x-auto pb-2">
+        <div className="flex min-h-0 min-w-0 flex-1 overflow-x-auto pb-2">
           {workflow.stages.map((stage, index) => {
             const cards = activeTasks.filter((t) => t.currentStageId === stage.id)
             const isOver = overTarget === stage.id
             return (
-              <div
-                key={stage.id}
-                role="group"
-                aria-label={`阶段：${stage.name}`}
-                onDragOver={(e) => allowDrop(stage.id, e)}
-                onDragLeave={() => setOverTarget(null)}
-                onDrop={(e) => dropOnStage(stage.id, e)}
-                className={cn(
-                  'flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-transparent p-2',
-                  'animate-rise transition-colors duration-150',
-                  isOver && 'bg-primary/[0.04]',
+              <Fragment key={stage.id}>
+                {index > 0 && (
+                  <div
+                    role="separator"
+                    aria-orientation="vertical"
+                    className="mx-2 w-px shrink-0 bg-border"
+                  />
                 )}
-                style={{ animationDelay: `${index * 60}ms` }}
-              >
-                <div className="flex items-center gap-2 px-1 pb-1">
-                  <span className="truncate text-sm font-medium text-foreground">{stage.name}</span>
-                  <span className="ml-auto text-xs text-faint-foreground tabular-nums">
-                    {cards.length}
-                  </span>
+                <div
+                  role="group"
+                  aria-label={`阶段：${stage.name}`}
+                  onDragOver={(e) => allowDrop(stage.id, e)}
+                  onDragLeave={() => setOverTarget(null)}
+                  onDrop={(e) => dropOnStage(stage.id, e)}
+                  className={cn(
+                    'flex w-64 shrink-0 flex-col gap-2 rounded-xl border border-transparent p-2',
+                    'animate-rise transition-colors duration-150',
+                    isOver && 'bg-primary/[0.04]',
+                  )}
+                  style={{ animationDelay: `${index * 60}ms` }}
+                >
+                  <div className="flex items-center gap-2 px-1 pb-1">
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {stage.name}
+                    </span>
+                    <span className="ml-auto text-xs text-faint-foreground tabular-nums">
+                      {cards.length}
+                    </span>
+                  </div>
+                  {cards.length === 0 ? (
+                    <p className="grid place-items-center py-4 text-sm text-faint-foreground">
+                      {dragging ? '拖到这里' : '空'}
+                    </p>
+                  ) : (
+                    cards.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        stage={stage}
+                        executing={executingIds.has(task.id)}
+                        dragging={dragging?.id === task.id}
+                        parentTitle={
+                          task.parentTaskId === null ? undefined : titleById.get(task.parentTaskId)
+                        }
+                        childProgress={childStats.get(task.id)}
+                        onOpenTask={onOpenTask}
+                        onOpenThread={onOpenThread}
+                        onDragStart={setDragging}
+                        onDragEnd={stopDrag}
+                      />
+                    ))
+                  )}
                 </div>
-                {cards.length === 0 ? (
-                  <p className="grid place-items-center py-4 text-sm text-faint-foreground">
-                    {dragging ? '拖到这里' : '空'}
-                  </p>
-                ) : (
-                  cards.map((task) => (
-                    <TaskCard
-                      key={task.id}
-                      task={task}
-                      stage={stage}
-                      executing={executingIds.has(task.id)}
-                      dragging={dragging?.id === task.id}
-                      parentTitle={
-                        task.parentTaskId === null ? undefined : titleById.get(task.parentTaskId)
-                      }
-                      childProgress={childStats.get(task.id)}
-                      onOpenTask={onOpenTask}
-                      onOpenThread={onOpenThread}
-                      onDragStart={setDragging}
-                      onDragEnd={stopDrag}
-                    />
-                  ))
-                )}
-              </div>
+              </Fragment>
             )
           })}
         </div>

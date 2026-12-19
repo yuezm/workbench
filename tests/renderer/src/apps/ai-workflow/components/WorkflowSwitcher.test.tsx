@@ -49,6 +49,42 @@ describe('WorkflowSwitcher', () => {
     expect(screen.getByRole('button', { name: '编辑' })).toBeDisabled()
   })
 
+  it('工作流卡只留名称与阶段数，不再画阶段圆点时间线', () => {
+    const withStages: WorkflowWithStages = {
+      ...wf('w1', 'A'),
+      stages: [
+        {
+          id: 's1',
+          workflowId: 'w1',
+          name: '待办',
+          position: 0,
+          entryMode: 'none',
+          agentId: null,
+          exits: {},
+          judge: null,
+          handoffs: [],
+        },
+        {
+          id: 's2',
+          workflowId: 'w1',
+          name: '审核',
+          position: 1,
+          entryMode: 'user',
+          agentId: null,
+          exits: {},
+          judge: null,
+          handoffs: [],
+        },
+      ],
+    }
+    const { container } = render(
+      <WorkflowSwitcher workflows={[withStages]} activeId="w1" onSelect={vi.fn()} />,
+    )
+
+    expect(container.querySelector('[title*="待办 → 审核"]')).toBeNull()
+    expect(screen.getByText('2 阶段')).toBeInTheDocument()
+  })
+
   it('激活的工作流已不在清单里（别处删掉 / 还没读到）：下拉回落到「未选择」，编辑禁用', () => {
     render(
       <WorkflowSwitcher

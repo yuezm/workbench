@@ -553,4 +553,26 @@ describe('KanbanBoard 列头文字', () => {
     const review = screen.getByRole('group', { name: '阶段：审核' })
     expect(within(review).queryByText('进行中')).not.toBeInTheDocument()
   })
+
+  it('相邻阶段列之间有竖向分界线，首列前不画', () => {
+    render(
+      <KanbanBoard
+        workflow={withBuiltins()}
+        tasks={[]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+      />,
+    )
+
+    const separators = screen.getAllByRole('separator')
+    expect(separators).toHaveLength(5)
+    expect(separators.map((el) => el.getAttribute('aria-orientation'))).toEqual([
+      'vertical',
+      'vertical',
+      'vertical',
+      'vertical',
+      'vertical',
+    ])
+  })
 })

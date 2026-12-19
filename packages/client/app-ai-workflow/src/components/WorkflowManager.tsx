@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { ChevronRightIcon, PencilIcon, Trash2Icon, WorkflowIcon } from 'lucide-react'
 import type { WorkflowInput, WorkflowTier, WorkflowWithStages } from '@workbench/protocol/entities'
 import type { StageMetric } from '@workbench/protocol/views'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -18,6 +19,7 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { useEntityOrder } from '../model/entity-order'
 import { SOP_TEMPLATES, draftFromTemplate, type SopTemplate } from '../model/sop-templates'
 import { dropVanishedStages } from '../model/stage-draft'
+import { StageGlyph } from './StageGlyph'
 import { WorkflowEditor } from './WorkflowEditor'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -29,6 +31,30 @@ function tierLine(stage: StageMetric): string {
     .filter((entry) => entry.runs > 0)
     .map((entry) => `${TIER_SHORT[entry.tier]} ${entry.runs}`)
     .join(' · ')
+}
+
+function StageChain({ workflow }: { workflow: WorkflowWithStages }): ReactElement {
+  return (
+    <div
+      aria-label={`阶段链：${workflow.name}`}
+      className="flex min-w-0 flex-1 items-center gap-1 overflow-hidden"
+    >
+      {workflow.stages.map((stage, index) => (
+        <span key={`${stage.id}-${index}`} className="flex min-w-0 items-center gap-1">
+          {index > 0 && (
+            <ChevronRightIcon
+              className="size-3 shrink-0 text-faint-foreground"
+              aria-hidden="true"
+            />
+          )}
+          <span className="inline-flex min-w-0 items-center gap-1 text-xs whitespace-nowrap text-muted-foreground">
+            <StageGlyph stage={stage} className="text-faint-foreground" />
+            {stage.name}
+          </span>
+        </span>
+      ))}
+    </div>
+  )
 }
 
 export function WorkflowManager(): ReactElement {
@@ -149,7 +175,7 @@ export function WorkflowManager(): ReactElement {
           暂无工作流
         </p>
       ) : (
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <ul className="flex flex-col gap-2">
           {workflows.map((w, index) => {
             const active = w.id === activeId
             return (
@@ -157,7 +183,7 @@ export function WorkflowManager(): ReactElement {
                 key={w.id}
                 {...drag.rowProps(w.id)}
                 className={cn(
-                  'flex items-center gap-2 px-3 py-3 transition-colors select-none',
+                  'flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors select-none',
                   // 拖拽中不叠 hover / 当前项底色：半透明的源行再变色就看不出被拖走的是哪一行
                   drag.draggingId === w.id
                     ? 'opacity-40'
@@ -176,33 +202,39 @@ export function WorkflowManager(): ReactElement {
                 <button
                   type="button"
                   aria-label={`选择工作流 ${w.name}`}
-                  className="flex min-w-0 flex-1 flex-col items-start text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+                  className="flex min-w-0 flex-1 items-center gap-2 text-left outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
                   onClick={() => setSelectedId(w.id)}
                 >
-                  <span className="flex items-center gap-2 text-sm font-medium text-foreground">
-                    {w.name}
-                    {active && (
-                      <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-xs text-brand">
-                        当前
-                      </span>
-                    )}
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-faint-foreground">
+                    <WorkflowIcon className="size-4" aria-hidden="true" />
                   </span>
-                  <span className="text-xs text-faint-foreground">
-                    {w.stages.length} 阶段
-                    {w.description ? ` · ${w.description}` : ''}
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      {w.name}
+                      {active && <span className="text-xs text-faint-foreground">当前</span>}
+                    </span>
+                    <span className="text-xs text-faint-foreground">{w.stages.length} 阶段</span>
                   </span>
                 </button>
+                <StageChain workflow={w} />
                 <div className="flex shrink-0 items-center gap-1">
-                  <Button variant="quiet" size="sm" onClick={() => openEditor(w)}>
-                    编辑
+                  <Button
+                    variant="quiet"
+                    size="icon-sm"
+                    aria-label="编辑"
+                    title="编辑"
+                    onClick={() => openEditor(w)}
+                  >
+                    <PencilIcon className="size-4" aria-hidden="true" />
                   </Button>
                   <Button
                     variant="quiet-destructive"
-                    size="sm"
+                    size="icon-sm"
                     aria-label={`删除工作流 ${w.name}`}
+                    title="删除"
                     onClick={() => void remove(w.id)}
                   >
-                    删除
+                    <Trash2Icon className="size-4" aria-hidden="true" />
                   </Button>
                 </div>
               </li>

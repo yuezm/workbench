@@ -58,7 +58,7 @@ describe('WorkflowManager', () => {
     const user = userEvent.setup()
     render(<WorkflowManager />)
 
-    expect(await screen.findByText('3 阶段 · 日常研发')).toBeInTheDocument()
+    expect(await screen.findByText('3 阶段')).toBeInTheDocument()
     const first = screen.getByRole('button', { name: '选择工作流 研发' })
     expect(within(first).getByText('当前')).toBeInTheDocument()
 

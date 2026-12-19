@@ -134,4 +134,30 @@ describe('UsagePanel（M36-E）', () => {
     expect(stopFakeKernel).toBeTypeOf('function')
     stopFakeKernel()
   })
+  it('tokens 全为 0：图表按 0% 画，不除零', async () => {
+    kernel.setViewAnyParams('usage.daily', [
+      daily({
+        rounds: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costUsd: 0,
+      }),
+    ])
+    kernel.setViewAnyParams('usage.byAgent', [
+      agentRow({
+        rounds: 1,
+        inputTokens: 0,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costUsd: 0,
+      }),
+    ])
+
+    render(<UsagePanel now={() => AT} />)
+    expect(await screen.findByRole('img', { name: '每日 tokens 柱状图' })).toBeInTheDocument()
+    expect(screen.getByText('1 轮')).toBeInTheDocument()
+  })
 })

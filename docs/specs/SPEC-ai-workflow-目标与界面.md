@@ -138,6 +138,9 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
 - 详情：`DetailHeader` 返回为 ChevronLeft 图标按钮（`aria-label=返回`）。新增 `StageRail` 流程进度（过滤已阻塞 / 已取消，
   当前停在那里时保留）。正文在 ≥xl 拆两栏：左列审批 / 评审 / 执行记录 / 反馈，右列任务说明 / 任务信息 / 授权。
   `TaskInfoPanel` 只列来源 / 创建 / 线程 / 标签 + 「复制任务 ID」图标按钮。头部动作全部 icon-only（aria-label 同原文案）。
+- 设置 · 工作流：每行是一个圆角卡（工作流名 / 当前 / 阶段数 + `StageGlyph` 阶段链，`aria-label=阶段链：<名>` + Pencil / Trash2 图标按钮）；
+  新建工作流仍经由下拉开菜单，SOP 模板菜单不变。
+- 设置 · 用量：近 7 天四格 KPI（轮次 / tokens / 成本 / 未报成本）+ 每日 tokens 柱状图（`role=img`）+ 按智能体占比条。
 
 ## Tech Stack
 

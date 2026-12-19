@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { SortHandle } from '@workbench/client-ui-kit/sort-handle'
 
@@ -7,11 +8,14 @@ import { SortHandle } from '@workbench/client-ui-kit/sort-handle'
  * 这里守两件事：按键命中时才 preventDefault；没传到头的方向（首行上移 / 末行下移）不响应。
  */
 describe('SortHandle', () => {
-  it('渲染成不提交表单的按钮，带无障碍名与操作提示', () => {
+  it('渲染成不提交表单的按钮，带无障碍名与自定义提示', async () => {
+    const user = userEvent.setup()
     render(<SortHandle label="拖动排序：智能体 coder" onMoveUp={() => {}} onMoveDown={() => {}} />)
     const handle = screen.getByRole('button', { name: '拖动排序：智能体 coder' })
     expect(handle).toHaveAttribute('type', 'button')
-    expect(handle).toHaveAttribute('title', '拖动调整顺序（聚焦后按 ↑ / ↓ 也能移动）')
+    expect(handle).not.toHaveAttribute('title')
+    await user.hover(handle)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('拖动排序')
   })
 
   it('↑ / ↓ 各自回调一次，并拦掉默认滚动', () => {

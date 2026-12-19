@@ -1,5 +1,6 @@
 import type { KeyboardEvent, ReactElement } from 'react'
 import { GripVerticalIcon } from 'lucide-react'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from './cn'
 
 interface SortHandleProps {
@@ -37,19 +38,23 @@ export function SortHandle({
   }
 
   return (
-    <button
-      // 阶段列表在 <form> 里：抓手不能顺手提交表单
-      type="button"
-      aria-label={label}
-      title="拖动调整顺序（聚焦后按 ↑ / ↓ 也能移动）"
-      onKeyDown={onKeyDown}
-      className={cn(
-        'grid size-6 shrink-0 cursor-grab place-items-center rounded-md text-faint-foreground transition-colors duration-150 outline-none',
-        'hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing',
-        className,
-      )}
-    >
-      <GripVerticalIcon className="size-3.5" />
-    </button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <button
+          // 阶段列表在 <form> 里：抓手不能顺手提交表单
+          type="button"
+          aria-label={label}
+          onKeyDown={onKeyDown}
+          className={cn(
+            'grid size-6 shrink-0 cursor-grab place-items-center rounded-md text-faint-foreground transition-colors duration-150 outline-none',
+            'hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 active:cursor-grabbing',
+            className,
+          )}
+        >
+          <GripVerticalIcon className="size-3.5" />
+        </button>
+      </TooltipTrigger>
+      <TooltipContent>拖动排序</TooltipContent>
+    </Tooltip>
   )
 }

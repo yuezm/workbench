@@ -14,11 +14,18 @@ const buttonVariants = cva(
         outline:
           'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
         secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-        ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         /**
-         * 项目覆盖层：行内文字操作（编辑 / 删除 / 取消 / 展开这类）。
+         * 纯图标按钮：静止态透明、无描边，只有图标本身；hover / 展开 / 选中才出现中性底色。
+         * 参考 shadcn/ui 的 ghost、Mantine ActionIcon 的 subtle。
+         */
+        ghost:
+          'text-muted-foreground hover:bg-accent hover:text-accent-foreground active:bg-accent/80 aria-expanded:bg-accent aria-expanded:text-foreground aria-pressed:bg-accent aria-pressed:text-foreground dark:hover:bg-accent/50',
+        'ghost-destructive':
+          'text-destructive hover:bg-destructive/10 hover:text-destructive active:bg-destructive/15 aria-expanded:bg-destructive/10 aria-expanded:text-destructive dark:hover:bg-destructive/15',
+        /**
+         * 项目覆盖层：行内文字操作（取消 / 返回这类），纯图标走 ghost。
          *
-         * 上游 `ghost` 只在 hover 时给底色，静止态与正文一模一样——鼠标不扫过去
+         * `ghost` 静止态只有文字、没有边界——鼠标不扫过去
          * 就看不出是按钮（SPEC-ui-视觉与交互规范.md §12）。`quiet` 保留 ghost 的轻量观感，但**静止态
          * 就有边界**：`muted` 底 + 常规描边（暗色下 `muted` 与 `card` 的亮度比只有
          * 1.07:1，光靠底色看不出来，**线**才是可辨识的那一层），hover 再到 `accent`。

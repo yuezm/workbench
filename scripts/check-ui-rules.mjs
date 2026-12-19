@@ -5,7 +5,7 @@
 //      brand≥4.5（对 card 与 muted 两个底色；light / dark 两套主题分别校验）
 //   7. 表单校验静默失败守卫：`if (!x.trim()) return` 这类「点了没反应」
 //   8. 文字按钮静止态可辨认：`ghost` 只能在图标按钮或自带边界（border）的按钮上用，
-//      文字型行内操作走 `quiet` / `quiet-destructive`（SPEC-ui-视觉与交互规范.md §12）
+//      文字型行内操作走 `quiet` / `quiet-destructive`；`ghost` / `ghost-destructive` 只给纯图标或自带边界的文字按钮（SPEC-ui-视觉与交互规范.md §12）
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -399,7 +399,7 @@ const buttonBlocks = (source) => {
   return blocks
 }
 
-/** 图标按钮或自带可见边界的按钮：`ghost` 在这两种用法上合法 */
+/** 图标按钮或自带可见边界的按钮：透明 ghost 两种变体只在这两种用法上合法 */
 const GHOST_OK = /<svg|Icon\b|size="icon|border/
 
 for (const file of [...walk(RENDERER), ...walk(WEB)]) {
@@ -408,7 +408,12 @@ for (const file of [...walk(RENDERER), ...walk(WEB)]) {
   const source = readFileSync(file, 'utf8')
   const lineAt = (offset) => source.slice(0, offset).split('\n').length
   for (const block of buttonBlocks(source)) {
-    if (!block.text.includes('variant="ghost"')) continue
+    if (
+      !block.text.includes('variant="ghost"') &&
+      !block.text.includes('variant="ghost-destructive"')
+    ) {
+      continue
+    }
     if (GHOST_OK.test(block.text)) continue
     const text = block.text
       .replace(/<[^>]*>/g, ' ')

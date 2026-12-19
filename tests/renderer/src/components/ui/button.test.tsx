@@ -16,6 +16,7 @@ describe('Button（shadcn 基座）', () => {
     ['secondary', 'bg-secondary'],
     ['outline', 'shadow-xs'],
     ['ghost', 'hover:bg-accent'],
+    ['ghost-destructive', 'hover:bg-destructive/10'],
     ['quiet', 'bg-muted'],
     ['quiet-destructive', 'bg-destructive/10'],
     ['destructive', 'bg-destructive'],
@@ -50,11 +51,27 @@ describe('Button（shadcn 基座）', () => {
     expect(restingClasses(btn)).toContain('text-destructive')
   })
 
-  it('ghost 静止态无边界（只给图标按钮用，§12）', () => {
+  it('ghost 静止态无底色无描边，图标中性、hover 与激活才出现反馈（§12）', () => {
     render(<Button variant="ghost">图标位</Button>)
     const btn = screen.getByRole('button', { name: '图标位' })
     expect(restingClasses(btn)).not.toMatch(/bg-(muted|accent|primary|secondary|destructive)/)
     expect(restingClasses(btn)).not.toMatch(/(^|\s)border(-|$)/)
+    expect(restingClasses(btn)).toContain('text-muted-foreground')
+    expect(btn).toHaveClass(
+      'hover:bg-accent',
+      'hover:text-accent-foreground',
+      'aria-expanded:bg-accent',
+      'aria-pressed:bg-accent',
+    )
+  })
+
+  it('ghost-destructive 静止态无底色无描边，危险操作只保留红色图标', () => {
+    render(<Button variant="ghost-destructive">删除图标位</Button>)
+    const btn = screen.getByRole('button', { name: '删除图标位' })
+    expect(restingClasses(btn)).not.toMatch(/bg-(muted|accent|primary|secondary|destructive)/)
+    expect(restingClasses(btn)).not.toMatch(/(^|\s)border(-|$)/)
+    expect(restingClasses(btn)).toContain('text-destructive')
+    expect(btn).toHaveClass('hover:bg-destructive/10', 'hover:text-destructive')
   })
 
   it.each([

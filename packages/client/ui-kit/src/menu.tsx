@@ -29,6 +29,7 @@ export interface MenuSection {
 export interface MenuProps {
   label: string
   ariaLabel?: string
+  icon?: ReactElement
   variant?: ButtonProps['variant']
   sections: MenuSection[]
 }
@@ -76,6 +77,7 @@ function placeLeft(rect: DOMRect, width: number): number {
 export function Menu({
   label,
   ariaLabel,
+  icon,
   variant = 'secondary',
   sections,
 }: MenuProps): ReactElement {
@@ -93,6 +95,7 @@ export function Menu({
   const itemId = (index: number): string => `${menuId}-item-${index}`
   const firstIndex = count > 0 ? 0 : -1
   const lastIndex = count - 1
+  const iconOnly = icon !== undefined
 
   const closeMenu = useCallback((): void => {
     setOpen(false)
@@ -298,7 +301,7 @@ export function Menu({
     <div ref={rootRef} className="inline-flex">
       <Button
         variant={variant}
-        size="sm"
+        size={iconOnly ? 'icon-sm' : 'sm'}
         aria-label={ariaLabel ?? label}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -313,8 +316,14 @@ export function Menu({
         }}
         onKeyDown={handleKeyDown}
       >
-        {label}
-        <ChevronIcon open={open} />
+        {iconOnly ? (
+          icon
+        ) : (
+          <>
+            {label}
+            <ChevronIcon open={open} />
+          </>
+        )}
       </Button>
       {popup}
     </div>

@@ -8,6 +8,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@workbench/client-ui-primitives/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { FormError } from './form-error'
 
 export interface FolderPickerDialogProps {
@@ -80,13 +81,17 @@ export function FolderPickerDialog({
             >
               上一级
             </Button>
-            <span
-              aria-label="当前目录"
-              title={listing?.path ?? ''}
-              className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
-            >
-              {listing?.path ?? '读取中…'}
-            </span>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  aria-label="当前目录"
+                  className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground"
+                >
+                  {listing?.path ?? '读取中…'}
+                </span>
+              </TooltipTrigger>
+              {listing && <TooltipContent>{listing.path}</TooltipContent>}
+            </Tooltip>
           </div>
 
           {/* 盘根没有上级路径，用宿主提供的 roots 切换盘符；只有一个盘时省去入口。 */}

@@ -64,6 +64,25 @@ describe('Menu', () => {
     expect(screen.queryByRole('menu')).not.toBeInTheDocument()
   })
 
+  it('传入 icon 时只渲染图标，保留可访问名称与菜单语义', async () => {
+    const user = userEvent.setup()
+    render(
+      <Menu
+        label="新建"
+        icon={<svg data-testid="plus-icon" aria-hidden="true" />}
+        sections={buildSections([])}
+      />,
+    )
+    const trigger = screen.getByRole('button', { name: '新建' })
+    expect(trigger).toHaveAttribute('data-size', 'icon-sm')
+    expect(trigger).not.toHaveTextContent('新建')
+    expect(trigger.querySelectorAll('svg')).toHaveLength(1)
+
+    await user.click(trigger)
+    expect(screen.getByRole('menu', { name: '新建' })).toBeInTheDocument()
+    expect(screen.getAllByRole('menuitem')).toHaveLength(3)
+  })
+
   it('渲染分组标题、徽标与第二行说明', async () => {
     const user = userEvent.setup()
     render(<Menu label="新建" sections={buildSections([])} />)

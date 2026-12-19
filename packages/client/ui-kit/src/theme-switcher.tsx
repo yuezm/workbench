@@ -3,6 +3,7 @@ import { MonitorIcon, MoonIcon, SunIcon } from 'lucide-react'
 import { cn } from './cn'
 import { useTheme, type ThemePreference } from './theme'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 
 /**
  * 主题切换器：图标按钮 + hover 浮层。
@@ -99,7 +100,6 @@ export function ThemeSwitcher(): ReactElement {
         aria-label={TRIGGER_LABEL[preference]}
         aria-expanded={open}
         aria-controls={open ? panelId : undefined}
-        title={TRIGGER_LABEL[preference]}
         onClick={toggle}
       >
         <TriggerIcon />
@@ -116,20 +116,25 @@ export function ThemeSwitcher(): ReactElement {
           {OPTIONS.map(({ value, label, Icon }) => {
             const selected = value === preference
             return (
-              <Button
-                key={value}
-                variant="ghost"
-                size="icon-sm"
-                aria-label={label}
-                aria-pressed={selected}
-                title={label}
-                className={cn(
-                  selected ? 'bg-accent text-foreground' : 'text-muted-foreground hover:bg-accent',
-                )}
-                onClick={() => choose(value)}
-              >
-                <Icon />
-              </Button>
+              <Tooltip key={value}>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={label}
+                    aria-pressed={selected}
+                    className={cn(
+                      selected
+                        ? 'bg-accent text-foreground'
+                        : 'text-muted-foreground hover:bg-accent',
+                    )}
+                    onClick={() => choose(value)}
+                  >
+                    <Icon />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{label}</TooltipContent>
+              </Tooltip>
             )
           })}
         </div>

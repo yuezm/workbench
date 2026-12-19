@@ -562,6 +562,18 @@ describe('TaskActivity', () => {
     expect(items[2]).toHaveTextContent('失败')
     expect(items[2]).toHaveTextContent('第 2 轮')
   })
+
+  it('执行记录左侧不再放图标 / 头像列', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [])
+    render(<TaskActivity runs={[makeRun()]} comments={[makeComment()]} stages={stages} />)
+
+    const list = screen.getByRole('list', { name: '上下文' })
+    await within(list).findByText('第 1 轮')
+    expect(list.querySelector('svg')).toBeNull()
+    expect(within(list).getAllByRole('listitem')[0].firstElementChild?.className).toContain(
+      'rounded-xl',
+    )
+  })
 })
 
 describe('TaskActivity 判定证据（M49）', () => {

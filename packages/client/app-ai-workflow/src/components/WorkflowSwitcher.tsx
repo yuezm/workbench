@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { PencilIcon, PlusIcon, WorkflowIcon } from 'lucide-react'
+import { PlusIcon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
@@ -9,6 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@workbench/client-ui-primitives/select'
+import { EditIcon, WorkflowIcon } from './icons'
 
 interface WorkflowSwitcherProps {
   workflows: WorkflowWithStages[]
@@ -31,7 +32,7 @@ export function WorkflowSwitcher({
     <div className="flex items-center gap-2">
       <div className="min-w-0 flex-1 rounded-xl border border-border bg-card px-2.5 py-2">
         <div className="flex items-center gap-2">
-          <WorkflowIcon className="size-4 shrink-0 text-faint-foreground" aria-hidden="true" />
+          <WorkflowIcon className="size-4 shrink-0 text-faint-foreground" />
           <Select value={active?.id ?? ''} onValueChange={onSelect}>
             <SelectTrigger
               aria-label="选择工作流"
@@ -76,7 +77,7 @@ export function WorkflowSwitcher({
           disabled={!hasActive}
           onClick={onEdit}
         >
-          <PencilIcon className="size-4" />
+          <EditIcon className="size-4" />
         </Button>
       )}
     </div>

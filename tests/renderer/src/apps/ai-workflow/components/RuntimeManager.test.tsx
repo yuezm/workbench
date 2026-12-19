@@ -233,7 +233,10 @@ describe('RuntimeManager', () => {
 
     render(<RuntimeManager />)
 
-    expect(await screen.findByText('已添加')).toBeInTheDocument()
+    const added = await screen.findByText('已添加')
+    expect(added).toBeInTheDocument()
+    expect(added.className).toContain('text-sm')
+    expect(added.className).not.toContain('text-xs')
     expect(screen.getByRole('button', { name: '使用' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '不支持' })).toBeDisabled()
     expect(screen.getByRole('button', { name: '不支持' })).toHaveAttribute(

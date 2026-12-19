@@ -377,7 +377,9 @@ describe('TaskDetailPage', () => {
 
     await screen.findByRole('heading', { name: '任务A' })
     expect(screen.getByRole('region', { name: '任务信息' })).toHaveTextContent('th1')
-    await user.click(screen.getByRole('button', { name: '打开线程' }))
+    const threadButton = screen.getByRole('button', { name: '打开线程' })
+    expect(threadButton).toHaveTextContent('线程')
+    await user.click(threadButton)
     expect(onOpenThread).toHaveBeenCalledWith('th1')
   })
 

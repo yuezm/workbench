@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import { FolderIcon, HomeIcon, PencilIcon, PlusIcon } from 'lucide-react'
+import { FolderIcon, HomeIcon, PlusIcon } from 'lucide-react'
 import type { Project } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { EditIcon } from './icons'
 
 /** 默认目录哨兵 id：不对应任何项目行；数据侧用 projectId=null 表达 */
 export const DEFAULT_PROJECT_ID = '__default__'
@@ -115,7 +116,7 @@ export function ProjectSwitcher({
                   )}
                   onClick={() => onEdit(project)}
                 >
-                  <PencilIcon className="size-3.5" aria-hidden="true" />
+                  <EditIcon className="size-3.5" />
                 </button>
               )}
             </li>

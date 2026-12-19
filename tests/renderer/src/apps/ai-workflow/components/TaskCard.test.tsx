@@ -287,6 +287,7 @@ describe('TaskCard', () => {
     )
     const entry = screen.getByRole('button', { name: '打开线程：写代码' })
     expect(entry.querySelector('svg')).not.toBeNull()
+    expect(entry).toHaveTextContent('线程')
     fireEvent.click(entry)
     expect(onOpenThread).toHaveBeenCalledWith('th1')
   })

@@ -1,5 +1,4 @@
 import { useState, type ReactElement } from 'react'
-import { SparklesIcon } from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -407,23 +406,12 @@ export function TaskActivity({ runs, comments, stages }: TaskActivityProps): Rea
   return (
     <ol aria-label="上下文" className="flex flex-col gap-3">
       {items.map((item) => (
-        <li key={`${item.kind}:${item.id}`} className="flex gap-2.5">
-          <span
-            aria-hidden="true"
-            className={cn(
-              'mt-1.5 flex size-6 shrink-0 items-center justify-center rounded-md border border-border text-xs text-faint-foreground',
-              item.kind === 'comment' && 'bg-foreground text-background',
-            )}
-          >
-            {item.kind === 'run' ? <SparklesIcon className="size-3.5" /> : '我'}
-          </span>
-          <div className="min-w-0 flex-1">
-            {item.kind === 'run' ? (
-              <RunBlock run={item.run} turn={item.turn} stages={stages} />
-            ) : (
-              <CommentBlock comment={item.comment} />
-            )}
-          </div>
+        <li key={`${item.kind}:${item.id}`}>
+          {item.kind === 'run' ? (
+            <RunBlock run={item.run} turn={item.turn} stages={stages} />
+          ) : (
+            <CommentBlock comment={item.comment} />
+          )}
         </li>
       ))}
     </ol>

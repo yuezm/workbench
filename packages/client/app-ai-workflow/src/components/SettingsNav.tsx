@@ -60,8 +60,8 @@ export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement
               )}
             >
               <svg
-                width="13"
-                height="13"
+                width="14"
+                height="14"
                 viewBox="0 0 24 24"
                 fill="none"
                 stroke="currentColor"

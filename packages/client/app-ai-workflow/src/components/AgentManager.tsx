@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { PencilIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { PlusIcon, Trash2Icon } from 'lucide-react'
 import type { Agent, AgentInput, Runtime } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { FormError } from '@workbench/client-ui-kit/form-error'
@@ -10,6 +10,7 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { useRowDrag } from '@workbench/client-ui-kit/use-row-drag'
 import { useEntityOrder } from '../model/entity-order'
+import { EditIcon } from './icons'
 import {
   AgentDialog,
   PERMISSION_LABEL,
@@ -202,7 +203,7 @@ export function AgentManager(): ReactElement {
                     })
                   }
                 >
-                  <PencilIcon className="size-4" aria-hidden="true" />
+                  <EditIcon className="size-4" />
                 </Button>
                 {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                 {removingId === a.id && (

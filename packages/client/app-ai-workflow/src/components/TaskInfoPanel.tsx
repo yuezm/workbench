@@ -1,8 +1,9 @@
 import type { ReactElement } from 'react'
-import { CalendarDaysIcon, CopyIcon, HandIcon, MessagesSquareIcon, TagIcon } from 'lucide-react'
+import { CalendarDaysIcon, CopyIcon, HandIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
+import { ThreadIcon } from './icons'
 
 const ORIGIN_LABEL: Record<Task['origin'], string> = {
   manual: '手工创建',
@@ -78,7 +79,7 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
           value={formatLocalDateTime(task.createdAt)}
         />
         <MetaRow
-          icon={<MessagesSquareIcon className="size-3.5" aria-hidden="true" />}
+          icon={<ThreadIcon className="size-3.5" />}
           label="线程"
           value={task.threadId ?? '未挂线程'}
           mono={task.threadId !== null}

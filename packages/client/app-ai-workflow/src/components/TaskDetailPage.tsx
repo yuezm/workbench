@@ -4,7 +4,6 @@ import {
   ArchiveRestoreIcon,
   CircleCheckIcon,
   ListChecksIcon,
-  MessageSquareIcon,
   RotateCcwIcon,
   SquareIcon,
 } from 'lucide-react'
@@ -36,6 +35,7 @@ import { TaskInfoPanel } from './TaskInfoPanel'
 import { MandateSection } from './MandateSection'
 import { ReviewPanel } from './ReviewPanel'
 import { StageRail } from './StageRail'
+import { ThreadIcon } from './icons'
 import { isTaskOver, phaseOfTask } from '../model/task-phase'
 import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
 
@@ -253,12 +253,13 @@ export function TaskDetailPage({
               <Button
                 type="button"
                 variant="secondary"
-                size="icon-sm"
+                size="sm"
                 aria-label="打开线程"
                 title="打开线程"
                 onClick={() => onOpenThread(threadId)}
               >
-                <MessageSquareIcon className="size-4" />
+                <ThreadIcon className="size-4" />
+                线程
               </Button>
             )}
             {canRerunStage && (

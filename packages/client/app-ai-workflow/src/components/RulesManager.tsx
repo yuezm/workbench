@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { PencilIcon, PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
 import type { RuleNextFire } from '@workbench/protocol/rules'
 import type { AutomationRule } from '@workbench/protocol/rules'
@@ -14,6 +14,7 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { AuthorityPanel } from './AuthorityPanel'
 import { RuleDialog } from './RuleDialog'
 import { RulePreviewPanel } from './RulePreviewPanel'
+import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -341,7 +342,7 @@ export function RulesManager(): ReactElement {
                     disabled={busy}
                     onClick={() => open(rule, false)}
                   >
-                    <PencilIcon className="size-4" aria-hidden="true" />
+                    <EditIcon className="size-4" />
                   </Button>
                   <Button
                     type="button"

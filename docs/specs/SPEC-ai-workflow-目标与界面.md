@@ -133,16 +133,20 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
 - 看板头部：新建任务、查看归档（带计数）、待你处理（有 open 卡时显示计数）是 icon-only `Button`，可访问名走
   `aria-label`（新建任务 / 查看归档任务 / 待你处理 N 项）。`KanbanBoard` 接收 `pendingCount` 与 `onOpenPending`。
   底部归档区收成一条细线，只有拖动时才显示「松手归档 / 执行中的任务不能归档」。
-- 卡片：去掉 `entryMode` 提示文案；user 阶段显示「等你处理」；执行中「执行中…」+ 细条；线程入口用 MessageSquare 图标，
-  `aria-label` 仍为「打开线程：<标题>」。子任务进度仍显示 `子任务 d/t`。
+- 卡片：去掉 `entryMode` 提示文案；user 阶段显示「等你处理」；执行中「执行中…」+ 细条；线程入口用自绘 `ThreadIcon`
+  - 可见「线程」文字，`aria-label` 仍为「打开线程：<标题>」。子任务进度仍显示 `子任务 d/t`。
 - 详情：`DetailHeader` 返回为 ChevronLeft 图标按钮（`aria-label=返回`）。新增 `StageRail` 流程进度（过滤已阻塞 / 已取消，
   当前停在那里时保留）。正文在 ≥xl 拆两栏：左列审批 / 评审 / 执行记录 / 反馈，右列任务说明 / 任务信息 / 授权。
-  `TaskInfoPanel` 只列来源 / 创建 / 线程 / 标签 + 「复制任务 ID」图标按钮。头部动作全部 icon-only（aria-label 同原文案）。
-- 设置 · 工作流：每行是一个圆角卡（工作流名 / 当前 / 阶段数 + 阶段名链，`aria-label=阶段链：<名>`，不放阶段图标 + Pencil / Trash2 图标按钮）；
+  `TaskInfoPanel` 只列来源 / 创建 / 线程 / 标签 + 「复制任务 ID」图标按钮。头部动作除「打开线程」带文字外都是 icon-only
+  （aria-label 同原文案）。
+- 设置 · 工作流：每行是一个圆角卡（工作流名 / 当前 / 阶段数 + 阶段名链，`aria-label=阶段链：<名>`，不放阶段图标 + EditIcon / Trash2 图标按钮）；
   新建工作流仍经由下拉开菜单，SOP 模板菜单不变。
 - 设置 · 用量：近 7 天四格 KPI（轮次 / tokens / 成本 / 未报成本）+ 每日 tokens 柱状图（`role=img`）+ 按智能体占比条。
 - 设置其余页：运行时 / 智能体 / 规则的主新建按钮改 Plus 图标（aria-label 保名），行内 测试 / 编辑 / 删除 / 立即运行 改图标；
   插件状态徽标去底色；服务页只读未改。
+- 图标统一：`components/icons.tsx` 自绘 `EditIcon`（方框笔）/ `ThreadIcon`（节点串线）/ `TestIcon`（烧瓶）/
+  `WorkflowIcon`（1.8 描边）；所有编辑按钮用它，运行时「测试」用 `TestIcon`。执行记录去掉左侧头像列。
+  「已添加」与「不支持」等同一行的控件统一到 `text-sm` 档位。
 
 ## Tech Stack
 

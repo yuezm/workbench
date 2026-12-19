@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { ChevronRightIcon, PencilIcon, Trash2Icon, WorkflowIcon } from 'lucide-react'
+import { ChevronRightIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowInput, WorkflowTier, WorkflowWithStages } from '@workbench/protocol/entities'
 import type { StageMetric } from '@workbench/protocol/views'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -20,6 +20,7 @@ import { useEntityOrder } from '../model/entity-order'
 import { SOP_TEMPLATES, draftFromTemplate, type SopTemplate } from '../model/sop-templates'
 import { dropVanishedStages } from '../model/stage-draft'
 import { WorkflowEditor } from './WorkflowEditor'
+import { EditIcon, WorkflowIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -204,7 +205,7 @@ export function WorkflowManager(): ReactElement {
                   onClick={() => setSelectedId(w.id)}
                 >
                   <span className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-faint-foreground">
-                    <WorkflowIcon className="size-4" aria-hidden="true" />
+                    <WorkflowIcon className="size-3.5" />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-center gap-2 text-sm font-medium text-foreground">
@@ -223,7 +224,7 @@ export function WorkflowManager(): ReactElement {
                     title="编辑"
                     onClick={() => openEditor(w)}
                   >
-                    <PencilIcon className="size-4" aria-hidden="true" />
+                    <EditIcon className="size-4" />
                   </Button>
                   <Button
                     variant="quiet-destructive"

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactElement } from 'react'
-import { ActivityIcon, PencilIcon, PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
+import { PlusIcon, RefreshCwIcon, Trash2Icon } from 'lucide-react'
 import type {
   DetectedRuntime,
   Runtime,
@@ -15,6 +15,7 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { RuntimeDialog } from './RuntimeDialog'
 import { RuntimeStatusBadge } from './RuntimeStatusBadge'
+import { EditIcon, TestIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -256,7 +257,7 @@ export function RuntimeManager(): ReactElement {
                     </span>
                   </span>
                   {added ? (
-                    <span className="rounded-sm bg-accent px-2 py-1 text-xs text-faint-foreground">
+                    <span className="inline-flex h-8 shrink-0 items-center rounded-md border border-border bg-muted px-3 text-sm font-medium text-faint-foreground">
                       已添加
                     </span>
                   ) : d.supported ? (
@@ -388,7 +389,7 @@ export function RuntimeManager(): ReactElement {
                     disabled={probing}
                     onClick={() => void runProbe(r.id)}
                   >
-                    <ActivityIcon className="size-4" aria-hidden="true" />
+                    <TestIcon className="size-4" />
                   </Button>
                   <Button
                     type="button"
@@ -398,7 +399,7 @@ export function RuntimeManager(): ReactElement {
                     title="编辑"
                     onClick={() => setDialog({ runtime: r, initial: null })}
                   >
-                    <PencilIcon className="size-4" aria-hidden="true" />
+                    <EditIcon className="size-4" />
                   </Button>
                   {/* 删除进行中给可见状态：按钮变灰本身不解释原因 */}
                   {deletingId === r.id && (

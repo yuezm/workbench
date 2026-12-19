@@ -1,7 +1,8 @@
 import type { ReactElement } from 'react'
-import { ListTreeIcon, MessageSquareTextIcon, UserRoundCheckIcon } from 'lucide-react'
+import { ListTreeIcon, UserRoundCheckIcon } from 'lucide-react'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { ThreadIcon } from './icons'
 
 interface TaskCardProps {
   task: Task
@@ -117,12 +118,13 @@ export function TaskCard({
               onOpenThread(threadId)
             }}
             className={cn(
-              'ml-auto inline-flex size-6 shrink-0 items-center justify-center rounded-md text-faint-foreground',
+              'ml-auto inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-1.5 text-faint-foreground',
               'transition-colors duration-200 hover:bg-accent hover:text-foreground',
               'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
             )}
           >
-            <MessageSquareTextIcon className="size-3.5" aria-hidden="true" />
+            <ThreadIcon className="size-3.5" />
+            <span className="text-xs">线程</span>
           </button>
         )}
       </div>

@@ -61,6 +61,7 @@ import {
   withBuiltinStages,
   type NormalizedStage,
 } from '../model/stage-draft'
+import { WorkflowIcon } from './icons'
 
 type DraftWorkflow = { name: string; description?: string; stages: NormalizedStage[] }
 
@@ -462,29 +463,6 @@ export function moveStageToIndex(
   const [moved] = next.splice(i, 1)
   next.splice(j, 0, moved)
   return { stages: next, selected: shift(selected) }
-}
-
-function WorkflowIcon({ className }: { className?: string }): ReactElement {
-  return (
-    <svg
-      width="14"
-      height="14"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={1.8}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      className={className}
-    >
-      <circle cx="6" cy="6" r="2.2" />
-      <circle cx="6" cy="18" r="2.2" />
-      <circle cx="18" cy="12" r="2.2" />
-      <path d="M6 8.2v7.6" />
-      <path d="M8.2 6h3.3a3.9 3.9 0 0 1 4.3 3.9" />
-    </svg>
-  )
 }
 
 export function WorkflowEditor({

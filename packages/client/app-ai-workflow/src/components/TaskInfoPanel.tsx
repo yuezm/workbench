@@ -3,6 +3,7 @@ import { CalendarDaysIcon, CopyIcon, HandIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { ThreadIcon } from './icons'
 
 const ORIGIN_LABEL: Record<Task['origin'], string> = {
@@ -29,12 +30,19 @@ function MetaRow({
         {icon}
         {label}
       </dt>
-      <dd
-        className={cn('min-w-0 flex-1 truncate text-xs text-muted-foreground', mono && 'font-mono')}
-        title={value}
-      >
-        {value}
-      </dd>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <dd
+            className={cn(
+              'min-w-0 flex-1 truncate text-xs text-muted-foreground',
+              mono && 'font-mono',
+            )}
+          >
+            {value}
+          </dd>
+        </TooltipTrigger>
+        <TooltipContent>{value}</TooltipContent>
+      </Tooltip>
     </div>
   )
 }
@@ -60,7 +68,6 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
         <button
           type="button"
           aria-label="复制任务 ID"
-          title="复制任务 ID"
           onClick={copyId}
           className="ml-auto inline-flex size-6 items-center justify-center rounded-md text-faint-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
         >

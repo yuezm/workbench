@@ -1,4 +1,5 @@
-import { useState, type ReactElement } from 'react'
+import { useId, useState, type ReactElement } from 'react'
+import { ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -10,6 +11,7 @@ import type {
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
@@ -130,6 +132,7 @@ function ProcessFold({ process }: { process: RunEvent[] }): ReactElement {
 function RunEvents({ run }: { run: Run }): ReactElement | null {
   const state = useKernelViewState('run.events', { runId: run.id })
   const [expanded, setExpanded] = useState(false)
+  const contentId = useId()
   const events = state.data ?? []
 
   if (state.error !== null) {
@@ -153,21 +156,32 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
 
     const summary = summarizeBody(bodyText)
     const hidden = summary.length < bodyText.length || process.length > 0
+    const expandLabel = `展开全部（约 ${bodyText.length} 字）`
 
     if (!expanded) {
       return (
-        <div className="mt-2 flex flex-col gap-1.5">
-          <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
+        <div className="mt-2 flex items-start gap-2">
+          <div id={contentId} className="min-w-0 flex-1">
+            <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
+          </div>
           {hidden && (
-            <Button
-              type="button"
-              variant="quiet"
-              size="sm"
-              className="self-start"
-              onClick={() => setExpanded(true)}
-            >
-              展开全部（约 {bodyText.length} 字）
-            </Button>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  className="shrink-0"
+                  aria-label={expandLabel}
+                  aria-expanded={false}
+                  aria-controls={contentId}
+                  onClick={() => setExpanded(true)}
+                >
+                  <ChevronsDownIcon className="size-4" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{expandLabel}</TooltipContent>
+            </Tooltip>
           )}
         </div>
       )
@@ -175,19 +189,29 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
 
     return (
       <div className="mt-2 flex flex-col gap-1.5">
-        {body.map((event) => (
-          <RunEventLine key={event.seq} event={event} />
-        ))}
-        {process.length > 0 && <ProcessFold process={process} />}
-        <Button
-          type="button"
-          variant="quiet"
-          size="sm"
-          className="self-start"
-          onClick={() => setExpanded(false)}
-        >
-          收起
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="sticky top-0 z-10 shrink-0 self-end"
+              aria-label="收起"
+              aria-expanded
+              aria-controls={contentId}
+              onClick={() => setExpanded(false)}
+            >
+              <ChevronsUpIcon className="size-4" aria-hidden="true" />
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>收起</TooltipContent>
+        </Tooltip>
+        <div id={contentId} className="flex flex-col gap-1.5 pr-10">
+          {body.map((event) => (
+            <RunEventLine key={event.seq} event={event} />
+          ))}
+          {process.length > 0 && <ProcessFold process={process} />}
+        </div>
       </div>
     )
   }

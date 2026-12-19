@@ -22,6 +22,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@workbench/client-ui-primitives/dialog'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { getKernelStore } from '@workbench/client-kernel-store'
@@ -255,7 +256,6 @@ export function TaskDetailPage({
                 variant="secondary"
                 size="sm"
                 aria-label="打开线程"
-                title="打开线程"
                 onClick={() => onOpenThread(threadId)}
               >
                 <ThreadIcon className="size-3.5" />
@@ -263,80 +263,94 @@ export function TaskDetailPage({
               </Button>
             )}
             {canRerunStage && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                aria-label="重新执行"
-                disabled={action !== null}
-                title={`重新执行「${rerunStageLabel(stageName)}」这一轮（失败后原地重排）`}
-                onClick={rerunStage}
-              >
-                <RotateCcwIcon className="size-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="重新执行"
+                    disabled={action !== null}
+                    onClick={rerunStage}
+                  >
+                    <RotateCcwIcon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>重新执行</TooltipContent>
+              </Tooltip>
             )}
             {canReask && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                aria-label="补一次回执"
-                disabled={action !== null}
-                title="上一轮停在闸门且没给结论：在同一会话里只让它补一次 verdict / checks"
-                onClick={reaskGate}
-              >
-                <ListChecksIcon className="size-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="补一次回执"
+                    disabled={action !== null}
+                    onClick={reaskGate}
+                  >
+                    <ListChecksIcon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>补一次回执</TooltipContent>
+              </Tooltip>
             )}
             {task !== null && executing && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                className="text-warning"
-                aria-label="停止执行"
-                title="停止执行"
-                disabled={action !== null}
-                onClick={stopInteraction}
-              >
-                <SquareIcon className="size-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="text-warning hover:bg-warning/10 hover:text-warning"
+                    aria-label="停止执行"
+                    disabled={action !== null}
+                    onClick={stopInteraction}
+                  >
+                    <SquareIcon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>停止执行</TooltipContent>
+              </Tooltip>
             )}
             {task !== null && !isTaskOver(phase) && doneStage !== undefined && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                aria-label="移到已完成"
-                disabled={executing || action !== null}
-                title={executing ? '执行中：先停止执行' : '移到「已完成」：任务仍在看板上'}
-                onClick={() => finishTask(doneStage)}
-              >
-                <CircleCheckIcon className="size-3.5" />
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="移到已完成"
+                    disabled={executing || action !== null}
+                    onClick={() => finishTask(doneStage)}
+                  >
+                    <CircleCheckIcon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>移到已完成</TooltipContent>
+              </Tooltip>
             )}
             {task !== null && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="icon-sm"
-                aria-label={task.archivedAt === null ? '归档' : '取消归档'}
-                disabled={executing || action !== null}
-                title={
-                  executing
-                    ? '执行中：先停止归档'
-                    : task.archivedAt === null
-                      ? '归档：从看板收起来（可撤销，不影响完成与否）'
-                      : '取消归档：放回看板'
-                }
-                onClick={() => toggleArchive(task)}
-              >
-                {task.archivedAt === null ? (
-                  <ArchiveIcon className="size-3.5" />
-                ) : (
-                  <ArchiveRestoreIcon className="size-3.5" />
-                )}
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label={task.archivedAt === null ? '归档' : '取消归档'}
+                    disabled={executing || action !== null}
+                    onClick={() => toggleArchive(task)}
+                  >
+                    {task.archivedAt === null ? (
+                      <ArchiveIcon className="size-3.5" />
+                    ) : (
+                      <ArchiveRestoreIcon className="size-3.5" />
+                    )}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{task.archivedAt === null ? '归档' : '取消归档'}</TooltipContent>
+              </Tooltip>
             )}
             {task !== null && task.archivedAt !== null && (
               <span className="text-xs text-faint-foreground">已归档</span>
@@ -438,9 +452,8 @@ export function TaskDetailPage({
                 <div
                   role="group"
                   aria-label="页面动作"
-                  className="flex items-center justify-between gap-3 border-t border-border pt-3"
+                  className="flex items-center justify-end gap-3 border-t border-border pt-3"
                 >
-                  <p className="text-xs text-faint-foreground">删除不可撤销。</p>
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
                       type="button"

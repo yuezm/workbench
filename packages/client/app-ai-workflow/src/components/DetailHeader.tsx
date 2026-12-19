@@ -16,7 +16,6 @@ export function DetailHeader({ title, hint, onBack, actions }: DetailHeaderProps
         type="button"
         onClick={onBack}
         aria-label="返回"
-        title="返回"
         className={cn(
           'inline-flex size-8 shrink-0 items-center justify-center rounded-md text-muted-foreground',
           'transition-colors duration-200 hover:bg-accent hover:text-foreground',

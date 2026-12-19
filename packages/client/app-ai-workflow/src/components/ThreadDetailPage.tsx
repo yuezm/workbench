@@ -1,7 +1,9 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
+import { ChevronRightIcon, ListTodoIcon } from 'lucide-react'
 import type { Task, TaskPhase, WorkflowWithStages } from '@workbench/protocol/entities'
 import { THREAD_LIMITS, type ThreadRow } from '@workbench/protocol/thread'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import {
   Dialog,
   DialogContent,
@@ -100,60 +102,59 @@ function TaskTreeItem({
   const phaseMeta = taskPhaseMeta(phase)
   const source = sourceOf(node.task)
   const workflowName = workflowLabel?.(node.task)
+  const hasMeta = depth > 0 || workflowName !== undefined || source !== undefined
   return (
     <li>
-      <button
-        type="button"
-        aria-label={`打开任务：${node.task.title}`}
-        title={node.task.title}
-        onClick={() => onOpenTask(node.task.id)}
-        style={{ paddingLeft: depth * 14 }}
-        className={cn(
-          'group flex w-full items-center gap-2 rounded-lg py-1 pr-1 text-left',
-          'transition-colors duration-200 hover:bg-accent',
-          'focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none',
-        )}
-      >
-        {depth > 0 && (
-          <span aria-hidden="true" className="text-xs text-faint-foreground">
-            ↳
-          </span>
-        )}
-        <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground transition-colors group-hover:text-foreground">
-          {node.task.title}
-        </span>
-        {workflowName !== undefined && (
-          <span className="shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted-foreground">
-            {workflowName}
-          </span>
-        )}
-        <span
-          className={cn(
-            'shrink-0 rounded-sm px-1.5 py-0.5 text-xs',
-            phaseMeta.chip,
-            phaseMeta.text,
-          )}
-          data-task-phase={phase}
-        >
-          {TASK_PHASE_LABEL[phase]}
-        </span>
-        {depth > 0 && (
-          <span className="shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
-            子任务
-          </span>
-        )}
-        {source !== undefined && (
-          <span className="shrink-0 text-xs text-faint-foreground">承接自 {source}</span>
-        )}
-        <span
-          aria-hidden="true"
-          className="shrink-0 text-xs text-faint-foreground opacity-0 transition-opacity group-hover:opacity-100"
-        >
-          ›
-        </span>
-      </button>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-label={`打开任务：${node.task.title}`}
+            onClick={() => onOpenTask(node.task.id)}
+            className="group flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+          >
+            <span
+              aria-hidden="true"
+              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-faint-foreground"
+            >
+              <ListTodoIcon className="size-3.5" />
+            </span>
+            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span className="block truncate text-sm leading-5 font-medium text-foreground">
+                {node.task.title}
+              </span>
+              {hasMeta && (
+                <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-faint-foreground">
+                  {depth > 0 && <span className="shrink-0">子任务</span>}
+                  {workflowName !== undefined && (
+                    <span className="truncate">工作流 · {workflowName}</span>
+                  )}
+                  {source !== undefined && <span className="truncate">承接自 {source}</span>}
+                </span>
+              )}
+            </span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span
+                className={cn(
+                  'inline-flex h-5 shrink-0 items-center rounded-md px-2 text-xs leading-none font-medium',
+                  phaseMeta.chip,
+                  phaseMeta.text,
+                )}
+                data-task-phase={phase}
+              >
+                {TASK_PHASE_LABEL[phase]}
+              </span>
+              <ChevronRightIcon
+                className="size-3.5 shrink-0 text-faint-foreground transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+                aria-hidden="true"
+              />
+            </span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent>{node.task.title}</TooltipContent>
+      </Tooltip>
       {node.children.length > 0 && (
-        <ul>
+        <ul className="ml-6 divide-y divide-border border-t border-l border-border">
           {node.children.map((child) => (
             <TaskTreeItem
               key={child.task.id}
@@ -497,7 +498,7 @@ function ThreadContent({
             暂无任务
           </p>
         ) : (
-          <ul className="rounded-xl border border-border bg-card px-2 py-1">
+          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
             {roots.map((node) => (
               <TaskTreeItem
                 key={node.task.id}
@@ -548,11 +549,12 @@ function ThreadContent({
       <div
         role="group"
         aria-label="页面动作"
-        className="flex items-center justify-between gap-3 border-t border-border pt-3"
+        className={cn(
+          'flex items-center gap-3 border-t border-border pt-3',
+          closed ? 'justify-between' : 'justify-end',
+        )}
       >
-        <p className="text-xs text-faint-foreground">
-          {closed ? '线程已归档。' : '删除不可撤销。'}
-        </p>
+        {closed && <p className="text-xs text-faint-foreground">线程已归档。</p>}
         <div className="flex shrink-0 items-center gap-2">
           {!closed && (
             <Button

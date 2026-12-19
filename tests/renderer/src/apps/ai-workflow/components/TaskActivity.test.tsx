@@ -214,13 +214,29 @@ describe('TaskActivity', () => {
       />,
     )
 
-    // 默认缩略：正文可见，过程行被「展开全部」挡住
+    // 默认缩略：正文可见，过程行被「展开全部」挡住；展开入口是纯图标按钮
     expect(await screen.findByText('正文内容')).toBeVisible()
     expect(screen.queryByText('不应出现的 output')).not.toBeInTheDocument()
     expect(screen.queryByText(/过程 ·/)).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: '展开全部（约 4 字）' }))
+    const expand = screen.getByRole('button', { name: '展开全部（约 4 字）' })
+    expect(expand).toHaveTextContent('')
+    expect(expand).toHaveAttribute('data-variant', 'ghost')
+    expect(expand).toHaveAttribute('data-size', 'icon-sm')
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(expand.querySelector('svg')).toHaveClass('lucide-chevrons-down')
+    fireEvent.click(expand)
 
-    // 展开后：正文全文 + 过程行（默认仍收起）
+    // 展开后：正文全文 + 过程行（默认仍收起）；收起入口是吸顶的纯图标按钮
+    const collapse = screen.getByRole('button', { name: '收起' })
+    expect(collapse).toHaveTextContent('')
+    expect(collapse).toHaveAttribute('data-variant', 'ghost')
+    expect(collapse).toHaveAttribute('data-size', 'icon-sm')
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(collapse.querySelector('svg')).toHaveClass('lucide-chevrons-up')
+    expect(collapse).toHaveClass('sticky', 'top-0')
+    expect(document.getElementById(collapse.getAttribute('aria-controls') ?? '')).toHaveClass(
+      'pr-10',
+    )
     const summary = screen.getByText(/过程 · 6 条/)
     const fold = summary.closest('details')
     expect(fold).not.toBeNull()

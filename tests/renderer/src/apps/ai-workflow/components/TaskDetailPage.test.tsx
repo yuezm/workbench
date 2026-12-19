@@ -740,7 +740,9 @@ describe('TaskDetailPage', () => {
 
     await screen.findByRole('heading', { name: '任务A' })
     const button = screen.getByRole('button', { name: '补一次回执' })
-    expect(button).toHaveAttribute('title', expect.stringContaining('闸门'))
+    expect(button).not.toHaveAttribute('title')
+    await user.hover(button)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('补一次回执')
     await user.click(button)
     await waitFor(() =>
       expect(kernel.dispatched).toContainEqual(
@@ -763,7 +765,9 @@ describe('TaskDetailPage', () => {
 
     await screen.findByRole('heading', { name: '任务A' })
     const retry = screen.getByRole('button', { name: '重新执行' })
-    expect(retry).toHaveAttribute('title', expect.stringContaining('这一轮'))
+    expect(retry).not.toHaveAttribute('title')
+    await user.hover(retry)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('重新执行')
 
     await user.click(retry)
     await waitFor(() =>
@@ -815,7 +819,7 @@ describe('TaskDetailPage', () => {
     await screen.findByRole('heading', { name: '任务A' })
     const complete = screen.getByRole('button', { name: '移到已完成' })
     expect(complete).toBeDisabled()
-    expect(complete).toHaveAttribute('title', '执行中：先停止执行')
+    expect(complete).not.toHaveAttribute('title')
     expect(screen.getByRole('button', { name: '归档' })).toBeDisabled()
 
     await user.click(screen.getByRole('button', { name: '停止执行' }))
@@ -899,9 +903,10 @@ describe('TaskDetailPage', () => {
     const { onRemoved } = setup()
     await screen.findByRole('heading', { name: '任务A' })
 
-    // 位置与线程详情页一致：内容区底部的「页面动作」组里，左侧说明右侧按钮；页头不留删除
+    // 位置与线程详情页一致：内容区底部的「页面动作」组只留右对齐按钮，不写提示文案；页头不留删除
     const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveTextContent('删除不可撤销')
+    expect(bar).toHaveClass('justify-end')
+    expect(bar).not.toHaveTextContent('删除不可撤销')
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: '删除任务' }),
     ).toBeNull()

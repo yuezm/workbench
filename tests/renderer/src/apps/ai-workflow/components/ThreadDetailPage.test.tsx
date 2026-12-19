@@ -166,10 +166,14 @@ describe('ThreadDetailPage', () => {
     expect(list).toHaveTextContent('子任务任务')
     expect(list).toHaveTextContent('已完成的根任务')
     expect(list).toHaveTextContent('已完成')
-    // 子任务缩进一层，并带「子任务」标记
+    // 层级走嵌套列表与左边线，所有行使用同一套按钮结构，不再靠行内 padding 硬缩进
+    const rootRow = screen.getByRole('button', { name: '打开任务：父任务' })
     const childRow = screen.getByRole('button', { name: '打开任务：子任务任务' })
-    expect(childRow).toHaveStyle({ paddingLeft: '14px' })
-    expect(childRow).toHaveAttribute('title', '子任务任务')
+    expect(rootRow.closest('ul')).not.toHaveClass('ml-6')
+    expect(childRow.closest('ul')).toHaveClass('ml-6', 'border-l')
+    expect(childRow).not.toHaveAttribute('style')
+    expect(childRow).not.toHaveAttribute('title')
+    expect(within(childRow).getByText('子任务')).toBeInTheDocument()
 
     const notes = screen.getByRole('region', { name: '笔记' })
     expect(notes).toHaveTextContent('上一轮笔记')
@@ -188,7 +192,7 @@ describe('ThreadDetailPage', () => {
     expect(onOpenTask).toHaveBeenCalledWith('c1')
   })
 
-  it('派单产物不缩进，行尾标「承接自」（M53：触发链不是父子树）', async () => {
+  it('派单产物不缩进，标题下标注「承接自」（M53：触发链不是父子树）', async () => {
     const source: Task = { ...parentTask, id: 'p1', title: '来源工单' }
     const handed: Task = {
       ...parentTask,
@@ -205,7 +209,7 @@ describe('ThreadDetailPage', () => {
 
     const row = await screen.findByRole('button', { name: '打开任务：派出去的工单' })
     // 平铺：没有子任务缩进，也没有「子任务」徽标
-    expect(row).toHaveStyle({ paddingLeft: '0px' })
+    expect(row.closest('ul')).not.toHaveClass('ml-6')
     expect(within(row).queryByText('子任务')).toBeNull()
     expect(within(row).getByText('承接自 来源工单')).toBeInTheDocument()
   })
@@ -257,7 +261,7 @@ describe('ThreadDetailPage', () => {
   it('父任务不在任务列表里的悬挂子任务作为根展示', async () => {
     setup(detailOf({ ...thread, taskIds: ['c1'], rootTaskIds: [] }, [childTask]))
     const row = await screen.findByRole('button', { name: '打开任务：子任务任务' })
-    expect(row).toHaveStyle({ paddingLeft: '0px' })
+    expect(row.closest('ul')).not.toHaveClass('ml-6')
   })
 
   it('父子关系成环时取首个节点为根，不死循环也不丢任务', async () => {
@@ -268,7 +272,7 @@ describe('ThreadDetailPage', () => {
     expect(await screen.findByText('环A')).toBeInTheDocument()
     expect(screen.getByText('环B')).toBeInTheDocument()
     const childRow = screen.getByRole('button', { name: '打开任务：环B' })
-    expect(childRow).toHaveStyle({ paddingLeft: '14px' })
+    expect(childRow.closest('ul')).toHaveClass('ml-6')
   })
 
   it('添加笔记：dispatch thread.note，成功后清空输入并随事实刷新列表', async () => {
@@ -505,9 +509,10 @@ describe('ThreadDetailPage', () => {
     setup(detailOf(thread), onRemoved)
     await screen.findByText('上一轮笔记')
 
-    // 位置与任务详情页一致：内容区底部的「页面动作」组里，左侧说明右侧按钮；页头不留删除
+    // 位置与任务详情页一致：内容区底部的「页面动作」组只留右对齐按钮，不写提示文案；页头不留删除
     const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveTextContent('删除不可撤销')
+    expect(bar).toHaveClass('justify-end')
+    expect(bar).not.toHaveTextContent('删除不可撤销')
     expect(
       within(screen.getByRole('banner')).queryByRole('button', { name: '删除线程' }),
     ).toBeNull()

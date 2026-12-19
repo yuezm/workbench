@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import type { ReviewFinding, ReviewReport } from '@workbench/protocol/review'
 import { Button } from '@workbench/client-ui-primitives/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 
@@ -144,20 +145,21 @@ export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactEleme
       )}
 
       <div className="flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          disabled={busy}
-          title="写进工作区的 docs/reviews/"
-          onClick={exportDoc}
-        >
-          {busy ? '正在写文件…' : '提升为文档'}
-        </Button>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={exportDoc}>
+              {busy ? '正在写文件…' : '提升为文档'}
+            </Button>
+          </TooltipTrigger>
+          <TooltipContent>写入 docs/reviews/</TooltipContent>
+        </Tooltip>
         {path !== null && (
-          <span className="min-w-0 truncate text-xs text-muted-foreground" title={path}>
-            已写入 {path}
-          </span>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="min-w-0 truncate text-xs text-muted-foreground">已写入 {path}</span>
+            </TooltipTrigger>
+            <TooltipContent>{path}</TooltipContent>
+          </Tooltip>
         )}
       </div>
       <FormError message={error} />

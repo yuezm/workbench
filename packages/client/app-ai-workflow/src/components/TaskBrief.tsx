@@ -4,7 +4,6 @@ import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -117,10 +116,7 @@ function BriefEditor({
 export function TaskBrief({ task, onSave }: TaskBriefProps): ReactElement {
   return (
     <section aria-label="任务说明" className="flex flex-col gap-2">
-      <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-        任务说明
-        <span className={badgeCls}>初始输入</span>
-      </h3>
+      <h3 className="text-base font-medium text-foreground">任务说明</h3>
       {onSave === undefined ? (
         <div className="rounded-xl border border-border bg-card px-4 py-3">
           <BriefText text={task.description} />

@@ -1,9 +1,8 @@
 import type { ReactElement } from 'react'
-import { CalendarDaysIcon, CopyIcon, HandIcon, TagIcon } from 'lucide-react'
+import { CalendarDaysIcon, CopyIcon, FingerprintIcon, HandIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
-import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
+import { InfoMetaRow } from './InfoMetaRow'
 import { ThreadIcon } from './icons'
 
 const ORIGIN_LABEL: Record<Task['origin'], string> = {
@@ -11,40 +10,6 @@ const ORIGIN_LABEL: Record<Task['origin'], string> = {
   rule: '规则创建',
   handoff: '跨工作流交接',
   spawn: 'Agent 派生',
-}
-
-function MetaRow({
-  icon,
-  label,
-  value,
-  mono = false,
-}: {
-  icon: ReactElement
-  label: string
-  value: string
-  mono?: boolean
-}): ReactElement {
-  return (
-    <div className="flex items-center gap-2">
-      <dt className="flex w-14 shrink-0 items-center gap-1.5 text-xs text-faint-foreground">
-        {icon}
-        {label}
-      </dt>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <dd
-            className={cn(
-              'min-w-0 flex-1 truncate text-xs text-muted-foreground',
-              mono && 'font-mono',
-            )}
-          >
-            {value}
-          </dd>
-        </TooltipTrigger>
-        <TooltipContent>{value}</TooltipContent>
-      </Tooltip>
-    </div>
-  )
 }
 
 export interface TaskInfoPanelProps {
@@ -75,25 +40,31 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
         </button>
       </div>
       <dl className="flex flex-col gap-1.5">
-        <MetaRow
+        <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}
           label="来源"
           value={ORIGIN_LABEL[task.origin]}
         />
-        <MetaRow
+        <InfoMetaRow
           icon={<CalendarDaysIcon className="size-3" aria-hidden="true" />}
           label="创建"
           value={formatLocalDateTime(task.createdAt)}
         />
-        <MetaRow
+        <InfoMetaRow
           icon={<ThreadIcon className="size-3" />}
           label="线程"
           value={task.threadId ?? '未挂线程'}
           mono={task.threadId !== null}
         />
+        <InfoMetaRow
+          icon={<FingerprintIcon className="size-3" aria-hidden="true" />}
+          label="任务 ID"
+          value={task.id}
+          mono
+        />
         {task.labels.length > 0 && (
           <div className="flex items-center gap-2">
-            <dt className="flex w-14 shrink-0 items-center gap-1.5 text-xs text-faint-foreground">
+            <dt className="flex w-[3.75rem] shrink-0 items-center gap-1 text-xs text-faint-foreground">
               <TagIcon className="size-3" aria-hidden="true" />
               标签
             </dt>

@@ -150,6 +150,9 @@ describe('TaskDetailPage', () => {
     const info = screen.getByRole('region', { name: '任务信息' })
     expect(info).toHaveTextContent('规则创建')
     expect(info).toHaveTextContent('未挂线程')
+    // 任务 ID 是明文一行，不只是一个复制按钮
+    expect(within(info).getByText('任务 ID')).toBeInTheDocument()
+    expect(within(info).getByText('t1')).toBeInTheDocument()
     // 时间按本机时区渲染，具体时刻随机器时区变；ISO 原文不该再出现在界面上
     expect(info).toHaveTextContent(formatLocalDateTime('2026-11-06T09:00:00.000Z'))
     expect(info).not.toHaveTextContent('2026-11-06T09:00:00.000Z')
@@ -704,12 +707,13 @@ describe('TaskDetailPage', () => {
     expect(screen.getByText('研发 · 执行')).toBeInTheDocument()
   })
 
-  it('任务说明单独成卡：带「初始输入」徽标（右栏）', async () => {
+  it('任务说明单独成卡：标题只有「任务说明」，不挂徽标（右栏）', async () => {
     setup()
 
     const brief = await screen.findByRole('region', { name: '任务说明' })
     expect(brief).toHaveTextContent('把接口改完')
-    expect(within(brief).getByText('初始输入')).toBeInTheDocument()
+    expect(within(brief).getByRole('heading', { name: '任务说明' })).toBeInTheDocument()
+    expect(within(brief).queryByText('初始输入')).toBeNull()
   })
 
   it('任务说明空描述：卡片仍在，给占位文案', async () => {

@@ -151,15 +151,18 @@ describe('ThreadDetailPage', () => {
     expect(within(row).getByText('已完成')).toBeInTheDocument()
   })
 
-  it('渲染线程元信息、任务列表（根任务 + 子任务缩进与状态）与笔记', async () => {
+  it('渲染线程信息、任务列表（根任务 + 子任务缩进与状态）与笔记', async () => {
     setup(detailOf(thread))
 
     expect(await screen.findByRole('heading', { name: '线程 · Issue 1' })).toBeInTheDocument()
-    const meta = screen.getByText('来源').closest('dl') as HTMLElement
-    expect(meta).toHaveTextContent('github')
-    expect(meta).toHaveTextContent('issue-1')
-    expect(meta).toHaveTextContent('进行中')
-    expect(meta).toHaveTextContent('并发')
+    const info = screen.getByRole('region', { name: '线程信息' })
+    expect(within(info).getByRole('heading', { name: '线程信息' })).toBeInTheDocument()
+    expect(info).toHaveTextContent('github')
+    expect(info).toHaveTextContent('issue-1')
+    expect(info).toHaveTextContent('进行中')
+    expect(info).toHaveTextContent('并发')
+    expect(info).toHaveTextContent('th1')
+    expect(within(info).getByRole('button', { name: '复制线程 ID' })).toBeInTheDocument()
 
     const list = screen.getByRole('region', { name: '任务列表' })
     expect(list).toHaveTextContent('父任务')
@@ -181,6 +184,37 @@ describe('ThreadDetailPage', () => {
     // 笔记时刻按本机时区渲染（统一口径见 client-ui-kit/time），不再漏 ISO 原文
     expect(notes).toHaveTextContent(formatLocalDateTime('2026-11-05T10:00:00.000Z'))
     expect(notes).not.toHaveTextContent('2026-11-05T10:00:00.000Z')
+  })
+
+  it('线程详情与任务详情同版式：≥xl 两栏，线程信息在右栏', async () => {
+    setup(detailOf(thread))
+
+    const info = await screen.findByRole('region', { name: '线程信息' })
+    const aside = info.closest('aside')
+    expect(aside).not.toBeNull()
+    expect(aside?.parentElement).toHaveClass('grid', 'xl:grid-cols-[minmax(0,1fr)_20rem]')
+    expect(aside?.parentElement?.parentElement).toHaveClass('max-w-5xl')
+    const main = screen.getByRole('region', { name: '任务列表' })
+    expect(main.parentElement).toBe(aside?.previousElementSibling)
+    expect(main.parentElement).toHaveClass('flex', 'min-w-0', 'flex-col', 'gap-5')
+  })
+
+  it('线程信息按本机时区展示创建时间', async () => {
+    setup(detailOf({ ...thread, createdAt: '2026-11-05T10:00:00.000Z' }))
+
+    const info = await screen.findByRole('region', { name: '线程信息' })
+    expect(info).toHaveTextContent(formatLocalDateTime('2026-11-05T10:00:00.000Z'))
+    expect(info).not.toHaveTextContent('2026-11-05T10:00:00.000Z')
+  })
+
+  it('点「复制线程 ID」把线程 id 写进剪贴板', async () => {
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    setup(detailOf(thread))
+    await screen.findByRole('region', { name: '线程信息' })
+    await user.click(screen.getByRole('button', { name: '复制线程 ID' }))
+    expect(writeText).toHaveBeenCalledWith('th1')
   })
 
   it('任务列表是详情入口：点任务把 taskId 交给上层', async () => {

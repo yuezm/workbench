@@ -24,6 +24,7 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { phaseOfTask } from '../model/task-phase'
 import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
 import { DetailHeader } from './DetailHeader'
+import { ThreadInfoPanel } from './ThreadInfoPanel'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -464,119 +465,106 @@ function ThreadContent({
       <FormError message={closeError} />
       <FormError message={removeError} />
 
-      <dl className="grid grid-cols-2 gap-x-6 gap-y-2 rounded-xl border border-border bg-card px-4 py-3 text-sm sm:grid-cols-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">来源</dt>
-          <dd className="truncate font-mono text-muted-foreground">{thread.source}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">外部入口</dt>
-          <dd className="truncate font-mono text-muted-foreground">
-            {thread.externalRef ?? '未绑定'}
-          </dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">状态</dt>
-          <dd className="text-muted-foreground">{closed ? '已归档' : '进行中'}</dd>
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5">
-          <dt className="text-xs text-muted-foreground">并发</dt>
-          <dd className="text-muted-foreground tabular-nums">{thread.concurrency}</dd>
-        </div>
-      </dl>
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+        <div className="flex min-w-0 flex-col gap-5">
+          {/* 写操作进行中：按钮会一起变灰，这里说清楚为什么点不动其它动作 */}
+          {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}
 
-      {/* 写操作进行中：按钮会一起变灰，这里说清楚为什么点不动其它动作 */}
-      {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}
+          <section aria-label="任务列表" className="flex flex-col gap-1.5">
+            <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+              任务列表
+              <span className={badgeCls}>{thread.taskIds.length}</span>
+            </h3>
+            {roots.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
+                暂无任务
+              </p>
+            ) : (
+              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                {roots.map((node) => (
+                  <TaskTreeItem
+                    key={node.task.id}
+                    node={node}
+                    depth={0}
+                    workflowLabel={badgeOf}
+                    phaseOf={phaseOf}
+                    sourceOf={sourceOf}
+                    onOpenTask={onOpenTask}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
 
-      <section aria-label="任务列表" className="flex flex-col gap-1.5">
-        <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-          任务列表
-          <span className={badgeCls}>{thread.taskIds.length}</span>
-        </h3>
-        {roots.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
-            暂无任务
-          </p>
-        ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-            {roots.map((node) => (
-              <TaskTreeItem
-                key={node.task.id}
-                node={node}
-                depth={0}
-                workflowLabel={badgeOf}
-                phaseOf={phaseOf}
-                sourceOf={sourceOf}
-                onOpenTask={onOpenTask}
-              />
-            ))}
-          </ul>
-        )}
-      </section>
+          <NotesSection
+            thread={thread}
+            text={noteText}
+            busy={busyNow}
+            error={noteError}
+            onChange={(value) => {
+              setNoteError(null)
+              setNoteText(value)
+            }}
+            onSubmit={addNote}
+          />
 
-      <NotesSection
-        thread={thread}
-        text={noteText}
-        busy={busyNow}
-        error={noteError}
-        onChange={(value) => {
-          setNoteError(null)
-          setNoteText(value)
-        }}
-        onSubmit={addNote}
-      />
+          <BindSection
+            thread={thread}
+            source={bindSource}
+            externalRef={bindRef}
+            busy={busyNow}
+            sourceError={bindErrors.source}
+            refError={bindErrors.ref}
+            formError={bindErrors.form}
+            onChangeSource={(value) => {
+              setBindErrors({})
+              setBindSource(value)
+            }}
+            onChangeExternalRef={(value) => {
+              setBindErrors({})
+              setBindRef(value)
+            }}
+            onSubmit={bind}
+          />
 
-      <BindSection
-        thread={thread}
-        source={bindSource}
-        externalRef={bindRef}
-        busy={busyNow}
-        sourceError={bindErrors.source}
-        refError={bindErrors.ref}
-        formError={bindErrors.form}
-        onChangeSource={(value) => {
-          setBindErrors({})
-          setBindSource(value)
-        }}
-        onChangeExternalRef={(value) => {
-          setBindErrors({})
-          setBindRef(value)
-        }}
-        onSubmit={bind}
-      />
-
-      {/* 页面级终态动作统一在内容区底部（与任务详情同位置）：左说明、右按钮 */}
-      <div
-        role="group"
-        aria-label="页面动作"
-        className={cn(
-          'flex items-center gap-3 border-t border-border pt-3',
-          closed ? 'justify-between' : 'justify-end',
-        )}
-      >
-        {closed && <p className="text-xs text-faint-foreground">线程已归档。</p>}
-        <div className="flex shrink-0 items-center gap-2">
-          {!closed && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              disabled={busyNow}
-              onClick={closeThread}
-            >
-              归档
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="destructive"
-            size="sm"
-            disabled={busyNow}
-            onClick={() => setConfirmRemove(true)}
+          {/* 页面级终态动作统一在内容区底部（与任务详情同位置）：左说明、右按钮 */}
+          <div
+            role="group"
+            aria-label="页面动作"
+            className={cn(
+              'flex items-center gap-3 border-t border-border pt-3',
+              closed ? 'justify-between' : 'justify-end',
+            )}
           >
-            删除线程
-          </Button>
+            {closed && <p className="text-xs text-faint-foreground">线程已归档。</p>}
+            <div className="flex shrink-0 items-center gap-2">
+              {!closed && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={busyNow}
+                  onClick={closeThread}
+                >
+                  归档
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                disabled={busyNow}
+                onClick={() => setConfirmRemove(true)}
+              >
+                删除线程
+              </Button>
+            </div>
+          </div>
         </div>
+
+        <aside className="flex min-w-0 flex-col gap-4">
+          <ThreadInfoPanel thread={thread} />
+        </aside>
       </div>
 
       {/* 删除是终态动作：连带任务与执行记录，先问一次再动手 */}
@@ -647,7 +635,7 @@ export function ThreadDetailPage({
             线程不存在
           </p>
         ) : (
-          <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
             <ThreadContent
               thread={detail.thread}
               tasks={detail.tasks}

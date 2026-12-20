@@ -15,7 +15,7 @@ export interface WaitingRunState {
 }
 
 export interface ReconcileDeps {
-  registry: Pick<ProcessRegistry, 'list' | 'clear'>
+  registry: Pick<ProcessRegistry, 'list' | 'clear' | 'owner'>
   dispatch: (input: unknown) => DispatchResult
   runStatus: (runId: string) => RunStatus | null
   /** 聊天 run 兜底为 failed，让内核补错误消息；阶段 run 仍走 clock.tick 的租约/超时回收。 */
@@ -37,16 +37,19 @@ const MISSING_CARD_ERROR = '等待中的卡片缺失，已取消（重建后无�
 export function reconcile(deps: ReconcileDeps): ReconcileSummary {
   const killPid = deps.killPid ?? killPidTree
   const rows = deps.registry.list()
+  const owner = deps.registry.owner
 
   let killed = 0
   for (const row of rows) {
+    // 别的数据目录（如复制出来的副本库）的登记指向别的实例的进程，不归本次对账管。
+    if (row.owner !== owner) continue
     if (row.pid === null) continue
     const status = deps.runStatus(row.runId)
     // 已终态或 run 已删只清表：pid 可能已被复用，误杀无关进程。
     if (status === null || !ACTIVE_RUN_STATUSES.includes(status)) continue
     if (killPid(row.pid)) killed += 1
   }
-  deps.registry.clear()
+  const cleared = deps.registry.clear()
 
   // 聊天轮次先落失败终态，再让 clock.tick 只回收阶段 run 的租约与超时。
   let settledChats = 0
@@ -80,5 +83,5 @@ export function reconcile(deps: ReconcileDeps): ReconcileSummary {
   }
 
   const facts = deps.dispatch({ type: 'clock.tick' }).facts
-  return { killed, cleared: rows.length, settledChats, settledWaitings, facts: facts.length }
+  return { killed, cleared, settledChats, settledWaitings, facts: facts.length }
 }

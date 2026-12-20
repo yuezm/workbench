@@ -1,7 +1,8 @@
 import { spawn, type ChildProcess } from 'node:child_process'
+import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { openDatabase } from '@workbench/host-store/db'
-import { createProcessRegistry } from '@workbench/host/process-registry'
+import { createProcessRegistry, registryOwnerOf } from '@workbench/host/process-registry'
 import { createStore } from '@workbench/host-store/index'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'
@@ -160,7 +161,7 @@ export async function seedCrashState(dbPath: string): Promise<CrashSeed> {
 
     const child = await spawnSleeper()
     if (child.pid === undefined) throw new Error('崩溃恢复种子：子进程没有 pid')
-    const registry = createProcessRegistry(db)
+    const registry = createProcessRegistry(db, registryOwnerOf(path.dirname(dbPath)))
     registry.begin(run.id, new Date().toISOString())
     registry.attachPid(run.id, child.pid)
 

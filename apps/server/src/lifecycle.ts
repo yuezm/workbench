@@ -14,6 +14,7 @@ import { createEventStream } from '@workbench/api-http/event-stream'
 import { listDirectories } from '@workbench/api-http/fs-browse'
 import { startWebServer } from '@workbench/api-http/http'
 import { createNotifier } from '@workbench/api-http/notify'
+import { acquireInstanceLock } from './instance-lock'
 
 export const STOP_DEADLINE_MS = 10_000
 
@@ -58,28 +59,37 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
   const { config } = options
   const assemble = options.assemble ?? createWorkbench
 
+  // 同数据目录只允许一个服务实例：锁必须在装配（启动对账）之前拿到。
+  const lock = acquireInstanceLock(config.dataDir)
   const events = createEventStream()
-  const workbench = await assemble({
-    dataDir: config.dataDir,
-    log,
-    publish: (event) => events.publish(event),
-    clients: () => events.size,
-  })
-  const notifier = createNotifier({ publish: (event) => events.publish(event), log })
-  const web = await startWebServer(
-    {
-      auth: createAuthenticator(config.token),
-      router: workbench.router,
-      lark: workbench.lark,
-      notify: (payload) => notifier(payload.title, payload.body),
-      events,
-      listDirs: (target) => listDirectories(target),
-      info: () => workbench.info(),
-      webDir: options.webDir === undefined ? config.webDir : options.webDir,
+  let workbench: Workbench
+  let web: Awaited<ReturnType<typeof startWebServer>>
+  try {
+    workbench = await assemble({
+      dataDir: config.dataDir,
       log,
-    },
-    { host: config.host, port: config.port },
-  )
+      publish: (event) => events.publish(event),
+      clients: () => events.size,
+    })
+    const notifier = createNotifier({ publish: (event) => events.publish(event), log })
+    web = await startWebServer(
+      {
+        auth: createAuthenticator(config.token),
+        router: workbench.router,
+        lark: workbench.lark,
+        notify: (payload) => notifier(payload.title, payload.body),
+        events,
+        listDirs: (target) => listDirectories(target),
+        info: () => workbench.info(),
+        webDir: options.webDir === undefined ? config.webDir : options.webDir,
+        log,
+      },
+      { host: config.host, port: config.port },
+    )
+  } catch (error) {
+    lock.release()
+    throw error
+  }
 
   let stopped = false
   return {
@@ -88,11 +98,15 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
     stop: async () => {
       if (stopped) return
       stopped = true
-      // `web.close()` 等待既有连接，而 SSE 永不结束，必须先关事件流才能让它收尾。
-      const httpClosed = web.close()
-      events.close()
-      await httpClosed
-      await workbench.shutdown()
+      try {
+        // `web.close()` 等待既有连接，而 SSE 永不结束，必须先关事件流才能让它收尾。
+        const httpClosed = web.close()
+        events.close()
+        await httpClosed
+        await workbench.shutdown()
+      } finally {
+        lock.release()
+      }
     },
   }
 }

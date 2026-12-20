@@ -40,6 +40,10 @@
 - 闸门一律 `verify` 开头，除此之外的命令不参与判定：`pnpm verify`（编辑中：类型 + lint + guards + 单测）、`pnpm verify:coverage`（覆盖率 + 改动行）、`pnpm verify:e2e`、`pnpm verify:mutation`、`pnpm verify:all`（全闸门 + E2E，交付 / 推送）。
 - 不知道跑哪条就跑 `pnpm verify`；交付前跑 `pnpm verify:all`。
 
+## 开发隔离
+
+开发改动一律在独立 worktree 中进行；主工作区只用于拉取、切分支、发版准备与真栈验证。主工作区可能同时被他人占用（真栈测试、另一条分支），不要在主工作区留未提交的开发改动。一任务一树一分支，worktree 建在项目同级、命名 `<project>-wt-<topic>`，改动、提交、闸门都在任务树里；建树与回收用 `node scripts/git/wt.mjs new <topic>`、`node scripts/git/wt.mjs rm <topic>`。
+
 ## 文档导航
 
 改动前先读对应的一份，不要凭记忆写：

@@ -229,6 +229,11 @@ const FEATURE_REMOVALS = {
     reason:
       '列内快速新建整体下线（M41：新建入口收敛到弹窗），就地建卡的整组用例随入口删除；等价断言迁到 AiWorkflowPage / TaskDialog 的弹窗路径用例与 thread.spec 的 e2e',
   },
+  'tests/renderer/src/apps/ai-workflow/components/ThreadDetailPage.test.tsx': {
+    sources: ['packages/client/app-ai-workflow/src/components/ThreadDetailPage.tsx'],
+    reason:
+      '线程详情整体移除绑定入口（BindSection 与 thread.bind 提交），绑定表单相关断言随功能删除；不渲染入口由剩余断言与 thread.spec 冻结',
+  },
 }
 const touchedSources = new Set([...addedPaths, ...deleted])
 for (const { file: changed } of [...added, ...removed]) touchedSources.add(changed)

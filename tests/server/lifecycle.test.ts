@@ -147,6 +147,33 @@ describe('startWorkbenchServer', () => {
     await server.stop()
   })
 
+  it('同一数据目录已有实例在跑：第二个实例启动被拒绝；先停掉后可以再起', async () => {
+    const dataDir = mkdtempSync(path.join(tmpdir(), 'wb-lifecycle-lock-'))
+    created.push(dataDir)
+    const first = await startWorkbenchServer({
+      config: configOf({ dataDir }),
+      assemble: async () => fakeWorkbench(),
+      log: () => undefined,
+    })
+    try {
+      await expect(
+        startWorkbenchServer({
+          config: configOf({ dataDir }),
+          assemble: async () => fakeWorkbench(),
+          log: () => undefined,
+        }),
+      ).rejects.toThrow(String(process.pid))
+    } finally {
+      await first.stop()
+    }
+    const again = await startWorkbenchServer({
+      config: configOf({ dataDir }),
+      assemble: async () => fakeWorkbench(),
+      log: () => undefined,
+    })
+    await again.stop()
+  })
+
   it('装配失败：start 直接抛错（入口据此退出码 1，不留半套服务）', async () => {
     await expect(
       startWorkbenchServer({

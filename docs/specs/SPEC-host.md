@@ -65,6 +65,8 @@ status: active
 
 - **职责**：启动与定时对账：`claimed` 超租约 → 先终止残留子进程再 `run.abandoned`；`waiting` 保留卡片；`waiting` 且无 open 卡的历史 run 补
   `run.host_settled{cancelled}`（D13）；中断的聊天轮次落错误消息
+- **归属**：进程登记带 `owner`（数据目录真路径，`registryOwnerOf`）；启动对账只终止 owner 与本实例一致的登记，
+  别的数据目录（复制出来的副本库）的行不杀不清，旧版本无 owner 的行只清理、不按 pid 杀
 
 ### `artifacts`
 
@@ -83,7 +85,9 @@ status: active
 
 ## 存储与进程形态
 
-- 进程形态：单进程 Node 服务（`node out/server/index.js`），**没有单实例锁、窗口、托盘与安装包**；同一数据目录只应有一个进程（双进程同库会直接产生 `seq` 冲突），
+- 进程形态：单进程 Node 服务（`node out/server/index.js`），没有窗口、托盘与安装包；同一数据目录只允许一个服务实例：
+  启动时按数据目录真路径在系统临时目录取实例锁（`apps/server/src/instance-lock.ts`），已有活实例则启动失败（报错带持有者 pid），
+  正常关闭与进程退出时释放，持有者已退出的残留锁按 pid 接管；锁不放在数据目录里，复制数据目录不会把锁一起带走。
   常驻与重启交给进程管理器（systemd / pm2 / docker）。
 - SQLite PRAGMA：`journal_mode=WAL`、`busy_timeout=5000`、`foreign_keys=ON`、`synchronous=NORMAL`；启动时跑
   `PRAGMA integrity_check`，失败先备份坏库、再从事实重建。
@@ -92,6 +96,8 @@ status: active
   `cancelled`；见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」），不让 run 悬空。
 - 执行器进程超时（M26）：`Turn.timeoutMs` 取本轮 `deadlineAt` 减当前时刻（`remainingRunMs`），不再用调度器常量；内核按阶段算 deadline（阶段 `runTimeoutMs`
   优先，缺省 60 min），进程与内核只有一套时限。
+- **结构升级（进程登记归属）**：`process_registry` 补 `owner TEXT`（数据目录真路径）；旧库由
+  `packages/host/store/src/db.ts::upgradeLegacyProcessRegistry` 在 `openDatabase` 内补列，老行保持 NULL。
 - **M3 结构升级**：`runtimes` 从旧列 `protocol_family`（旧字段，仅迁移归一用）改成 `executor_key` + `args_template`；旧列被 CHECK 引用、不能
   `DROP COLUMN`，因此与 M2 的 `runs` 同法做一次性物理重建（外键 OFF → 临时表 → 拷贝旧行并回填 → 删旧 → 改名）；升级在 `openDatabase` 内完成。
 - **M6 结构升级**：`tasks` 追加来源四列（`origin` / `rule_id` / `external_ref` / `labels_json`），旧库用 `ALTER TABLE ADD COLUMN`
@@ -193,7 +199,8 @@ export type WorkbenchEvent =
 
 ## 启动与关闭
 
-启动：读配置（`WORKBENCH_HOST` / `PORT` / `DATA_DIR` / `WEB_DIR` / `TOKEN`；非回环监听必须设 token，否则启动失败）→ 收紧数据目录 → 开库与 PRAGMA（含旧库
+启动：读配置（`WORKBENCH_HOST` / `PORT` / `DATA_DIR` / `WEB_DIR` / `TOKEN`；非回环监听必须设 token，否则启动失败）→ 收紧数据目录 →
+取数据目录实例锁（同目录已有活实例则启动失败）→ 开库与 PRAGMA（含旧库
 `runs` / `runtimes` 一次性结构升级、`tasks` 一次性物理重建、`stages` 补列）→ 存量导入（v2 老库第一次启动）→ 校验 `projection_meta`（不匹配或 `seq`落后则从事实重建）→
 构造插件能力面（`sdkHost` 含 `net`）与 secret 加密（`packages/api/http/src/secret-cipher.ts` 的主密钥）→ 扫描用户插件目录并与内置清单合并 →构造执行器注册表（内置清单，
 注入命令路由与调度器）→ 对账 → 构造 effects（`onFacts` 接事实批次 feed）→ **启动通道（M4/M7：`startAll`，补投 `pending` 卡片，
@@ -201,7 +208,7 @@ export type WorkbenchEvent =
 静态托管 → 挂定时器→监听并打印 `workbench listening on http://HOST:PORT`（没有窗口与托盘可建）。
 
 关闭：收到 SIGINT / SIGTERM → 先停 sources（abort + best-effort dispose，不再接收外部事件）→ 停 channels（abort + best-effort dispose）→
-停事实推送（feed.stop）→ 终止在跑子进程（cancel → SIGTERM → SIGKILL）→ 关闭 DB → 退出（没有窗口与托盘可关）。
+停事实推送（feed.stop）→ 终止在跑子进程（cancel → SIGTERM → SIGKILL）→ 关闭 DB → 释放实例锁 → 退出（没有窗口与托盘可关）。
 
 **插件设置变更的生效时机（M7 边界）**：`plugin.set` 只写设置事实与 secret（`plugins.replaced`），通道/来源 hub 在启动时按设置装配；**修改端口 / 地址 / secret
 等运行期配置后需重启服务生效**（UI 提示「重启后生效」），不引入热重启状态机。
@@ -240,7 +247,8 @@ export type WorkbenchEvent =
 - **channels：** 假通道覆盖「按 registry 顺序分发、每个通道各回一条 `card.delivered{channel}`、同一 `(通道, 版本, 状态)` 不重复投、终态只补发给发过这张卡的通道、
   从没发过的卡被 ack 时忽略、全失败回带通道的 `card.delivery_failed`、启动补投按通道同步情况判断、通道超时/抛错隔离、`answer`
   发`card.answer{via:'channel', byRef}` 并返回 `{changed, status}`、旧消息点击不计入」。
-- **reconcile：** 假时钟测租约过期回收、残留子进程终止、attempts 递增、退避；`waiting` 有卡保留、无卡补取消（D13）。
+- **reconcile：** 假时钟测租约过期回收、残留子进程终止、attempts 递增、退避；`waiting` 有卡保留、无卡补取消（D13）；
+  跨数据目录的登记不杀不清、旧版无 owner 的行只清不杀；实例锁同目录互斥、释放后可重取、残留锁可接管。
 - **HTTP/SSE（`tests/server/**`）：** 路由与应答信封（`{ok:true,value}` / `{ok:false,error}`）；`/api/health` 不鉴权，
   其余 `/api/*` 三种带法（`x-workbench-token` / `Bearer` / cookie 会话），非回环监听缺 token 启动失败；SSE 首帧
   `retry:`、心跳、单客户端写失败只踢掉它；命令校验拒绝非法载荷；`commandId` 幂等（重复提交回放原事实、

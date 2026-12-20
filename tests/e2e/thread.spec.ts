@@ -65,7 +65,7 @@ function readThreadState(dbPath: string): ThreadState {
   }
 }
 
-test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 → 归档', async () => {
+test('线程详情页：手工任务隐式线程 → 笔记 → 不渲染绑定入口 → 归档', async () => {
   test.setTimeout(120_000)
 
   const userDataDir = createTempUserDataDir()
@@ -107,11 +107,10 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 →
   await threadPage.getByRole('button', { name: '添加笔记' }).click()
   await expect(threadPage.getByText('先跑一遍 e2e 再提交')).toBeVisible()
 
-  // 4) 绑定外部入口（thread.bind）；绑定后表单收起、只读展示
-  await threadPage.getByLabel('入口来源').fill('github')
-  await threadPage.getByLabel('外部入口键').fill('issue-e2e')
-  await threadPage.getByRole('button', { name: '绑定', exact: true }).click()
-  await expect(threadPage.getByText('已绑定：')).toBeVisible()
+  // 4) 线程详情不渲染绑定入口：没有表单与绑定按钮，外部入口只在右栏线程信息展示
+  await expect(threadPage.getByRole('region', { name: '绑定入口' })).toHaveCount(0)
+  await expect(threadPage.getByLabel('入口来源')).toHaveCount(0)
+  await expect(threadPage.getByRole('button', { name: '绑定', exact: true })).toHaveCount(0)
 
   // 5) 归档（thread.close）
   await threadPage.getByRole('button', { name: '归档' }).click()
@@ -134,12 +133,12 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 绑定入口 →
     .poll(() => readThreadState(seed.dbPath), { timeout: 15_000 })
     .toMatchObject({
       threads: 1,
-      threadSource: 'github',
-      threadRef: 'issue-e2e',
+      threadSource: 'manual',
+      threadRef: null,
       threadStatus: 'closed',
       threadNotes: 1,
       noteFacts: 1,
-      boundFacts: 1,
+      boundFacts: 0,
       closedFacts: 1,
     })
   expect(readThreadState(seed.dbPath).taskThreadId).not.toBeNull()

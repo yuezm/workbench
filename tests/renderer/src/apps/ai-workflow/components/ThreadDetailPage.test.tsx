@@ -66,7 +66,7 @@ const thread: ThreadRow = {
   createdAt: 't',
 }
 
-/** 未绑定的隐式线程：绑定表单可用 */
+/** 未绑定的隐式线程：线程信息展示「未绑定」 */
 const implicitThread: ThreadRow = {
   ...thread,
   source: 'manual',
@@ -367,7 +367,7 @@ describe('ThreadDetailPage', () => {
     expect(screen.getByLabelText('线程笔记')).toHaveValue('重试文本')
   })
 
-  it('写入进行中禁用全部动作（笔记 / 绑定 / 归档）', async () => {
+  it('写入进行中禁用全部动作（笔记 / 归档 / 删除线程）', async () => {
     dispatchWith(
       <C extends Command>(): Promise<CommandDispatchResult<C>> =>
         new Promise<CommandDispatchResult<C>>(() => {}),
@@ -381,10 +381,8 @@ describe('ThreadDetailPage', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: '添加笔记' })).toBeDisabled())
     expect(screen.getByLabelText('线程笔记')).toBeDisabled()
-    expect(screen.getByRole('button', { name: '绑定' })).toBeDisabled()
-    expect(screen.getByLabelText('入口来源')).toBeDisabled()
-    expect(screen.getByLabelText('外部入口键')).toBeDisabled()
     expect(screen.getByRole('button', { name: '归档' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '删除线程' })).toBeDisabled()
   })
 
   it('写入进行中给出可见状态，不只是把按钮变灰', async () => {
@@ -402,79 +400,26 @@ describe('ThreadDetailPage', () => {
     expect(await screen.findByText('正在提交…')).toBeInTheDocument()
   })
 
-  it('未绑定线程提供绑定表单，提交 dispatch thread.bind 后显示已绑定', async () => {
-    dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {
-      if (command.type === 'thread.bind') {
-        kernel.setView(
-          'thread.byId',
-          { threadId: 'th1' },
-          detailOf({ ...implicitThread, source: command.source, externalRef: command.externalRef }),
-        )
-      }
-      return { facts: [], value: null } as CommandDispatchResult<C>
-    })
-    const user = userEvent.setup()
+  it('不渲染绑定入口：未绑定线程没有绑定表单与「绑定」按钮', async () => {
     setup(detailOf(implicitThread))
     await screen.findByRole('heading', { name: '线程 · 隐式线程' })
 
-    await user.type(screen.getByLabelText('入口来源'), 'github')
-    await user.type(screen.getByLabelText('外部入口键'), 'issue-42')
-    await user.click(screen.getByRole('button', { name: '绑定' }))
-
-    await waitFor(() =>
-      expect(kernel.dispatched).toContainEqual(
-        expect.objectContaining({
-          type: 'thread.bind',
-          threadId: 'th1',
-          source: 'github',
-          externalRef: 'issue-42',
-        }),
-      ),
-    )
-    expect(await screen.findByText(/已绑定/)).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '绑定入口' })).not.toBeInTheDocument()
     expect(screen.queryByLabelText('入口来源')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('外部入口键')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '绑定' })).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '线程信息' })).toHaveTextContent('未绑定')
   })
 
-  it('已绑定线程不渲染绑定表单，直接展示入口', async () => {
+  it('已绑定线程也不渲染绑定入口，外部入口只在线程信息只读展示', async () => {
     setup(detailOf(thread))
-    expect(await screen.findByText(/已绑定/)).toBeInTheDocument()
-    expect(screen.queryByLabelText('入口来源')).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '绑定' })).not.toBeInTheDocument()
-  })
+    await screen.findByRole('heading', { name: '线程 · Issue 1' })
 
-  it('绑定缺字段时就地提示，不发命令', async () => {
-    const user = userEvent.setup()
-    setup(detailOf(implicitThread))
-    await screen.findByRole('heading', { name: '线程 · 隐式线程' })
-    const bind = screen.getByRole('region', { name: '绑定入口' })
-
-    await user.click(screen.getByRole('button', { name: '绑定' }))
-    expect(await within(bind).findByRole('alert')).toHaveTextContent('入口来源必填')
-    expect(kernel.dispatched).toHaveLength(0)
-
-    await user.type(screen.getByLabelText('入口来源'), 'mail')
-    await user.click(screen.getByRole('button', { name: '绑定' }))
-    expect(await within(bind).findByRole('alert')).toHaveTextContent('入口键必填')
-    expect(kernel.dispatched).toHaveLength(0)
-  })
-
-  it('绑定失败展示后端文案（非 Error 拒绝也转成文案）', async () => {
-    dispatchWith(<C extends Command>(command: C): Promise<CommandDispatchResult<C>> =>
-      command.type === 'thread.bind'
-        ? Promise.reject('外部入口已被占用')
-        : Promise.resolve({ facts: [], value: null } as CommandDispatchResult<C>),
-    )
-    const user = userEvent.setup()
-    setup(detailOf(implicitThread))
-    await screen.findByRole('heading', { name: '线程 · 隐式线程' })
-
-    await user.type(screen.getByLabelText('入口来源'), 'github')
-    await user.type(screen.getByLabelText('外部入口键'), 'issue-1')
-    await user.click(screen.getByRole('button', { name: '绑定' }))
-
-    const bind = screen.getByRole('region', { name: '绑定入口' })
-    expect(await within(bind).findByRole('alert')).toHaveTextContent('外部入口已被占用')
+    expect(screen.queryByRole('region', { name: '绑定入口' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/已绑定/)).not.toBeInTheDocument()
+    const info = screen.getByRole('region', { name: '线程信息' })
+    expect(info).toHaveTextContent('github')
+    expect(info).toHaveTextContent('issue-1')
   })
 
   it('归档线程：dispatch thread.close，归档后隐藏归档按钮并展示归档态', async () => {

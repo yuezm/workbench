@@ -23,4 +23,13 @@ describe('receiptRepairText：验收段只在真有条目时出现', () => {
     expect(text).toContain('1. 跑通 pnpm test')
     expect(text).toContain('2. 无 lint 报错')
   })
+
+  it('条目自带列表序号时同样只保留一套 1 基序号', () => {
+    const text = receiptRepairText({
+      name: '评审',
+      acceptance: ['1. 跑通 pnpm test', '2) 无 lint 报错'],
+    })
+    expect(text).toContain('1. 跑通 pnpm test\n2. 无 lint 报错')
+    expect(text).not.toContain('1. 1.')
+  })
 })

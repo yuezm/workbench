@@ -12,6 +12,27 @@ describe('kernel/workflow/acceptance normalizeAcceptance', () => {
     ])
   })
 
+  it('条目自带的行首列表序号在归一时剥掉，去重按剥后的正文合并', () => {
+    expect(
+      normalizeAcceptance([
+        '1. pnpm check 退出码 0',
+        '2) pnpm check 退出码 0',
+        '3、不改 schema',
+        '（4）覆盖每条验收标准',
+      ]),
+    ).toEqual(['pnpm check 退出码 0', '不改 schema', '覆盖每条验收标准'])
+  })
+
+  it('归一后条目已经带序号再加也不会叠：二次归一幂等', () => {
+    const once = normalizeAcceptance(['1. pnpm check 退出码 0', '2. 不改 schema'])
+    expect(once).toEqual(['pnpm check 退出码 0', '不改 schema'])
+    expect(normalizeAcceptance(once)).toEqual(once)
+  })
+
+  it('小数开头的正文不算列表序号：1.5 秒保持原样', () => {
+    expect(normalizeAcceptance(['1.5 秒内响应'])).toEqual(['1.5 秒内响应'])
+  })
+
   it('缺省 / null / 空数组都归一成空数组', () => {
     expect(normalizeAcceptance(undefined)).toEqual([])
     expect(normalizeAcceptance(null)).toEqual([])

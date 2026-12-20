@@ -177,6 +177,9 @@ const view = (over: Partial<View> = {}): View => ({
 const cwdOf = (facts: ReturnType<typeof entryRunFacts>): string =>
   (facts[0]!.payload as { run: { cwd: string } }).run.cwd
 
+const promptOf = (facts: ReturnType<typeof entryRunFacts>): string =>
+  (facts[0]!.payload as { run: { prompt: string } }).run.prompt
+
 describe('resolveScriptWorktree：按交付物选树', () => {
   it('别人的 run / 没声明 worktree / 空白 worktree 都不采用：取最近一条真路径', () => {
     const facts = entryRunFacts(
@@ -230,5 +233,24 @@ describe('resolveScriptWorktree：按交付物选树', () => {
       { worktree: 'C:/incoming' },
     )
     expect(cwdOf(facts)).toBe('C:/incoming')
+  })
+})
+
+describe('entryRunFacts 脚本阶段验收列表', () => {
+  it('脚本上下文里的验收按 1 基序号输出，条目自带序号先剥掉', () => {
+    const stage: WorkflowStage = {
+      ...scriptStage(),
+      judge: { maxFails: 2 },
+      acceptance: ['1. 工作区干净', '2) 没有未完成的合并'],
+    }
+    const facts = entryRunFacts(
+      view({ stages: new Map([[stage.id, stage]]) }),
+      task(),
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    expect(promptOf(facts)).toContain('## 验收\n1. 工作区干净\n2. 没有未完成的合并')
+    expect(promptOf(facts)).not.toContain('1. 1.')
   })
 })

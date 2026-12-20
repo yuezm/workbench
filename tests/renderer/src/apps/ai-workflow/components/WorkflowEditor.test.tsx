@@ -1825,6 +1825,32 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     })
   }, 30_000)
 
+  it('闸门阶段验收自带序号时预览不叠号：仍按 1 基序号展示，输入框保留原文', async () => {
+    const existing = workflowWith([
+      { name: '执行' },
+      {
+        name: '评审',
+        judge: { maxFails: 2 },
+        acceptance: ['1. pnpm check 退出码 0', '2) 覆盖每条 Given/When/Then'],
+      },
+    ])
+    kernel.setView('agents.all', undefined, [agent])
+    kernel.setView('workflows.all', undefined, [existing])
+    const user = userEvent.setup()
+    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+
+    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    expect(screen.getByLabelText('阶段3验收')).toHaveValue(
+      '1. pnpm check 退出码 0\n2) 覆盖每条 Given/When/Then',
+    )
+    const sequence = screen.getByRole('list', { name: '阶段3验收序号' })
+    expect(
+      within(sequence)
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual(['1. pnpm check 退出码 0', '2. 覆盖每条 Given/When/Then'])
+  }, 30_000)
+
   it('闸门没有验收条目：说明只要求一条全 0 的 checks，保存提交空数组', async () => {
     const existing = workflowWith([{ name: '执行' }, { name: '评审', judge: { maxFails: 2 } }])
     kernel.setView('agents.all', undefined, [agent])

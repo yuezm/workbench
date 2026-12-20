@@ -2,6 +2,7 @@
 import type { Agent, StageScript, Task, WorkflowStage } from '@workbench/protocol/entities'
 import type { Access, PermissionMode } from '@workbench/protocol/entities'
 import { ACCESS_BY_PERMISSION } from '@workbench/protocol/entities'
+import { numberedAcceptance } from '@workbench/protocol/acceptance'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
@@ -221,10 +222,7 @@ function scriptContextText(task: Task, stage: WorkflowStage): string {
   if (instructions !== '') lines.push('', instructions)
   const acceptance = stage.acceptance ?? []
   if (acceptance.length > 0) {
-    lines.push('', '## 验收')
-    for (let index = 0; index < acceptance.length; index += 1) {
-      lines.push(`${index + 1}. ${acceptance[index]}`)
-    }
+    lines.push('', '## 验收', ...numberedAcceptance(acceptance))
   }
   return lines.join('\n')
 }

@@ -36,7 +36,8 @@ status: active
   handoffs_json, judge_json, acceptance_json, max_rounds, created_at
 - **说明**：`entry_mode` = `none`|`agent`|`user`；`position` 决定顺序，`(workflow_id, position)` 唯一；`builtin` =
   `todo`|`blocked`|`done`|`cancelled`（M18 内置阶段；NULL = 自己添加的阶段）；`acceptance_json` = **闸门阶段**的验收条目 JSON 数组（M34：
-  非闸门阶段必须为空数组，内核拒收非空）；`run_timeout_ms` = 本阶段单轮运行超时（M26，毫秒 300000–14400000，NULL = 用全局缺省 60 min）
+  非闸门阶段必须为空数组，内核拒收非空；条目行首列表序号在 `normalizeAcceptance` 剥掉，正文原样）；`run_timeout_ms` = 本阶段单轮运行超时
+  （M26，毫秒 300000–14400000，NULL = 用全局缺省 60 min）
 
 ### `tasks`
 

@@ -10,6 +10,7 @@ import type {
 } from '@workbench/protocol/entities'
 import type { ReceiptKey } from '@workbench/protocol/receipt-keys'
 import type { ReceiptIssue } from '@workbench/protocol/inputs'
+import { numberedAcceptance } from '@workbench/protocol/acceptance'
 import {
   BASE_RECEIPT_KEYS,
   CHAT_RECEIPT_KEYS,
@@ -138,9 +139,7 @@ export const receiptRepairText = (
     '- **事实通过**：`verdict:"pass"`，并给 `checks`——每条验收一条 `{ cmd, exitCode: 0, acceptance: n }`，n 是下面的 1 基序号。',
     '- **事实不过**：`verdict:"fail"`，正文写清哪条没过。`fail` 不需要 `checks`。',
     '- **要人拍板**：发一张 `ask`（三档去向），这一轮不给 `verdict`。',
-    ...(acceptance.length === 0
-      ? []
-      : ['', '## 验收', ...acceptance.map((item, index) => `${index + 1}. ${item}`)]),
+    ...(acceptance.length === 0 ? [] : ['', '## 验收', ...numberedAcceptance(acceptance)]),
     '',
     '用回执工具提交，或把回执对象放在最终回复末尾的 json 围栏块里。',
   ].join('\n')
@@ -350,7 +349,7 @@ export const acceptanceText = (
 ): string => {
   const items = stage?.acceptance ?? []
   if (stage === null || stage.judge == null || items.length === 0) return ''
-  const numbered = items.map((item, index) => `${index + 1}. ${item}`).join('\n')
+  const numbered = numberedAcceptance(items).join('\n')
   return `${heading(level, '验收（判据，逐条核对）')}
 被评阶段交付的判据。每一条都要有证据，缺一条就等于没给结论：
 ${numbered}`

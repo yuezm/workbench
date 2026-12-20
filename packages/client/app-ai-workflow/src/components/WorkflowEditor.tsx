@@ -1,4 +1,5 @@
 import { useState, type ReactElement } from 'react'
+import { numberedAcceptance } from '@workbench/protocol/acceptance'
 import {
   STAGE_EXIT_GUARDS,
   stageKindOf,
@@ -651,9 +652,9 @@ export function WorkflowEditor({
   const n = index + 1
   const entryKind = entryKindOf(stage)
   const stageErrors = errors.stageIndex === index ? errors : null
-  const acceptanceItems = (stage.acceptance ?? [])
-    .map((item) => item.trim())
-    .filter((item) => item !== '')
+  const acceptanceItems = numberedAcceptance(
+    (stage.acceptance ?? []).map((item) => item.trim()).filter((item) => item !== ''),
+  )
 
   return (
     <form className="flex flex-col gap-5" onSubmit={save}>
@@ -1240,7 +1241,7 @@ export function WorkflowEditor({
                     >
                       {acceptanceItems.map((item, order) => (
                         <li key={`${order}-${item}`} className="tabular-nums">
-                          {`${order + 1}. ${item}`}
+                          {item}
                         </li>
                       ))}
                     </ol>

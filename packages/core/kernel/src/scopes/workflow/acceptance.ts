@@ -1,13 +1,14 @@
 /** 验收条目只做确定性归一，不因写长拒绝自由文本；非闸门阶段携带条目等结构问题由校验拒收。 */
+import { stripAcceptanceOrdinal } from '@workbench/protocol/acceptance'
 import { ACCEPTANCE_LIMITS } from '@workbench/protocol/entities'
 
-/** 归一：trim → 丢空 → 去重 → 逐条截断 → 整体截断。 */
+/** 归一：trim → 剥行首列表序号 → 丢空 → 去重 → 逐条截断 → 整体截断。 */
 export function normalizeAcceptance(items: readonly string[] | null | undefined): string[] {
   if (!items || items.length === 0) return []
   const seen = new Set<string>()
   const out: string[] = []
   for (const item of items) {
-    const text = item.trim()
+    const text = stripAcceptanceOrdinal(item.trim()).trim()
     if (text === '') continue
     const chars = Array.from(text)
     const clipped =

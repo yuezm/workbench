@@ -47,7 +47,8 @@ status: active
 
 ### TC-E2E-009
 
-- **验证点**：线程闭环（M6.5）：手工任务隐式线程 → 面板打开 → 补笔记 → 绑定入口 → 归档；库内 `threads`/`thread.*` 事实与任务 `thread_id` 一致
+- **验证点**：线程闭环（M6.5）：手工任务隐式线程 → 面板打开 → 补笔记 → 不渲染绑定入口（无 `thread.bound` 事实）→ 归档；
+  库内 `threads`/`thread.*` 事实与任务 `thread_id` 一致
 
 - **测试位置**：`e2e/thread.spec.ts`
 

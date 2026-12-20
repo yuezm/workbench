@@ -32,11 +32,12 @@ status: active
   ArchivedTasksDialog 按最近更新倒序列出已归档任务（阶段名 / 未知阶段兜底 / 计数）、点行交回上层并关闭、空态、不传打开回调时行禁用、Esc 与 × 关闭；TaskCard 可拖拽（有活跃 run 时不可拖）、
   按进入方式显示提示、点击 / Enter / Space 进详情且线程入口不冒泡；TaskInfoPanel 任务信息（来源 / 创建 / 线程 / 任务 ID / 标签 +
   「复制任务 ID」）；ThreadInfoPanel 线程信息（来源 / 外部入口 / 状态 / 并发 / 创建 / 线程 ID + 「复制线程 ID」）；
-  TaskBrief 任务说明（单独成卡、空态「没有描述」）；TaskDetailPage 右上动作（失败后可「重新执行」→ `task.rerun`（无历史 run / 执行中 / 已完成不出现；动作失败展示后端文案）；
+  TaskBrief 任务说明（单独成卡、空态「没有描述」、「修改描述」为 `quiet` 文字按钮）；
+  TaskDetailPage 右上动作（失败后可「重新执行」→ `task.rerun`（无历史 run / 执行中 / 已完成不出现；动作失败展示后端文案）；
   执行中给「停止执行」→ `task.stop`；「完成任务」执行中禁用并带 title；已完成只留标记）；底部动作区「删除任务」（与线程详情同位置，走确认弹窗，成功出栈、失败贴顶部文案）；
   TaskActivity上下文活动流（运行与反馈混排、text/thinking/tool 折叠、**提权记录**（`run.approvals`：工具 / 理由 / 结果，未知结果原样显示，无记录不占版面）、
   errorCode文案、用量/退出码/耗时、空态与事件流失败）；TaskCommentForm 反馈提交（空文本禁用、勾选接着做、提交中禁用、失败保留输入）；TaskDetailPage
-  三个视图的加载/空态/读失败与`task.comment` 提交；ThreadDetailPage 任务列表与笔记 / 绑定 / 归档；TaskDialog 选择起始阶段；WorkflowEditor 编辑阶段三项目标；
+  三个视图的加载/空态/读失败与`task.comment` 提交；ThreadDetailPage 任务列表与笔记 / 归档（不渲染绑定入口）；TaskDialog 选择起始阶段；WorkflowEditor 编辑阶段三项目标；
   RuntimeManager健康pill（可用/不可用/未检测）、CLI版本、负载、探测按钮 pending/成功/失败、行间独立；RuntimeDialog 字段与校验、模型下拉、
   **完全访问风险确认**（选中`danger-full-access`必须勾选才可保存，换模式即撤销）；AgentManager / WorkflowManager 的拖动换序（落点占位）、抓手 ↑ / ↓ 的键盘兜底、
   顺序落localStorage且不发命令；ApprovalBar只列标题与落点（正文与选项不渲染、无落点的卡禁用、两栏计数互不串栏、读失败只在有卡时提示），ApprovalCards 的正文换行原样展示、

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  normalizeContext,
   parseLocation,
   routeOfTrail,
   SETTINGS_SECTIONS,
@@ -72,6 +73,64 @@ describe('urlOf', () => {
       }),
     ).toBe('/tasks/t1?project=default&workflow=w2')
     expect(urlOf({ route: { view: 'board' }, workflow: 'w2' })).toBe('/?workflow=w2')
+  })
+})
+
+describe('normalizeContext', () => {
+  const projects = [{ id: 'p1' }, { id: 'p2' }]
+  const workflows = [{ id: 'w1' }, { id: 'w2' }]
+
+  it('显式上下文有效时原样保留（返回同一对象）', () => {
+    const location: AppLocation = {
+      route: { view: 'task', taskId: 't1' },
+      project: 'p2',
+      workflow: 'w2',
+    }
+    expect(normalizeContext(location, projects, workflows)).toBe(location)
+    const defaultDir: AppLocation = { route: { view: 'board' }, project: 'default' }
+    expect(normalizeContext(defaultDir, projects, workflows)).toBe(defaultDir)
+  })
+
+  it('失效的 project/workflow 被丢掉，路由与仍有效的另一项保留', () => {
+    expect(
+      normalizeContext(
+        { route: { view: 'task', taskId: 't1' }, project: 'p1', workflow: 'gone' },
+        projects,
+        workflows,
+      ),
+    ).toEqual({ route: { view: 'task', taskId: 't1' }, project: 'p1' })
+    expect(
+      normalizeContext(
+        { route: { view: 'settings', section: 'workflows' }, project: 'gone', workflow: 'w2' },
+        projects,
+        workflows,
+      ),
+    ).toEqual({ route: { view: 'settings', section: 'workflows' }, workflow: 'w2' })
+    expect(
+      normalizeContext(
+        { route: { view: 'board' }, project: 'gone', workflow: 'gone' },
+        projects,
+        workflows,
+      ),
+    ).toEqual({ route: { view: 'board' } })
+  })
+
+  it('数据尚未就绪（undefined）时不丢参数；空清单已就绪则丢掉非 default 参数', () => {
+    const location: AppLocation = { route: { view: 'board' }, project: 'p1', workflow: 'w1' }
+    expect(normalizeContext(location, undefined, undefined)).toBe(location)
+    expect(normalizeContext(location, [], [])).toEqual({ route: { view: 'board' } })
+    expect(normalizeContext({ route: { view: 'board' }, project: 'default' }, [], [])).toEqual({
+      route: { view: 'board' },
+      project: 'default',
+    })
+  })
+
+  it('新建后视图尚未刷新时，待确认的 project id 暂不当成失效', () => {
+    const location: AppLocation = { route: { view: 'board' }, project: 'p-new' }
+    expect(normalizeContext(location, [{ id: 'p1' }], [], 'p-new')).toBe(location)
+    expect(normalizeContext(location, [{ id: 'p1' }], [], null)).toEqual({
+      route: { view: 'board' },
+    })
   })
 })
 

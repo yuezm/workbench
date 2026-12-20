@@ -396,6 +396,89 @@ describe('AiWorkflowPage', () => {
     await waitFor(() => expect(window.location.pathname).toBe('/settings/runtimes'))
   })
 
+  it('未知的 project/workflow 参数在数据就绪后被归一化，界面保持默认项', async () => {
+    seedBase()
+    window.history.replaceState(null, '', '/?project=__missing__&workflow=__missing__')
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：工作台' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/')
+      expect(window.location.search).toBe('')
+    })
+  })
+
+  it('删除当前工作区后，地址去掉失效的 project 参数并回落到剩余首个工作区', async () => {
+    seedBase()
+    kernel.setView('projects.all', undefined, [project, otherProject])
+    kernel.setView('tasks.byProject', { projectId: 'p2' }, [])
+    window.history.replaceState(null, '', '/?project=p2')
+    dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {
+      if (command.type === 'project.remove' && command.id === 'p2') {
+        kernel.setView('projects.all', undefined, [project])
+      }
+      return { facts: [], value: null } as CommandDispatchResult<C>
+    })
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：另一个项目' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await user.click(screen.getByRole('button', { name: '删除工作区 另一个项目' }))
+    const confirm = screen.getByRole('dialog', { name: '删除工作区' })
+    await user.click(within(confirm).getByRole('button', { name: '删除' }))
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/')
+      expect(window.location.search).toBe('')
+    })
+    expect(await screen.findByRole('button', { name: '工作区：工作台' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('删除当前工作流后，地址去掉失效的 workflow 参数并保留有效工作区', async () => {
+    seedBase()
+    kernel.setView('workflows.all', undefined, [wf, secondWorkflow])
+    window.history.replaceState(null, '', '/?project=p1&workflow=w2')
+    dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {
+      if (command.type === 'workflow.remove' && command.id === 'w2') {
+        kernel.setView('workflows.all', undefined, [wf])
+      }
+      return { facts: [], value: null } as CommandDispatchResult<C>
+    })
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：工作台' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    await openSection(user, '工作流')
+    expect(await screen.findByRole('heading', { name: '工作流' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '删除工作流 缺陷流程' }))
+    const confirm = screen.getByRole('dialog', { name: '删除工作流' })
+    await user.click(within(confirm).getByRole('button', { name: '删除' }))
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/settings/workflows')
+      expect(window.location.search).toBe('?project=p1')
+    })
+    await user.click(screen.getByRole('button', { name: '返回工作台' }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('?project=p1')
+  })
+
   it('看板/任务详情页/拖拽/新建任务/拖到归档全流程', async () => {
     seedBase()
     dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {

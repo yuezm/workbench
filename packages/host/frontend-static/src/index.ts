@@ -48,15 +48,16 @@ export function contentTypeOf(file: string): string {
 
 /** 无扩展名时回落到 index.html，保证 SPA 深链刷新。 */
 export function resolveStaticFile(root: string, pathname: string): string | null {
+  const base = path.resolve(root)
   let decoded: string
   try {
     decoded = decodeURIComponent(pathname)
   } catch {
-    return null
+    // 畸形编码不可能命中文件；无扩展名的页面深链交给 SPA，由客户端归一化地址。
+    return path.extname(pathname) === '' ? path.join(base, 'index.html') : null
   }
   if (decoded.includes('\u0000')) return null
   const relative = decoded.replace(/^\/+/u, '')
-  const base = path.resolve(root)
   const candidate = path.resolve(base, relative === '' ? 'index.html' : relative)
   if (candidate !== base && !candidate.startsWith(base + path.sep)) return null
   if (path.extname(candidate) === '') return path.join(base, 'index.html')

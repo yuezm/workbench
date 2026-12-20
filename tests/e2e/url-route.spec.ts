@@ -80,3 +80,55 @@ test('任务详情、设置与工作区上下文在刷新和浏览器前进后�
   )
   await expect(page).toHaveURL(new RegExp(`/tasks/${seed.taskBId}\\?project=${seed.projectB.id}$`))
 })
+
+test('失效上下文、畸形深链与删除当前工作区后，地址都回落并归一化', async () => {
+  test.setTimeout(120_000)
+
+  const userDataDir = createTempUserDataDir()
+  const projectDirA = path.join(userDataDir, 'project-a')
+  const projectDirB = path.join(userDataDir, 'project-b')
+  mkdirSync(projectDirA, { recursive: true })
+  mkdirSync(projectDirB, { recursive: true })
+  const seed = await seedProjectDimension(path.join(userDataDir, 'ai-workflow.db'), {
+    command: writeFakeAgent(userDataDir),
+    dirA: projectDirA,
+    dirB: projectDirB,
+  })
+
+  launched = await launchApp({ userDataDir })
+  page = launched.page
+  await expect(page).toHaveTitle('Workbench')
+  const origin = new URL(page.url()).origin
+  const currentUrl = (): string => {
+    const u = new URL(page.url())
+    return u.pathname + u.search
+  }
+
+  // 未知的 project / workflow 查询参数：界面回落首项，地址同步归一化为 /
+  await page.goto(`${origin}/?project=__missing__&workflow=__missing__`)
+  await expect.poll(currentUrl).toBe('/')
+  await expect(
+    page.getByRole('button', { name: `工作区：${seed.projectA.name}`, exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: '任务：甲任务', exact: true })).toBeVisible()
+
+  // 畸形百分号编码深链：服务端交给 SPA，前端解析为看板并归一化为 /
+  const malformed = await page.goto(`${origin}/tasks/%E0%A4%A`)
+  expect(malformed?.status()).toBe(200)
+  await expect.poll(currentUrl).toBe('/')
+  await expect(page.getByRole('button', { name: '任务：甲任务', exact: true })).toBeVisible()
+
+  // 选中项目乙后通过界面删除：地址去掉失效的 project 参数，回落选中项目甲
+  await page.getByRole('button', { name: `工作区：${seed.projectB.name}`, exact: true }).click()
+  await expect.poll(currentUrl).toBe(`/?project=${seed.projectB.id}`)
+  const projectB = page.getByRole('button', { name: `工作区：${seed.projectB.name}`, exact: true })
+  await projectB.hover()
+  await page.getByRole('button', { name: `删除工作区 ${seed.projectB.name}`, exact: true }).click()
+  const confirm = page.getByRole('dialog', { name: '删除工作区' })
+  await confirm.getByRole('button', { name: '删除', exact: true }).click()
+  await expect.poll(currentUrl).toBe('/')
+  await expect(
+    page.getByRole('button', { name: `工作区：${seed.projectA.name}`, exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('button', { name: '任务：甲任务', exact: true })).toBeVisible()
+})

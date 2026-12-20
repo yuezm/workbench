@@ -39,8 +39,10 @@ describe('resolveStaticFile', () => {
     expect(resolveStaticFile(ROOT, '/a%00b')).toBeNull()
   })
 
-  it('畸形百分号编码：拒绝而不是抛错', () => {
-    expect(resolveStaticFile(ROOT, '/%E0%A4%A')).toBeNull()
+  it('畸形百分号编码：不抛错；无扩展名的 SPA 深链回落 index.html，带扩展名的资源仍拒绝', () => {
+    expect(resolveStaticFile(ROOT, '/%E0%A4%A')).toBe(path.join(ROOT, 'index.html'))
+    expect(resolveStaticFile(ROOT, '/tasks/%E0%A4%A')).toBe(path.join(ROOT, 'index.html'))
+    expect(resolveStaticFile(ROOT, '/assets/%E0%A4%A.js')).toBeNull()
   })
 })
 

@@ -426,6 +426,21 @@ describe('静态托管的边角', () => {
     await h.close()
   })
 
+  it('畸形百分号编码：无扩展名深链回落 index.html（交给前端归一化），带扩展名资源仍 404', async () => {
+    const h = await harness()
+    const pageRes = await fetch(h.base + '/tasks/%E0%A4%A')
+    expect(pageRes.status).toBe(200)
+    expect(pageRes.headers.get('content-type')).toContain('text/html')
+    expect(await pageRes.text()).toContain('<title>Workbench</title>')
+
+    const assetRes = await fetch(h.base + '/assets/%E0%A4%A.js')
+    expect(assetRes.status).toBe(404)
+    const body = (await assetRes.json()) as { error: { code: string; message: string } }
+    expect(body.error.code).toBe('not_found')
+    expect(body.error.message).toBe('路径非法')
+    await h.close()
+  })
+
   it('路径命中一个目录（存在但不是文件）：当作未命中 → 404', async () => {
     const h = await harness()
     mkdirSync(path.join(h.webDir, 'styles.css'))

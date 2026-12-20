@@ -79,6 +79,32 @@ export function urlOf(location: AppLocation): string {
   return query === '' ? path : `${path}?${query}`
 }
 
+/** 只在数据已就绪时校验显式上下文；失效项丢掉，省略仍表示跟随数据默认项。 */
+export function normalizeContext(
+  location: AppLocation,
+  projects: readonly { id: string }[] | undefined,
+  workflows: readonly { id: string }[] | undefined,
+  pendingProjectId: string | null = null,
+): AppLocation {
+  const { project, workflow } = location
+  const projectValid =
+    project === undefined ||
+    project === 'default' ||
+    projects === undefined ||
+    project === pendingProjectId ||
+    projects.some((item) => item.id === project)
+  const workflowValid =
+    workflow === undefined ||
+    workflows === undefined ||
+    workflows.some((item) => item.id === workflow)
+  if (projectValid && workflowValid) return location
+  return {
+    route: location.route,
+    ...(project !== undefined && projectValid ? { project } : {}),
+    ...(workflow !== undefined && workflowValid ? { workflow } : {}),
+  }
+}
+
 export function trailOfRoute(route: PageRoute): TrailEntry[] {
   if (route.view === 'task') return [{ kind: 'task', taskId: route.taskId }]
   if (route.view === 'thread') return [{ kind: 'thread', threadId: route.threadId }]

@@ -29,6 +29,7 @@ import { WorkflowManager } from './components/WorkflowManager'
 import { WorkflowSwitcher } from './components/WorkflowSwitcher'
 import { useEntityOrder } from './model/entity-order'
 import {
+  normalizeContext,
   parseLocation,
   routeOfTrail,
   trailOfRoute,
@@ -80,6 +81,8 @@ export function AiWorkflowPage(): ReactElement {
   const locationRef = useRef(location)
   const [trail, setTrail] = useState<TaskRoute[]>(() => trailOfRoute(location.route))
   const trailRef = useRef(trail)
+  /** 新建项目后 projects.all 还没刷新回来：这一个 id 暂缓归一化，避免刚写入的地址被旧清单剥掉。 */
+  const pendingProjectRef = useRef<{ id: string; baseline: Project[] | undefined } | null>(null)
   const defaultSelected = location.project === 'default'
   const activeProject = defaultSelected
     ? undefined
@@ -151,11 +154,27 @@ export function AiWorkflowPage(): ReactElement {
   }, [])
 
   useEffect(() => {
+    const pending = pendingProjectRef.current
+    let pendingProjectId: string | null = null
+    if (pending !== null) {
+      if (projectsState.data === pending.baseline) pendingProjectId = pending.id
+      else pendingProjectRef.current = null
+    }
+    const normalized = normalizeContext(
+      location,
+      projectsState.data,
+      workflowsState.data,
+      pendingProjectId,
+    )
+    if (normalized !== location) {
+      go(normalized, trailRef.current, 'replace')
+      return
+    }
     const canonical = urlOf(location)
     if (window.location.pathname + window.location.search !== canonical) {
       window.history.replaceState(null, '', canonical)
     }
-  }, [location])
+  }, [location, projectsState.data, workflowsState.data, go])
 
   const openTask = (taskId: string): void => {
     setFocusCardId(null)
@@ -296,12 +315,14 @@ export function AiWorkflowPage(): ReactElement {
   const saveProject = async (input: ProjectInput, id?: string): Promise<void> => {
     try {
       if (id === undefined) {
+        const baseline = projectsState.data
         const result = await getKernelStore().dispatch({
           type: 'project.create',
           commandId: '',
           input,
         })
         if (result.value !== null) {
+          pendingProjectRef.current = { id: result.value.id, baseline }
           go(
             { ...locationRef.current, route: { view: 'board' }, project: result.value.id },
             trailRef.current,

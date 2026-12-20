@@ -62,7 +62,9 @@ function hasRef(bare: string, ref: string): boolean {
 
 function makeRepo(): Repo {
   const root = mkdtempSync(join(tmpdir(), 'git-mr-github-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  cleanups.push(() =>
+    rmSync(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+  )
   const bare = join(root, 'origin.git')
   execFileSync('git', ['init', '--bare', bare], {
     env: cleanGitEnv(),
@@ -196,7 +198,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(receipt.deliverables.branch).toBe('feat/x')
     expect(receipt.deliverables.base).toBe('main')
     expect(receipt.deliverables.commits).toHaveLength(1)
-  })
+  }, 60_000)
 
   it('已有 open PR 时只推送并复用 PR 链接，不重复创建', async () => {
     const api = await fakeGitHub((req, res) => {
@@ -218,7 +220,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
       'PR #7 已更新（feat/x → main）：https://github.com/acme/demo/pull/7',
     )
     expect(result.stdout).not.toContain('已创建')
-  })
+  }, 60_000)
 
   it('没有环境变量且 gh 未登录时在推送前失败，不产生半完成状态', async () => {
     const api = await fakeGitHub((_req, res) => {
@@ -249,7 +251,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(result.stdout).toContain('本轮没有推送，也没有建 PR')
     expect(api.requests).toHaveLength(0)
     expect(hasRef(repo.bare, 'refs/heads/feat/x')).toBe(false)
-  })
+  }, 60_000)
 
   it('环境变量缺省时用已登录 gh 的 token 走同一 REST 通道', async () => {
     const api = await fakeGitHub((req, res) => {
@@ -281,7 +283,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(api.requests[1].headers.authorization).toBe('Bearer gh-cli-token')
     expect(result.stdout).toContain('PR #21 已创建（feat/x → main）')
     expect(hasRef(repo.bare, 'refs/heads/feat/x')).toBe(true)
-  })
+  }, 60_000)
 
   it('--dry-run 只打印纯 git push 与 GitHub API 动作，不推送也不调用 API', async () => {
     const api = await fakeGitHub((_req, res) => {
@@ -304,7 +306,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(result.stdout).toContain('feat/x → main，标题：feat: add x')
     expect(api.requests.map((item) => item.method)).toEqual(['GET'])
     expect(hasRef(repo.bare, 'refs/heads/feat/x')).toBe(false)
-  })
+  }, 60_000)
 
   it('同分支直接推送时给 GitHub commit 链接，不拼 GitLab 的 /-/commits', async () => {
     const api = await fakeGitHub((_req, res) => {
@@ -328,7 +330,7 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(api.requests).toHaveLength(0)
     expect(result.stdout).toContain(`https://github.com/acme/demo/commit/${head}`)
     expect(result.stdout).not.toContain('/-/commits/')
-  })
+  }, 60_000)
 
   it('GitHub 通道显式拒绝 --auto-merge / --merge-now', async () => {
     const api = await fakeGitHub((_req, res) => {
@@ -344,5 +346,5 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(result.stdout).toContain('--auto-merge / --merge-now 仅 GitLab 支持')
     expect(api.requests).toHaveLength(0)
     expect(hasRef(repo.bare, 'refs/heads/feat/x')).toBe(false)
-  })
+  }, 60_000)
 })

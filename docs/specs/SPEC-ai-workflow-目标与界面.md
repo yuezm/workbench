@@ -65,7 +65,7 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
   - **工作流下拉**（`components/WorkflowSwitcher.tsx`）只列真实工作流，不再有「未选择」选项；无激活工作流时只显示占位，不提供可选空值。
 * **工作台的二级页面**（`components/DetailHeader.tsx` + 页面组件）：栈式路由「看板 → 任务详情 → 线程详情 → 任务详情 …」，返回按钮与 Esc 出栈一级，换工作区 /
   切视图回到看板（详情栈不跨工作区保留）。
-  - **任务详情页**（`components/TaskDetailPage.tsx`）：读 `task.byId` + `runs.byTask` + `comments.byTask`；上部是任务信息（标题、工作流 ·
+  - **任务详情页**（`components/TaskDetailPage.tsx`）：读 `task.byId` + `runs.byTask` + `comments.byTask`（右栏执行信息另读 `agents.all` / `runtimes.all`，执行目录为空时读宿主视图 `runtimes.default-workdir`）；上部是任务信息（标题、工作流 ·
     阶段线索、状态 / 来源 / 线程 / 时间 / 任务 id、标签），其下依次是审批 / 通知卡、**任务说明**（`components/TaskBrief.tsx`：单独成卡，长文本不再挤在字段表里，
     空描述给「没有描述」；**只有停在「待办」的任务能就地改描述**——「修改描述」文字按钮（`quiet`，不换纯图标）→ 多行输入 → 「保存」走 `task.update`，取消 / 保存成功回只读，失败文案留在编辑器里；
     **标题任何阶段都没有入口**，它是任务的身份），下部是**上下文活动流**（`components/TaskActivity.tsx`：智能体每一轮运行与我的反馈按时间混排（同毫秒时反馈在前、运行在后），
@@ -154,8 +154,13 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
 - 卡片：去掉 `entryMode` 提示文案；user 阶段显示「等你处理」；执行中「执行中…」+ 细条；不渲染线程入口，线程从任务详情页打开。
   子任务进度仍显示 `子任务 d/t`。
 - 详情：`DetailHeader` 返回为 ChevronLeft 图标按钮（`aria-label=返回`）。新增 `StageRail` 流程进度（过滤已阻塞 / 已取消，
-  当前停在那里时保留）。正文在 ≥xl 拆两栏：左列审批 / 评审 / 执行记录 / 反馈，右列任务说明 / 任务信息 / 授权。
+  当前停在那里时保留）。正文在 ≥xl 拆两栏：左列审批 / 评审 / 执行记录 / 反馈，右列任务说明 / 任务信息 / 执行信息 / 授权。
   `TaskInfoPanel` 列来源 / 创建 / 线程 / 任务 ID / 标签 + 「复制任务 ID」图标按钮（任务 ID 明文一行，不只在复制按钮里）。
+  `TaskExecutionPanel`（`aria-label=执行信息`）只在有运行记录时出现：标题右侧是最近一轮状态；下面依次列执行者
+  （`agentId` 查 `agents.all`，脚本阶段写「脚本」，查不到回退 id）、运行时（`runtimeId` 查 `runtimes.all`，为空不列）、
+  执行目录（最近一轮 `Run.cwd`；空串回退 `runtimes.default-workdir`，取不到写「宿主默认目录」；可复制）、
+  分支 / 工作树 / 基线 / 交付（取最近一次带交付声明的轮次：分支与工作树可复制，工作树与执行目录相同时不另列，
+  交付只报提交数与文件数、都为 0 不列）。`runs.byTask` 的 IPC `Run` 带 `cwd` 与 `deliverables` 供右栏直读。
   头部动作除「打开线程」带文字外都是 `ghost` 纯图标（aria-label 同原文案）。
 - 设置 · 工作流：每行是一个圆角卡（工作流名 / 当前 / 阶段数 + 阶段名链，`aria-label=阶段链：<名>`，不放阶段图标；
   行尾是 `ghost` 的 EditIcon 与 `ghost-destructive` 的 Trash2 图标按钮）；

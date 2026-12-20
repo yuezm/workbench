@@ -30,6 +30,8 @@ function makeRun(over: Partial<Run> = {}): Run {
     startedAt: '2026-11-03T00:00:00Z',
     endedAt: '2026-11-03T00:01:00Z',
     createdAt: '2026-11-03T00:00:00Z',
+    cwd: 'D:/work/app',
+    deliverables: null,
     ...over,
   }
 }

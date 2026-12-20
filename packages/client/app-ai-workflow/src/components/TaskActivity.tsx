@@ -25,7 +25,7 @@ export const SUMMARY_MAX_LINES = 6
 
 export const SUMMARY_MAX_CHARS = 400
 
-const STATUS_LABEL: Record<RunStatus, string> = {
+export const STATUS_LABEL: Record<RunStatus, string> = {
   queued: '排队中',
   running: '运行中',
   waiting: '等待回答',
@@ -34,7 +34,7 @@ const STATUS_LABEL: Record<RunStatus, string> = {
   cancelled: '已取消',
 }
 
-const STATUS_TONE: Record<RunStatus, string> = {
+export const STATUS_TONE: Record<RunStatus, string> = {
   queued: 'text-brand',
   running: 'text-brand',
   waiting: 'text-info',
@@ -405,7 +405,7 @@ type ActivityItem =
 const ACTIVITY_KIND_RANK: Record<ActivityItem['kind'], number> = { comment: 0, run: 1 }
 
 /** 同任务内 run 的轮次（1 基）：按 createdAt、同毫秒按 id 排，与活动流顺序一致 */
-function sortRuns(runs: readonly Run[]): Run[] {
+export function sortRuns(runs: readonly Run[]): Run[] {
   return [...runs].sort(
     (a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
   )

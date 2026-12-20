@@ -32,6 +32,7 @@ import { DetailHeader } from './DetailHeader'
 import { TaskActivity } from './TaskActivity'
 import { TaskBrief } from './TaskBrief'
 import { TaskCommentForm } from './TaskCommentForm'
+import { TaskExecutionPanel } from './TaskExecutionPanel'
 import { TaskInfoPanel } from './TaskInfoPanel'
 import { MandateSection } from './MandateSection'
 import { ReviewPanel } from './ReviewPanel'
@@ -471,6 +472,7 @@ export function TaskDetailPage({
               <aside className="flex min-w-0 flex-col gap-4">
                 <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
                 <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
+                <TaskExecutionPanel runs={runs} />
                 <MandateSection taskId={task.id} scopeLabel={hint} />
               </aside>
             </div>

@@ -690,10 +690,30 @@ describe('queryView：运行历史与负载（T16 读路径收口）', () => {
       status: 'queued',
       output: '',
       usage: null,
+      cwd: 'D:/work',
+      deliverables: null,
     })
     for (const key of ['purpose', 'conversationId', 'leaseId', 'attempts', 'queueSeq']) {
       expect(runs[0]).not.toHaveProperty(key)
     }
+    // 执行坐标随视图外露：任务详情右栏直接读本轮目录与最近一次交付声明
+    const delivery = {
+      branch: 'feat/x',
+      base: 'main',
+      worktree: 'D:/wt/x',
+      commits: ['57be895'],
+      files: ['src/a.ts'],
+      gates: [],
+    }
+    db.prepare('UPDATE runs SET cwd = ?, deliverables_json = ? WHERE id = ?').run(
+      'D:/wt/x',
+      JSON.stringify(delivery),
+      'run-running',
+    )
+    const withLocation = queryView(db, 'runs.byTask', { taskId: 'tk-1' }) as Array<
+      Record<string, unknown>
+    >
+    expect(withLocation[1]).toMatchObject({ cwd: 'D:/wt/x', deliverables: delivery })
     // 聊天 run 即便挂着 task_id（旧数据）也不进阶段看板
     expect(queryView(db, 'runs.byTask', { taskId: 'tk-2' })).toHaveLength(2)
     expect(queryView(db, 'runs.byTask', { taskId: 'tk-missing' })).toEqual([])

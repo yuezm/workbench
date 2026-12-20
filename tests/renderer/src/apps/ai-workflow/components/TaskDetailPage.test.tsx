@@ -83,6 +83,8 @@ const run: Run = {
   startedAt: 't',
   endedAt: 't',
   createdAt: '2026-11-06T09:10:00.000Z',
+  cwd: 'D:/Codes/app',
+  deliverables: null,
 }
 
 const comment: TaskComment = {
@@ -160,6 +162,45 @@ describe('TaskDetailPage', () => {
 
     const labels = screen.getByRole('list', { name: '标签' })
     expect(labels).toHaveTextContent('urgent')
+  })
+
+  it('右侧信息栏展示最近一轮的执行目录、分支与工作树', async () => {
+    setup(
+      task,
+      [
+        {
+          ...run,
+          cwd: 'D:/Codes/app',
+          deliverables: {
+            branch: 'feat/task-panel',
+            base: 'main',
+            worktree: 'D:/worktrees/task-panel',
+            commits: ['a1b2c3d'],
+            files: ['src/a.ts'],
+            gates: [],
+          },
+        },
+      ],
+      [],
+    )
+
+    const info = await screen.findByRole('region', { name: '执行信息' })
+    expect(within(info).getByText('D:/Codes/app')).toBeInTheDocument()
+    expect(within(info).getByText('feat/task-panel')).toBeInTheDocument()
+    expect(within(info).getByText('D:/worktrees/task-panel')).toBeInTheDocument()
+    expect(within(info).getByText('1 个提交 · 1 个文件')).toBeInTheDocument()
+    const aside = info.closest('aside')
+    expect(aside).not.toBeNull()
+    expect(
+      within(aside as HTMLElement).getByRole('region', { name: '任务信息' }),
+    ).toBeInTheDocument()
+  })
+
+  it('还没有执行记录时不渲染执行信息卡', async () => {
+    setup({ ...task, currentStageId: 's0' }, [], [])
+
+    expect(await screen.findByRole('heading', { name: '任务A' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '执行信息' })).toBeNull()
   })
 
   it('本任务的 open 卡：正文与选项在任务详情里，选中后提交才 dispatch card.answer', async () => {

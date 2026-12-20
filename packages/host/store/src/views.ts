@@ -190,6 +190,8 @@ const toRun = (row: object, taskId: string): Run => {
     startedAt: run.startedAt,
     endedAt: run.endedAt,
     createdAt: run.createdAt,
+    cwd: run.cwd,
+    deliverables: run.deliverables,
   }
 }
 

@@ -309,12 +309,12 @@ describe('host/commands：命令路由（M5）', () => {
     expect(stored).toMatchObject({
       model: null,
       reasoningEffort: null,
+      maxConcurrent: 1,
       permissionMode: 'workspace-write',
       workdir: null,
       env: {},
     })
-    expect(stored).not.toHaveProperty('maxConcurrent')
-
+    expect(stored).toHaveProperty('maxConcurrent', 1)
     // 显式值整行落库（env 走 JSON 列，读回来是对象）
     const updated = await router.dispatch({
       commandId: 'c-agent-update',
@@ -323,6 +323,7 @@ describe('host/commands：命令路由（M5）', () => {
       patch: {
         model: 'deepseek/v4',
         reasoningEffort: 'high',
+        maxConcurrent: 3,
         permissionMode: 'danger-full-access',
         workdir: 'C:/work',
         env: { CI: '1' },
@@ -331,6 +332,7 @@ describe('host/commands：命令路由（M5）', () => {
     expect(updated.value).toMatchObject({
       model: 'deepseek/v4',
       reasoningEffort: 'high',
+      maxConcurrent: 3,
       permissionMode: 'danger-full-access',
       workdir: 'C:/work',
       env: { CI: '1' },

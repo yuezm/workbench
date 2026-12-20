@@ -589,9 +589,8 @@ describe('createScheduler：执行一轮', () => {
 })
 
 describe('createScheduler：领取与并发', () => {
-  // 并发窗口恒为 1（智能体一次一条、连接一次一条）：调度器一次 pump 只给 capacity 上界，
-  // 领取与否由内核判定，智能体上已没有可配的并发上限。
-  it('同一智能体的两个任务串行：一条跑完才领下一条', async () => {
+  // 智能体窗口按 maxConcurrent（默认 1）：调度器一次 pump 给 capacity 上界，领取与否由内核判定。
+  it('同一智能体 maxConcurrent=1：两个任务串行，一条跑完才领下一条', async () => {
     const seeded = seed()
     const secondFacts = world.store.dispatch({
       type: 'task.create',
@@ -640,7 +639,7 @@ describe('createScheduler：领取与并发', () => {
     expect(runStatuses(secondTaskId)).toEqual(['succeeded'])
   })
 
-  it('claimsPerPump=2 也只领一条：同一智能体的窗口恒为 1', async () => {
+  it('claimsPerPump=2：同一智能体 maxConcurrent=1 仍只领一条', async () => {
     const seeded = seed()
     const secondFacts = world.store.dispatch({
       type: 'task.create',
@@ -673,7 +672,7 @@ describe('createScheduler：领取与并发', () => {
     )
 
     scheduler.wake()
-    // 窗口恒 1：两条候选都属于同一个智能体，注入了 2 也只能先领一条
+    // maxConcurrent=1：两条候选都属于同一个智能体，注入了 2 也只能先领一条
     await vi.waitFor(() => expect(releases.size).toBe(1))
     expect(peak).toBe(1)
     expect(runStatuses(seeded.task.id)).toEqual(['running'])
@@ -689,7 +688,7 @@ describe('createScheduler：领取与并发', () => {
     expect(runStatuses(secondTaskId)).toEqual(['succeeded'])
   })
 
-  it('claimsPerPump：run.claim 的 capacity 取注入值，缺省 1（同一运行时串行领取）', async () => {
+  it('claimsPerPump：run.claim 的 capacity 取注入值', async () => {
     seed()
     const capacities: unknown[] = []
     const scheduler = makeScheduler(
@@ -712,7 +711,7 @@ describe('createScheduler：领取与并发', () => {
     expect(capacities.every((value) => value === 3)).toBe(true)
   })
 
-  it('缺省 claimsPerPump=1：run.claim 的 capacity 是 1（连接级串行，不一次领多条）', async () => {
+  it('缺省 claimsPerPump：run.claim 的 capacity 是容量上限 8（能领几条由内核窗口判）', async () => {
     seed()
     const capacities: unknown[] = []
     const scheduler = makeScheduler(
@@ -731,7 +730,50 @@ describe('createScheduler：领取与并发', () => {
     await scheduler.idle()
 
     expect(capacities.length).toBeGreaterThan(0)
-    expect(capacities.every((value) => value === 1)).toBe(true)
+    expect(capacities.every((value) => value === 8)).toBe(true)
+  })
+
+  it('同一智能体 maxConcurrent=2：一次 wake 把两条任务都领走并行执行', async () => {
+    const seeded = seed({ maxConcurrent: 2 })
+    const secondFacts = world.store.dispatch({
+      type: 'task.create',
+      commandId: nextCommandId(),
+      input: {
+        title: 'T2',
+        workflowId: seeded.workflowId,
+        projectId: seeded.projectId,
+        stageId: seeded.stages.first,
+      },
+    }).facts
+    const secondTaskId = (
+      secondFacts.find((fact) => fact.type === 'task.created')?.payload as { task: Task }
+    ).task.id
+
+    const releases = new Map<string, Deferred>()
+    let peak = 0
+    let active = 0
+    const scheduler = makeScheduler(
+      portOf(async (turn) => {
+        active += 1
+        peak = Math.max(peak, active)
+        const gate = deferred()
+        releases.set(turn.runId, gate)
+        await gate.promise
+        active -= 1
+        return receiptOf(turn)
+      }),
+    )
+
+    scheduler.wake()
+    await vi.waitFor(() => expect(releases.size).toBe(2))
+    expect(peak).toBe(2)
+    expect(runStatuses(seeded.task.id)).toEqual(['running'])
+    expect(runStatuses(secondTaskId)).toEqual(['running'])
+
+    for (const gate of releases.values()) gate.resolve()
+    await scheduler.idle()
+    expect(runStatuses(seeded.task.id)).toEqual(['succeeded'])
+    expect(runStatuses(secondTaskId)).toEqual(['succeeded'])
   })
 
   it('run 的智能体不存在：兜底 failed/run_failed（执行配置无处可取）', async () => {

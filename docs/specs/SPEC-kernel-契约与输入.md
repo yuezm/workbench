@@ -34,9 +34,8 @@ status: active
 `run.access`（闸门阶段至少 `full`：验收要求回执给出命令退出码，而 `workspace-write` 跑不了命令）、`workdir` 参与折算 `run.cwd`（项目文件夹优先）；激活时宿主把模型 /
 思考强度/ 环境变量放进 `Turn`。
 
-**并发窗口恒为 1（M59）**：智能体一次一条、连接一次一条（宿主按运行时逐个 pump、一次只领一个）。M27 曾把「并发上限」放在智能体上，
-但一个智能体只绑一条连接，该配置改变不了任何行为——M59 删除 `max_concurrent` 字段，`pickClaims` 的智能体窗口固定为 1；
-要多并行就多配运行时。脚本 run 仍按连接计窗口。
+**并发窗口按智能体 `maxConcurrent`**：同一智能体同时最多 `maxConcurrent` 条 run（1–8，默认 1，`pickClaims` 按
+`runningByAgent < maxConcurrent` 放行）。脚本 run 仍按连接计窗口（每连接 1 条）；线程闸门 `thread.concurrency` 照旧。
 
 内核只校验 `executorKey` 的形状（非空 slug，`^[a-z][a-z0-9-]{0,63}$`），**不校验取值**；取值合法性由宿主入口按执行器插件注册表判断。`command` / `profile` /
 `executorKey` 的缺省值由 IPC 入口按执行器插件 manifest 补齐后再 `dispatch`，内核只见完整输入、零产品名。
@@ -101,7 +100,7 @@ export interface Change {
 
 - **来源**：宿主调度器（未来远端 worker 用同一形状）
 - **前置校验**：运行时已配置且启用，`capacity` 1–8
-- **事实**：`run.claimed` ×N（N ≤ capacity；智能体与连接的窗口恒为 1，同一智能体一次只领一条）
+- **事实**：`run.claimed` ×N（N ≤ capacity；每条按智能体的 `maxConcurrent` 与线程闸门放行）
 
 ### `run.heartbeat`
 

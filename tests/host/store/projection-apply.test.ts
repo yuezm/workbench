@@ -179,6 +179,7 @@ describe('createProjectionWriter：显式行映射', () => {
       ...sample.agent(),
       model: undefined,
       reasoningEffort: undefined,
+      maxConcurrent: undefined,
       permissionMode: undefined,
       workdir: undefined,
       env: undefined,
@@ -187,11 +188,14 @@ describe('createProjectionWriter：显式行映射', () => {
 
     expect(
       db
-        .prepare('SELECT model, reasoning_effort, permission_mode, workdir, env_json FROM agents')
+        .prepare(
+          'SELECT model, reasoning_effort, max_concurrent, permission_mode, workdir, env_json FROM agents',
+        )
         .get(),
     ).toEqual({
       model: null,
       reasoning_effort: null,
+      max_concurrent: 1,
       permission_mode: 'workspace-write',
       workdir: null,
       env_json: '{}',

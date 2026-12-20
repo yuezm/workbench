@@ -67,6 +67,10 @@ status: active
 
 - **说明**：思考强度；`null` = 模型默认
 
+### `maxConcurrent`
+
+- **说明**：同一智能体同时最多跑几条 run（1–8，默认 1）；`pickClaims` 的智能体窗口按它算
+
 ### `workdir`
 
 - **说明**：执行工作目录；任务有项目时用项目文件夹，其次这里，`null` = 宿主默认目录（`WORKBENCH_WORKDIR` > `~/.workbench`，解析结果见宿主视图
@@ -79,7 +83,7 @@ status: active
 - 契约中 `AgentInput` 的执行配置都可省略：`permissionMode=workspace-write`、`model/reasoningEffort/workdir=null`、
   `env={}`。
 
-- **没有并发上限（M59）**：智能体一次一条、连接一次一条，窗口恒为 1；M27 时期的 `maxConcurrent` 已删除（配了也不生效），要多并行就多配运行时。
+- **并发上限**：`maxConcurrent`（1–8，默认 1）是智能体的执行配置；同一智能体同时最多跑 `maxConcurrent` 条 run，多出来的按 `queueSeq` FIFO 排队。
 
 ### 探测与健康
 
@@ -252,8 +256,8 @@ export interface DetectedRuntime {
 
 ### 调度
 
-- 领取按运行时逐个进行、一次一个（`claimsPerPump` 缺省 1）：同一运行时上不会有两个 run 并行，多出来的留队列按 `queueSeq` FIFO；
-  不同运行时并行。内核侧的智能体窗口同样恒为 1（M59：`maxConcurrent` 已删除，智能体一次一条）。
+- 领取按运行时逐个进行，`claimsPerPump` 缺省取 `claimCapacity`（8）作为单次上界；实际放行由内核按智能体的 `maxConcurrent`（1–8，默认 1）
+  与线程闸门判定，多出来的留队列按 `queueSeq` FIFO。脚本 run 按连接固定 1 条。
 
 - 判定阶段（`stage.judge` 非空）的 run 权限由阶段语义决定：`run.access` 至少是 `full`（`kernel/task-effects.ts#runAccessOf`）。理由：验收要求回执给出
   `checks` 的命令与退出码，而 `workspace-write` 在 Claude Code 里是 `acceptEdits`——只能改文件，跑 `pnpm` / `pytest` 仍要审批，无审批面时被自动拒。

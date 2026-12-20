@@ -21,9 +21,9 @@ status: active
 ### `agents`
 
 - **关键字段**：id, name, description, runtime_id → runtimes, system_prompt, model, reasoning_effort,
-  permission_mode, workdir, env_json, created_at
+  max_concurrent, permission_mode, workdir, env_json, created_at
 - **说明**：智能体 = 连接 + 执行配置；`env_json` 存 `Record<string,string>`（默认 `'{}'`）；`permission_mode` 有
-  CHECK（三档）。没有并发上限列（M59）：派活窗口恒为 1，旧库残留的 `max_concurrent` 不再读写、重建后消失
+  CHECK（三档）；`max_concurrent` 是并发上限（1–8，默认 1）
 
 ### `workflows`
 
@@ -91,8 +91,8 @@ status: active
 
 **迁移（v1 → v2，`user_version` 1 → 2）：** 按 SQLite 12-step 重建 `runtimes` / `runs` / `chat_conversations`（v2 删掉了 v1 的
 `kind` / `args_template` / `prompt_mode`，且新列带 CHECK），新增 `run_events`，最后写 `PRAGMA user_version = 2`。**已有数据保留**：旧运行时按v2
-默认值补齐（`protocol_family=dsh`、`profile=multica`、`permission_mode=workspace-write`、`max_concurrent=1`——当时这三项都在运行时上，
-M27 搬去智能体、M59 删掉并发上限；
+默认值补齐（`protocol_family=dsh`、`profile=multica`、`permission_mode=workspace-write`、`max_concurrent=1`——当时这几项都在运行时上，
+M27 搬去智能体；
 其中`protocol_family` 是旧字段，仅迁移归一用，M3 起由 `executor_key` 取代），旧 run
 的`runtime_id`/`session_id`/`usage_json`/`duration_ms`为NULL、`error` 非空的失败 run 归 `exit_nonzero`，旧对话 `session_id` 为 NULL。
 迁移期间临时关闭外键，失败回滚。不做 v1 兼容读取。**M2 升级：** 旧`runs`表缺调度列时首启一次性物理重建；v2

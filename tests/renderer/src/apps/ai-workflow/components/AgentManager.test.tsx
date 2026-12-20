@@ -54,6 +54,7 @@ function agent(over: Partial<Agent> = {}): Agent {
     systemPrompt: '',
     model: null,
     reasoningEffort: null,
+    maxConcurrent: 1,
     permissionMode: 'workspace-write',
     workdir: null,
     env: {},
@@ -168,12 +169,14 @@ describe('AgentManager', () => {
     )
     render(<AgentManager />)
 
-    // 执行配置归智能体：清单行把它们一起展示出来（模型缺省写「默认」；并发上限已删除）
+    // 执行配置归智能体：清单行把它们一起展示出来（模型缺省写「默认」）
     expect(
-      await screen.findByText(/运行时：ds · 不可用 · 模型 deepseek\/chat · 完全访问/),
+      await screen.findByText(/运行时：ds · 不可用 · 模型 deepseek\/chat · 并发 1 · 完全访问/),
     ).toBeInTheDocument()
     expect(screen.getByText(/写代码/)).toBeInTheDocument()
-    expect(screen.getByText(/运行时：missing · 未检测 · 模型 默认 · 可写/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/运行时：missing · 未检测 · 模型 默认 · 并发 1 · 可写/),
+    ).toBeInTheDocument()
   })
 
   it('新建智能体（切换运行时、填描述与能力）后删除：都走 dispatch 且视图刷新', async () => {
@@ -222,6 +225,7 @@ describe('AgentManager', () => {
         // 执行配置随创建一起落库（缺省：默认模型 / 默认强度 / 并发 1 / 可写 / 无目录 / 无变量）
         model: null,
         reasoningEffort: null,
+        maxConcurrent: 1,
         permissionMode: 'workspace-write',
         workdir: null,
         env: {},

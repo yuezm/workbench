@@ -18,7 +18,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   created_at TEXT NOT NULL
 );`
 
-/** 并发窗口恒为 1，因此不存并发上限列。 */
+/** `max_concurrent` 是智能体的并发上限（默认 1）。 */
 const agentsTable = (name = 'agents'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   system_prompt TEXT NOT NULL DEFAULT '',
   model TEXT,
   reasoning_effort TEXT,
+  max_concurrent INTEGER NOT NULL DEFAULT 1,
   permission_mode TEXT NOT NULL DEFAULT 'workspace-write'
     CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access')),
   workdir TEXT,
@@ -551,6 +552,7 @@ export const RUNTIMES_M3_ADDED_COLUMNS = ['executor_key', 'args_template'] as co
 export const AGENTS_M27_ADDED_COLUMNS = [
   'model',
   'reasoning_effort',
+  'max_concurrent',
   'permission_mode',
   'workdir',
   'env_json',
@@ -561,6 +563,7 @@ export const AGENTS_M27_ADD_COLUMN_SQL: Readonly<
 > = {
   model: 'ALTER TABLE agents ADD COLUMN model TEXT',
   reasoning_effort: 'ALTER TABLE agents ADD COLUMN reasoning_effort TEXT',
+  max_concurrent: 'ALTER TABLE agents ADD COLUMN max_concurrent INTEGER NOT NULL DEFAULT 1',
   permission_mode:
     "ALTER TABLE agents ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'workspace-write' CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access'))",
   workdir: 'ALTER TABLE agents ADD COLUMN workdir TEXT',

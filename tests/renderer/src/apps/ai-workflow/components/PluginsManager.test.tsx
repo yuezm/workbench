@@ -508,6 +508,7 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
       systemPrompt: '',
       model: null,
       reasoningEffort: null,
+      maxConcurrent: 1,
       permissionMode: 'workspace-write',
       workdir: null,
       env: {},

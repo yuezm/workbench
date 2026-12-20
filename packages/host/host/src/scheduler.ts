@@ -583,8 +583,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     void execute(run, target, controller, port)
   }
 
-  /** 默认只领 1 条：同一运行时共用一条连接，并发多个子进程会互相挤占并造成排队不可见。 */
-  const claimsPerPump = () => deps.claimsPerPump ?? 1
+  /** 缺省取 run.claim 的容量上限；实际能领几条由内核按智能体 maxConcurrent 与线程闸门判。 */
+  const claimsPerPump = () => deps.claimsPerPump ?? COMMAND_LIMITS.claimCapacity
 
   const pump = (): void => {
     for (const runtime of deps.runtimes()) {

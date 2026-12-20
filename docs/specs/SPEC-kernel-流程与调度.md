@@ -15,7 +15,7 @@ status: active
 - **脚本阶段（M40）**：`entry_mode='script'` 时阶段带内联脚本 `script = { runtimeId, command, args, cwd, env, timeoutMs }`（`agentId`
   必须为空，二者互斥，保存时归一）。派活与智能体阶段同一条链路：产 `run.queued`，`agentId=null`、`script` 快照随 run 行落库、`access='full'`、
   `resumeSessionId=null`，提示词只有资料（任务 / 阶段说明 / 验收条目），不拼 Instructions 与模型。工作目录取「项目文件夹 > 脚本 cwd」，超时取「脚本 `timeoutMs`
-  > 阶段`runTimeoutMs` > 全局缺省」。并发窗口固定 1。运行时不存在 / 脚本缺失 → 零事实（任务停在列里等人）。
+  > 阶段`runTimeoutMs` > 全局缺省」。脚本窗口按连接 1 个。运行时不存在 / 脚本缺失 → 零事实（任务停在列里等人）。
 - 自动流转只由 `run.succeeded` / `run.failed` 触发；打回目标解析后等于当前阶段时**零效果**、不重建 run。
 - 人工拖拽落点即目标，不套用 `on_complete` / `on_reject`；有活跃 run（queued/claimed/waiting）时拒绝移动与完成。
 - 「执行中」由内核投影现算，UI 与插件不得自行推导。
@@ -52,7 +52,7 @@ status: active
   执行器按步骤产`checks[]`（`cmd` =步骤标签、`acceptance`=步骤上配的1基验收序号），脚本自报的 `checks` 被实测结果覆盖；退出码 0
   时要求各条`exitCode`全为0并按`acceptance: n` 逐条覆盖验收（证据里有非 0→ `fail`，漏覆盖→没给结论）；退出码 0且没有任何证据时退出码即全部结论。脚本闸门的验收条数不单独设限，
   但**保存时要求每条验收都有步骤指向它**（漏一条/指向不存在 →`workflow.create/update` reject），否则闸门永远拿不到那条证据。
-  脚本 run 的并发窗口按**连接**（`runtimeId`）算、每连接 1 个，不同连接的脚本互不阻塞（与智能体阶段的窗口同口径）。
+  脚本 run 的并发窗口按**连接**（`runtimeId`）算、每连接 1 个，不同连接的脚本互不阻塞。
   **判定证据随run落库（M49）**：终态run行带`checks`（`runs.checks_json`，逐条`{cmd, exitCode, acceptance}`），
   任务详情据此显示「哪一步没过、对应哪条验收」；闸门原地停下（判定没给结论、任务没离开本阶段）时额外追加一条`task.comment_added`说明原因——**原因分五档（R4，2026-11-21）**：
   `missing_verdict`（回执里没有 verdict，
@@ -207,7 +207,8 @@ export interface ThreadRow {
 
 ### 领取
 
-- **规则**：宿主按运行时发起；按 `notBefore` 升序、同序按 `seq` FIFO；智能体与连接的窗口都恒为 1（同一智能体在跑数 ≥ 1 即跳过它的候选）；`waiting` 不占位
+- **规则**：宿主按运行时发起；按 `notBefore` 升序、同序按 `seq` FIFO；智能体窗口 = `maxConcurrent`（1–8，默认 1，
+  同一智能体在跑数 ≥ maxConcurrent 即跳过它的候选）；脚本按连接 1 条；`waiting` 不占位
 
 ### 租约
 
@@ -246,7 +247,7 @@ export interface ThreadRow {
 
 ### 并发隔离
 
-- **规则**：智能体一次一条、连接一次一条，两个窗口都恒为 1；同一连接上的不同智能体互不占位（各自的智能体窗口先放行，再排连接）
+- **规则**：同一智能体同时最多 `maxConcurrent` 条（默认 1）；同一连接上的不同智能体各占各的窗口；脚本 run 按连接固定 1 条
 
 ### 线程并发
 

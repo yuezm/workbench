@@ -51,6 +51,7 @@ const normalizeAgent = (agent: Agent): Agent => ({
   ...agent,
   model: agent.model ?? null,
   reasoningEffort: agent.reasoningEffort ?? null,
+  maxConcurrent: agent.maxConcurrent ?? 1,
   permissionMode: agent.permissionMode ?? 'workspace-write',
   workdir: agent.workdir ?? null,
   env: agent.env ?? {},

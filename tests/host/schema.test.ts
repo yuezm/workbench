@@ -169,6 +169,7 @@ const AGENTS_M27_COLUMNS = [
   'system_prompt',
   'model',
   'reasoning_effort',
+  'max_concurrent',
   'permission_mode',
   'workdir',
   'env_json',
@@ -257,7 +258,7 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     }
   })
 
-  it('agents 按 M27 结构：身份列逐列不变，执行配置五列插在 system_prompt 与时间列之间', () => {
+  it('agents 按 M27 结构：身份列逐列不变，执行配置六列插在 system_prompt 与时间列之间', () => {
     const legacy = memoryDb()
     legacy.exec(PRE_M1_FIVE_TABLE_DDL)
 
@@ -277,11 +278,10 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     // 执行配置新列：可空 / 有默认值 / 权限列带 CHECK
     expect(byName.get('model')).toBe('model|TEXT|0|null|0')
     expect(byName.get('reasoning_effort')).toBe('reasoning_effort|TEXT|0|null|0')
+    expect(byName.get('max_concurrent')).toBe('max_concurrent|INTEGER|1|1|0')
     expect(byName.get('permission_mode')).toBe("permission_mode|TEXT|1|'workspace-write'|0")
     expect(byName.get('workdir')).toBe('workdir|TEXT|0|null|0')
     expect(byName.get('env_json')).toBe("env_json|TEXT|1|'{}'|0")
-    expect(byName.has('max_concurrent')).toBe(false)
-    expect(AGENTS_M27_ADD_COLUMN_SQL).not.toHaveProperty('max_concurrent')
   })
 
   it('agents 索引与外键与 M1 一致：runtime_id → runtimes ON DELETE RESTRICT', () => {
@@ -295,17 +295,21 @@ describe('静态表与改前 DDL 一致；runtimes 按 M3 结构；agents 按 M2
     expect(foreignKeyShape(current, 'agents')).toEqual(foreignKeyShape(legacy, 'agents'))
   })
 
-  it('M27 智能体补列清单与 DDL 同步：五列、默认值 / CHECK 与建表语句同口径', () => {
+  it('M27 智能体补列清单与 DDL 同步：六列、默认值 / CHECK 与建表语句同口径', () => {
     const db = memoryDb()
     db.exec(SCHEMA_SQL)
     expect([...AGENTS_M27_ADDED_COLUMNS]).toEqual([
       'model',
       'reasoning_effort',
+      'max_concurrent',
       'permission_mode',
       'workdir',
       'env_json',
     ])
     expect(AGENTS_M27_ADD_COLUMN_SQL.model).toBe('ALTER TABLE agents ADD COLUMN model TEXT')
+    expect(AGENTS_M27_ADD_COLUMN_SQL.max_concurrent).toContain(
+      'ADD COLUMN max_concurrent INTEGER NOT NULL DEFAULT 1',
+    )
     expect(AGENTS_M27_ADD_COLUMN_SQL.permission_mode).toContain("DEFAULT 'workspace-write'")
     expect(AGENTS_M27_ADD_COLUMN_SQL.permission_mode).toContain(
       "CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access'))",

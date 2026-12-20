@@ -103,7 +103,8 @@ apps/web                ──▶ client-* + protocol + contract
 
 #### 派活
 
-- **定义**：生成 `run.queued`（指向执行目标及其运行时），按**执行目标**的并发窗口发放租约 `run.claimed`；窗口恒为 1（智能体一次一条、连接一次一条，要多并行就多配运行时）
+- **定义**：生成 `run.queued`（指向执行目标及其运行时），按**执行目标**的并发窗口发放租约 `run.claimed`：
+  智能体为 `maxConcurrent`（1–8，默认 1），脚本按连接 1 个；线程闸门 `thread.concurrency` 照旧
 - **不做什么**：不 spawn 进程、不知道进程长什么样
 
 #### 记账

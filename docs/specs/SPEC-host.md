@@ -41,7 +41,8 @@ status: active
 
 ### `scheduler`
 
-- **职责**：按运行时向内核 `run.claim`（并发窗口恒为 1，由内核把关），领取后按 `runtime.executorKey` 调执行器插件
+- **职责**：按运行时向内核 `run.claim`（`capacity` 缺省取 `claimCapacity`=8，实际能领几条由内核按智能体
+  `maxConcurrent` 与线程闸门把关），领取后按 `runtime.executorKey` 调执行器插件
   `run(turn)`（`Turn` 里的模型 / 思考强度 / 环境变量取自智能体）；回执转交内核；不自己判断派给谁；线程串行由内核保证
 
 ### `executor-registry`

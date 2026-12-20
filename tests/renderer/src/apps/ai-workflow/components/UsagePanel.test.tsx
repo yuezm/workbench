@@ -15,6 +15,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   systemPrompt: '',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -64,10 +65,7 @@ describe('UsagePanel（M36-E）', () => {
         cacheWriteTokens: 0,
       }),
     ])
-    kernel.setViewAnyParams('usage.byAgent', [
-      agentRow(),
-      agentRow({ agentId: null, rounds: 1 }),
-    ])
+    kernel.setViewAnyParams('usage.byAgent', [agentRow(), agentRow({ agentId: null, rounds: 1 })])
 
     render(<UsagePanel now={() => AT} />)
 

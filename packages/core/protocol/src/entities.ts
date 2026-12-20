@@ -99,7 +99,7 @@ export interface DetectedRuntime {
   supported: boolean
 }
 
-/** 动态负载由 runs 现算；调度窗口恒为 1，没有并发上限配置。 */
+/** 动态负载由 runs 现算；并发上限是智能体的设置，不在运行时上。 */
 export interface RuntimeStatus {
   runtimeId: string
   workload: {
@@ -156,7 +156,7 @@ export const AGENT_ENV_LIMITS = { maxVars: 32, maxKeyChars: 64, maxValueChars: 1
 /** 环境变量名：字母或下划线开头，后接字母数字下划线（与 POSIX 口径一致）。 */
 export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-/** 连接配置归运行时，模型、权限、目录等执行配置归智能体；并发窗口恒为 1。 */
+/** 连接配置归运行时，模型、权限、目录等执行配置归智能体。 */
 export interface Agent {
   id: string
   name: string
@@ -167,6 +167,8 @@ export interface Agent {
   model: string | null
   /** 思考强度；null = 用模型默认 */
   reasoningEffort: string | null
+  /** 并发上限：同一智能体同时最多跑几条 run（1–8） */
+  maxConcurrent: number
   /** 访问权限（沙箱基线）；派活时映射成 `run.access` */
   permissionMode: PermissionMode
   /** 执行工作目录；null = 用项目的文件夹 / 主进程当前目录 */
@@ -183,6 +185,7 @@ export interface AgentInput {
   systemPrompt?: string
   model?: string | null
   reasoningEffort?: string | null
+  maxConcurrent?: number
   permissionMode?: PermissionMode
   workdir?: string | null
   env?: Record<string, string>

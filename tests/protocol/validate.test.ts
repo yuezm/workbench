@@ -518,8 +518,13 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(withInput({ workdir: longText(1001) }))).toBe(
       'input.workdir最长 1000 个字符',
     )
-    expect(validateCommand(withInput({ maxConcurrent: 0 }))).toMatchObject({ ok: true })
-    expect(validateCommand(withInput({ maxConcurrent: 9 }))).toMatchObject({ ok: true })
+    expect(rejectedMessage(withInput({ maxConcurrent: 0 }))).toBe(
+      'input.maxConcurrent必须在 1 到 8 之间',
+    )
+    expect(rejectedMessage(withInput({ maxConcurrent: 9 }))).toBe(
+      'input.maxConcurrent必须在 1 到 8 之间',
+    )
+    expect(validateCommand(withInput({ maxConcurrent: 4 }))).toMatchObject({ ok: true })
 
     // patch 走同一套校验（修改执行配置的入口在 agent.update）
     expect(

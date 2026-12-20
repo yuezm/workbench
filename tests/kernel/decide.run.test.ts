@@ -75,6 +75,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   systemPrompt: 'sys',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -328,6 +329,44 @@ describe('kernel/decide run.claim 领取', () => {
     expect(decision.reject).toBeUndefined()
     expect(claimedIds(decision)).toEqual(['run-1'])
     expect(decision.facts.every((fact) => fact.type === 'run.claimed')).toBe(true)
+  })
+
+  it('同一智能体 maxConcurrent=2：一次 capacity 8 领两条，第三条仍因窗口满留队', () => {
+    const decision = claim(
+      view({
+        agents: [agent({ maxConcurrent: 2 })],
+        runtimes: [runtime()],
+        runs: [
+          run({ id: 'run-1', createdAt: '2026-01-01T00:00:01.000Z' }),
+          run({ id: 'run-2', createdAt: '2026-01-01T00:00:02.000Z' }),
+          run({ id: 'run-3', createdAt: '2026-01-01T00:00:03.000Z' }),
+        ],
+      }),
+    )
+
+    expect(claimedIds(decision)).toEqual(['run-1', 'run-2'])
+  })
+
+  it('同一智能体 maxConcurrent=2：已有 1 条 running 时窗口只剩 1 个', () => {
+    const decision = claim(
+      view({
+        agents: [agent({ maxConcurrent: 2 })],
+        runtimes: [runtime()],
+        runs: [
+          run({
+            id: 'run-running',
+            status: 'running',
+            attempt: 1,
+            leaseId: 'run-running:1',
+            leaseUntil: '2026-11-04T12:02:00.000Z',
+          }),
+          run({ id: 'run-queued-1', createdAt: '2026-01-01T00:00:02.000Z' }),
+          run({ id: 'run-queued-2', createdAt: '2026-01-01T00:00:03.000Z' }),
+        ],
+      }),
+    )
+
+    expect(claimedIds(decision)).toEqual(['run-queued-1'])
   })
 
   it('并发窗口按智能体：两个智能体各 1，一次 capacity 8 也只能各领 1', () => {

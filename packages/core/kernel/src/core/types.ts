@@ -26,7 +26,7 @@ export type Id = string
 export type Iso = string
 
 /** 参与投影指纹；投影形状或归一行为变更时递增，启动会触发重建。 */
-export const KERNEL_VERSION = 'M59.0.0'
+export const KERNEL_VERSION = 'M60.0.0'
 
 export type Actor =
   | { kind: 'owner'; via: 'ui' | 'channel' }

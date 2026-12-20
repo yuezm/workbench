@@ -243,6 +243,5 @@ status: active
 **执行中 = 有活跃 run：** `queued`/`running`/`waiting` run 才算执行中，由 `runs` 现算（不落库、不看阶段配置）；
 `tasks.moveToStage`/`tasks.complete` 只在存在活跃 run 时拒绝。任务的阶段在其 run 结束前不变。
 
-**并发：** 窗口恒为 1——智能体一次一条、**运行时侧一次只跑一个 run**（M28：一个运行时就是一条执行器连接，`claude --print` 子进程 / dsh 的 ACP 会话，
-同一连接上并行两个子进程会互相挤到网关报 503）。所以单运行时下实际串行、多出来的 run 按 `queueSeq` 排队；要并行就配多个运行时。不同运行时并行。智能体上曾有的
-`maxConcurrent` 在 M59 删除：它改变不了上面的结论。
+**并发：** 智能体按 `maxConcurrent`（1–8，默认 1）开窗：同一智能体同时最多 `maxConcurrent` 条 run；`thread.concurrency`（默认 1）是线程闸门；
+脚本阶段按连接固定 1 条。多出来的 run 按 `queueSeq` 排队，不同智能体 / 线程互不占位。

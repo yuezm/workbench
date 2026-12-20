@@ -80,6 +80,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   systemPrompt: '',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},

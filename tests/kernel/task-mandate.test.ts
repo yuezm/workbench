@@ -65,6 +65,7 @@ const agent = (mode: Agent['permissionMode'] = 'workspace-write'): Agent => ({
   systemPrompt: 'sys',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: mode,
   workdir: null,
   env: {},

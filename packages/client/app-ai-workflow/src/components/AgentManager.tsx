@@ -153,7 +153,7 @@ export function AgentManager(): ReactElement {
                     />
                     <span className="truncate">
                       运行时：{runtimeName(a.runtimeId)} · {RUNTIME_HEALTH_LABEL[health]} · 模型{' '}
-                      {a.model ?? '默认'} · {permissionLabel(a)}
+                      {a.model ?? '默认'} · 并发 {a.maxConcurrent} · {permissionLabel(a)}
                       {a.description ? ` · ${a.description}` : ''}
                     </span>
                   </span>
@@ -173,6 +173,7 @@ export function AgentManager(): ReactElement {
                         systemPrompt: a.systemPrompt,
                         model: a.model,
                         reasoningEffort: a.reasoningEffort,
+                        maxConcurrent: a.maxConcurrent,
                         permissionMode: a.permissionMode,
                         workdir: a.workdir,
                         env: a.env,

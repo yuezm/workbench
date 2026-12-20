@@ -2,7 +2,14 @@ import type { Agent, Conversation, WorkflowStage } from '@workbench/protocol/ent
 import type { Input } from '@workbench/protocol/inputs'
 import { normalizeModelId } from '@workbench/protocol/model-id'
 import type { Decision, Environment, Id, Iso, View } from '../../core/types'
-import { done, normalizeEnv, ownerDraft, permissionModeOf, reject } from './common'
+import {
+  done,
+  normalizeConcurrency,
+  normalizeEnv,
+  ownerDraft,
+  permissionModeOf,
+  reject,
+} from './common'
 
 /** 存入时归一模型 id，避免 [1m] 后缀或 %2F 未解码到执行期才报模型错误。 */
 function modelOf(
@@ -46,6 +53,8 @@ export function createAgent(
   if (!permissionMode) {
     return reject('invalid_input', '不支持的权限模式: ' + String(form.permissionMode))
   }
+  const maxConcurrent = normalizeConcurrency(form.maxConcurrent, 1)
+  if (maxConcurrent === null) return reject('invalid_input', '并发上限必须是正整数')
   const model = modelOf(form.model)
   if (!model.ok) {
     return reject('invalid_input', '模型格式不对（要 `provider/model`）：' + String(form.model))
@@ -58,6 +67,7 @@ export function createAgent(
     systemPrompt: form.systemPrompt ?? '',
     model: model.value,
     reasoningEffort: form.reasoningEffort ?? null,
+    maxConcurrent,
     permissionMode,
     workdir: form.workdir ?? null,
     env: normalizeEnv(form.env),
@@ -85,6 +95,8 @@ export function updateAgent(
   if (!permissionMode) {
     return reject('invalid_input', '不支持的权限模式: ' + String(patch.permissionMode))
   }
+  const maxConcurrent = normalizeConcurrency(patch.maxConcurrent, current.maxConcurrent)
+  if (maxConcurrent === null) return reject('invalid_input', '并发上限必须是正整数')
   const model =
     patch.model === undefined ? { ok: true as const, value: current.model } : modelOf(patch.model)
   if (!model.ok) {
@@ -99,6 +111,7 @@ export function updateAgent(
     model: model.value,
     reasoningEffort:
       patch.reasoningEffort !== undefined ? patch.reasoningEffort : current.reasoningEffort,
+    maxConcurrent,
     permissionMode,
     workdir: patch.workdir !== undefined ? patch.workdir : current.workdir,
     env: patch.env !== undefined ? normalizeEnv(patch.env) : current.env,

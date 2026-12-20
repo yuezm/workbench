@@ -121,6 +121,7 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   // 执行配置在智能体上（运行时只管连接）
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},
@@ -676,6 +677,7 @@ describe('kernel/decide 智能体', () => {
           runtimeId: 'rt-1',
           model: 'deepseek/v3',
           reasoningEffort: 'high',
+          maxConcurrent: 3,
           permissionMode: 'danger-full-access',
           workdir: 'C:/w',
           env: { FOO: 'bar' },
@@ -694,6 +696,7 @@ describe('kernel/decide 智能体', () => {
             systemPrompt: '',
             model: 'deepseek/v3',
             reasoningEffort: 'high',
+            maxConcurrent: 3,
             permissionMode: 'danger-full-access',
             workdir: 'C:/w',
             env: { FOO: 'bar' },
@@ -703,8 +706,9 @@ describe('kernel/decide 智能体', () => {
       ],
     })
     const createdAgent = (decision.facts[0]?.payload as { agent: Agent }).agent
-    expect(createdAgent).not.toHaveProperty('maxConcurrent')
-    expect(Object.keys(createdAgent)).not.toContain('maxConcurrent')
+    expect(createdAgent.maxConcurrent).toBe(3)
+    expect(createdAgent).toHaveProperty('maxConcurrent')
+    expect(Object.keys(createdAgent)).toContain('maxConcurrent')
   })
 
   it('agent.create：名称必填、运行时必须存在、权限模式非法都 reject', () => {
@@ -727,6 +731,46 @@ describe('kernel/decide 智能体', () => {
     expect(run({ name: 'a', runtimeId: 'rt-1', permissionMode: 'root' })).toEqual({
       facts: [],
       reject: { code: 'invalid_input', message: '不支持的权限模式: root' },
+    })
+    expect(run({ name: 'a', runtimeId: 'rt-1', maxConcurrent: 0 })).toEqual({
+      facts: [],
+      reject: { code: 'invalid_input', message: '并发上限必须是正整数' },
+    })
+    expect(run({ name: 'a', runtimeId: 'rt-1', maxConcurrent: 1.5 })).toEqual({
+      facts: [],
+      reject: { code: 'invalid_input', message: '并发上限必须是正整数' },
+    })
+  })
+
+  it('agent.create / update：并发上限超上限压到 8，update 不给就沿用当前值', () => {
+    const created = decide(
+      view({ runtimes: [runtime()] }),
+      command({
+        type: 'agent.create',
+        input: { name: 'a', runtimeId: 'rt-1', maxConcurrent: 99 },
+      }),
+      NOW,
+      env(),
+    )
+    expect((created.facts[0]?.payload as { agent: Agent }).agent.maxConcurrent).toBe(8)
+
+    const updated = decide(
+      view({ agents: [agent({ maxConcurrent: 4 })], runtimes: [runtime()] }),
+      command({ type: 'agent.update', id: 'ag-1', patch: { name: '新名字' } }),
+      NOW,
+      env(),
+    )
+    expect((updated.facts[0]?.payload as { agent: Agent }).agent.maxConcurrent).toBe(4)
+
+    const badUpdate = decide(
+      view({ agents: [agent({ maxConcurrent: 4 })], runtimes: [runtime()] }),
+      command({ type: 'agent.update', id: 'ag-1', patch: { maxConcurrent: 0 } }),
+      NOW,
+      env(),
+    )
+    expect(badUpdate).toEqual({
+      facts: [],
+      reject: { code: 'invalid_input', message: '并发上限必须是正整数' },
     })
   })
 
@@ -772,6 +816,7 @@ describe('kernel/decide 智能体', () => {
           permissionMode: 'read-only',
           model: 'deepseek/v3',
           reasoningEffort: 'low',
+          maxConcurrent: 2,
           workdir: 'C:/w2',
           env: { BAR: 'baz' },
         },
@@ -787,15 +832,15 @@ describe('kernel/decide 智能体', () => {
             permissionMode: 'read-only',
             model: 'deepseek/v3',
             reasoningEffort: 'low',
+            maxConcurrent: 2,
             workdir: 'C:/w2',
             env: { BAR: 'baz' },
           }),
         }),
       ],
     })
-    // 带 maxConcurrent 的 patch 不再被接受进契约：它不落在结果行上
     const updatedRow = (decision.facts[0]?.payload as { agent: Agent }).agent
-    expect(updatedRow).not.toHaveProperty('maxConcurrent')
+    expect(updatedRow.maxConcurrent).toBe(2)
   })
 
   it('agent.create / agent.update：模型 id 归一（剥 [1m]、解 %2F），非法格式拒收', () => {

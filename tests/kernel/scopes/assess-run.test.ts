@@ -46,6 +46,7 @@ const agent: Agent = {
   systemPrompt: 'sys',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'read-only',
   workdir: '/tmp/judge',
   env: {},

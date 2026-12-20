@@ -43,6 +43,7 @@ const agent: Agent = {
   systemPrompt: '',
   model: null,
   reasoningEffort: null,
+  maxConcurrent: 1,
   permissionMode: 'workspace-write',
   workdir: null,
   env: {},

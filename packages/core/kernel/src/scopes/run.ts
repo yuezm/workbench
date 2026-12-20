@@ -64,11 +64,12 @@ export function pickClaims(view: View, runtime: Runtime, capacity: number, now: 
   const picked: RunRow[] = []
   for (const run of claimCandidates(view, runtime.id, now)) {
     if (picked.length >= capacity) break
-    // 执行目标窗口：智能体与脚本 / 脏行（agentId=null）都是一次一个
+    // 执行目标窗口：智能体按 maxConcurrent，脚本 / 脏行（agentId=null）按连接固定 1 个
     const withinWindow =
       run.agentId === null
         ? (runningByConnection.get(run.runtimeId) ?? 0) < 1
-        : (runningByAgent.get(run.agentId) ?? 0) < 1
+        : (runningByAgent.get(run.agentId) ?? 0) <
+          (view.agents.get(run.agentId)?.maxConcurrent ?? 1)
     if (!withinWindow) continue
     // 线程闸门：同一个线程同时只跑 `thread.concurrency` 条（缺省 1）
     const threadId = run.threadId

@@ -61,7 +61,7 @@ describe('ProjectSwitcher', () => {
     expect(onCreate).toHaveBeenCalled()
   })
 
-  it('选中项高亮；编辑与删除图标绝对定位浮在名称上方，不占行宽，hover 或聚焦才显现', async () => {
+  it('选中项高亮；编辑与删除图标绝对定位浮在名称上方，不占行宽，hover 或键盘 focus-visible 才显现', async () => {
     const onEdit = vi.fn()
     const onRemove = vi.fn()
     const user = userEvent.setup()
@@ -104,9 +104,11 @@ describe('ProjectSwitcher', () => {
         'opacity-0',
         'group-hover:pointer-events-auto',
         'group-hover:opacity-100',
-        'group-focus-within:pointer-events-auto',
-        'group-focus-within:opacity-100',
+        'group-has-[:focus-visible]:pointer-events-auto',
+        'group-has-[:focus-visible]:opacity-100',
       )
+      expect(actions).not.toHaveClass('group-focus-within:pointer-events-auto')
+      expect(actions).not.toHaveClass('group-focus-within:opacity-100')
       expect(actions?.parentElement).toHaveClass('relative')
       expect(rowButton.parentElement).toBe(actions?.parentElement)
       expect(rowButton).toHaveClass('flex-1')

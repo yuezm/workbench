@@ -1,4 +1,4 @@
-import type { ReactElement } from 'react'
+import { useState, type ReactElement } from 'react'
 import { FolderIcon, HomeIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { Project } from '@workbench/protocol/entities'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -48,13 +48,17 @@ const rowCls = (isActive: boolean): string =>
       : 'text-muted-foreground hover:bg-accent hover:text-foreground',
   )
 
-/** 操作浮层绝对定位在行右侧，不占名称宽度；只在 hover 或键盘聚焦时显示并接收点击。 */
+/** 操作浮层绝对定位在行右侧，不占名称宽度；只在 hover 或键盘 focus-visible 聚焦时显示并接收点击。 */
 const hoverActionCls = cn(
   'pointer-events-none absolute top-1/2 right-1.5 z-10 flex -translate-y-1/2 items-center gap-0.5 rounded-lg bg-accent px-0.5',
   'opacity-0 transition-opacity duration-150',
   'group-hover:pointer-events-auto group-hover:opacity-100',
-  'group-focus-within:pointer-events-auto group-focus-within:opacity-100',
+  'group-has-[:focus-visible]:pointer-events-auto group-has-[:focus-visible]:opacity-100',
 )
+
+const hiddenActionStyle = { opacity: 0 } as const
+// 键盘 focus-visible 后鼠标按下时浏览器仍保留 :focus-visible，需单独压掉残留操作层
+const suppressedActionStyle = { opacity: 0, pointerEvents: 'none' } as const
 
 export function ProjectSwitcher({
   projects,
@@ -66,6 +70,9 @@ export function ProjectSwitcher({
   executingProjectIds = NO_EXECUTING_PROJECTS,
   defaultExecuting = false,
 }: ProjectSwitcherProps): ReactElement {
+  const [hoveredId, setHoveredId] = useState<string | null>(null)
+  const [keyboardFocusId, setKeyboardFocusId] = useState<string | null>(null)
+  const [suppressedFocusId, setSuppressedFocusId] = useState<string | null>(null)
   const defaultActive = activeId === DEFAULT_PROJECT_ID
   const defaultRow = (
     <button
@@ -108,6 +115,12 @@ export function ProjectSwitcher({
         {projects.map((project) => {
           const isActive = project.id === activeId
           const executing = executingProjectIds.has(project.id)
+          const actionsVisible = hoveredId === project.id || keyboardFocusId === project.id
+          const actionsStyle = actionsVisible
+            ? undefined
+            : suppressedFocusId === project.id
+              ? suppressedActionStyle
+              : hiddenActionStyle
           const row = (
             <button
               type="button"
@@ -127,7 +140,26 @@ export function ProjectSwitcher({
             </button>
           )
           return (
-            <li key={project.id} className="group relative flex items-center">
+            <li
+              key={project.id}
+              className="group relative flex items-center"
+              onMouseEnter={() => setHoveredId(project.id)}
+              onMouseLeave={() => setHoveredId(null)}
+              onPointerDown={() => {
+                if (keyboardFocusId === project.id) setSuppressedFocusId(project.id)
+                setKeyboardFocusId(null)
+              }}
+              onFocus={(event) => {
+                if (event.target.matches(':focus-visible')) {
+                  setSuppressedFocusId(null)
+                  setKeyboardFocusId(project.id)
+                }
+              }}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                  setKeyboardFocusId(null)
+              }}
+            >
               {executing ? (
                 <Tooltip>
                   <TooltipTrigger asChild>{row}</TooltipTrigger>
@@ -137,7 +169,7 @@ export function ProjectSwitcher({
                 row
               )}
 
-              <span className={hoverActionCls}>
+              <span className={hoverActionCls} style={actionsStyle}>
                 <button
                   type="button"
                   aria-label={`编辑工作区 ${project.name}`}

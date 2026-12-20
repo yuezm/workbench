@@ -62,18 +62,21 @@ const HELP = [
   '  --source <branch>          源分支（默认当前分支）',
   '  --remote <name>            远端名（默认 origin）',
   '  --title / --description / --description-file',
-  '  --label <name>             MR 标签，可重复',
+  '  --label <name>             MR / PR 标签，可重复',
   '  --allow-dirty              允许已跟踪文件的未提交改动',
   '  --allow-untracked          允许未跟踪文件',
   '  --no-verify                跳过 git 自己的 pre-push 钩子（本仓默认启用 .githooks）',
   '  --no-fetch                 不先 fetch 目标分支（默认会 fetch，避免返工时重复提交）',
-  '  --dry-run                  只打印将执行的 git 命令',
+  '  --dry-run                  只打印将执行的命令（GitHub 通道含 PR 请求）',
   '  --no-auto-merge            兼容旧调用：现在就是默认行为，不设自动合并',
-  '  --auto-merge               建 MR 并设「流水线通过即合并」（本仓无流水线 = 立即合并，慎用）',
-  '  --merge-now                建完立即合并（需 GITLAB_TOKEN）',
+  '  --auto-merge               建 MR 并设「流水线通过即合并」（GitLab 专用）',
+  '  --merge-now                建完立即合并（GitLab 专用，需 GITLAB_TOKEN）',
   '  --keep-source-branch       合并后保留源分支',
   '  --no-notify                不发通知',
   '  --no-json                  不输出回执块',
+  '',
+  'GitHub 远端（github.com）：用 GH_TOKEN / GITHUB_TOKEN，或已登录的 gh（gh auth token）；',
+  '凭据在推送前检查，缺凭据时不推送、不建 PR。只创建 PR，合并由人在 GitHub 上审批。',
 ].join('\n')
 
 const argv = process.argv.slice(2)
@@ -168,6 +171,14 @@ if (!remotes.includes(remote))
 
 const parsedRemote = parseRemote(git(['remote', 'get-url', remote]).out)
 if (parsedRemote === null) die(2, `无法解析远端地址：${git(['remote', 'get-url', remote]).out}`)
+const isGitHub = parsedRemote.host.toLowerCase() === 'github.com'
+const noun = isGitHub ? 'PR' : 'MR'
+const githubApiBase = (process.env.GITHUB_API_URL ?? 'https://api.github.com').replace(/\/+$/, '')
+if (isGitHub && (opts.autoMerge || opts.mergeNow))
+  die(
+    2,
+    'GitHub 通道只创建 PR，合并在 GitHub 上由人审批：--auto-merge / --merge-now 仅 GitLab 支持',
+  )
 
 const source = opts.source ?? state.branch
 if (source === 'HEAD' || source === '') die(2, '当前处于 detached HEAD，必须用 --source 指定分支')
@@ -215,23 +226,41 @@ const commits = git([
   .out.split(/\r?\n/)
   .filter((line) => line.trim() !== '')
 
-// 同源分支已有 open MR 时再次 push 会更新它，不需要也不能再开一张。
+// 凭据在推送前检查：GitHub 缺凭据时先失败，避免只推了分支却建不出 PR。
+let githubAuth = null
+if (isGitHub && !sameBranch) {
+  githubAuth = resolveGitHubToken()
+  if (githubAuth === null && !opts.dryRun)
+    die(
+      2,
+      'GitHub 通道需要凭据才能创建 PR：设置 GH_TOKEN 或 GITHUB_TOKEN，或安装并登录 gh（gh auth token）。' +
+        '本轮没有推送，也没有建 PR。',
+    )
+  if (githubAuth === null)
+    warn(
+      '未检测到 GitHub 凭据（GH_TOKEN / GITHUB_TOKEN / gh auth token）；实际执行会在推送前失败。',
+    )
+}
+
+// 同源分支已有 open MR / PR 时再次 push 会更新它，不需要也不能再开一张。
 let existingMergeRequest = null
-if (!sameBranch) existingMergeRequest = await lookupMergeRequest(source, target)
+if (!sameBranch) existingMergeRequest = await lookupPullRequest(source, target)
 
 /** 没有新提交时：若已有 open MR（返工但本轮没改代码），复用它的链接，别当失败。 */
 if (!sameBranch && aheadCount <= 0) {
   if (existingMergeRequest !== null) {
     await finish({
       url: existingMergeRequest,
-      notice: `没有新提交，复用已打开的 MR（${source} → ${target}）：${existingMergeRequest}`,
+      notice: `没有新提交，复用已打开的 ${noun}（${source} → ${target}）：${existingMergeRequest}`,
       merged: null,
     })
   }
   die(
     1,
-    `${source} 相对 ${target} 没有新提交，也没有可复用的 open MR。\n` +
-      '（查已有 MR 需要 GITLAB_TOKEN；没有 token 时只能靠 push 输出里的链接判断）',
+    `${source} 相对 ${target} 没有新提交，也没有可复用的 open ${noun}。\n` +
+      (isGitHub
+        ? '（查已有 PR 走 GitHub API，需要可用凭据）'
+        : '（查已有 MR 需要 GITLAB_TOKEN；没有 token 时只能靠 push 输出里的链接判断）'),
   )
 }
 
@@ -274,7 +303,8 @@ function pushArgs({ withAutoMerge }) {
   const base = ['push']
   if (opts.noVerify) base.push('--no-verify')
   base.push(remote, `HEAD:refs/heads/${source}`)
-  if (sameBranch) return base
+  // GitHub 的建 PR 走 REST，不认 GitLab 的 push options。
+  if (sameBranch || isGitHub) return base
   const options = [
     'merge_request.create',
     `merge_request.target=${target}`,
@@ -303,14 +333,16 @@ info(
     : `源分支 ${source} → 目标分支 ${target}（${aheadCount} 个提交）`,
 )
 if (!sameBranch) {
-  info(`MR 标题：${title}`)
+  info(`${noun} 标题：${title}`)
   info(
     opts.autoMerge
       ? '合并方式：建 MR 并设「流水线通过即合并」（--auto-merge；本仓没有流水线，等于立即合并）'
-      : '合并方式：只建 MR，合并由人在 GitLab 上审批',
+      : isGitHub
+        ? '合并方式：只建 PR，合并由人在 GitHub 上审批'
+        : '合并方式：只建 MR，合并由人在 GitLab 上审批',
   )
   if (existingMergeRequest !== null) {
-    info(`该分支已有 open MR，本轮推送会更新它：${existingMergeRequest}`)
+    info(`该分支已有 open ${noun}，本轮推送会更新它：${existingMergeRequest}`)
   }
 }
 
@@ -320,6 +352,13 @@ if (opts.dryRun) {
   console.log(
     `  git ${args.map((arg) => (/[\s"]/.test(arg) ? JSON.stringify(arg) : arg)).join(' ')}`,
   )
+  if (isGitHub && !sameBranch) {
+    const action =
+      existingMergeRequest !== null
+        ? `复用已有 PR ${existingMergeRequest}`
+        : `POST ${githubApiBase}/repos/${parsedRemote.projectPath}/pulls（${source} → ${target}，标题：${title}）`
+    console.log(`  GitHub API：${action}`)
+  }
   process.exit(0)
 }
 
@@ -346,10 +385,56 @@ for (const line of combined.split(/\r?\n/)) {
 }
 
 if (sameBranch) {
-  const url = `${parsedRemote.webBase}/-/commits/${source}`
+  const url = isGitHub
+    ? `${parsedRemote.webBase}/commit/${git(['rev-parse', source]).out}`
+    : `${parsedRemote.webBase}/-/commits/${source}`
   await finish({
     url,
     notice: `主干 ${source} 已更新（${aheadCount} 个提交）：${url}`,
+    merged: null,
+  })
+}
+
+if (isGitHub) {
+  let pullUrl = existingMergeRequest
+  let updated = existingMergeRequest !== null
+  let createdNumber = null
+  if (pullUrl === null) {
+    const created = await createGitHubPullRequest(githubAuth.token, {
+      title,
+      description,
+      source,
+      target,
+    })
+    if (created.ok && created.url !== null) {
+      pullUrl = created.url
+      createdNumber = created.number
+    } else if (created.status === 422) {
+      const again = await lookupGitHubPullRequest(githubAuth.token, source, target)
+      if (again !== null) {
+        pullUrl = again
+        updated = true
+      }
+    }
+    if (pullUrl === null) {
+      console.log(created.body)
+      die(
+        1,
+        `分支已推送，但 GitHub 创建 PR 失败（HTTP ${created.status}）：${created.body}\n` +
+          '按报错处理后重跑即可，同名分支会复用。',
+      )
+    }
+  } else {
+    createdNumber = numberOfPullRequest(pullUrl)
+  }
+  const number = createdNumber ?? numberOfPullRequest(pullUrl)
+  if (opts.labels.length > 0 && number !== null)
+    await labelGitHubPullRequest(githubAuth.token, number, opts.labels)
+  await finish({
+    url: pullUrl,
+    notice: updated
+      ? `PR #${number ?? '?'} 已更新（${source} → ${target}）：${pullUrl}`
+      : `PR #${number ?? '?'} 已创建（${source} → ${target}）：${pullUrl}`,
     merged: null,
   })
 }
@@ -407,6 +492,115 @@ async function api(url, token) {
   } catch (error) {
     return { ok: false, status: 0, body: error instanceof Error ? error.message : String(error) }
   }
+}
+
+function resolveGitHubToken() {
+  for (const key of ['GH_TOKEN', 'GITHUB_TOKEN']) {
+    const value = (process.env[key] ?? '').trim()
+    if (value !== '') return { token: value, source: key }
+  }
+  const gh = spawnSync('gh', ['auth', 'token'], {
+    encoding: 'utf8',
+    windowsHide: true,
+    shell: process.platform === 'win32',
+  })
+  const value = (gh.stdout ?? '').trim()
+  if (gh.status === 0 && value !== '') return { token: value, source: 'gh auth token' }
+  return null
+}
+
+function githubHeaders(token) {
+  return {
+    authorization: `Bearer ${token}`,
+    accept: 'application/vnd.github+json',
+    'x-github-api-version': '2022-11-28',
+    'user-agent': 'workbench-git-mr',
+  }
+}
+
+async function lookupPullRequest(sourceBranch, targetBranch) {
+  if (!isGitHub) return lookupMergeRequest(sourceBranch, targetBranch)
+  if (githubAuth === null) return null
+  return lookupGitHubPullRequest(githubAuth.token, sourceBranch, targetBranch)
+}
+
+/** 同仓库同源分支已有 open PR 时复用它的页面链接。 */
+async function lookupGitHubPullRequest(token, sourceBranch, targetBranch) {
+  const owner = parsedRemote.projectPath.split('/')[0]
+  const query =
+    '?state=open' +
+    `&head=${encodeURIComponent(`${owner}:${sourceBranch}`)}` +
+    `&base=${encodeURIComponent(targetBranch)}` +
+    '&per_page=1'
+  const url = `${githubApiBase}/repos/${parsedRemote.projectPath}/pulls${query}`
+  try {
+    const response = await fetch(url, { headers: githubHeaders(token) })
+    if (!response.ok) return null
+    const body = await response.json()
+    const first = Array.isArray(body) ? body[0] : null
+    return typeof first?.html_url === 'string' ? first.html_url : null
+  } catch {
+    return null
+  }
+}
+
+async function createGitHubPullRequest(
+  token,
+  { title: prTitle, description: body, source: sourceBranch, target: targetBranch },
+) {
+  const url = `${githubApiBase}/repos/${parsedRemote.projectPath}/pulls`
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: { ...githubHeaders(token), 'content-type': 'application/json' },
+      body: JSON.stringify({ title: prTitle, head: sourceBranch, base: targetBranch, body }),
+    })
+    const raw = await response.text()
+    let data = null
+    try {
+      data = JSON.parse(raw)
+    } catch {
+      // 非 JSON 错误体原样带回，供上层打印。
+    }
+    return {
+      ok: response.ok,
+      status: response.status,
+      url: response.ok && typeof data?.html_url === 'string' ? data.html_url : null,
+      number: response.ok && typeof data?.number === 'number' ? data.number : null,
+      body: raw.slice(0, 800),
+    }
+  } catch (error) {
+    return {
+      ok: false,
+      status: 0,
+      url: null,
+      number: null,
+      body: error instanceof Error ? error.message : String(error),
+    }
+  }
+}
+
+async function labelGitHubPullRequest(token, number, labels) {
+  try {
+    const response = await fetch(
+      `${githubApiBase}/repos/${parsedRemote.projectPath}/issues/${number}/labels`,
+      {
+        method: 'POST',
+        headers: { ...githubHeaders(token), 'content-type': 'application/json' },
+        body: JSON.stringify({ labels }),
+      },
+    )
+    if (!response.ok) warn(`PR #${number} 标签写入失败（HTTP ${response.status}），PR 本身已创建`)
+  } catch (error) {
+    warn(
+      `PR #${number} 标签写入失败（${error instanceof Error ? error.message : String(error)}），PR 本身已创建`,
+    )
+  }
+}
+
+function numberOfPullRequest(url) {
+  const match = /\/pull\/(\d+)/.exec(url)
+  return match === null ? null : Number(match[1])
 }
 
 /** 有 token 时查同源分支的已存在 MR（重复执行时 push 不会重建 MR）。 */

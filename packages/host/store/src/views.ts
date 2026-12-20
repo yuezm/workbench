@@ -933,15 +933,13 @@ const readUsageWindow = (params: unknown): UsageWindow => {
   }
 }
 
-/** 只统计已结束 run；缺失计量保留 NULL，不能折成 0 让成本合计悄悄偏小。 */
+/** 只统计已结束 run；缺失计量保留 NULL，不能折成 0 让用量合计悄悄偏小。 */
 const USAGE_COLUMNS = `COUNT(*) AS rounds,
   COALESCE(SUM(json_extract(usage_json, '$.inputTokens')), 0) AS inputTokens,
   COALESCE(SUM(json_extract(usage_json, '$.outputTokens')), 0) AS outputTokens,
   COALESCE(SUM(json_extract(usage_json, '$.cacheReadTokens')), 0) AS cacheReadTokens,
   COALESCE(SUM(json_extract(usage_json, '$.cacheWriteTokens')), 0) AS cacheWriteTokens,
-  COALESCE(SUM(json_extract(usage_json, '$.costUsd')), 0) AS costUsd,
-  SUM(CASE WHEN json_extract(usage_json, '$.inputTokens') IS NULL THEN 1 ELSE 0 END) AS missingTokens,
-  SUM(CASE WHEN json_extract(usage_json, '$.costUsd') IS NULL THEN 1 ELSE 0 END) AS missingCost`
+  SUM(CASE WHEN json_extract(usage_json, '$.inputTokens') IS NULL THEN 1 ELSE 0 END) AS missingTokens`
 
 const usageWhere = (window: UsageWindow): { clause: string; params: string[] } =>
   window.cutoff === null
@@ -961,9 +959,7 @@ const toUsageTotals = (row: Record<string, unknown>): UsageTotals => ({
   outputTokens: Number(row['outputTokens']),
   cacheReadTokens: Number(row['cacheReadTokens']),
   cacheWriteTokens: Number(row['cacheWriteTokens']),
-  costUsd: Number(row['costUsd']),
   missingTokens: Number(row['missingTokens']),
-  missingCost: Number(row['missingCost']),
 })
 
 const readUsageDaily = (db: DatabaseSync, window: UsageWindow): UsageDailyRow[] => {

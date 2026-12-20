@@ -656,8 +656,6 @@ export interface RunUsage {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
-  /** 执行器没报成本时单独计数，不当 0。 */
-  costUsd?: number | null
 }
 
 /** 调度列只留投影行，不外露给 IPC。 */

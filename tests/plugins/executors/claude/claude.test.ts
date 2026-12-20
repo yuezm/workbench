@@ -394,7 +394,6 @@ describe('executeClaudeRun 成功路径', () => {
         result: '你好',
         session_id: 'sess-1',
         duration_ms: 9149,
-        total_cost_usd: 0.08,
         usage: { input_tokens: 0, output_tokens: 0 },
         modelUsage: {
           'claude-opus-4-1': {
@@ -432,7 +431,6 @@ describe('executeClaudeRun 成功路径', () => {
       outputTokens: 23,
       cacheReadTokens: 11,
       cacheWriteTokens: 6,
-      costUsd: 0.08,
     })
     expect(receipt.durationMs).toBeGreaterThanOrEqual(0)
 

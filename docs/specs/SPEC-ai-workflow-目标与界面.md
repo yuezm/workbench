@@ -155,7 +155,7 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
 - 设置 · 工作流：每行是一个圆角卡（工作流名 / 当前 / 阶段数 + 阶段名链，`aria-label=阶段链：<名>`，不放阶段图标；
   行尾是 `ghost` 的 EditIcon 与 `ghost-destructive` 的 Trash2 图标按钮）；
   主新建按钮为 `PlusIcon` 的 icon-only `default` `Button`（`icon-sm` 主色实底，`aria-label=新建工作流`），点击经下拉展开菜单，SOP 模板菜单内容不变。
-- 设置 · 用量：近 7 天四格 KPI（轮次 / tokens / 成本 / 未报成本）+ 每日 tokens 柱状图（`role=img`）+ 按智能体占比条。
+- 设置 · 用量：近 7 天两格 KPI（轮次 / tokens）+ 每日 tokens 柱状图（`role=img`）+ 按智能体占比条（只统计用量，不显示成本）。
 - 设置其余页：运行时 / 智能体 / 规则的主新建按钮改 Plus 图标（`default` 主色实底，aria-label 保名）；
   行内 测试 / 编辑 / 删除 / 立即运行 改纯图标（普通操作 `ghost`，删除 `ghost-destructive`，静止透明无描边）；
   插件状态徽标去底色；服务页只读未改。

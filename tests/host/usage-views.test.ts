@@ -50,13 +50,13 @@ const usage = (over: Partial<NonNullable<RunRow['usage']>> = {}): NonNullable<Ru
 })
 
 describe('usage.daily：按 UTC 日期聚合', () => {
-  it('两天的轮次分组；成本缺失单独计数（不当 0）', () => {
+  it('两天的轮次分组与 token 合计', () => {
     const db = memory()
-    seedRun(db, { id: 'r1', usage: usage({ costUsd: 0.5 }), endedAt: '2026-11-13T10:00:00.000Z' })
-    seedRun(db, { id: 'r2', usage: usage({ costUsd: null }), endedAt: '2026-11-14T10:00:00.000Z' })
+    seedRun(db, { id: 'r1', usage: usage(), endedAt: '2026-11-13T10:00:00.000Z' })
+    seedRun(db, { id: 'r2', usage: usage(), endedAt: '2026-11-14T10:00:00.000Z' })
     seedRun(db, {
       id: 'r3',
-      usage: usage({ inputTokens: 1, outputTokens: 2, costUsd: 0.25 }),
+      usage: usage({ inputTokens: 1, outputTokens: 2 }),
       endedAt: '2026-11-14T11:00:00.000Z',
     })
 
@@ -70,31 +70,27 @@ describe('usage.daily：按 UTC 日期聚合', () => {
       outputTokens: 50,
       cacheReadTokens: 10,
       cacheWriteTokens: 5,
-      costUsd: 0.5,
       missingTokens: 0,
-      missingCost: 0,
     })
     expect(second).toMatchObject({
       rounds: 2,
       inputTokens: 101,
       outputTokens: 52,
-      costUsd: 0.25,
       missingTokens: 0,
-      // 第二轮没报成本：成本合计只算报了的那一轮，缺的那轮单独计数
-      missingCost: 1,
     })
   })
 
-  it('没有 usage 的轮次：计入轮数，token 与成本都算缺失', () => {
+  it('没有 usage 的轮次：计入轮数，token 算缺失', () => {
     const db = memory()
     seedRun(db, { id: 'r1', usage: null })
     const [row] = daily(db, { days: 7, now: NOW })
     expect(row).toMatchObject({
       rounds: 1,
       inputTokens: 0,
-      costUsd: 0,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
       missingTokens: 1,
-      missingCost: 1,
     })
   })
 
@@ -113,8 +109,8 @@ describe('usage.daily：按 UTC 日期聚合', () => {
 describe('usage 视图参数缺省', () => {
   it('不给参数：按全部历史聚合（只给 days 时窗口取 7 天）', () => {
     const db = memory()
-    seedRun(db, { id: 'old', usage: usage({ costUsd: 0.1 }), endedAt: '2026-01-01T00:00:00.000Z' })
-    seedRun(db, { id: 'new', usage: usage({ costUsd: 0.2 }), endedAt: '2026-11-14T00:00:00.000Z' })
+    seedRun(db, { id: 'old', usage: usage(), endedAt: '2026-01-01T00:00:00.000Z' })
+    seedRun(db, { id: 'new', usage: usage(), endedAt: '2026-11-14T00:00:00.000Z' })
 
     expect(queryView(db, 'usage.daily', undefined) as UsageDailyRow[]).toHaveLength(2)
   })
@@ -123,24 +119,24 @@ describe('usage 视图参数缺省', () => {
 describe('usage.byAgent：按智能体聚合', () => {
   it('两个智能体各一行；没有智能体的轮次归 null', () => {
     const db = memory()
-    seedRun(db, { id: 'r1', agentId: 'ag-1', usage: usage({ costUsd: 0.1 }) })
+    seedRun(db, { id: 'r1', agentId: 'ag-1', usage: usage() })
     seedRun(db, {
       id: 'r2',
       agentId: 'ag-2',
-      usage: usage({ costUsd: 0.2 }),
+      usage: usage(),
       endedAt: '2026-11-14T11:00:00.000Z',
     })
     seedRun(db, {
       id: 'r3',
       agentId: null,
-      usage: usage({ costUsd: null }),
+      usage: null,
       endedAt: '2026-11-14T11:30:00.000Z',
     })
 
     const rows = byAgent(db, { days: 7, now: NOW })
     const byId = new Map(rows.map((row) => [row.agentId, row]))
-    expect(byId.get('ag-1')).toMatchObject({ rounds: 1, costUsd: 0.1, missingCost: 0 })
-    expect(byId.get('ag-2')).toMatchObject({ rounds: 1, costUsd: 0.2 })
-    expect(byId.get(null)).toMatchObject({ rounds: 1, costUsd: 0, missingCost: 1 })
+    expect(byId.get('ag-1')).toMatchObject({ rounds: 1, missingTokens: 0 })
+    expect(byId.get('ag-2')).toMatchObject({ rounds: 1, missingTokens: 0 })
+    expect(byId.get(null)).toMatchObject({ rounds: 1, missingTokens: 1 })
   })
 })

@@ -13,8 +13,6 @@ const numberFormat = new Intl.NumberFormat('zh-CN')
 const tokenTotal = (row: UsageDailyRow | UsageAgentRow): number =>
   row.inputTokens + row.outputTokens + row.cacheReadTokens + row.cacheWriteTokens
 
-const money = (value: number): string => `$${value.toFixed(2)}`
-
 const shareOf = (part: number, total: number): number =>
   total === 0 ? 0 : Math.round((part / total) * 100)
 
@@ -34,8 +32,6 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
 
   const rounds = daily.reduce((sum, row) => sum + row.rounds, 0)
   const tokens = daily.reduce((sum, row) => sum + tokenTotal(row), 0)
-  const cost = daily.reduce((sum, row) => sum + row.costUsd, 0)
-  const missingCost = daily.reduce((sum, row) => sum + row.missingCost, 0)
   const inputTokens = daily.reduce((sum, row) => sum + row.inputTokens, 0)
   const outputTokens = daily.reduce((sum, row) => sum + row.outputTokens, 0)
   const cacheTokens = daily.reduce(
@@ -55,11 +51,6 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
     <Panel className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <h3 className="text-sm font-medium text-foreground">近 {DAYS} 天</h3>
-        {missingCost > 0 && (
-          <span className="text-xs text-warning" role="status">
-            {missingCost} 轮未报成本
-          </span>
-        )}
       </div>
 
       {dailyState.error !== null && (
@@ -76,15 +67,13 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
 
       {!dailyState.loading && dailyState.error === null && rounds > 0 && (
         <>
-          <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2">
             <Kpi label="轮次" value={numberFormat.format(rounds)} sub="已结束的轮次" />
             <Kpi
               label="tokens"
               value={numberFormat.format(tokens)}
               sub={`输入 ${numberFormat.format(inputTokens)} · 输出 ${numberFormat.format(outputTokens)} · 缓存 ${numberFormat.format(cacheTokens)}`}
             />
-            <Kpi label="成本" value={money(cost)} sub="已上报成本合计" />
-            <Kpi label="未报成本" value={numberFormat.format(missingCost)} sub="轮次" />
           </div>
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
@@ -144,8 +133,6 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
                     </div>
                     <div className="flex items-baseline gap-2 text-xs text-faint-foreground tabular-nums">
                       <span>{row.rounds} 轮</span>
-                      <span>{money(row.costUsd)}</span>
-                      {row.missingCost > 0 && <span>（{row.missingCost} 轮缺）</span>}
                     </div>
                   </li>
                 ))}

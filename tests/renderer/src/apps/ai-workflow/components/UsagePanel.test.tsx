@@ -29,9 +29,7 @@ const daily = (over: Partial<UsageDailyRow> = {}): UsageDailyRow => ({
   outputTokens: 200,
   cacheReadTokens: 50,
   cacheWriteTokens: 10,
-  costUsd: 0.5,
   missingTokens: 0,
-  missingCost: 0,
   ...over,
 })
 
@@ -42,9 +40,7 @@ const agentRow = (over: Partial<UsageAgentRow> = {}): UsageAgentRow => ({
   outputTokens: 200,
   cacheReadTokens: 50,
   cacheWriteTokens: 10,
-  costUsd: 0.5,
   missingTokens: 0,
-  missingCost: 0,
   ...over,
 })
 
@@ -56,7 +52,7 @@ beforeEach(() => {
 })
 
 describe('UsagePanel（M36-E）', () => {
-  it('汇总近 7 天的轮次 / tokens / 成本，并按智能体列名', async () => {
+  it('汇总近 7 天的轮次 / tokens，并按智能体列名', async () => {
     kernel.setViewAnyParams('usage.daily', [
       daily(),
       daily({
@@ -66,31 +62,31 @@ describe('UsagePanel（M36-E）', () => {
         outputTokens: 100,
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
-        costUsd: 0.25,
       }),
     ])
     kernel.setViewAnyParams('usage.byAgent', [
       agentRow(),
-      agentRow({ agentId: null, rounds: 1, costUsd: 0 }),
+      agentRow({ agentId: null, rounds: 1 }),
     ])
 
     render(<UsagePanel now={() => AT} />)
 
     await waitFor(() => expect(screen.getByText('5')).toBeInTheDocument())
     expect(screen.getByText('1,860')).toBeInTheDocument()
-    expect(screen.getByText('$0.75')).toBeInTheDocument()
     expect(screen.getByText('实现者')).toBeInTheDocument()
     expect(screen.getByText('未指定智能体')).toBeInTheDocument()
   })
 
-  it('缺成本的轮次照实写出来，不折成 0', async () => {
-    kernel.setViewAnyParams('usage.daily', [daily({ missingCost: 2 })])
-    kernel.setViewAnyParams('usage.byAgent', [agentRow({ missingCost: 2 })])
+  it('不展示成本：没有成本 / 未报成本文案', async () => {
+    kernel.setViewAnyParams('usage.daily', [daily()])
+    kernel.setViewAnyParams('usage.byAgent', [agentRow()])
 
     render(<UsagePanel now={() => AT} />)
 
-    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('2 轮未报成本'))
-    expect(screen.getByText('（2 轮缺）')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByText('3')).toBeInTheDocument())
+    expect(screen.queryByText(/成本/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/\$/)).not.toBeInTheDocument()
+    expect(screen.getByText('tokens')).toBeInTheDocument()
   })
 
   it('没有已结束的轮次给空态', async () => {
@@ -142,7 +138,6 @@ describe('UsagePanel（M36-E）', () => {
         outputTokens: 0,
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
-        costUsd: 0,
       }),
     ])
     kernel.setViewAnyParams('usage.byAgent', [
@@ -152,7 +147,6 @@ describe('UsagePanel（M36-E）', () => {
         outputTokens: 0,
         cacheReadTokens: 0,
         cacheWriteTokens: 0,
-        costUsd: 0,
       }),
     ])
 

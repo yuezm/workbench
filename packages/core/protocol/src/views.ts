@@ -258,7 +258,7 @@ export const VIEW_PARAM_FIELDS: Partial<Record<ViewId, string>> = {
   'run.approvals': 'runId',
 }
 
-/** 缺少 token 或成本的轮次单独计数；把缺失当 0 会让成本合计显得完整。 */
+/** 缺 token 计数的轮次单独计数；把缺失当 0 会让用量合计显得完整。 */
 export interface UsageTotals {
   /** 已结束的轮数 */
   rounds: number
@@ -266,12 +266,8 @@ export interface UsageTotals {
   outputTokens: number
   cacheReadTokens: number
   cacheWriteTokens: number
-  /** 报得出的部分成本合计（美元）。 */
-  costUsd: number
   /** 缺 token 计数的轮数 */
   missingTokens: number
-  /** 缺成本计数的轮数 */
-  missingCost: number
 }
 
 /** 按 `endedAt` 的 UTC 日期（`YYYY-MM-DD`）聚合。 */

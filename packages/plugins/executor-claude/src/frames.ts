@@ -38,8 +38,6 @@ export interface ClaudeFrame {
   message?: { content?: ClaudeBlock[]; usage?: ClaudeUsage } | null
   usage?: ClaudeUsage | null
   modelUsage?: Record<string, ClaudeModelUsage> | null
-  /** 有些版本或网关不报成本，此时缺省不写。 */
-  total_cost_usd?: number | null
 }
 
 export interface ClaudeRunState {
@@ -113,9 +111,7 @@ function resultUsage(frame: ClaudeFrame): RunUsage {
       cacheWriteTokens: num(frame.usage?.cache_creation_input_tokens),
     }
   }
-  // 成本仅在 CLI 上报时写键；缺失保持不写，不能折成 0。
-  const cost = frame.total_cost_usd
-  return typeof cost === 'number' && Number.isFinite(cost) ? { ...usage, costUsd: cost } : usage
+  return usage
 }
 
 const blocksOf = (frame: ClaudeFrame): ClaudeBlock[] =>

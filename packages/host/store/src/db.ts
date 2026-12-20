@@ -446,6 +446,16 @@ export function upgradeLegacyRuleSets(db: DatabaseSync): boolean {
   return true
 }
 
+/** 老库的进程登记没有归属：补 owner 列，老行保持 NULL，由对账只清不杀。 */
+export function upgradeLegacyProcessRegistry(db: DatabaseSync): boolean {
+  const columns = tableColumns(db, 'process_registry')
+  if (columns.size === 0 || columns.has('owner')) return false
+  withTx(db, () => {
+    db.exec('ALTER TABLE process_registry ADD COLUMN owner TEXT')
+  })
+  return true
+}
+
 const CONVERSATIONS_ADDED_COLUMNS = [
   ...CONVERSATIONS_M9_ADDED_COLUMNS,
   ...CONVERSATIONS_M11_ADDED_COLUMNS,
@@ -501,6 +511,7 @@ export function openDatabase(filePath: string): DatabaseSync {
     rebuildLegacyCards(db)
     upgradeLegacyCards(db)
     upgradeLegacyRuleSets(db)
+    upgradeLegacyProcessRegistry(db)
     upgradeLegacyWorkflows(db)
     rebuildLegacyTasks(db)
     upgradeLegacyTasks(db)

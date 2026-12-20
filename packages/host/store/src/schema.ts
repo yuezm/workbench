@@ -190,7 +190,8 @@ const processRegistryTable = (name = 'process_registry'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   run_id TEXT PRIMARY KEY,
   pid INTEGER,
-  started_at TEXT NOT NULL
+  started_at TEXT NOT NULL,
+  owner TEXT
 );`
 
 const conversationsTable = (name = 'conversations'): string => `

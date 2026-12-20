@@ -267,6 +267,37 @@ describe('reconcile：先杀后记账', () => {
   })
 })
 
+describe('reconcile：只认自己数据目录的登记', () => {
+  it('别的数据目录（副本）登记的运行中进程：不杀也不清，留给登记它的实例', () => {
+    const { runId } = claimRun()
+    staleLease(runId, { leaseUntil: PAST })
+    const copyRegistry = createProcessRegistry(world.db, 'D:\\copy')
+    copyRegistry.begin(runId, AT)
+    copyRegistry.attachPid(runId, 321)
+
+    const { killedPids, summary } = runReconcile()
+
+    expect(killedPids).toEqual([])
+    expect(summary.killed).toBe(0)
+    expect(summary.cleared).toBe(0)
+    expect(world.registry.list()).toEqual([{ runId, pid: 321, startedAt: AT, owner: 'D:\\copy' }])
+  })
+
+  it('旧版本留下的无 owner 登记行：只清理，不按 pid 杀', () => {
+    const { runId } = claimRun()
+    staleLease(runId, { leaseUntil: PAST })
+    world.db
+      .prepare('INSERT INTO process_registry (run_id, pid, started_at) VALUES (?, ?, ?)')
+      .run(runId, 654, AT)
+
+    const { killedPids, summary } = runReconcile()
+
+    expect(killedPids).toEqual([])
+    expect(summary).toMatchObject({ killed: 0, cleared: 1 })
+    expect(world.registry.list()).toEqual([])
+  })
+})
+
 describe('reconcile：只处理孤儿，不误杀', () => {
   it('已终态 run 的残留行：只清理登记，不按 pid 杀（pid 可能被复用）', () => {
     const { runId } = claimRun()

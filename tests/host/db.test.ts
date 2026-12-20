@@ -333,6 +333,40 @@ describe('openDatabase', () => {
     }
   })
 
+  it('旧库 process_registry 缺 owner 列 → open 时 ALTER 补齐，老行 owner 为 NULL', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'hostdb-registry-owner-'))
+    const file = path.join(root, 'ai-workflow.db')
+    const seeded = new DatabaseSync(file)
+    try {
+      seeded.exec(SCHEMA_SQL)
+      seeded.exec(`
+        CREATE TABLE process_registry (
+          run_id TEXT PRIMARY KEY,
+          pid INTEGER,
+          started_at TEXT NOT NULL
+        );`)
+      seeded
+        .prepare('INSERT INTO process_registry (run_id, pid, started_at) VALUES (?, ?, ?)')
+        .run('run-old', 4321, SEED_AT)
+      expect(columnNames(seeded, 'process_registry').has('owner')).toBe(false)
+    } finally {
+      seeded.close()
+    }
+
+    const local = openDatabase(file)
+    try {
+      expect(columnNames(local, 'process_registry').has('owner')).toBe(true)
+      expect(
+        local
+          .prepare('SELECT run_id, pid, owner FROM process_registry WHERE run_id = ?')
+          .get('run-old'),
+      ).toEqual({ run_id: 'run-old', pid: 4321, owner: null })
+    } finally {
+      local.close()
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
   it('M9：旧库缺阶段说明 / 对话归档列 → open 时 ALTER 补齐，老行取默认值', () => {
     const root = mkdtempSync(path.join(tmpdir(), 'hostdb-m9-'))
     const file = path.join(root, 'ai-workflow.db')

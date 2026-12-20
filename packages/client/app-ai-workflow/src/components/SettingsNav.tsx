@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react'
 import { cn } from '@workbench/client-ui-kit/cn'
+import type { SettingsSection } from '../model/route'
 import {
   AgentIcon,
   PluginIcon,
@@ -9,9 +10,6 @@ import {
   UsageIcon,
   WorkflowIcon,
 } from './icons'
-
-export type SettingsSection =
-  'runtimes' | 'agents' | 'workflows' | 'rules' | 'usage' | 'plugins' | 'service'
 
 interface SettingsNavProps {
   value: SettingsSection

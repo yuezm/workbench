@@ -194,6 +194,7 @@ let kernel: FakeKernel
 
 beforeEach(() => {
   kernel = installFakeKernel()
+  window.history.replaceState(null, '', '/')
   // 落点是 shell 的模块级 store：每个用例从「没有落点」开始，避免上一个用例的点击串场
   resetOpenTargetForTest()
   // 智能体 / 工作流顺序是渲染层偏好（localStorage）：每个用例从「没调过顺序」开始
@@ -264,6 +265,137 @@ function expectDispatched(match: Record<string, unknown>): void {
 }
 
 describe('AiWorkflowPage', () => {
+  it('点开任务详情：地址切到 /tasks/:id，按地址重新挂载仍停在任务详情', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    const first = render(<AiWorkflowPage />)
+    await user.click(await screen.findByLabelText('任务：任务A'))
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
+
+    first.unmount()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
+    expect(await screen.findByText('hello')).toBeInTheDocument()
+  })
+
+  it('切换工作区与工作流：地址带上下文，刷新后选中项不丢', async () => {
+    seedBase()
+    kernel.setView('projects.all', undefined, [project, otherProject])
+    kernel.setView('workflows.all', undefined, [wf, secondWorkflow])
+    kernel.setView('tasks.byProject', { projectId: 'p2' }, [])
+    const user = userEvent.setup()
+    const first = render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '工作区：另一个项目' }))
+    expect(window.location.pathname).toBe('/')
+    expect(window.location.search).toBe('?project=p2')
+    expect(screen.getByRole('button', { name: '工作区：另一个项目' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await user.click(screen.getByRole('combobox', { name: '选择工作流' }))
+    await user.click(await screen.findByRole('option', { name: '缺陷流程' }))
+    expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
+
+    first.unmount()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：另一个项目' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('combobox', { name: '选择工作流' })).toHaveTextContent('缺陷流程')
+  })
+
+  it('设置栏目同步到 /settings/<栏目>，刷新后恢复栏目', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    const first = render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openSection(user, '规则')
+    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/rules')
+
+    first.unmount()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: '规则' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    await user.click(screen.getByRole('button', { name: '返回工作台' }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('线程详情深链刷新恢复线程页，返回回看板', async () => {
+    seedBase()
+    const threadedTask: Task = { ...task, threadId: 'th1' }
+    kernel.setView('tasks.byProject', { projectId: 'p1' }, [threadedTask])
+    kernel.setView('task.byId', { taskId: 't1' }, threadedTask)
+    kernel.setView(
+      'thread.byId',
+      { threadId: 'th1' },
+      { thread, tasks: [threadedTask], sessions: {} },
+    )
+    window.history.replaceState(null, '', '/threads/th1')
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('region', { name: '线程详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/threads/th1')
+
+    await user.click(screen.getByRole('button', { name: '返回' }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('popstate 按地址恢复任务、设置与看板', async () => {
+    seedBase()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    const travel = (url: string): void => {
+      act(() => {
+        window.history.replaceState(null, '', url)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+    }
+
+    travel('/tasks/t1')
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
+
+    travel('/settings/agents')
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/agents')
+
+    travel('/')
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('未知地址与 /settings 根地址在挂载时归一化', async () => {
+    seedBase()
+    window.history.replaceState(null, '', '/unknown')
+    const first = render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+
+    first.unmount()
+    window.history.replaceState(null, '', '/settings')
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/runtimes'))
+  })
+
   it('看板/任务详情页/拖拽/新建任务/拖到归档全流程', async () => {
     seedBase()
     dispatchWith(<C extends Command>(command: C): CommandDispatchResult<C> => {
@@ -747,6 +879,7 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('combobox', { name: '选择工作流' }))
     await user.click(await screen.findByRole('option', { name: '写作' }))
     expect(await screen.findByRole('heading', { name: '写作' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?workflow=w2')
     expect(screen.getByRole('group', { name: '阶段：草稿' })).toBeInTheDocument()
     expect(await screen.findByText('写稿')).toBeInTheDocument()
     expect(screen.queryByText('任务A')).not.toBeInTheDocument()
@@ -910,6 +1043,7 @@ describe('AiWorkflowPage', () => {
 
     // 视图刷新后：新项目排在已有项目之后，但返回值让它成为选中项
     kernel.setView('projects.all', undefined, [project, created])
+    expect(window.location.search).toBe('?project=p2')
     expect(await screen.findByRole('button', { name: '工作区：新项目' })).toHaveAttribute(
       'aria-current',
       'page',
@@ -944,6 +1078,7 @@ describe('AiWorkflowPage', () => {
 
     const entry = await screen.findByRole('button', { name: '默认目录' })
     await user.click(entry)
+    expect(window.location.search).toBe('?project=default')
     expect(await screen.findByText('老任务')).toBeInTheDocument()
     // 看板只展示默认目录那批：项目里的任务不混进来
     expect(screen.queryByText('任务A')).not.toBeInTheDocument()
@@ -953,6 +1088,7 @@ describe('AiWorkflowPage', () => {
 
     // 切回工作区：看板换回项目任务
     await user.click(screen.getByRole('button', { name: '工作区：工作台' }))
+    expect(window.location.search).toBe('?project=p1')
     expect(await screen.findByText('任务A')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新建任务' })).toBeInTheDocument()
   })
@@ -1021,6 +1157,7 @@ describe('AiWorkflowPage', () => {
 
       expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
       await expectFocused('card-1')
+      expect(window.location.pathname).toBe('/tasks/t1')
     })
 
     it('系统通知落点（taskId + cardId）：进对应任务详情并定位卡片，落点消费后不重放', async () => {
@@ -1064,6 +1201,8 @@ describe('AiWorkflowPage', () => {
           'page',
         ),
       )
+      expect(window.location.pathname).toBe('/tasks/t1')
+      expect(window.location.search).toBe('?project=p2')
     })
 
     it('系统通知落点：任务已被删（归属查询为空）时项目回落默认目录，详情照常打开', async () => {
@@ -1081,6 +1220,7 @@ describe('AiWorkflowPage', () => {
           'page',
         ),
       )
+      expect(window.location.search).toBe('?project=default')
     })
 
     it('连点两条任务通知：迟到的归属查询不覆盖后一条落点的项目', async () => {
@@ -1147,8 +1287,22 @@ describe('AiWorkflowPage', () => {
       await waitFor(() =>
         expect(screen.queryByRole('button', { name: '设置' })).toBeInTheDocument(),
       )
+      expect(window.location.pathname).toBe('/')
       expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument()
       expect(screen.queryByRole('button', { name: '返回工作台' })).not.toBeInTheDocument()
+    })
+
+    it('落点只有 appId（没有任务）：已在任务详情时保持当前页', async () => {
+      seedBase()
+      const user = userEvent.setup()
+      render(<AiWorkflowPage />)
+      await user.click(await screen.findByLabelText('任务：任务A'))
+      await screen.findByRole('region', { name: '任务详情' })
+
+      act(() => pushOpenTarget({ appId: 'ai-workflow' }))
+
+      expect(screen.getByRole('region', { name: '任务详情' })).toBeInTheDocument()
+      expect(window.location.pathname).toBe('/tasks/t1')
     })
 
     it('系统通知落点：任务归属查询失败也不崩，项目留在原处、不多弹错误条', async () => {
@@ -1198,14 +1352,17 @@ describe('AiWorkflowPage', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: '线程 · 任务A 的线程' })).toBeInTheDocument()
     expect(screen.getByText('manual')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/threads/th1')
 
     // 线程的任务列表进任务详情页
     await user.click(screen.getByRole('button', { name: '打开任务：任务A' }))
     expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
 
     // 返回回到线程详情
     await user.click(screen.getByRole('button', { name: '返回' }))
     expect(await screen.findByRole('region', { name: '线程详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/threads/th1')
 
     // Esc 逐级回退：线程 → 入口任务 → 看板
     await user.keyboard('{Escape}')
@@ -1213,11 +1370,13 @@ describe('AiWorkflowPage', () => {
       expect(screen.queryByRole('region', { name: '线程详情' })).not.toBeInTheDocument(),
     )
     expect(screen.getByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
     await user.keyboard('{Escape}')
     await waitFor(() =>
       expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument(),
     )
     expect(screen.getByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
   })
 
   it('新建任务：标题 + 描述 + 所选起始阶段一起 dispatch task.create（带项目）', async () => {
@@ -1285,6 +1444,7 @@ describe('AiWorkflowPage', () => {
 
     // 看板跟着切过去，而不是停在「研发」让人以为没建成
     expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?workflow=w2')
     await waitFor(() =>
       expectDispatched({
         type: 'task.create',

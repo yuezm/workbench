@@ -47,10 +47,9 @@ test('设置 → 工作流：整行拖拽调顺序，松手后占位并跨刷新
     .dragTo(page.getByRole('button', { name: '拖动排序：工作流 乙流' }))
   await expect.poll(listOrder).toEqual(['乙流', '甲流'])
 
-  // 顺序是渲染层偏好（localStorage）：刷新后仍在
+  // 顺序是渲染层偏好（localStorage）：刷新仍停在设置 → 工作流，次序仍在
   await page.reload()
-  await page.getByRole('button', { name: '看板' }).click()
-  await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByRole('button', { name: '工作流', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/workflows$/)
+  await expect(page.getByRole('heading', { name: '工作流', exact: true })).toBeVisible()
   await expect.poll(listOrder).toEqual(['乙流', '甲流'])
 })

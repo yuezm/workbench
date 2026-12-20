@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactElement } from 'react'
+import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactElement } from 'react'
 import { ArrowLeftIcon, SettingsIcon } from 'lucide-react'
 import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
 import { FormError } from '@workbench/client-ui-kit/form-error'
@@ -20,7 +20,7 @@ import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitche
 import { RulesManager } from './components/RulesManager'
 import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
-import { SettingsNav, type SettingsSection } from './components/SettingsNav'
+import { SettingsNav } from './components/SettingsNav'
 import { TaskDetailPage } from './components/TaskDetailPage'
 import { TaskDialog } from './components/TaskDialog'
 import { ThreadDetailPage } from './components/ThreadDetailPage'
@@ -28,13 +28,22 @@ import { UsagePanel } from './components/UsagePanel'
 import { WorkflowManager } from './components/WorkflowManager'
 import { WorkflowSwitcher } from './components/WorkflowSwitcher'
 import { useEntityOrder } from './model/entity-order'
+import {
+  parseLocation,
+  routeOfTrail,
+  trailOfRoute,
+  urlOf,
+  type AppLocation,
+  type SettingsSection,
+  type TrailEntry,
+} from './model/route'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 type View = 'workspace' | 'settings'
 
 /** 栈式路由：详情是页面不是弹窗，栈空即看板 */
-export type TaskRoute = { kind: 'task'; taskId: string } | { kind: 'thread'; threadId: string }
+export type TaskRoute = TrailEntry
 
 export type CardLanding = { kind: 'task'; taskId: string } | { kind: 'none' }
 
@@ -67,23 +76,22 @@ export function AiWorkflowPage(): ReactElement {
   const executingProjectIds = new Set(executingProjects?.projectIds ?? [])
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
-  const [selectedProjectId, setSelectedProjectId] = useState<string | undefined>()
-  const defaultSelected = selectedProjectId === DEFAULT_PROJECT_ID
+  const [location, setLocation] = useState<AppLocation>(() => parseLocation(window.location))
+  const locationRef = useRef(location)
+  const [trail, setTrail] = useState<TaskRoute[]>(() => trailOfRoute(location.route))
+  const trailRef = useRef(trail)
+  const defaultSelected = location.project === 'default'
   const activeProject = defaultSelected
     ? undefined
-    : (projects.find((project) => project.id === selectedProjectId) ?? projects[0])
-  const [selectedId, setSelectedId] = useState<string | undefined>()
+    : (projects.find((project) => project.id === location.project) ?? projects[0])
   const activeId =
-    selectedId !== undefined && workflows.some((w) => w.id === selectedId)
-      ? selectedId
+    location.workflow !== undefined && workflows.some((w) => w.id === location.workflow)
+      ? location.workflow
       : workflows[0]?.id
   const [error, setError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [projectDialog, setProjectDialog] = useState<{ project?: Project } | null>(null)
   const [projectToRemove, setProjectToRemove] = useState<Project | null>(null)
-  const [trail, setTrail] = useState<TaskRoute[]>([])
-  const [view, setView] = useState<View>('workspace')
-  const [section, setSection] = useState<SettingsSection>('runtimes')
   /** 待定位卡片；普通导航必须清空，免得下个页面带着旧高亮 */
   const [focusCardId, setFocusCardId] = useState<string | null>(null)
   /** 同一落点只消费一次，防重放或 StrictMode 重复跳转 */
@@ -109,16 +117,58 @@ export function AiWorkflowPage(): ReactElement {
     ].find((message) => message !== null) ?? null
   const shownError = error ?? readError
 
-  const route = trail.length > 0 ? trail[trail.length - 1] : undefined
+  const route =
+    location.route.view === 'task' || location.route.view === 'thread' ? location.route : undefined
+  const view: View = location.route.view === 'settings' ? 'settings' : 'workspace'
+  const section: SettingsSection =
+    location.route.view === 'settings' ? location.route.section : 'runtimes'
+
+  const go = useCallback(
+    (next: AppLocation, nextTrail: TaskRoute[], mode: 'push' | 'replace' = 'push'): void => {
+      locationRef.current = next
+      trailRef.current = nextTrail
+      const url = urlOf(next)
+      if (mode === 'push') window.history.pushState(null, '', url)
+      else window.history.replaceState(null, '', url)
+      setLocation(next)
+      setTrail(nextTrail)
+    },
+    [],
+  )
+
+  useEffect(() => {
+    const onPopState = (): void => {
+      const next = parseLocation(window.location)
+      const nextTrail = trailOfRoute(next.route)
+      locationRef.current = next
+      trailRef.current = nextTrail
+      setLocation(next)
+      setTrail(nextTrail)
+      setFocusCardId(null)
+    }
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+
+  useEffect(() => {
+    const canonical = urlOf(location)
+    if (window.location.pathname + window.location.search !== canonical) {
+      window.history.replaceState(null, '', canonical)
+    }
+  }, [location])
 
   const openTask = (taskId: string): void => {
     setFocusCardId(null)
-    setTrail((current) => [...current, { kind: 'task', taskId }])
+    const entry: TaskRoute = { kind: 'task', taskId }
+    const nextTrail = [...trail, entry]
+    go({ ...location, route: { view: 'task', taskId } }, nextTrail)
   }
 
   const openThread = (threadId: string): void => {
     setFocusCardId(null)
-    setTrail((current) => [...current, { kind: 'thread', threadId }])
+    const entry: TaskRoute = { kind: 'thread', threadId }
+    const nextTrail = [...trail, entry]
+    go({ ...location, route: { view: 'thread', threadId } }, nextTrail)
   }
 
   /** 点通知条进任务详情，并带卡 id 定位待处理卡 */
@@ -127,9 +177,8 @@ export function AiWorkflowPage(): ReactElement {
     // 无落点原地不动，不是出栈；留着防线程卡以后开落点时踢出详情
     /* v8 ignore next */
     if (next === null) return
-    setView('workspace')
-    setTrail(next)
     setFocusCardId(card.id)
+    go({ ...location, route: routeOfTrail(next) }, next)
   }
 
   /** 用 useEffectEvent 避免同步 setState 级联渲染，同时始终使用最新渲染闭包 */
@@ -138,22 +187,25 @@ export function AiWorkflowPage(): ReactElement {
     handledTargetSeq.current = target.seq
     const targetSeq = target.seq
     const { taskId, cardId } = target
-    setView('workspace')
+    setFocusCardId(cardId ?? null)
 
     if (taskId !== undefined) {
-      setTrail([{ kind: 'task', taskId }])
+      go({ ...location, route: { view: 'task', taskId } }, [{ kind: 'task', taskId }])
       void (async () => {
         try {
           const row = await getKernelStore().query('task.byId', { taskId })
           if (handledTargetSeq.current !== targetSeq) return
-          setSelectedProjectId(row?.projectId ?? DEFAULT_PROJECT_ID)
+          const projectId = row?.projectId ?? DEFAULT_PROJECT_ID
+          const project = projectId === DEFAULT_PROJECT_ID ? 'default' : projectId
+          go({ ...locationRef.current, project }, trailRef.current, 'replace')
         } catch {
           // 查询失败保持当前项目，不打断已打开的详情
         }
       })()
+    } else if (location.route.view === 'settings') {
+      go({ ...location, route: { view: 'board' } }, [])
     }
 
-    setFocusCardId(cardId ?? null)
     clearOpenTarget()
   })
 
@@ -162,30 +214,45 @@ export function AiWorkflowPage(): ReactElement {
 
   const back = (): void => {
     setFocusCardId(null)
-    setTrail((current) => current.slice(0, -1))
+    const nextTrail = trail.slice(0, -1)
+    go({ ...location, route: routeOfTrail(nextTrail) }, nextTrail)
   }
 
   const changeView = (next: View): void => {
     setFocusCardId(null)
-    if (next !== 'workspace') setTrail([])
-    setView(next)
+    if (next === 'settings') {
+      go({ ...location, route: { view: 'settings', section: 'runtimes' } }, [])
+    } else {
+      go({ ...location, route: { view: 'board' } }, [])
+    }
   }
 
   /** 换项目：详情栈不跨项目保留 */
   const selectProject = (id: string): void => {
     setFocusCardId(null)
-    setSelectedProjectId(id)
-    setTrail([])
+    const project = id === DEFAULT_PROJECT_ID ? 'default' : id
+    go({ ...location, route: { view: 'board' }, project }, [])
+  }
+
+  const selectWorkflow = (id: string): void => {
+    go({ ...location, workflow: id }, trail)
+  }
+
+  const changeSection = (next: SettingsSection): void => {
+    go({ ...location, route: { view: 'settings', section: next } }, [])
   }
 
   useEffect(() => {
     if (route === undefined || dialogOpen) return
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setTrail((current) => current.slice(0, -1))
+      if (e.key !== 'Escape') return
+      setFocusCardId(null)
+      const nextTrail = trailRef.current.slice(0, -1)
+      go({ ...locationRef.current, route: routeOfTrail(nextTrail) }, nextTrail)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [route, dialogOpen])
+  }, [route, dialogOpen, go])
 
   const moveToStage = (id: string, stageId: string): void => {
     void (async () => {
@@ -213,7 +280,11 @@ export function AiWorkflowPage(): ReactElement {
   const createTask = async (input: TaskInput): Promise<void> => {
     try {
       await getKernelStore().dispatch({ type: 'task.create', commandId: '', input })
-      setSelectedId(input.workflowId)
+      go(
+        { ...locationRef.current, route: { view: 'board' }, workflow: input.workflowId },
+        trailRef.current,
+        'replace',
+      )
       setError(null)
       setDialogOpen(false)
     } catch (e) {
@@ -230,7 +301,13 @@ export function AiWorkflowPage(): ReactElement {
           commandId: '',
           input,
         })
-        if (result.value !== null) setSelectedProjectId(result.value.id)
+        if (result.value !== null) {
+          go(
+            { ...locationRef.current, route: { view: 'board' }, project: result.value.id },
+            trailRef.current,
+            'replace',
+          )
+        }
       } else {
         await getKernelStore().dispatch({ type: 'project.update', commandId: '', id, patch: input })
       }
@@ -272,7 +349,7 @@ export function AiWorkflowPage(): ReactElement {
             />
             <div className="h-px shrink-0 bg-border" />
             {/* 工作流在工作区下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
-            <WorkflowSwitcher workflows={workflows} activeId={activeId} onSelect={setSelectedId} />
+            <WorkflowSwitcher workflows={workflows} activeId={activeId} onSelect={selectWorkflow} />
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
@@ -289,7 +366,7 @@ export function AiWorkflowPage(): ReactElement {
               返回工作台
             </Button>
             <div className="h-px shrink-0 bg-border" />
-            <SettingsNav value={section} onChange={setSection} />
+            <SettingsNav value={section} onChange={changeSection} />
           </div>
         )}
 
@@ -343,7 +420,7 @@ export function AiWorkflowPage(): ReactElement {
                 )}
               </section>
             </div>
-          ) : route.kind === 'task' ? (
+          ) : route.view === 'task' ? (
             <TaskDetailPage
               taskId={route.taskId}
               workflows={workflows}
@@ -353,7 +430,7 @@ export function AiWorkflowPage(): ReactElement {
               // 任务删了就不是「返回」：整段出栈回看板（线程可能随最后一个任务一起删了）
               onRemoved={() => {
                 setFocusCardId(null)
-                setTrail([])
+                go({ ...locationRef.current, route: { view: 'board' } }, [])
               }}
               focusCardId={focusCardId}
             />
@@ -365,7 +442,7 @@ export function AiWorkflowPage(): ReactElement {
               // 线程删了就不是「返回」，是这一页没了：整段出栈回到看板
               onRemoved={() => {
                 setFocusCardId(null)
-                setTrail([])
+                go({ ...locationRef.current, route: { view: 'board' } }, [])
               }}
             />
           ))}

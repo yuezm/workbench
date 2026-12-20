@@ -18,7 +18,7 @@ status: active
 <!-- prettier-ignore -->
 | 概念 | 是什么 | 谁拥有 |
 | --- | --- | --- |
-| **智能体（Agent）** | 派活目标 + 执行配置：System Prompt、模型、思考强度、访问权限、工作目录、环境变量、绑定的运行时 | 用户配置，内核投影 `agents` |
+| **智能体（Agent）** | 派活目标 + 执行配置：Instructions、模型、思考强度、访问权限、工作目录、环境变量、绑定的运行时 | 用户配置，内核投影 `agents` |
 | **运行时会话（Session）** | 执行器一轮里建的对话对象（`sessionId` / `resumeSessionId`）；只回答「这次聊到哪了」 | 执行器，随 run 落库 |
 | **运行时（Runtime）** | 一条连接：执行器插件、命令、profile、参数模板、启用开关、最近探测结论 | 用户配置，内核投影 `runtimes` |
 | **执行器插件（Executor）** | 协议适配实现（dsh / command / claude…），无状态；只负责「怎么调起并读回一轮」 | 插件注册表 |

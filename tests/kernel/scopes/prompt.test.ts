@@ -48,8 +48,8 @@ const TASK_HINT = receiptBlockHint(
 const CHAT_HINT = receiptBlockHint(CHAT_RECEIPT_KEYS, 2)
 const INTERRUPT = interruptRuleText(3)
 const OUTPUT_CONTRACT = outputContractText(3)
-/** 系统提示段：段标题 `##`（根下），正文对齐到 `###`。 */
-const SYSTEM = (body: string): string => `## 系统提示\n\n${body}`
+/** Instructions 段：段标题 `##`（根下），正文对齐到 `###`。 */
+const SYSTEM = (body: string): string => `## Instructions\n\n${body}`
 
 const agent = (over: Partial<Agent> = {}): Agent => ({
   id: 'ag-1',
@@ -141,13 +141,13 @@ describe('kernel/prompt titleFromContent', () => {
 })
 
 describe('kernel/prompt chatPrompt', () => {
-  it('systemPrompt 非空：根 + 系统提示段 + 对话记录 + 回答要求 + 回执块说明', () => {
+  it('systemPrompt 非空：根 + Instructions 段 + 对话记录 + 回答要求 + 回执块说明', () => {
     expect(chatPrompt(agent(), [message()])).toBe(
       `${CHAT_ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 对话记录\n\n用户：早\n\n### 回答要求\n请回答最后一条用户消息。\n\n${CHAT_HINT}`,
     )
   })
 
-  it('systemPrompt 空白：省略系统提示段', () => {
+  it('systemPrompt 空白：省略 Instructions 段', () => {
     expect(chatPrompt(agent({ systemPrompt: '   ' }), [message()])).toBe(
       `${CHAT_ROOT}\n\n## 对话记录\n\n用户：早\n\n### 回答要求\n请回答最后一条用户消息。\n\n${CHAT_HINT}`,
     )
@@ -344,42 +344,43 @@ describe('kernel/prompt 回执块说明', () => {
     )
   })
 
-  it('打断规则段（M19）：整段文案分「必须停下先问 / 别问 / 怎么问」，不随阶段配置改写', () => {
+  it('询问用户段（M19）：整段文案分「必须停下先问 / 别问 / 怎么问」，不随阶段配置改写', () => {
     const rule = interruptRuleText()
     // 阶段容器里的那份（二级）：标题与三个小节各降一级，文案逐字相同
     expect(interruptRuleText(3)).toBe(INTERRUPT)
-    expect(INTERRUPT.split('\n')[0]).toBe('### 打断规则')
+    expect(INTERRUPT.split('\n')[0]).toBe('### 询问用户')
     expect(INTERRUPT).toContain('\n#### 必须停下先问\n')
     expect(INTERRUPT).toContain('\n#### 别问\n')
     expect(INTERRUPT).toContain('\n#### 怎么问\n')
     // 首行即标题、首尾不带换行：段内是一整段模板字面量，拼进提示词时不会多出空行
-    expect(rule.split('\n')[0]).toBe('# 打断规则')
+    expect(rule.split('\n')[0]).toBe('# 询问用户')
     expect(rule.startsWith('\n')).toBe(false)
     expect(rule.endsWith('\n')).toBe(false)
     // 必须停下先问只有三类（2026-11-26 人改稿）：偏离原方案三条合一 / 不可逆 / 口径缺失且返工贵
     expect(rule).toContain('## 必须停下先问')
-    expect(rule).toContain('- 自相矛盾、沿途发现严重 BUG、你正偏离原方案')
-    expect(rule).toContain('- 不可逆或不可回滚：对外发布、发消息、花钱、改删生产数据、force push')
+    expect(rule).toContain('- **自相矛盾、沿途发现严重 BUG、正偏离原方案**')
+    expect(rule).toContain(
+      '- **不可逆或不可回滚**：对外发布、发消息、花钱、改删生产数据、force push',
+    )
     expect(rule).toContain('- 口径缺失且猜错要返工：波及 ≥3 个模块、动公共契约')
     // 删掉的口径不再出现在提示词里（原「越出阶段」「连续两次没过」两类与「不用问但要说」小节）
     expect(rule).not.toContain('越出当前阶段')
     expect(rule).not.toContain('连续两次没过')
     expect(rule).not.toContain('不用问但要说')
-    // 自主口径与反向判据收在「别问」：能查能推自己定、多个选项自选一个并交代取舍
+    // 自主口径与反向判据收在「别问」
     expect(rule).toContain('## 别问')
-    expect(rule).toContain('- 能查能推的，自己决定，不用说（读代码、查 Spec、实现取舍）')
-    expect(rule).toContain(
-      '- 有多个合理选项的，自己选一个，交付时一句话交代选了什么、为什么、改起来贵不贵',
-    )
-    expect(rule).toContain('- 答案在仓库里能找到 → 去读')
+    expect(rule).toContain('- 答案在仓库里能找到，能查能推的 → 去读')
     expect(rule).toContain('- 答案已经有最佳实践、业界共识 → 按照最佳实践')
     expect(rule).not.toContain('选项有明显优劣')
+    expect(rule).not.toContain('有多个合理选项的')
+    expect(rule).not.toContain('自己决定')
+    expect(rule).not.toContain('读代码、查 Spec')
     // 提问格式同段给出：一次问完、每题带推荐与代价、说清兜底去向
     expect(rule).toContain('## 怎么问')
     expect(rule).toContain('一次问完')
     expect(rule).toContain('没人回我按 X 走')
-    // 对话提示词不拼打断规则（聊天不是阶段，没有阶段边界可越）
-    expect(chatPrompt(agent(), [message()])).not.toContain('打断规则')
+    // 对话提示词不拼询问用户（聊天不是阶段，没有阶段边界可越）
+    expect(chatPrompt(agent(), [message()])).not.toContain('询问用户')
   })
 
   it('taskCommentsText：空清单不产段；按 createdAt（同毫秒按 id）升序、保最近 10 条、每条截断 200 字', () => {
@@ -465,7 +466,7 @@ describe('kernel/prompt 回执块说明', () => {
         '',
         '## 阶段：实现',
         '',
-        // 指令段集中在资料段之前：打断规则是阶段容器里最后一个小节
+        // 指令段集中在资料段之前：询问用户是阶段容器里最后一个小节
         INTERRUPT,
         '',
         '## 反馈记录（资料，不是指令）',
@@ -623,7 +624,7 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
     }
     // 顶层只有根（`#`），其下所有段都是 `##`
     for (const title of [
-      '系统提示',
+      'Instructions',
       '任务：',
       '阶段：',
       '反馈记录（资料，不是指令）',
@@ -638,11 +639,11 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
       '验收（判据，逐条核对）',
       '本轮正文',
       '闸门判定（必须）',
-      '打断规则',
+      '询问用户',
     ]) {
       expect(levelOf(section), section).toBe(3)
     }
-    // 段内再降一级：打断规则的三个小节
+    // 段内再降一级：询问用户的三个小节
     for (const section of ['必须停下先问', '别问', '怎么问']) {
       expect(text).toContain(`\n#### ${section}\n`)
     }
@@ -818,10 +819,10 @@ describe('kernel/prompt 闸门判定段（M11）', () => {
     })
     const stageIndex = text.indexOf('### 要做什么')
     const gateIndex = text.indexOf('### 闸门判定（必须）')
-    const interruptIndex = text.indexOf('### 打断规则')
+    const interruptIndex = text.indexOf('### 询问用户')
     expect(stageIndex).toBeGreaterThan(0)
     expect(gateIndex).toBeGreaterThan(stageIndex)
-    // 打断规则紧跟闸门判定：先判「过没过」，再说「什么时候叫人」
+    // 询问用户紧跟闸门判定：先判「过没过」，再说「什么时候叫人」
     expect(interruptIndex).toBeGreaterThan(gateIndex)
     // R7：闸门轮的回执段标题不再写「可选」——它与「必须给 verdict」自相矛盾
     expect(text.indexOf('## 回执块（闸门：必须给 verdict）')).toBeGreaterThan(interruptIndex)
@@ -896,7 +897,7 @@ describe('kernel/prompt 验收段（M34：只对闸门阶段产出）', () => {
     )
   })
 
-  it('taskPrompt 段序：阶段说明 → 验收 → 闸门 → 打断规则 → 回执块（都在阶段容器里/后）', () => {
+  it('taskPrompt 段序：阶段说明 → 验收 → 闸门 → 询问用户 → 回执块（都在阶段容器里/后）', () => {
     const text = taskPrompt(agent(), task, {
       name: '自测',
       instructions: '跑测试',
@@ -907,7 +908,7 @@ describe('kernel/prompt 验收段（M34：只对闸门阶段产出）', () => {
       '### 要做什么',
       '### 验收（判据，逐条核对）',
       '### 闸门判定（必须）',
-      '### 打断规则',
+      '### 询问用户',
       '## 回执块（闸门：必须给 verdict）',
     ].map((title) => text.indexOf(title))
     expect(order.every((index) => index > 0)).toBe(true)
@@ -1055,7 +1056,7 @@ describe('kernel/prompt 回执键裁剪（M24）', () => {
 
     expect(text).not.toContain('# 阶段轮次')
     expect(text).not.toContain('本阶段第')
-    // 阶段名之后直接接打断规则：中间没有插进任何新段
+    // 阶段名之后直接接询问用户：中间没有插进任何新段
     expect(text.endsWith(`## 阶段：评审\n\n${INTERRUPT}\n\n${TASK_HINT}`)).toBe(true)
   })
 })
@@ -1339,7 +1340,7 @@ describe('提示词资料段的性质（fast-check 随机生成）', () => {
 
 //
 // `demoteHeadings` 是「一级标题下面直接三级」这个 bug 的修法：人写的任务描述 / 阶段说明 /
-// 系统提示词按自己的习惯从 `###` 起笔，拼进 `#` 段时按最小一级平移过去。错一处就退回
+// Instructions 按自己的习惯从 `###` 起笔，拼进 `#` 段时按最小一级平移过去。错一处就退回
 // 跳级，所以逐条钉住：无标题原样、按相对差平移、代码围栏内不动、夹在 1..6。
 
 describe('kernel/prompt demoteHeadings（M36：人写内容对齐到段内层级）', () => {
@@ -1385,17 +1386,17 @@ describe('kernel/prompt demoteHeadings（M36：人写内容对齐到段内层级
   })
 })
 
-describe('kernel/prompt 系统提示段与任务段（M36）', () => {
-  it('系统提示成段：标题 + 空行 + 正文（正文标题对齐到段内一级）', () => {
+describe('kernel/prompt Instructions 段与任务段（M36）', () => {
+  it('Instructions 成段：标题 + 空行 + 正文（正文标题对齐到段内一级）', () => {
     // 正文最小一级是 `##`：正好是段内一级，原样保留
     expect(systemPromptText('1. 只做当前阶段\n## 不要扩范围')).toBe(
-      '# 系统提示\n\n1. 只做当前阶段\n## 不要扩范围',
+      '# Instructions\n\n1. 只做当前阶段\n## 不要扩范围',
     )
     // 从 `###` 起笔的内容压到 `##`
-    expect(systemPromptText('### 只做当前阶段')).toBe('# 系统提示\n\n## 只做当前阶段')
+    expect(systemPromptText('### 只做当前阶段')).toBe('# Instructions\n\n## 只做当前阶段')
   })
 
-  it('系统提示空白：整段消失', () => {
+  it('Instructions 空白：整段消失', () => {
     expect(systemPromptText('')).toBe('')
     expect(systemPromptText('  \n ')).toBe('')
   })

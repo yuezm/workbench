@@ -274,7 +274,7 @@ describe('chat：一轮执行（首轮 / 续接 / 错误文案）', () => {
     expect(conversationOf(conv.id).sessionId).toBe('sess-1')
     expect(chatRuns(conv.id)[0]?.status).toBe('succeeded')
     expect(script.requests[0]?.turn.prompt).toBe(
-      `# 本轮对话\n\n## 系统提示\n\n你是助手。\n\n## 对话记录\n\n用户：你好\n\n### 回答要求\n请回答最后一条用户消息。\n\n${receiptBlockHint(CHAT_RECEIPT_KEYS, 2)}`,
+      `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：你好\n\n### 回答要求\n请回答最后一条用户消息。\n\n${receiptBlockHint(CHAT_RECEIPT_KEYS, 2)}`,
     )
     expect(endsOf(conv.id)).toBe(1)
   })
@@ -449,7 +449,7 @@ describe('chat：一轮执行（首轮 / 续接 / 错误文案）', () => {
     expect(messagesOf(conv.id)[1]?.error).toBe('字符串错误')
   })
 
-  it('首轮 systemPrompt 为空：prompt 直接从根开始，没有系统提示段', async () => {
+  it('首轮 systemPrompt 为空：prompt 直接从根开始，没有 Instructions 段', async () => {
     const script = scripted(() => outcome({ output: '答' }))
     start(script.backend)
     const { agentId } = seedAgent('')

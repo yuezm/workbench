@@ -14,7 +14,7 @@ status: active
 - `entry_mode` = `none` / `agent` / `script` / `user`；每次进入阶段都重新触发进入效果。
 - **脚本阶段（M40）**：`entry_mode='script'` 时阶段带内联脚本 `script = { runtimeId, command, args, cwd, env, timeoutMs }`（`agentId`
   必须为空，二者互斥，保存时归一）。派活与智能体阶段同一条链路：产 `run.queued`，`agentId=null`、`script` 快照随 run 行落库、`access='full'`、
-  `resumeSessionId=null`，提示词只有资料（任务 / 阶段说明 / 验收条目），不拼系统提示词与模型。工作目录取「项目文件夹 > 脚本 cwd」，超时取「脚本 `timeoutMs`
+  `resumeSessionId=null`，提示词只有资料（任务 / 阶段说明 / 验收条目），不拼 Instructions 与模型。工作目录取「项目文件夹 > 脚本 cwd」，超时取「脚本 `timeoutMs`
   > 阶段`runTimeoutMs` > 全局缺省」。并发窗口固定 1。运行时不存在 / 脚本缺失 → 零事实（任务停在列里等人）。
 - 自动流转只由 `run.succeeded` / `run.failed` 触发；打回目标解析后等于当前阶段时**零效果**、不重建 run。
 - 人工拖拽落点即目标，不套用 `on_complete` / `on_reject`；有活跃 run（queued/claimed/waiting）时拒绝移动与完成。
@@ -160,7 +160,7 @@ export interface ThreadRow {
   不该被笔记/事件挤掉。该轮没有正文（取消 / 未落盘）时**不写产物路径**：一条读不到的坐标会比没有坐标更贵。除产出段外总量 ≤6000 码点，超出按**重要性**逐段丢弃（资料清单 → 笔记 → 未决卡片 → 任务树，
   段内均保新弃旧）并标注。同事实集必得同文本；宿主只按 `viewSpec` 提供投影切片。**派生正文装进数据围栏（R6，2026-11-21）**：
   `scopes/markdown.ts#dataBlock`把「最近一轮产出」的正文节选包进一对围栏，围栏长度 = 内容里最长连续反引号游程 + 1（CommonMark 的闭合围栏必须同字符且不短于开启围栏），**先截断、
-  后包裹**；人写的多行文本（任务描述 / 阶段说明 /系统提示）走 `balanceFences`配对扫描并在未闭合时补围栏。
+  后包裹**；人写的多行文本（任务描述 / 阶段说明 / Instructions）走 `balanceFences`配对扫描并在未闭合时补围栏。
   这样正文里的``/ `#` / `<div>` / `---` / 表格都改不动提示词结构（实测一次截断留下的落单`` 会把后面的回执段整段吞进代码块）。M52 删掉原来的「最近 3 条终态 run摘要」段：
   它与执行索引同轴（同样按轮次列run），实测三条全被执行索引包含、只差摘要，属纯重复。
 - **不复述当前任务（M35）**：提示词顶部已有「`## 任务：标题`」与「`## 阶段：名称`」，线程上下文不重复同一份任务信息——任务树只列**其余任务**（`currentTaskId` 那个不进树；当前任务被排除后，

@@ -294,7 +294,7 @@ export function AgentDialog({
         }}
       >
         {/*
-        必须有高度上限：System Prompt 能写几千字，`field-sizing-content` 的 textarea 会把
+        必须有高度上限：Instructions 能写几千字，`field-sizing-content` 的 textarea 会把
         弹窗撑到比视口还高，而 DialogContent 是 fixed + translate 居中（SPEC-ui-基础与组件.md §4「Dialog 的
         尺寸」），超出的上下两端会被裁到屏幕外，保存按钮点不到。改为头部 / 底部固定、
         字段区自己滚动的列布局。
@@ -367,9 +367,9 @@ export function AgentDialog({
                     onChange={(e) => setDescription(e.target.value)}
                   />
                 </Field>
-                <Field label="System Prompt" className="col-span-2">
+                <Field label="Instructions" className="col-span-2">
                   <Textarea
-                    aria-label="智能体能力"
+                    aria-label="Instructions"
                     // 上限压住自动增高：几千字的提示词也只占这么高，框内自己滚，不把弹窗顶大
                     className="max-h-56 min-h-24 resize-y font-mono text-sm"
                     rows={6}

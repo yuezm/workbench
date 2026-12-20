@@ -47,7 +47,7 @@ test('智能体编辑：超长提示词下弹窗不超视口，字段区自己�
   const dialog = page.getByRole('dialog')
   await expect(dialog).toBeVisible()
   // 提示词原样带进弹窗（编辑态不是空表单）
-  await expect(page.getByLabel('智能体能力')).toHaveValue(LONG_PROMPT)
+  await expect(page.getByLabel('Instructions')).toHaveValue(LONG_PROMPT)
 
   // ① 弹窗整体在视口内：没有 `max-h` 时 y 会是负数、底边也会超出 innerHeight
   //    e2e 的 tsconfig 不带 DOM lib，页面内取值统一走字符串表达式
@@ -82,7 +82,7 @@ test('智能体编辑：超长提示词下弹窗不超视口，字段区自己�
 
   // ③ 提示词框自己滚：长文本不再参与弹窗整体高度
   const promptBox = (await page.evaluate(`(() => {
-    const el = document.querySelector('textarea[aria-label="智能体能力"]')
+    const el = document.querySelector('textarea[aria-label="Instructions"]')
     if (el === null) return null
     return { clientHeight: el.clientHeight, scrollHeight: el.scrollHeight }
   })()`)) as unknown as { clientHeight: number; scrollHeight: number } | null

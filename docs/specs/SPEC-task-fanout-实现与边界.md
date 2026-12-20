@@ -166,7 +166,7 @@ function childrenSettledFacts(view, parentId, now, env, overrides): FactDraft[] 
 
 **已定（本轮）：**
 
-- 拆分决策归 **Agent 语义判断**（依据 System Prompt + 任务描述 + 线程上下文/资料）；内核只做护栏与物化（见「谁决定拆不拆」）。
+- 拆分决策归 **Agent 语义判断**（依据 Instructions + 任务描述 + 线程上下文/资料）；内核只做护栏与物化（见「谁决定拆不拆」）。
 - rollup 默认 `wake`（父阶段非 `agent` 时降级 `notify`）。
 - v1 不分批：`batch` 字段保留但内核按「全部子任务为一批」处理。
 - 子任务默认串行（继承父线程 `concurrency=1`）。

@@ -189,19 +189,17 @@ ${lines.join('\n')}`
 
 export const interruptRuleText = (level = 1): string => {
   const section = (title: string): string => heading(level + 1, title)
-  return `${heading(level, '打断规则')}
+  return `${heading(level, '询问用户')}
 
 ${section('必须停下先问')}
 
-- 自相矛盾、沿途发现严重 BUG、你正偏离原方案
-- 不可逆或不可回滚：对外发布、发消息、花钱、改删生产数据、force push。本地能回滚的删除不算
+- **自相矛盾、沿途发现严重 BUG、正偏离原方案**
+- **不可逆或不可回滚**：对外发布、发消息、花钱、改删生产数据、force push。本地能回滚的删除不算
 - 口径缺失且猜错要返工：波及 ≥3 个模块、动公共契约（AppDefinition / preload 桥接 / 事实日志）、要重写已通过的测试、结论要对外
 
 ${section('别问')}
 
-- 能查能推的，自己决定，不用说（读代码、查 Spec、实现取舍）
-- 有多个合理选项的，自己选一个，交付时一句话交代选了什么、为什么、改起来贵不贵
-- 答案在仓库里能找到 → 去读
+- 答案在仓库里能找到，能查能推的 → 去读
 - 答案已经有最佳实践、业界共识 → 按照最佳实践
 
 ${section('怎么问')}
@@ -252,12 +250,12 @@ export const handoffSourceText = (source: HandoffSource | null | undefined, leve
 ${summary}`
 }
 
-/** 系统提示必须带段标题以标明全局约束而非任务内容，正文按标题层级下移。 */
+/** Instructions 必须带段标题以标明全局约束而非任务内容，正文按标题层级下移。 */
 export const systemPromptText = (prompt: string, level = 1): string => {
   const body = prompt.trim()
   return body === ''
     ? ''
-    : `${heading(level, '系统提示')}${SECTION_SEPARATOR}${demoteHeadings(balanceFences(body), level + 1)}`
+    : `${heading(level, 'Instructions')}${SECTION_SEPARATOR}${demoteHeadings(balanceFences(body), level + 1)}`
 }
 
 export const taskParagraph = (task: Pick<Task, 'title' | 'description'>, level = 1): string => {

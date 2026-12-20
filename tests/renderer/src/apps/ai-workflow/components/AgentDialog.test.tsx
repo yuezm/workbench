@@ -281,7 +281,7 @@ describe('AgentDialog', () => {
 
     await user.type(screen.getByLabelText('智能体名称'), 'coder')
     await user.type(screen.getByLabelText('智能体描述'), '写代码')
-    await user.type(screen.getByLabelText('智能体能力'), 'you are coder')
+    await user.type(screen.getByLabelText('Instructions'), 'you are coder')
     await user.click(screen.getByRole('combobox', { name: '智能体运行时' }))
     await user.click(screen.getByRole('option', { name: 'claude · 可用' }))
     await user.click(screen.getByRole('button', { name: '添加' }))
@@ -310,7 +310,7 @@ describe('AgentDialog', () => {
     )
 
     expect(screen.getByLabelText('智能体描述')).toHaveValue('')
-    expect(screen.getByLabelText('智能体能力')).toHaveValue('')
+    expect(screen.getByLabelText('Instructions')).toHaveValue('')
     await user.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
     expect(onSubmit.mock.calls[0][0]).toMatchObject({ description: '', systemPrompt: '' })
@@ -395,7 +395,7 @@ describe('AgentDialog', () => {
 
     await user.type(screen.getByLabelText('智能体名称'), '  coder  ')
     await user.type(screen.getByLabelText('智能体描述'), ' 写代码 ')
-    await user.type(screen.getByLabelText('智能体能力'), ' you are coder ')
+    await user.type(screen.getByLabelText('Instructions'), ' you are coder ')
     await user.click(screen.getByRole('button', { name: '添加' }))
 
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())

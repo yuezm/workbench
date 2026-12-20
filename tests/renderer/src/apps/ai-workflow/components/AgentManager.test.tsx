@@ -208,7 +208,7 @@ describe('AgentManager', () => {
     await user.click(screen.getByRole('combobox', { name: '智能体运行时' }))
     await user.click(screen.getByRole('option', { name: 'claude · 可用' }))
     await user.type(screen.getByLabelText('智能体描述'), '写代码')
-    await user.type(screen.getByLabelText('智能体能力'), 'you are coder')
+    await user.type(screen.getByLabelText('Instructions'), 'you are coder')
     await user.click(screen.getByRole('button', { name: '添加' }))
 
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))

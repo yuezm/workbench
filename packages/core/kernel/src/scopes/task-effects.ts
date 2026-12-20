@@ -211,7 +211,7 @@ function entryTargetOf(
   return null
 }
 
-/** 脚本提示词仅作详情展示与审计资料，不包含指令，避免混入脚本没有的系统提示词或会话概念。 */
+/** 脚本提示词仅作详情展示与审计资料，不包含指令，避免混入脚本没有的 Instructions 或会话概念。 */
 function scriptContextText(task: Task, stage: WorkflowStage): string {
   const lines = ['# 任务', task.title]
   const description = task.description.trim()

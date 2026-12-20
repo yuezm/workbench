@@ -12,9 +12,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@workbench/client-ui-primitives/dialog'
-import { Field } from '@workbench/client-ui-kit/field'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { Input } from '@workbench/client-ui-primitives/input'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -30,7 +28,7 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
 
 const textareaCls = 'min-h-16 resize-y'
 
-type BusyAction = 'note' | 'bind' | 'close' | 'remove'
+type BusyAction = 'note' | 'close' | 'remove'
 
 export interface ThreadDetailPageProps {
   threadId: string
@@ -235,77 +233,6 @@ function NotesSection({
   )
 }
 
-function BindSection({
-  thread,
-  source,
-  externalRef,
-  busy,
-  sourceError,
-  refError,
-  formError,
-  onChangeSource,
-  onChangeExternalRef,
-  onSubmit,
-}: {
-  thread: ThreadRow
-  source: string
-  externalRef: string
-  busy: boolean
-  sourceError?: string
-  refError?: string
-  formError?: string | null
-  onChangeSource: (value: string) => void
-  onChangeExternalRef: (value: string) => void
-  onSubmit: (event: FormEvent) => void
-}): ReactElement {
-  return (
-    <section aria-label="绑定入口" className="flex flex-col gap-1.5">
-      <h3 className="text-base font-medium text-foreground">绑定入口</h3>
-      {thread.externalRef !== null ? (
-        <p className="rounded-lg border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
-          已绑定：
-          <span className="font-mono text-muted-foreground">{thread.source}</span>
-          {' / '}
-          <span className="font-mono text-muted-foreground">{thread.externalRef}</span>
-        </p>
-      ) : (
-        <form className="flex flex-col gap-2" onSubmit={onSubmit}>
-          <div className="grid grid-cols-2 gap-2">
-            <Field label="入口来源" required error={sourceError}>
-              <Input
-                aria-label="入口来源"
-                maxLength={THREAD_LIMITS.source}
-                placeholder="github / mail / webhook"
-                value={source}
-                disabled={busy}
-                onChange={(e) => onChangeSource(e.target.value)}
-              />
-            </Field>
-            <Field label="外部入口键" required error={refError}>
-              <Input
-                aria-label="外部入口键"
-                maxLength={THREAD_LIMITS.externalRef}
-                placeholder="issue-123 / thread-id"
-                value={externalRef}
-                disabled={busy}
-                onChange={(e) => onChangeExternalRef(e.target.value)}
-              />
-            </Field>
-          </div>
-          {/* 内核拒绝绑定的原因（入口键被占用等）就地贴在提交按钮上方 */}
-          <FormError message={formError} />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-xs text-faint-foreground">同一入口的新事件归到本线程。</p>
-            <Button type="submit" variant="secondary" size="sm" disabled={busy}>
-              绑定
-            </Button>
-          </div>
-        </form>
-      )}
-    </section>
-  )
-}
-
 function ThreadContent({
   thread,
   tasks,
@@ -323,17 +250,10 @@ function ThreadContent({
 }): ReactElement {
   const [busy, setBusy] = useState<BusyAction | null>(null)
   const [noteError, setNoteError] = useState<string | null>(null)
-  const [bindErrors, setBindErrors] = useState<{
-    source?: string
-    ref?: string
-    form?: string
-  }>({})
   const [closeError, setCloseError] = useState<string | null>(null)
   const [removeError, setRemoveError] = useState<string | null>(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
   const [noteText, setNoteText] = useState('')
-  const [bindSource, setBindSource] = useState('')
-  const [bindRef, setBindRef] = useState('')
 
   const busyNow = busy !== null
   const closed = thread.status === 'closed'
@@ -346,7 +266,6 @@ function ThreadContent({
   ): void => {
     setBusy(action)
     setNoteError(null)
-    setBindErrors({})
     setCloseError(null)
     setRemoveError(null)
     void (async () => {
@@ -379,35 +298,6 @@ function ThreadContent({
         setNoteText('')
       },
       setNoteError,
-    )
-  }
-
-  const bind = (event: FormEvent): void => {
-    event.preventDefault()
-    const source = bindSource.trim()
-    const externalRef = bindRef.trim()
-    if (source === '') {
-      setBindErrors({ source: '入口来源必填' })
-      return
-    }
-    if (externalRef === '') {
-      setBindErrors({ ref: '入口键必填' })
-      return
-    }
-    runAction(
-      'bind',
-      async () => {
-        await getKernelStore().dispatch({
-          type: 'thread.bind',
-          commandId: '',
-          threadId: thread.id,
-          source,
-          externalRef,
-        })
-        setBindSource('')
-        setBindRef('')
-      },
-      (message) => setBindErrors({ form: message }),
     )
   }
 
@@ -506,25 +396,6 @@ function ThreadContent({
               setNoteText(value)
             }}
             onSubmit={addNote}
-          />
-
-          <BindSection
-            thread={thread}
-            source={bindSource}
-            externalRef={bindRef}
-            busy={busyNow}
-            sourceError={bindErrors.source}
-            refError={bindErrors.ref}
-            formError={bindErrors.form}
-            onChangeSource={(value) => {
-              setBindErrors({})
-              setBindSource(value)
-            }}
-            onChangeExternalRef={(value) => {
-              setBindErrors({})
-              setBindRef(value)
-            }}
-            onSubmit={bind}
           />
 
           {/* 页面级终态动作统一在内容区底部（与任务详情同位置）：左说明、右按钮 */}

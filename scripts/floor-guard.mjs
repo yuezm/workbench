@@ -123,8 +123,8 @@ const baseKeysOf = (file) => {
 for (const { file, text } of added) {
   // 守卫脚本自身、以及 CONSTRAINTS.md / CONSTRAINTS-HISTORY.md 正文（会合法地引用 @ts-ignore 等字样）不算违规。
   if (file.startsWith('scripts/')) continue
-  // `.agents/skills/` 的第三方 skill 按上游原样入库，不属于本仓库底线检查范围。
-  if (file.startsWith('.agents/')) continue
+  // `.agents/skills/` 的第三方 skill 按上游原样入库，不属于本仓库底线检查范围；`.claude/skills/` 是它的镜像。
+  if (file.startsWith('.agents/') || file.startsWith('.claude/skills/')) continue
   if (isConstraints(file)) {
     if (isExceptionRow(text) && !baseKeysOf(file).has(exceptionKeyOf(text))) {
       flag('new-exception', file, text)

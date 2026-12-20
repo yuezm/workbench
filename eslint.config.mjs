@@ -20,6 +20,8 @@ export default tseslint.config(
       '.stryker-tmp/**',
       // `.agents/skills/` 的第三方 skill 自带脚本与 tsconfig、按上游原样维护，不适用本仓库 lint。
       '.agents/**',
+      // `.claude/skills/` 是 `.agents/skills/` 的镜像，同样按上游原样维护，不参与 lint 门禁。
+      '.claude/skills/**',
       // 只排除扫描期间可能被并发删除的 `tests/**/tmp-*`，避免 ENOENT 拖垮门禁。
       'tests/**/tmp-*',
     ],

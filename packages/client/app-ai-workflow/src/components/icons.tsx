@@ -115,3 +115,12 @@ export function ServiceIcon({ className }: IconProps): ReactElement {
     </Glyph>
   )
 }
+
+export function DependencyIcon({ className }: IconProps): ReactElement {
+  return (
+    <Glyph className={className}>
+      <path d="m12 3 9 5v8l-9 5-9-5V8z" />
+      <path d="m3 8 9 5 9-5M12 13v8" />
+    </Glyph>
+  )
+}

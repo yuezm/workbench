@@ -22,6 +22,7 @@ import type { PluginSettingsView, PluginView } from './plugins'
 import type { ThreadRow } from './thread'
 import type { ReviewReport } from './review'
 import type { TaskComment } from './task-comment'
+import type { SystemDependency } from './system-deps'
 
 /** 新增视图必须先登记在这里；命令与宿主不得传任意字符串。 */
 export const VIEW_IDS = [
@@ -73,6 +74,7 @@ export const VIEW_IDS = [
   'rules.next',
   'authority.current',
   'mandates.byTask',
+  'system.dependencies',
 ] as const
 
 /** 宿主视图由装配根注入只读函数，不读投影、不写库、不发失效，与 DB 视图共用 `query`。 */
@@ -83,6 +85,7 @@ export const HOST_VIEW_IDS = [
   'plugins.all',
   'run.approvals',
   'runtimes.default-workdir',
+  'system.dependencies',
 ] as const
 
 export type HostViewId = (typeof HOST_VIEW_IDS)[number]
@@ -344,6 +347,8 @@ export interface ViewResults {
   'authority.current': AuthorityView
   /** 任务未授予授权时为 null。 */
   'mandates.byTask': Mandate | null
+  /** 宿主现场探测 Node / Git / GitHub CLI 的安装与登录状态；不落库、不含 token。 */
+  'system.dependencies': SystemDependency[]
 }
 
 export type ViewParams<T extends ViewId> = T extends keyof ViewArgs ? ViewArgs[T] : undefined

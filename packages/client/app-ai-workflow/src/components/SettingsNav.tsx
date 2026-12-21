@@ -3,6 +3,7 @@ import { cn } from '@workbench/client-ui-kit/cn'
 import type { SettingsSection } from '../model/route'
 import {
   AgentIcon,
+  DependencyIcon,
   PluginIcon,
   RuleIcon,
   RuntimeIcon,
@@ -29,6 +30,7 @@ const ITEMS: NavItem[] = [
   { value: 'rules', label: '规则', Icon: RuleIcon },
   { value: 'usage', label: '用量', Icon: UsageIcon },
   { value: 'plugins', label: '插件', Icon: PluginIcon },
+  { value: 'dependencies', label: '依赖', Icon: DependencyIcon },
   { value: 'service', label: '服务', Icon: ServiceIcon },
 ]
 

@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
+import type { SystemDependency } from '@workbench/protocol/system-deps'
 import type {
   Card,
   Conversation,
@@ -109,6 +110,8 @@ describe('protocol/views', () => {
       'authority.current',
       // A2：按任务取授权
       'mandates.byTask',
+      // 系统依赖体检（宿主现场探测）
+      'system.dependencies',
     ])
   })
 
@@ -215,6 +218,8 @@ const seqNoParams: Assert<Equal<ViewParams<'kernel.seq'>, undefined>> = true
 const executorsNoParams: Assert<Equal<ViewParams<'runtimes.executors'>, undefined>> = true
 const detectedNoParams: Assert<Equal<ViewParams<'runtimes.detected'>, undefined>> = true
 const modelsParams: Assert<Equal<ViewParams<'runtimes.models'>, { runtimeId: string }>> = true
+const systemDepsNoParams: Assert<Equal<ViewParams<'system.dependencies'>, undefined>> = true
+const systemDepsResult: Assert<Equal<ViewResult<'system.dependencies'>, SystemDependency[]>> = true
 const approvalsParams: Assert<Equal<ViewParams<'run.approvals'>, { runId: string }>> = true
 const approvalsResult: Assert<Equal<ViewResult<'run.approvals'>, RunApproval[]>> = true
 const executingResult: Assert<Equal<ViewResult<'tasks.executing'>, string[]>> = true
@@ -231,6 +236,7 @@ const hostViewIdsCovered: Assert<
     | 'plugins.all'
     | 'run.approvals'
     | 'runtimes.default-workdir'
+    | 'system.dependencies'
   >
 > = true
 
@@ -243,6 +249,8 @@ describe('protocol/views：M5 客户端视图', () => {
     expect(executorsNoParams).toBe(true)
     expect(detectedNoParams).toBe(true)
     expect(modelsParams).toBe(true)
+    expect(systemDepsNoParams).toBe(true)
+    expect(systemDepsResult).toBe(true)
     expect(approvalsParams).toBe(true)
     expect(approvalsResult).toBe(true)
     expect(executingResult).toBe(true)

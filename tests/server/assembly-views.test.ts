@@ -6,6 +6,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Project, RuntimeExecutorChoice } from '@workbench/protocol/entities'
 import type { PluginView } from '@workbench/protocol/plugins'
+import type { SystemDependency } from '@workbench/protocol/system-deps'
 import { createWorkbench, type Workbench } from '@workbench/bundle-base'
 
 const created: string[] = []
@@ -45,6 +46,16 @@ describe('宿主视图', () => {
     const wb = await boot()
     const detected = await wb.router.query('runtimes.detected')
     expect(Array.isArray(detected)).toBe(true)
+  })
+
+  it('system.dependencies：现场探测本机 Node / Git / GitHub CLI，顺序固定且 Node 恒可用', async () => {
+    const wb = await boot()
+    const rows = (await wb.router.query('system.dependencies')) as SystemDependency[]
+    expect(rows.map((row) => row.id)).toEqual(['node', 'git', 'gh'])
+    expect(rows[0]?.status).toBe('ok')
+    expect(rows[0]?.version).not.toBeNull()
+    expect(JSON.stringify(rows)).not.toContain('gho_')
+    expect(JSON.stringify(rows)).not.toContain('ghp_')
   })
 
   it('runtimes.models：运行时不存在 → 可读错误', async () => {

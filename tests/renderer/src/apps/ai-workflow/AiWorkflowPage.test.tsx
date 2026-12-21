@@ -219,6 +219,7 @@ function seedBase(): void {
   kernel.setView('runtimes.detected', undefined, [])
   kernel.setView('rules.all', undefined, { version: 0, rules: [] })
   kernel.setView('plugins.all', undefined, [])
+  kernel.setView('system.dependencies', undefined, [])
   kernel.setViewAnyParams('usage.daily', [])
   kernel.setViewAnyParams('usage.byAgent', [])
 }
@@ -336,6 +337,31 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/')
+  })
+
+  it('设置 · 依赖：展示系统依赖体检结果，地址同步到 /settings/dependencies', async () => {
+    seedBase()
+    kernel.setView('system.dependencies', undefined, [
+      {
+        id: 'git',
+        label: 'Git',
+        purpose: '推送分支、创建任务工作树',
+        status: 'ok',
+        version: '2.51.0',
+        path: 'C:/Program Files/Git/cmd/git.exe',
+        authSource: null,
+        hint: null,
+      },
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openSection(user, '依赖')
+
+    expect(await screen.findByRole('heading', { name: '系统依赖' })).toBeInTheDocument()
+    expect(await screen.findByText('Git')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/dependencies')
   })
 
   it('线程详情深链刷新恢复线程页，返回回看板', async () => {

@@ -920,6 +920,8 @@ describe('queryView：M5 客户端视图（tasks.executing / runtimes.statuses /
     expect((approvals as StoreError).message).toContain('宿主视图不读投影')
     const workdir = captureError(() => queryView(db, 'runtimes.default-workdir'))
     expect((workdir as StoreError).code).toBe('invalid_input')
+    const systemDeps = captureError(() => queryView(db, 'system.dependencies'))
+    expect((systemDeps as StoreError).code).toBe('invalid_input')
   })
 })
 

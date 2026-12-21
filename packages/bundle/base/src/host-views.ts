@@ -6,6 +6,7 @@ import type { ReconcileDeps } from '@workbench/host/reconcile'
 import type { ExecutorPort } from '@workbench/protocol/executor'
 import type { DetectedRuntime, RunRow, Runtime } from '@workbench/protocol/entities'
 import type { PluginView } from '@workbench/protocol/plugins'
+import type { SystemDependency } from '@workbench/protocol/system-deps'
 import type { ExecutorRegistryEntry } from '@workbench/plugins-registry'
 import { readRunApprovals } from '@workbench/api-http/run-approvals'
 import { executorChoicesOf } from './executor-tables'
@@ -20,6 +21,7 @@ export interface HostViewDeps {
   sessionsDir: string
   defaultWorkdir: string
   plugins: () => PluginView[]
+  systemDeps: () => Promise<SystemDependency[]>
 }
 
 /** 三动词宿主只读视图；未知视图由 viewSpec 先行校验，此处不再兜底。 */
@@ -49,6 +51,8 @@ export function hostViewOf(deps: HostViewDeps): HostViewResolver {
       }
       case 'runtimes.default-workdir':
         return deps.defaultWorkdir
+      case 'system.dependencies':
+        return deps.systemDeps()
     }
   }
 }

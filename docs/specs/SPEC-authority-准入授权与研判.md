@@ -52,7 +52,7 @@ status: active
 | `authority.current` | 无 | 当前 `mode`、各来源名单/准入表、研判智能体、`policyVersion`、`wouldAccept` 近 7 天计数 |
 | `assess.pending` | 无 | 待研判候选（`assessWindowMs` 内攒着的事件），供 UI 解释「为什么还没接单」 |
 
-`VIEW_IDS` 当前 47 项（`packages/core/protocol/src/views.ts`）；`attention.open` 与 `assess.pending` 尚未落地（见「里程碑」A4）。每个新视图必须在
+`VIEW_IDS` 当前 49 项（`packages/core/protocol/src/views.ts`）；`attention.open` 与 `assess.pending` 尚未落地（见「里程碑」A4）。每个新视图必须在
 `viewSpec` 里声明最小切片（`attention.open` 落成时只装 `cards`/`runs`/`tasks`/`mandates`/`approvals` 的活跃行，`tasks` 用索引切片，不全表）。
 
 ## 模式矩阵

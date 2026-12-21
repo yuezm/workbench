@@ -147,6 +147,7 @@ describe('扫描目录', () => {
     })
     expect(dirs).toContain(path.join('C:/AppData/Roaming', 'npm'))
     expect(dirs).toContain(path.join('C:/Program Files', 'nodejs'))
+    expect(dirs).toContain(path.join('C:/Program Files', 'GitHub CLI'))
   })
 
   it('Windows 缺少 APPDATA/ProgramFiles 时用兜底路径不抛错', () => {

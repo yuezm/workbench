@@ -5,6 +5,7 @@ export const SETTINGS_SECTIONS = [
   'rules',
   'usage',
   'plugins',
+  'dependencies',
   'service',
 ] as const
 

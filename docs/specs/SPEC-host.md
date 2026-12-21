@@ -168,7 +168,11 @@ export type WorkbenchEvent =
   **M10 新增** `projects.all`、`tasks.byProject`、`tasks.unassigned`、**M11 新增** `conversations.byProject`、
   `conversations.unassigned`、`runtimes.default-workdir`（宿主默认工作目录，聊天与任务没有项目时的落点）。
   其中后几个是**宿主视图**：由装配根注入只读函数（插件注册表 / CLI 探测 / 执行器
-  模型目录 / 运行时负载拼装 / 默认工作目录解析），与 DB 视图共用同一个 `query` 动词，不写库、不发失效。
+  模型目录 / 运行时负载拼装 / 默认工作目录解析 / 系统依赖探测），与 DB 视图共用同一个 `query` 动词，不写库、不发失效。
+- `system.dependencies`（宿主视图，无参数）：系统依赖体检。每次查询现场解析 Node.js、Git、GitHub CLI，返回名称、用途、状态
+  （`ok` / `missing` / `needs_login`）、版本、路径、凭据来源与修复指引；不写库、不发失效、绝不回传 token。`gh` 的凭据按
+  `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token` 判定，与 `git:mr` 取用顺序一致；`git` 与 `gh` 走 PATH 加常见全局目录
+  （Windows 含 `Program Files/GitHub CLI`）。
 - `conversations.byProject` / `conversations.unassigned`（M11）：会话清单按项目取，口径与
   `tasks.byProject` / `tasks.unassigned` 一致——聊天和任务都落在项目上，`projectId = null` 即默认目录。
 - `tasks.executing`：存在 `queued/running/waiting` run 的任务 id 去重集合；看板「执行中」只读它。

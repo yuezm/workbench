@@ -347,6 +347,27 @@ function stageTransitionFacts(
   }
 }
 
+/** 下一轮 prompt 要从「本批事实已生效」的视图取材，否则刚写的闸门评论与刚结算的 run 都不在上下文里。 */
+function transitionPromptView(
+  view: View,
+  settled: SettledRun,
+  transition: StageTransition,
+  enter: Task,
+): View {
+  const next: View = {
+    ...view,
+    runs: new Map(view.runs).set(settled.id, settled),
+    tasks: new Map(view.tasks).set(enter.id, enter),
+    taskComments: new Map(view.taskComments),
+  }
+  for (const fact of transition.facts) {
+    if (fact.type !== 'task.comment_added') continue
+    const comment = (fact.payload as { comment: TaskComment }).comment
+    next.taskComments.set(comment.id, comment)
+  }
+  return next
+}
+
 export function claimRun(
   view: View,
   input: Extract<Input, { type: 'run.claim' }>,
@@ -527,8 +548,9 @@ export function receiveRun(
     facts.push(...transition.facts)
     if (transition.enter !== undefined) {
       // 阶段流转后的下一轮开新会话；上一轮正文与修复清单已在提示词里，续接只会重送全量工具流水。
+      const promptView = transitionPromptView(view, settled, transition, transition.enter)
       facts.push(
-        ...entryRunFacts(view, transition.enter, now, env, HOST_SCHEDULER, undefined, {
+        ...entryRunFacts(promptView, transition.enter, now, env, HOST_SCHEDULER, undefined, {
           roundSession: 'fresh',
           review: review.report,
           // 本批交付 worktree 传入紧随的脚本阶段，让自测在真正有改动的树上执行。

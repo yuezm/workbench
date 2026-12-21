@@ -3033,6 +3033,48 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     expect(payload?.comment.text).toContain('Expected 2, received 3')
   })
 
+  it('退出码非 0：退回写代码的下一轮提示词带上本轮闸门评论与执行索引', () => {
+    const target = scriptView({}, { threadId: 'th-1' })
+    const owner = target.tasks.get('t-1')
+    expect(owner).toBeDefined()
+    owner!.threadId = 'th-1'
+    target.threads.set('th-1', {
+      id: 'th-1',
+      source: 'manual',
+      externalRef: null,
+      title: '自测线程',
+      status: 'open',
+      taskIds: ['t-1'],
+      rootTaskIds: ['t-1'],
+      concurrency: 1,
+      notesVersion: 1,
+      notes: [{ id: 'note-1', author: 'owner', text: '背景', at: CREATED }],
+      events: [],
+      lastActivityAt: CREATED,
+      createdAt: CREATED,
+    })
+
+    const decision = receive(
+      target,
+      'run-1',
+      receipt({
+        status: 'failed',
+        errorCode: 'exit_nonzero',
+        exitCode: 1,
+        output: '断言失败：期望 2 实得 3',
+      }),
+    )
+    const queued = decision.facts.find((fact) => fact.type === 'run.queued')
+    const prompt = (queued?.payload as { run: RunRow } | undefined)?.run.prompt ?? ''
+
+    expect(prompt).toContain('闸门「自测」未通过（退出码 1）')
+    expect(prompt).toContain('- 第1轮 · 自测 · succeeded')
+    expect(prompt).toContain('run-1 ·')
+    // 本批新建的事实仍不能让旧 view 被改写：原对象里的 run 还是 running、评论表仍然空
+    expect(target.runs.get('run-1')?.status).toBe('running')
+    expect(target.taskComments.size).toBe(0)
+  })
+
   it('拿不到退出码（超时 / 起不来）→ 没给结论：原地停、不消耗预算', () => {
     const decision = receive(
       scriptView(),

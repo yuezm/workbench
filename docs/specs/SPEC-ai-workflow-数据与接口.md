@@ -162,6 +162,10 @@ M27 搬去智能体；
 
 - **M5 走法**：`query('runtimes.default-workdir')`（宿主视图，无参数；`workdir` 留空时执行器实际用的绝对路径）
 
+### `system.dependencies`
+
+- **走法**：`query('system.dependencies')`（宿主视图，无参数；每次现场探测 Node.js / Git / GitHub CLI 的安装与登录状态，不落库、不含 token）
+
 ### `runtimes.create/update/remove`
 
 - **M5 走法**：`dispatch({ type:'runtime.create' | 'runtime.update' | 'runtime.remove', commandId, ... })`

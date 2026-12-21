@@ -16,6 +16,7 @@ export function commonGlobalDirs(
       path.join(home, '.local', 'bin'),
       path.join(home, '.claude', 'local'),
       path.join(env.ProgramFiles ?? 'C:\\Program Files', 'nodejs'),
+      path.join(env.ProgramFiles ?? 'C:\\Program Files', 'GitHub CLI'),
     ]
   }
   return [

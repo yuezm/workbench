@@ -12,6 +12,10 @@
 要求 Node ≥ 22.13（`node:sqlite`）。`node:sqlite` 仍带实验特性告警，`pnpm start` / `pnpm dev`
 已经带上 `--disable-warning=ExperimentalWarning`；手工用 `node` 起服务时自己加这个参数。
 
+GitHub 自动创建 PR（`pnpm git:mr` 的 GitHub 通道）另需 [GitHub CLI](https://cli.github.com/)（`gh`）并登录一次：
+`gh auth login --hostname github.com --git-protocol ssh`；也可用 `GH_TOKEN` / `GITHUB_TOKEN`。工作台「设置 → 依赖」现场检测
+Node.js、Git、GitHub CLI 的安装与登录状态。
+
 ```bash
 pnpm install
 pnpm build        # 服务端产物 out/server + Web 产物 out/web（不含类型检查）

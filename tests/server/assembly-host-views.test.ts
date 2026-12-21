@@ -57,6 +57,7 @@ const baseDeps = (overrides: Partial<Parameters<typeof hostViewOf>[0]> = {}) =>
     sessionsDir: tempDir(),
     defaultWorkdir: '/work/default',
     plugins: () => [],
+    systemDeps: async () => [],
     ...overrides,
   }) satisfies Parameters<typeof hostViewOf>[0]
 
@@ -163,6 +164,12 @@ describe('hostViewOf：宿主只读视图', () => {
       }),
     )
     await expect(hostView('run.approvals', { runId: 'run-1' })).resolves.toEqual([])
+  })
+
+  it('system.dependencies：原样转发装配根注入的探测结果', async () => {
+    const deps = [{ id: 'node', label: 'Node.js', status: 'ok' }]
+    const hostView = hostViewOf(baseDeps({ systemDeps: async () => deps as never }))
+    expect(await hostView('system.dependencies', undefined)).toBe(deps)
   })
 
   it('runtimes.default-workdir：回装配根解析出的默认目录', async () => {

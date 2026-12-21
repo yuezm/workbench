@@ -24,6 +24,7 @@ import { defaultSpawn, killPidTree } from '@workbench/host/process'
 import { createProcessRegistry } from '@workbench/host/process-registry'
 import { reconcile } from '@workbench/host/reconcile'
 import { createScheduler, type Scheduler } from '@workbench/host/scheduler'
+import { detectSystemDependencies } from '@workbench/host/system-deps'
 import { ensureProjectAgents } from '@workbench/host/project-agents'
 import { openDatabase } from '@workbench/host-store/db'
 import { secureDataDir } from '@workbench/host/secure-dir'
@@ -262,6 +263,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     sessionsDir,
     defaultWorkdir,
     plugins: pluginViews,
+    systemDeps: () => detectSystemDependencies({ env }),
   })
   const router = createCommandRouter({
     store,

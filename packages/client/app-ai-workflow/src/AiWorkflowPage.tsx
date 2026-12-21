@@ -21,6 +21,7 @@ import { RulesManager } from './components/RulesManager'
 import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
 import { SettingsNav } from './components/SettingsNav'
+import { SystemDependencyPanel } from './components/SystemDependencyPanel'
 import { TaskDetailPage } from './components/TaskDetailPage'
 import { TaskDialog } from './components/TaskDialog'
 import { ThreadDetailPage } from './components/ThreadDetailPage'
@@ -509,6 +510,12 @@ export function AiWorkflowPage(): ReactElement {
               <>
                 <SectionHeader title="插件" />
                 <PluginsManager />
+              </>
+            )}
+            {section === 'dependencies' && (
+              <>
+                <SectionHeader title="系统依赖" />
+                <SystemDependencyPanel />
               </>
             )}
             {section === 'service' && (

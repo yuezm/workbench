@@ -35,7 +35,7 @@ let cov
 try {
   cov = JSON.parse(readFileSync(path.join(topAbs, 'coverage', 'coverage-final.json'), 'utf8'))
 } catch {
-  bail('缺少 coverage/coverage-final.json，先运行 `pnpm verify:coverage`')
+  bail('缺少 coverage/coverage-final.json，先运行 `pnpm check:coverage`')
 }
 
 const stmtByFile = new Map()

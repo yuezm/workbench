@@ -257,7 +257,7 @@ describe('SOP_TEMPLATES', () => {
     expect(review?.gate).toEqual({ maxFails: 3, onFail: '编码实现' })
     const impl = dev!.stages.find((stage) => stage.name === '编码实现')
     expect(impl?.acceptance ?? []).toEqual([])
-    expect(review?.acceptance ?? []).toContain('`pnpm verify:all` 退出码 0')
+    expect(review?.acceptance ?? []).toContain('`pnpm check:all` 退出码 0')
     // 模板里没有「任务拆解」阶段：拆分归 Agent（SPEC-task-fanout-模型与协议.md D10）
     expect(dev!.stages.some((stage) => stage.name.includes('拆解'))).toBe(false)
   })

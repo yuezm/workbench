@@ -10,7 +10,7 @@
 - **AC1 线程详情无绑定入口**：`ThreadDetailPage` 不渲染 `aria-label="绑定入口"` 区块，没有「入口来源」「外部入口键」输入框与「绑定」按钮；未绑定线程（`externalRef: null`）也不出现绑定表单，右栏「线程信息」照常展示来源与外部入口（未绑定显示「未绑定」）。
 - **AC2 线程详情既有能力不变**：任务列表（根任务 / 子任务 / 承接自 / 点击进任务详情）、笔记（新增 / 空态 / 失败留输入）、线程信息（来源 / 外部入口 / 状态 / 并发 / 创建 / 线程 ID / 复制）、归档与删除线程（确认弹窗 / 失败文案）保持可用；写入进行中笔记、归档、删除线程一并禁用并显示「正在提交…」。
 - **AC3 任务说明改描述是文字按钮**：停在「待办」阶段时，`任务说明` 卡片给出可点击的「修改描述」文字按钮（`data-variant="quiet"`，带可见文字、不是纯图标按钮），保存走 `task.update` 的既有行为不变；其它阶段仍只读。
-- **AC4 门禁与文档**：`tests/renderer/src/apps/ai-workflow/components/{ThreadDetailPage,TaskBrief}.test.tsx` 与 `tests/e2e/thread.spec.ts` 覆盖上述条目并通过；`pnpm verify` 通过；`docs/specs/SPEC-ai-workflow-目标与界面.md`、`docs/specs/SPEC-ai-workflow-质量与边界.md` 与 `docs/testing/TEST-CASES-e2e.md` 同步。
+- **AC4 门禁与文档**：`tests/renderer/src/apps/ai-workflow/components/{ThreadDetailPage,TaskBrief}.test.tsx` 与 `tests/e2e/thread.spec.ts` 覆盖上述条目并通过；`pnpm check:fast` 通过；`docs/specs/SPEC-ai-workflow-目标与界面.md`、`docs/specs/SPEC-ai-workflow-质量与边界.md` 与 `docs/testing/TEST-CASES-e2e.md` 同步。
 
 ## 边界
 

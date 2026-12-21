@@ -14,7 +14,7 @@ status: active
 <!-- prettier-ignore -->
 | 手段 | 工具 | 回答的问题 | 产物 |
 | --- | --- | --- | --- |
-| 性质测试（property test） | fast-check 4.x | 随机输入下内核不变量还成立吗 | 普通 vitest 用例，随 `pnpm verify:test` 一起跑 |
+| 性质测试（property test） | fast-check 4.x | 随机输入下内核不变量还成立吗 | 普通 vitest 用例，随 `pnpm check:test` 一起跑 |
 | 变异测试（mutation test） | Stryker 10.x | 把源码改坏，测试会红吗（红 = 断言有效） | 变异评分，报告落在 `.scratch/mutation/` |
 
 ### 已覆盖的性质（2026-11-13）
@@ -37,7 +37,7 @@ status: active
 
 不写性质的层：`renderer/**` 与 `components/ui/**`（随机 DOM 只添噪声）、桥接契约（枚举穷举比随机准）、`host/**` 装配（要真实 SQLite 时序）、`e2e`（随机化等于制造
 flaky）。`protocol/validate.ts` 是例外：合法形状仍以枚举为主，另加一组**负向**性质——枚举写不出「我没想到的坏输入」，而校验层面对的是 renderer 传来的不可信数据，
-`fc.anything()`正好覆盖那片空白（见下节）。单文件性质用例预算 < 1s，`numRuns` 50–300，靠生成器质量而不是 runs 数；不进 `pnpm verify:all` 快链。
+`fc.anything()`正好覆盖那片空白（见下节）。单文件性质用例预算 < 1s，`numRuns` 50–300，靠生成器质量而不是 runs 数；不进 `pnpm check:all` 快链。
 
 ### 怎么写性质测试
 
@@ -67,13 +67,13 @@ flaky）。`protocol/validate.ts` 是例外：合法形状仍以枚举为主，�
 
 ### 怎么跑变异测试
 
-- 增量与预演不单开脚本，直接透传标志：`pnpm verify:mutation -- packages/core/kernel/src/core/cron.ts`（定点复核 cron 试点）、
-  `pnpm verify:mutation -- --incremental`（命中 `.scratch/mutation/incremental.json` 缓存，迭代复验用）、
-  `pnpm verify:mutation -- --scan --dry-run`（只打印范围）。
+- 增量与预演不单开脚本，直接透传标志：`pnpm check:mutation -- packages/core/kernel/src/core/cron.ts`（定点复核 cron 试点）、
+  `pnpm check:mutation -- --incremental`（命中 `.scratch/mutation/incremental.json` 缓存，迭代复验用）、
+  `pnpm check:mutation -- --scan --dry-run`（只打印范围）。
 
 - 报告落在 `.scratch/mutation/`（一次性产物，已 git 忽略）。
 
-- 变异测试比单测慢一个数量级（每个变异体跑一遍相关测试），**不进 `pnpm verify` 快链**，只在合并前 / CI 定时跑。
+- 变异测试比单测慢一个数量级（每个变异体跑一遍相关测试），**不进 `pnpm check:fast` 快链**，只在合并前 / CI 定时跑。
 
 - pnpm 的隔离布局下 Stryker 从 core 包自己的同级目录找插件、找不到 runner，`stryker.config.json`
   里用显式路径声明插件（`./node_modules/@stryker-mutator/vitest-runner/dist/src/index.js`）。
@@ -81,7 +81,7 @@ flaky）。`protocol/validate.ts` 是例外：合法形状仍以枚举为主，�
 - 成本与变异体数近似线性（本机 concurrency 10）：**约 0.2 s / 变异体**。实测（2026-11-26，`ignoreStatic: true`）：7 个内核模块 992 个变异体 3 分 50 秒；
   `--scan` 全量 44 个文件 11757 个变异体（按此推算 30–40 分钟，属定期层，别在编辑循环里跑）。
 
-- 范围圈定：`pnpm verify:mutation` 只变异「本次改动碰过的内核模块」（`scripts/mutation-scope.mjs` 按 git diff 圈定，未触及内核就跳过并放行）；CI 里用
+- 范围圈定：`pnpm check:mutation` 只变异「本次改动碰过的内核模块」（`scripts/mutation-scope.mjs` 按 git diff 圈定，未触及内核就跳过并放行）；CI 里用
   `MUTATION_BASE=origin/main` 把分支差异也算进来。
 
 ### 变异范围的单一来源
@@ -93,7 +93,7 @@ flaky）。`protocol/validate.ts` 是例外：合法形状仍以枚举为主，�
 |---|---|
 |`scripts/mutation-scope.mjs`|按 `SCAN_ROOTS − SCAN_EXCLUDE` 过滤改动文件|
 |`stryker.config.json`|`mutate` 由 `mutateGlobs()` 展开（无参 `stryker run` 的范围）|
-|`scripts/check-mutation-scope.mjs`|`pnpm verify:guards` 的一环：核对配置与清单一致、清单不指向不存在的文件、`break` 不低于 80、`ignoreStatic` 开着|
+|`scripts/check-mutation-scope.mjs`|`pnpm check:guards` 的一环：核对配置与清单一致、清单不指向不存在的文件、`break` 不低于 80、`ignoreStatic` 开着|
 
 2026-11-26 复核时在这块翻出两处**静默失效**（已修，护栏就是为它们加的）：
 
@@ -136,11 +136,11 @@ CI 里代码已经提交、工作区是干净的，**`git diff HEAD` 查不到�
 <!-- prettier-ignore -->
 |层|命令|范围|何时|成本|
 |---|---|---|---|---|
-|MR 门禁层|`pnpm verify:mutation`|本次改动碰过的模块（git diff 自动圈定）|每次 MR|∝ 改动量|
-|定点复核层|`pnpm verify:mutation -- packages/core/kernel/src/core/cron.ts -- --incremental`|指定模块 + 增量缓存|迭代复验|~45s|
-|全量扫描层|`pnpm verify:mutation -- --scan`|内核全部 + `protocol/validate.ts`（33 个文件）|定期 / 夜间|~110min|
+|MR 门禁层|`pnpm check:mutation`|本次改动碰过的模块（git diff 自动圈定）|每次 MR|∝ 改动量|
+|定点复核层|`pnpm check:mutation -- packages/core/kernel/src/core/cron.ts -- --incremental`|指定模块 + 增量缓存|迭代复验|~45s|
+|全量扫描层|`pnpm check:mutation -- --scan`|内核全部 + `protocol/validate.ts`（33 个文件）|定期 / 夜间|~110min|
 
-先用 `pnpm verify:mutation -- --scan -- --dry-run` 打印扫描范围再决定要不要跑。
+先用 `pnpm check:mutation -- --scan -- --dry-run` 打印扫描范围再决定要不要跑。
 
 扫描范围**排除**纯类型 / 纯常量 / 纯路由（变异只产噪音）：`kernel/types.ts`、`kernel/decide.ts`（规则都在 `commands/*`）、`kernel/view-spec.ts`、
 `protocol/` 下：`entities`、`facts`、`commands`、`inputs`、`ipc`、`views`、`plugins`、`rules`、
@@ -156,7 +156,7 @@ Stryker 只能变异**被测源码**再跑单测 runner（vitest/jest 一类）�
 
 - **抓什么**：空断言、漏 `await` 的断言、`force: true`、被跳过（skip / fixme）的用例、**没有断言的用例**、`isVisible()` 取布尔再断言
 
-- **命令 / 位置**：`pnpm verify:lint`（`eslint.config.mjs` 末两段：playwright / vitest 插件）
+- **命令 / 位置**：`pnpm check:lint`（`eslint.config.mjs` 末两段：playwright / vitest 插件）
 
 - **进快链**：是
 
@@ -168,7 +168,7 @@ Stryker 只能变异**被测源码**再跑单测 runner（vitest/jest 一类）�
 
 - **抓什么**：任意不可信输入下不抛错、结论二元完备、必填键与形状被破坏必拒且点名到键
 
-- **命令 / 位置**：`pnpm verify:test`（`tests/protocol/validate.test.ts` 末尾的负向性质组）
+- **命令 / 位置**：`pnpm check:test`（`tests/protocol/validate.test.ts` 末尾的负向性质组）
 
 - **进快链**：是
 

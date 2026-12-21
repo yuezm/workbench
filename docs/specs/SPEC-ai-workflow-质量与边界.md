@@ -48,12 +48,12 @@ status: active
   设置视图顶部「返回工作台」整行按钮回工作台（`e2e/agent-dialog.spec.ts` 另验智能体编辑弹窗在超长提示词下不超视口），设置各栏目互不混排。
 - **执行器插件（`tests/plugins`）：** registry 汇总（顺序稳定、`executorKey`/`supported` 回填、同 command 先到先得、单插件抛错或超时隔离、空注册表）、`command`
   插件的参数模板展开与 `{prompt}` 二选一（argv 元素 / stdin）、Windows `.cmd` 固定包装、假协议端到端验收（真 registry + 真 scheduler + 内存库）。
-- 覆盖率：`stage-machine.ts` 分支覆盖 100%；其余按 `pnpm verify:all` 阈值。
+- 覆盖率：`stage-machine.ts` 分支覆盖 100%；其余按 `pnpm check:all` 阈值。
 
 ## Boundaries
 
 - **Always：** 阶段流转/默认目标解析只写在 `stage-machine.ts`；SQLite 只在主进程读写，renderer 一律经 `window.workbench` 三动词；进程执行经执行器插件端口，
-  事件只来自协议帧；新增运行时协议只写 `packages/plugins/executor-<id>/` + registry 一行，不改内核/宿主/UI；提交前 `pnpm verify:all` 通过。
+  事件只来自协议帧；新增运行时协议只写 `packages/plugins/executor-<id>/` + registry 一行，不改内核/宿主/UI；提交前 `pnpm check:all` 通过。
 - **Ask first：** 新增 npm 依赖（尤其原生模块）；修改 shell 的 `AppPlugin` 或既有 `WorkbenchApi` 契约；改变数据库文件位置或引入迁移框架。
 - **Never：** 在 renderer 直接 `require('electron')`/用 `fs`/`child_process`；把业务规则写进组件；把凭据/token 明文写库；从原始文本猜测事件或把 stderr
   当模型输出；删除失败测试或改测试预期来掩盖问题。
@@ -74,7 +74,7 @@ status: active
    **没有会话清单、没有消息输入、没有栏目切换条**，产品里不提供聊天入口；侧栏底部「设置」进入配置视图，设置视图顶部「返回工作台」回到工作台（带文字整行按钮，第一屏可见），设置视图里没有工作台栏目；设置
    →工作流里拖动调过的顺序回到工作台仍然生效（默认看板换成排完的第一条）。
 9. 历史 `conversations` / `messages` 投影仍可从事实日志重建（内核 `chat.*` 与 `purpose='chat'` 运行保留），但**产品不再产生新对话**：界面没有入口，重启后也不会多出会话。
-10. 阶段状态机分支覆盖 100%；`pnpm verify:all` 全绿。
+10. 阶段状态机分支覆盖 100%；`pnpm check:all` 全绿。
 11. 顶部栏出现"看板"标签并可切换（由 shell 承载，app 无需感知）。
 12. 新增一个假运行时协议只写 `packages/plugins/executor-<id>/` + registry 一行，即可被 `runtimes.detect` 汇总到、在运行时表单里选中并跑通一轮；`git diff`
     证明 kernel / host / renderer 未因新增协议改动。

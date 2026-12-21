@@ -105,7 +105,7 @@ status: active
 
 - **内容**：`authority.ts` 契约、`admission.ts`、`event.received.identity`、`event.admitted/denied`、`authority.current` 视图、
   规则页「授权」编辑区
-- **验收**：模式矩阵 21 条用例全绿；兼容模式零行为变化（现有 e2e 一条不改仍过）；`pnpm verify:all` 全绿
+- **验收**：模式矩阵 21 条用例全绿；兼容模式零行为变化（现有 e2e 一条不改仍过）；`pnpm check:all` 全绿
 
 ### **A2 授权**（约 2 周）
 
@@ -120,9 +120,9 @@ status: active
 ### **A4 注意力与提权**（约 1.5–2 周）
 
 - **内容**：`attention.ts`、`attention.open` 视图、`AttentionPanel`、`approval.*` 事实与桥接改造、`run.approvals` 降级为证据
-- **验收**：五类排序用例全绿；提权 100% 有事实；`notice` 不进顶部条；`pnpm verify:all` 全绿
+- **验收**：五类排序用例全绿；提权 100% 有事实；`notice` 不进顶部条；`pnpm check:all` 全绿
 
-每个里程碑的完成门槛固定：`pnpm verify:all` 全绿（含 `verify:guards` 的内核预算与 `verify:coverage` 的改动行）、新增测试文件进
+每个里程碑的完成门槛固定：`pnpm check:all` 全绿（含 `check:guards` 的内核预算与 `check:coverage` 的改动行）、新增测试文件进
 `docs/testing/TEST-CASES.md`、`docs/testing/ACCEPTANCE.md` 补人工走查行、无新增第三方依赖。
 
 ## 不吸收的部分

@@ -154,7 +154,7 @@ agent 认为「这单比默认档重」时，用 `ask` 卡申请升档（`key: '
 
 ## 验收口径
 
-- `pnpm verify` 绿；改动行覆盖率 100%。
+- `pnpm check:fast` 绿；改动行覆盖率 100%。
 - 老数据等价：全库 `minTier` 与 `defaultTier` 全为 `quick` 时，流转结果与今天逐字一致
   （`tests/kernel/workflow/stage-machine.test.ts` 加对照用例）。
 - 落点回退专测：闸门阶段被过滤、其后的阶段也被过滤，任务进内置「已完成」而不是停住。
@@ -225,8 +225,8 @@ agent 认为「这单比默认档重」时，用 `ask` 卡申请升档（`key: '
   一行按档拆分（`快 3 · 标 1`）。
 - **测试**：`tests/kernel/scopes/workflow/tier.test.ts`、`tier-signals.test.ts`、
   `tests/kernel/scopes/prompt-tier.test.ts`、`tests/kernel/tier-raise.test.ts`，并补齐
-  既有快照（三处归一字段、模板与编辑器的 `minTier`）。`pnpm verify` 与
-  `pnpm verify:coverage` 全绿，覆盖率四元组 100%（287 文件 / 4879 测试）。
+  既有快照（三处归一字段、模板与编辑器的 `minTier`）。`pnpm check:fast` 与
+  `pnpm check:coverage` 全绿，覆盖率四元组 100%（287 文件 / 4879 测试）。
 
 ### 未落地
 

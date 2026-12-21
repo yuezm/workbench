@@ -337,7 +337,7 @@ export const STAGE_TIMEOUT_LIMITS = { minMs: 5 * 60_000, maxMs: 240 * 60_000 } a
 
 /** `acceptance` 为 1 基验收序号；`pass` 要求每条验收都有 `exitCode=0` 的 check 指向。 */
 export interface GateCheck {
-  /** 实际执行的命令（如 `pnpm verify:all`） */
+  /** 实际执行的命令（如 `pnpm check:all`） */
   cmd: string
   exitCode: number
   /** 指向第 n 条验收（1 基）；省略 = 与验收条目无关的环境检查 */

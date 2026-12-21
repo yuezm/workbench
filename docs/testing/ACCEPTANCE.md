@@ -15,27 +15,27 @@ status: active
 ### 1 门禁关
 
 - **手段**：typecheck / lint / 覆盖率阈值与基线 / 改动行覆盖率 / 依赖审计（数值见 [CONSTRAINTS](../../CONSTRAINTS.md)）
-- **命令**：`pnpm verify` + `pnpm verify:coverage`
+- **命令**：`pnpm check:fast` + `pnpm check:coverage`
 - **出口条件**：exit 0
 - **耗时**：~90s
 
 ### 2 启动关
 
 - **手段**：冷启动 / 重载 / 二次冷启动零异常（每用例独立服务进程 + 一次性数据目录）
-- **命令**：`pnpm verify:e2e`
+- **命令**：`pnpm check:e2e`
 - **出口条件**：全绿
 - **耗时**：分钟级
 
 ### 3 界面关
 
 - **手段**：七类几何判据（对齐 / 溢出 / 遮挡 / 点击目标）+ 本文件 §4 走查表
-- **命令**：`pnpm verify:e2e -- tests/e2e/ui-geometry.spec.ts` + 人工走查
+- **命令**：`pnpm check:e2e -- tests/e2e/ui-geometry.spec.ts` + 人工走查
 - **出口条件**：报告 0 条 + 走查表全勾
 - **耗时**：~15min
 
-一条命令跑完 1+2：`pnpm verify:all`。第 3 关的机器部分单独跑，因为它要遍历 11 屏、比全量 e2e 慢。
+一条命令跑完 1+2：`pnpm check:all`。第 3 关的机器部分单独跑，因为它要遍历 11 屏、比全量 e2e 慢。
 
-**只改 UI 时**：`pnpm verify`（秒级）+ `pnpm verify:e2e -- tests/e2e/ui-geometry.spec.ts`（分钟级），不用等全量 e2e。
+**只改 UI 时**：`pnpm check:fast`（秒级）+ `pnpm check:e2e -- tests/e2e/ui-geometry.spec.ts`（分钟级），不用等全量 e2e。
 
 ## 1. 需求完整性：靠矩阵，不靠记性
 
@@ -156,7 +156,7 @@ status: active
 - hover / focus / disabled 三态的观感（几何审计只量静止态）；
 - 动画中间态（`animate-rise`、面板展开）；
 - 真实长内容（200 字标题、10 个标签、超长提示词）下的换行与截断；
-- 字重与字阶的层次感（`verify:guards` 只拦越界值，不判「这屏看着乱」）；
+- 字重与字阶的层次感（`check:guards` 只拦越界值，不判「这屏看着乱」）；
 - 交互手感：点击区域、拖拽反馈、滚动惯性、弹窗关闭路径。
 
 ### 3.3 对齐的判定标准（写死，避免「我觉得歪了」扯不清）
@@ -169,7 +169,7 @@ status: active
 
 ## 4. 30 分钟人工走查表（按顺序，一条一勾）
 
-前置：`pnpm verify:all` 全绿；用**自己的真实数据**（不是空库），因为空态掩盖布局问题。
+前置：`pnpm check:all` 全绿；用**自己的真实数据**（不是空库），因为空态掩盖布局问题。
 
 <!-- prettier-ignore -->
 | # | 屏 / 动作 | 通过标准 |

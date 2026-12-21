@@ -79,7 +79,7 @@ status: active
 ### `ui`
 
 - **职责**：视觉基座：**shadcn/ui v4 基线**（`shell/styles/global.css` 双主题变量 + `components/ui/` 上游组件）、项目覆盖层组件（Field / Panel /
-  Menu / Segmented / ThemeSwitcher / FormError / SortHandle）、圆角/前景/对比度硬规则（`pnpm verify:guards`）
+  Menu / Segmented / ThemeSwitcher / FormError / SortHandle）、圆角/前景/对比度硬规则（`pnpm check:guards`）
 - **依赖**：—
 - **Spec**：[SPEC-ui.md](./SPEC-ui.md)
 

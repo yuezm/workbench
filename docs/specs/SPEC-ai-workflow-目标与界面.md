@@ -198,8 +198,8 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
 ```
 Dev:      pnpm dev
 Build:    pnpm build
-Test:     pnpm verify:test      # vitest run
-Coverage: pnpm verify:coverage  # 覆盖率阈值 + 改动行
-Lint:     pnpm verify:lint      # ESLint（含架构边界）
-Check:    pnpm verify:all      # 全闸门 + E2E（提交前必过）
+Test:     pnpm check:test      # vitest run
+Coverage: pnpm check:coverage  # 覆盖率阈值 + 改动行
+Lint:     pnpm check:lint      # ESLint（含架构边界）
+Check:    pnpm check:all      # 全闸门 + E2E（提交前必过）
 ```

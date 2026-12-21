@@ -73,14 +73,14 @@ status: active
 ## 9. 检查方式
 
 ```
-pnpm verify:guards   # 圆角越界 / rounded-full 误用 / 玻璃拟态 / 调色板外色值（#hex 与内置色类名）/ 圆角刻度上限 / 前景对比度 / 字阶越界 / 静默校验守卫 / 文字按钮可辨识
+pnpm check:guards   # 圆角越界 / rounded-full 误用 / 玻璃拟态 / 调色板外色值（#hex 与内置色类名）/ 圆角刻度上限 / 前景对比度 / 字阶越界 / 静默校验守卫 / 文字按钮可辨识
 ```
 
 机械规则（对应 §11）：`off-palette-utility`（`text-red-300`、`bg-amber-400/10` 这类 Tailwind 内置色一律拦下，只认 token）与
 `silent-validation-guard`（`if (!x.trim()) return` —— 点了没反应的静默校验）；对应 §12：`invisible-text-button`（纯文字的 `ghost` 按钮
 ——静止态看不出能点）。
 
-`verify:guards` 已并入 `pnpm verify` 与 pre-commit。它只拦机械可判定的部分；下面这些靠 review：
+`check:guards` 已并入 `pnpm check:fast` 与 pre-commit。它只拦机械可判定的部分；下面这些靠 review：
 
 - [ ] 重要文字用的是 `foreground` 或 `muted-foreground`，没有落进 `faint-foreground`。
 - [ ] 按钮、输入、下拉都是 `rounded-md`；没有胶囊按钮。
@@ -173,7 +173,7 @@ pnpm verify:guards   # 圆角越界 / rounded-full 误用 / 玻璃拟态 / 调�
 
 规则：
 
-- **文字按钮静止态必须有底色或描边。** 纯文字的 `ghost` 会被 `verify:guards` 的 `invisible-text-button` 拦下（脚本按整块 `<Button …>…</Button>` 判断：含
+- **文字按钮静止态必须有底色或描边。** 纯文字的 `ghost` 会被 `check:guards` 的 `invisible-text-button` 拦下（脚本按整块 `<Button …>…</Button>` 判断：含
   `svg` / `Icon` / `size="icon*"` / `border` 之一即合法）。
 - 行内操作用 `quiet`，不用 `outline`：两者都有描边，差别在 `quiet` 底是 `muted`、不投影、`sm`/`xs` 高，落在列表行里不抢内容；`outline` 留给"按下一个控件"的位置（工具条、
   弹窗底部的次操作）。

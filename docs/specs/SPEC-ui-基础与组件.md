@@ -82,7 +82,7 @@ status: active
 
 规则：
 
-- **只用 token 类名**（`bg-card` / `text-foreground` / `border-border`）；tsx 里出现调色板之外的 `#rrggbb` 会被 `verify:guards` 拦下。
+- **只用 token 类名**（`bg-card` / `text-foreground` / `border-border`）；tsx 里出现调色板之外的 `#rrggbb` 会被 `check:guards` 拦下。
 - **主色只给可交互强调**：主按钮、当前选中、进行中、进度环。单屏主色面积控制在 10% 以内，不做大面积渐变与光斑。
 - **语义色固定为成功 / 信息 / 危险 / 警告四组**，不新增彩色。
 
@@ -111,7 +111,7 @@ status: active
 - `muted-foreground`：解释性文字 —— 字段值、辅助说明、未选中项、时间戳。
 - `faint-foreground`：装饰性/极次要 —— 占位符、计数、空态提示。
 
-底线（`pnpm verify:guards` 强制，分别对 `card` 与 `muted` 计算）：
+底线（`pnpm check:guards` 强制，分别对 `card` 与 `muted` 计算）：
 
 <!-- prettier-ignore -->
 | 层级 | 最小对比度 |

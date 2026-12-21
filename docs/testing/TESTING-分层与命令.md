@@ -42,7 +42,7 @@ status: active
   `vi.stubGlobal('document', undefined)`，环境复用后同一 worker 里跨文件互相污染（实测 2 条用例直接失败）。诊断里的 Isolate 提示按此忽略。
 - 覆盖率阈值门禁：statements / branches / functions / lines 全 **100**（`vitest.config.mts` 的 `thresholds`，`tests/**` 不进分母），改动行
   **≥100%**（`scripts/check-diff-coverage.mjs` 的 `MIN_DIFF_COVERAGE` 默认值）；
-  口径以[CONSTRAINTS.md](../../CONSTRAINTS.md)「Enforced with numbers」的覆盖率两行为准，`pnpm verify:coverage` 未达标即 finding，
+  口径以[CONSTRAINTS.md](../../CONSTRAINTS.md)「Enforced with numbers」的覆盖率两行为准，`pnpm check:coverage` 未达标即 finding，
   pre-commit 直接拒绝提交。
 - M2 起 `runs` / `run_events` / `conversations` / `messages` 是事实投影：崩溃恢复用例在 `tests/e2e/crash-recovery.spec.ts`（临时数据目录 +
   残留 pid + 重启服务），租约/退避/超时在 `tests/kernel/decide.run.test.ts`，调度/取消/帧在 `tests/host/{scheduler,cancel}.test.ts`。
@@ -52,14 +52,14 @@ status: active
 <!-- prettier-ignore -->
 | 命令 | 作用 |
 | --- | --- |
-| `pnpm verify:test` / `pnpm exec vitest` | 全部单测+契约测试（本机 20–22s / 198 文件 / 3489 用例）/ 监听模式 |
-| `pnpm verify:coverage` | 同上 + 覆盖率阈值门禁 + 改动行覆盖率 ≥ 100% |
-| `pnpm verify:lint` / `pnpm exec eslint . --fix` | ESLint（含 react-hooks 规则） |
-| `pnpm format` / `pnpm exec prettier --check .` | Prettier 全仓写 / 只检查 |
-| `pnpm verify:types` | tsc node + web 双工程（含 e2e 与测试文件） |
-| `pnpm verify:e2e -- --ui` | Playwright UI 模式调试单条用例 |
-| `pnpm verify:all` | 全闸门 + E2E：人工验收前一条命令（见 [ACCEPTANCE](./ACCEPTANCE.md)） |
-| `pnpm verify:e2e -- tests/e2e/ui-geometry.spec.ts` | 只跑界面几何审计（含构建），改完 UI 用 |
+| `pnpm check:test` / `pnpm exec vitest` | 全部单测+契约测试（本机 20–22s / 198 文件 / 3489 用例）/ 监听模式 |
+| `pnpm check:coverage` | 同上 + 覆盖率阈值门禁 + 改动行覆盖率 ≥ 100% |
+| `pnpm check:lint` / `pnpm exec eslint . --fix` | ESLint（含 react-hooks 规则） |
+| `pnpm exec prettier --write .` / `pnpm exec prettier --check .` | Prettier 全仓写 / 只检查 |
+| `pnpm check:types` | tsc node + web 双工程（含 e2e 与测试文件） |
+| `pnpm check:e2e -- --ui` | Playwright UI 模式调试单条用例 |
+| `pnpm check:all` | 全闸门 + E2E：人工验收前一条命令（见 [ACCEPTANCE](./ACCEPTANCE.md)） |
+| `pnpm check:e2e -- tests/e2e/ui-geometry.spec.ts` | 只跑界面几何审计（含构建），改完 UI 用 |
 | `pnpm exec playwright test tests/e2e/startup.spec.ts` | 只跑启动健康三路径（先 `pnpm build`） |
 
 E2E 说明：`tests/e2e/helpers/launch.ts` 用 `WORKBENCH_DATA_DIR` 临时目录 + `WORKBENCH_PORT=0` 起 `out/server/index.js`，解析
@@ -69,14 +69,14 @@ stdout 的 `workbench listening on ...` 取实际地址，再用 Playwright Chro
 人工验收前另有两关专用 spec：`tests/e2e/startup.spec.ts`（冷启动 / 重载 / 二次冷启动零异常、零兜底页）与 `tests/e2e/ui-geometry.spec.ts`（七类几何判据 +
 审计器自检，报告落 `.scratch/acceptance/ui-geometry.md`）。用法、需求覆盖矩阵与 30 分钟走查表见 [ACCEPTANCE](./ACCEPTANCE.md)。
 
-> 质量门禁的数值与命令单一来源为根目录 [CONSTRAINTS.md](../../CONSTRAINTS.md)：`verify` 供编辑后快跑，`verify:coverage` 供任务结束（覆盖率阈值 + 改动行），
-> `verify:all` 供交付 / 推送（上面全部 + E2E）。复核记录、例外理由与基线演进在 [CONSTRAINTS-HISTORY](./CONSTRAINTS-HISTORY.md)，新记录追加到那边。
+> 质量门禁的数值与命令单一来源为根目录 [CONSTRAINTS.md](../../CONSTRAINTS.md)：`check:fast` 供快速判断，`check:coverage` 供任务结束（覆盖率阈值 + 改动行），
+> `check:all` 供交付 / 推送（上面全部 + E2E）。复核记录、例外理由与基线演进在 [CONSTRAINTS-HISTORY](./CONSTRAINTS-HISTORY.md)，新记录追加到那边。
 
 ## Git hooks（husky，提交即门禁）
 
 ### `pre-commit`
 
-- **内容**：lint-staged（暂存文件 eslint --fix + prettier）→ `pnpm verify:guards` → `pnpm verify:types`
+- **内容**：lint-staged（暂存文件 eslint --fix + prettier）→ `pnpm check:guards` → `pnpm check:types`
 - **拦截什么**：风格漂移、类型错误、hooks 违规
 
 ### `commit-msg`
@@ -86,7 +86,7 @@ stdout 的 `workbench listening on ...` 取实际地址，再用 Playwright Chro
 
 ### `pre-push`
 
-- **内容**：`pnpm verify:all`
+- **内容**：`pnpm check:all`
 - **拦截什么**：推送前全量：类型/风格/覆盖率阈值/E2E
 
 - hook 文件在 `.husky/`，必须保持 **LF** 行尾（`.gitattributes` 已强制）。

@@ -21,7 +21,7 @@ const signals = (over: Partial<TierSignalInput>): TierSignalInput => ({ ...quiet
 
 describe('kernel/workflow/tier hasVerifiableAcceptance', () => {
   it('认得命令 / URL / 期望输出 / 当…应… 四种可核形状', () => {
-    expect(hasVerifiableAcceptance('跑 pnpm verify 过了就算完')).toBe(true)
+    expect(hasVerifiableAcceptance('跑 pnpm check:fast 过了就算完')).toBe(true)
     expect(hasVerifiableAcceptance('打开 https://example.com 能看到按钮')).toBe(true)
     expect(hasVerifiableAcceptance('接口应该返回 200')).toBe(true)
     expect(hasVerifiableAcceptance('当用户点击时，应该弹出确认框')).toBe(true)
@@ -41,7 +41,7 @@ describe('kernel/workflow/tier hasVerifiableAcceptance', () => {
 describe('kernel/workflow/tier tierFloorFromSignals 硬信号', () => {
   it('不可逆动作 → full（最强信号，先于其它命中）', () => {
     const floor = tierFloorFromSignals(
-      signals({ text: '把这次改动发布到生产', description: '跑 pnpm verify 后发布' }),
+      signals({ text: '把这次改动发布到生产', description: '跑 pnpm check:fast 后发布' }),
     )
     expect(floor).toEqual({ tier: 'full', signal: 'irreversible', reason: '命中不可逆动作：发布' })
   })

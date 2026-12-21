@@ -16,17 +16,17 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 
 ## Enforced with numbers
 
-| 维度               | 规则                                                                                                                                               | 检查命令                                                        | 何时                  |
-| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | --------------------- |
-| 类型               | 零类型错误                                                                                                                                         | `pnpm verify:types`                                             | 每次编辑 / pre-commit |
-| Lint（含架构边界） | 零 error                                                                                                                                           | `pnpm verify:lint`                                              | 每次编辑 / pre-commit |
-| 覆盖率（项目）     | 全局阈值 statements≥100 / branches≥100 / functions≥100 / lines≥100（产品代码，`tests/**` 不计入分母）                                              | `pnpm verify:coverage`                                          | 任务结束 / 提交 / CI  |
-| 覆盖率（改动行）   | 改动的可执行源码行 ≥ **100%**                                                                                                                      | `pnpm verify:coverage`                                          | 任务结束 / 提交       |
-| 密钥               | diff 内零命中                                                                                                                                      | `pnpm verify:guards`                                            | 每次编辑 / pre-commit |
-| 依赖漏洞           | 生产依赖无 high 及以上                                                                                                                             | `pnpm audit`                                                    | 任务结束 / CI         |
-| Floor              | 零违规                                                                                                                                             | `pnpm verify:guards`                                            | 每次编辑 / pre-commit |
-| UI 规则            | shadcn 基线零违规：只用语义 token 类名、零调色板外色值、无重玻璃；前景对比度 foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 / brand≥4.5 | `pnpm verify:guards`                                            | 每次编辑 / pre-commit |
-| 变异分数（试点）   | `src/kernel/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                                                | `pnpm verify:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
+| 维度               | 规则                                                                                                                                               | 检查命令                                                       | 何时                  |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- | --------------------- |
+| 类型               | 零类型错误                                                                                                                                         | `pnpm check:types`                                             | 每次编辑 / pre-commit |
+| Lint（含架构边界） | 零 error                                                                                                                                           | `pnpm check:lint`                                              | 每次编辑 / pre-commit |
+| 覆盖率（项目）     | 全局阈值 statements≥100 / branches≥100 / functions≥100 / lines≥100（产品代码，`tests/**` 不计入分母）                                              | `pnpm check:coverage`                                          | 任务结束 / 提交 / CI  |
+| 覆盖率（改动行）   | 改动的可执行源码行 ≥ **100%**                                                                                                                      | `pnpm check:coverage`                                          | 任务结束 / 提交       |
+| 密钥               | diff 内零命中                                                                                                                                      | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
+| 依赖漏洞           | 生产依赖无 high 及以上                                                                                                                             | `pnpm audit`                                                   | 任务结束 / CI         |
+| Floor              | 零违规                                                                                                                                             | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
+| UI 规则            | shadcn 基线零违规：只用语义 token 类名、零调色板外色值、无重玻璃；前景对比度 foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 / brand≥4.5 | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
+| 变异分数（试点）   | `src/kernel/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                                                | `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
 
 每一行都写出产生判定的命令；没有命令的维度只是愿望，不是约束。
 
@@ -55,15 +55,15 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 
 ## 检查链（生命周期）
 
-| 阶段        | 命令                                                            | 内容                                                                                                        | 预算   |
-| ----------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ------ |
-| 编辑后      | `pnpm verify`                                                   | 类型 + lint(含架构边界) + guards（floor / kernel / secrets / ui / packages / paths）+ 单测                  | 半分钟 |
-| 提交前      | `pnpm verify:coverage`（`.husky/pre-commit` 内联执行）          | 四元组 100% + 改动行 100% 双闸门；未达标直接拒绝提交                                                        | ≤ ~90s |
-| 任务结束    | `pnpm verify:coverage` + `pnpm audit --prod --audit-level=high` | 项目覆盖率 + 改动行覆盖率 + 依赖审计                                                                        | ≤ ~90s |
-| 交付 / 推送 | `pnpm verify:all`（pre-push 自动）                              | 上面全部 + `verify:e2e` 的真实服务进程 + Chromium 关键路径（先 build 再跑；每条用例独立临时数据目录与端口） | 分钟级 |
-| 服务冒烟    | `node out/server/index.js`                                      | 构建产物起真服务：启动行、`/api/health`、`/api/info`、静态首页都通                                          | 分钟级 |
-| 数据备份    | `pnpm db:export --db <库> --out <文件>`                         | 只读导出全表 JSON，确定性输出（M1 前回滚点）                                                                | 秒级   |
-| 合并前      | `pnpm verify:mutation`（MR 层）                                 | Stryker 变异评分（假绿自检；`pnpm verify:mutation -- --scan` 为定期全量层）                                 | 分钟级 |
+| 阶段        | 命令                                                           | 内容                                                                                                       | 预算   |
+| ----------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- | ------ |
+| 编辑后      | `pnpm check:fast`                                              | 类型 + lint(含架构边界) + guards（floor / kernel / secrets / ui / packages / paths）+ 单测                 | 半分钟 |
+| 提交前      | `pnpm check:coverage`（`.husky/pre-commit` 内联执行）          | 四元组 100% + 改动行 100% 双闸门；未达标直接拒绝提交                                                       | ≤ ~90s |
+| 任务结束    | `pnpm check:coverage` + `pnpm audit --prod --audit-level=high` | 项目覆盖率 + 改动行覆盖率 + 依赖审计                                                                       | ≤ ~90s |
+| 交付 / 推送 | `pnpm check:all`（pre-push 自动）                              | 上面全部 + `check:e2e` 的真实服务进程 + Chromium 关键路径（先 build 再跑；每条用例独立临时数据目录与端口） | 分钟级 |
+| 服务冒烟    | `node out/server/index.js`                                     | 构建产物起真服务：启动行、`/api/health`、`/api/info`、静态首页都通                                         | 分钟级 |
+| 数据备份    | `pnpm db:export --db <库> --out <文件>`                        | 只读导出全表 JSON，确定性输出（M1 前回滚点）                                                               | 秒级   |
+| 合并前      | `pnpm check:mutation`（MR 层）                                 | Stryker 变异评分（假绿自检；`pnpm check:mutation -- --scan` 为定期全量层）                                 | 分钟级 |
 
 ## 维护须知
 

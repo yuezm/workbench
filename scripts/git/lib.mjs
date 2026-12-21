@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/** 项目分支与保护规则随项目走，所以共用 git 工具留在仓库内供 git:clean/git:mr 调用。 */
+/** 项目分支与保护规则随项目走，所以共用 git 工具留在仓库内供 git:mr 调用。 */
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'

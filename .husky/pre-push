@@ -1,1 +1,1 @@
-pnpm run verify:all
+pnpm run check:all

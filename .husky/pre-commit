@@ -2,4 +2,4 @@
 # （eslint 报 "The command line is too long."），显式压低让 lint-staged 自行分块。
 # 覆盖率闸门最后跑，且用 `--staged`：钩子该判「要提交的内容」而不是工作区——
 # 部分暂存（git add -p）时两者不同，用工作区口径会拦下不属于本次提交的行。
-pnpm exec lint-staged --max-arg-length 7000 && pnpm run verify:guards && pnpm run verify:types && pnpm exec vitest run --coverage && node scripts/check-diff-coverage.mjs --staged
+pnpm exec lint-staged --max-arg-length 7000 && pnpm run check:guards && pnpm run check:types && pnpm exec vitest run --coverage && node scripts/check-diff-coverage.mjs --staged

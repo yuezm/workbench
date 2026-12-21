@@ -83,45 +83,44 @@ docker run -d --name workbench \
 
 ## 命令
 
-分四区，共 20 条。**闸门（判定项目好坏）一律以 `verify` 开头**；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
+分四区，共 17 条。**闸门（判定项目好坏）一律以 `check` 开头**；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
 
 **构建**
 
-| 命令                              | 用途                                                     |
-| --------------------------------- | -------------------------------------------------------- |
-| `pnpm dev`                        | 开发：服务端 watch + Web HMR                             |
-| `pnpm build`                      | 产出 `out/server` + `out/web`（类型门见 `verify:types`） |
-| `pnpm build:server` / `build:web` | 只产出其中一半                                           |
+| 命令             | 用途                                                    |
+| ---------------- | ------------------------------------------------------- |
+| `pnpm dev`       | 开发：服务端 watch + Web HMR                            |
+| `pnpm build`     | 产出 `out/server` + `out/web`（类型门见 `check:types`） |
+| `pnpm build:web` | 只产出 Web 产物                                         |
 
-**检查（闸门，`verify` 前缀）**
+**检查（闸门，`check` 前缀）**
 
-| 命令                   | 用途                                                                                                       |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `pnpm verify`          | 编辑中随手跑：类型 + lint（ESLint）+ guards + 单测                                                         |
-| `pnpm verify:types`    | 只要类型（tsc node + web 双工程）                                                                          |
-| `pnpm verify:lint`     | ESLint（含架构边界与 react-hooks 规则）                                                                    |
-| `pnpm verify:guards`   | 六个机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径                                      |
-| `pnpm verify:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                         |
-| `pnpm verify:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 90%                                                                            |
-| `pnpm verify:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm verify:e2e -- tests/e2e/api-only.spec.ts`） |
-| `pnpm verify:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核              |
-| `pnpm verify:all`      | 全部闸门 + E2E：交付 / 推送用这一条（`pre-push` 自动跑）                                                   |
+| 命令                  | 用途                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm check:fast`     | 快速判断：类型 + lint（ESLint）+ guards + 单测                                                            |
+| `pnpm check:all`      | 全量判断：全部闸门 + E2E，交付 / 推送用这一条（`pre-push` 自动跑）                                        |
+| `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                         |
+| `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则）                                                                   |
+| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                   |
+| `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                        |
+| `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                          |
+| `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`） |
+| `pnpm check:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核             |
 
 **工具型**
 
-| 命令             | 用途                                                      |
-| ---------------- | --------------------------------------------------------- |
-| `pnpm format`    | Prettier 全仓写（只检查：`pnpm exec prettier --check .`） |
-| `pnpm gen:paths` | 改包清单后重建路径解析文件                                |
-| `pnpm db:export` | 只读导出数据库全表 JSON（迁移前回滚点）                   |
+| 命令             | 用途                                    |
+| ---------------- | --------------------------------------- |
+| `pnpm gen:paths` | 改包清单后重建路径解析文件              |
+| `pnpm db:export` | 只读导出数据库全表 JSON（迁移前回滚点） |
 
 **其他**
 
-| 命令                             | 用途                                                           |
-| -------------------------------- | -------------------------------------------------------------- |
-| `pnpm start`                     | 运行构建产物 `out/server/index.js`（已带 `--disable-warning`） |
-| `pnpm prepare`                   | 安装 husky（`pnpm install` 自动执行）                          |
-| `pnpm git:clean` / `pnpm git:mr` | 提交前工作区检查 / 提交 MR                                     |
+| 命令           | 用途                                                           |
+| -------------- | -------------------------------------------------------------- |
+| `pnpm start`   | 运行构建产物 `out/server/index.js`（已带 `--disable-warning`） |
+| `pnpm prepare` | 安装 husky（`pnpm install` 自动执行）                          |
+| `pnpm git:mr`  | 提交 MR                                                        |
 
 ## 目录
 

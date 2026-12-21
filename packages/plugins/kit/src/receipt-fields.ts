@@ -215,11 +215,11 @@ function dropReason(key: (typeof RECEIPT_KEYS)[number], value: unknown): string 
     case 'verdict':
       return `${key}: 只能是 pass / fail`
     case 'checks':
-      return `${key}: 每条需要 cmd（非空）与 exitCode（整数；acceptance 1–12 可选）`
+      return `${key}: 每条需要 cmd（非空且 ≤${COMMAND_LIMITS.gateCmd} 字符）与 exitCode（整数；acceptance 1–12 可选）`
     case 'findings':
       return `${key}: severity 只能是 blocker / high / medium / low（Critical / Required / Optional / Nit 不认）`
     case 'addresses':
-      return `${key}: disposition 只能是 fixed / rejected / deferred；fixed 带 checkRef，其余带 note`
+      return `${key}: disposition 只能是 fixed / rejected / deferred；fixed 带 checkRef（≤${COMMAND_LIMITS.gateCmd} 字符），其余带 note（≤${REVIEW_LIMITS.note} 字符）`
     case 'ask':
       return `${key}: 需要 title 与非空 options（≤20 项，每项 ≤200 字）`
     case 'events':

@@ -3,8 +3,8 @@ import type { RunErrorCode, RunEvent, RunUsage } from '@workbench/protocol/entit
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
 import type { ExecutorContext } from '@workbench/capabilities/types'
-import { applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
-import type { ReceiptBlock } from '@workbench/plugins-kit/receipt-fields'
+import { addReceiptIssues, applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
+import type { ReceiptBlock, ReceiptDrop } from '@workbench/plugins-kit/receipt-fields'
 import { applyReceiptFields } from '@workbench/plugins-kit/receipt-fields'
 import type { NormalizedRunStatus } from '@workbench/plugins-kit/status'
 import { withStderr } from '@workbench/plugins-kit/text'
@@ -42,6 +42,7 @@ interface HermesRunOutcome {
   usage: RunUsage
   durationMs: number
   toolReceipt: ReceiptBlock | null
+  toolReceiptDrops: ReceiptDrop[]
 }
 
 interface RunFailure {
@@ -73,6 +74,7 @@ function toReceipt(turn: Turn, outcome: HermesRunOutcome): Receipt {
   // 先按文本通道解析回执，再用工具通道覆盖；结构化参数优先，二者都不改终态与 output。
   applyReceiptBlock(receipt, outcome.output)
   if (outcome.toolReceipt !== null) applyReceiptFields(receipt, outcome.toolReceipt)
+  addReceiptIssues(receipt, outcome.toolReceiptDrops)
   return receipt
 }
 
@@ -121,6 +123,7 @@ export async function executeHermesRun(
       usage,
       durationMs: 0,
       toolReceipt: null,
+      toolReceiptDrops: [],
     })
   }
 
@@ -140,6 +143,7 @@ export async function executeHermesRun(
       usage,
       durationMs: 0,
       toolReceipt: null,
+      toolReceiptDrops: [],
     })
   }
   const child = launched.process
@@ -152,6 +156,7 @@ export async function executeHermesRun(
     usage,
     toolResults: new Set<string>(),
     receipt: null,
+    receiptDrops: [],
     result: null,
     resumeRejected: false,
   }
@@ -350,6 +355,7 @@ export async function executeHermesRun(
     usage: state.usage,
     durationMs: sdk.now() - started,
     toolReceipt: state.receipt,
+    toolReceiptDrops: state.receiptDrops,
   }
 
   if (stopReason !== null) {

@@ -1794,6 +1794,7 @@ describe('工具通道（M24）：tool_call 里的回执', () => {
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     toolResults: new Set<string>(),
     receipt: null,
+    receiptDrops: [],
     result: null,
     resumeRejected: false,
   })
@@ -1813,6 +1814,24 @@ describe('工具通道（M24）：tool_call 里的回执', () => {
       rawInput: { verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0 }] },
     })
     expect(state.receipt).toEqual({ verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0 }] })
+  })
+
+  it('回执工具带超长 checkRef：好键保留，被拒键记入 state.receiptDrops', () => {
+    const state = stateOf()
+    feed(state, {
+      sessionUpdate: 'tool_call',
+      toolCallId: 'c1',
+      title: 'mcp__workbench__receipt',
+      kind: 'other',
+      status: 'pending',
+      rawInput: {
+        notices: ['仍生效'],
+        addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: 'x'.repeat(501) }],
+      },
+    })
+    expect(state.receipt).toEqual({ notices: ['仍生效'] })
+    expect(state.receiptDrops.map((drop) => drop.key)).toEqual(['addresses'])
+    expect(state.receiptDrops[0]?.reason).toContain('500')
   })
 
   it('别的工具 / 参数非法 / 参数里没有回执键：state.receipt 保持 null', () => {
@@ -1895,6 +1914,7 @@ describe('handleSessionUpdate / decidePermission（脏数据）', () => {
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     toolResults: new Set<string>(),
     receipt: null,
+    receiptDrops: [],
     result: null,
     resumeRejected: false,
   })

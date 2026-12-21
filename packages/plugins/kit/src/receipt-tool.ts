@@ -1,5 +1,5 @@
 /** 工具通道避免文本围栏歧义与截断；只认 mcp__workbench__receipt 或 workbench.receipt，不能把其它工具输出当回执。 */
-import type { ReceiptBlock } from './receipt-fields'
+import type { ReceiptBlock, ReceiptParse } from './receipt-fields'
 import { receiptFromObject } from './receipt-fields'
 import { RECEIPT_KEYS, RECEIPT_KEY_DOCS } from '@workbench/protocol/receipt-keys'
 import { GATE_VERDICTS } from '@workbench/protocol/entities'
@@ -143,18 +143,28 @@ export const receiptToolDefinition = (): ReceiptToolDefinition => ({
   },
 })
 
-/** 工具名或参数形状不合法返回 null；合法对象交 receiptFromObject 逐键过滤，无效键不连坐其它键。 */
-export function parseReceiptToolInput(
+/** 工具名或参数形状不合法按没有回执处理；合法对象交 receiptFromObject 逐键过滤并保留 dropped 原因。 */
+export function parseReceiptToolInputWithIssues(
   name: string | undefined,
   input: string | undefined,
-): ReceiptBlock | null {
-  if (name === undefined || !(RECEIPT_TOOL_NAMES as readonly string[]).includes(name)) return null
-  if (input === undefined || input.trim() === '') return null
+): ReceiptParse {
+  if (name === undefined || !(RECEIPT_TOOL_NAMES as readonly string[]).includes(name)) {
+    return { block: null, dropped: [] }
+  }
+  if (input === undefined || input.trim() === '') return { block: null, dropped: [] }
   let parsed: unknown
   try {
     parsed = JSON.parse(input)
   } catch {
-    return null
+    return { block: null, dropped: [] }
   }
-  return receiptFromObject(parsed).block
+  return receiptFromObject(parsed)
+}
+
+/** 工具名或参数形状不合法返回 null；只取可用块，需要被拒原因时用 WithIssues。 */
+export function parseReceiptToolInput(
+  name: string | undefined,
+  input: string | undefined,
+): ReceiptBlock | null {
+  return parseReceiptToolInputWithIssues(name, input).block
 }

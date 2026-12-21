@@ -28,6 +28,9 @@ const RECEIPT_KEYS = [
 const VERDICTS = ['pass', 'fail']
 const SEVERITIES = ['blocker', 'high', 'medium', 'low']
 const DISPOSITIONS = ['fixed', 'rejected', 'deferred']
+// 与 COMMAND_LIMITS.gateCmd / REVIEW_LIMITS.note 同口径（镜像常量由 parity 测试盯着）。
+const GATE_CMD_LIMIT = 500
+const REVIEW_NOTE_LIMIT = 500
 
 const listOf = (item) => ({ type: 'array', items: item })
 const obj = (properties, required) => ({ type: 'object', properties, required })
@@ -161,6 +164,9 @@ const problemsOf = (args) => {
   checkList('checks', args.checks, (entry, at) => {
     if (!isObject(entry)) return problems.push(`${at} 必须是对象`)
     if (typeof entry.cmd !== 'string' || entry.cmd.trim() === '') problems.push(`${at}.cmd 必填`)
+    else if (entry.cmd.length > GATE_CMD_LIMIT) {
+      problems.push(`${at}.cmd 超过 ${GATE_CMD_LIMIT} 字符上限（收到 ${entry.cmd.length} 字符）`)
+    }
     if (!Number.isInteger(entry.exitCode)) problems.push(`${at}.exitCode 必须是整数`)
   })
   checkList('ask', args.ask, (entry, at) => {
@@ -173,6 +179,22 @@ const problemsOf = (args) => {
     if (!isObject(entry)) return problems.push(`${at} 必须是对象`)
     if (!DISPOSITIONS.includes(entry.disposition)) {
       problems.push(`${at}.disposition 只能是 ${DISPOSITIONS.join(' / ')}`)
+    }
+    if (entry.checkRef !== undefined && entry.checkRef !== null) {
+      if (typeof entry.checkRef !== 'string') problems.push(`${at}.checkRef 必须是字符串`)
+      else if (entry.checkRef.length > GATE_CMD_LIMIT) {
+        problems.push(
+          `${at}.checkRef 超过 ${GATE_CMD_LIMIT} 字符上限（收到 ${entry.checkRef.length} 字符）`,
+        )
+      }
+    }
+    if (entry.note !== undefined && entry.note !== null) {
+      if (typeof entry.note !== 'string') problems.push(`${at}.note 必须是字符串`)
+      else if (entry.note.length > REVIEW_NOTE_LIMIT) {
+        problems.push(
+          `${at}.note 超过 ${REVIEW_NOTE_LIMIT} 字符上限（收到 ${entry.note.length} 字符）`,
+        )
+      }
     }
   })
   return problems

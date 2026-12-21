@@ -4,8 +4,8 @@ import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
 import type { ExecutorContext } from '@workbench/capabilities/types'
 import { createLineReader, parseFrame } from '@workbench/plugins-kit/jsonl'
-import { applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
-import type { ReceiptBlock } from '@workbench/plugins-kit/receipt-fields'
+import { addReceiptIssues, applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
+import type { ReceiptBlock, ReceiptDrop } from '@workbench/plugins-kit/receipt-fields'
 import { applyReceiptFields } from '@workbench/plugins-kit/receipt-fields'
 import { dshReceiptMcpServers } from '@workbench/plugins-kit/receipt-mcp-config'
 import { mapResultStatus, type NormalizedRunStatus } from '@workbench/plugins-kit/status'
@@ -33,6 +33,7 @@ interface DshRunOutcome {
   usage: RunUsage
   durationMs: number
   toolReceipt: ReceiptBlock | null
+  toolReceiptDrops: ReceiptDrop[]
 }
 
 const emptyUsage = (): RunUsage => ({
@@ -71,6 +72,7 @@ function toReceipt(turn: Turn, outcome: DshRunOutcome): Receipt {
   // 先按文本通道解析回执，再用工具通道覆盖；结构化参数优先，二者都不改终态与 output。
   applyReceiptBlock(receipt, outcome.output)
   if (outcome.toolReceipt !== null) applyReceiptFields(receipt, outcome.toolReceipt)
+  addReceiptIssues(receipt, outcome.toolReceiptDrops)
   return receipt
 }
 
@@ -111,6 +113,7 @@ export async function executeDshRun(
       usage,
       durationMs: 0,
       toolReceipt: null,
+      toolReceiptDrops: [],
     })
   }
 
@@ -137,6 +140,7 @@ export async function executeDshRun(
       usage,
       durationMs: 0,
       toolReceipt: null,
+      toolReceiptDrops: [],
     })
   }
   const child = launched.process
@@ -149,6 +153,7 @@ export async function executeDshRun(
     text: '',
     usage,
     receipt: null,
+    receiptDrops: [],
     result: null,
   }
 
@@ -225,6 +230,7 @@ export async function executeDshRun(
         usage,
         durationMs: sdk.now() - started,
         toolReceipt: state.receipt,
+        toolReceiptDrops: state.receiptDrops,
       }
       if (state.result) {
         const status = mapResultStatus(state.result.status)

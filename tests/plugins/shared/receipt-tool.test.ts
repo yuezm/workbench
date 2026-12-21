@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import {
   parseReceiptToolInput,
+  parseReceiptToolInputWithIssues,
   RECEIPT_TOOL_NAMES,
   receiptToolDefinition,
 } from '@workbench/plugins-kit/receipt-tool'
 import { RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
 import { REVIEW_SEVERITIES } from '@workbench/protocol/review'
+import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 
 /** 一个各键齐全的合法回执对象 */
 const fullReceipt = {
@@ -126,6 +128,21 @@ describe('parseReceiptToolInput', () => {
         }),
       ),
     ).toEqual({ verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0, acceptance: 1 }] })
+  })
+
+  it('超长 checkRef / checks.cmd：合法键保留，被拒键进 dropped 且原因点明上限', () => {
+    const long = 'x'.repeat(COMMAND_LIMITS.gateCmd + 1)
+    const parsed = parseReceiptToolInputWithIssues(
+      'workbench.receipt',
+      toolCall({
+        notices: ['仍生效'],
+        checks: [{ cmd: long, exitCode: 0 }],
+        addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: long }],
+      }),
+    )
+    expect(parsed.block).toEqual({ notices: ['仍生效'] })
+    expect(parsed.dropped.map((drop) => drop.key)).toEqual(['checks', 'addresses'])
+    for (const drop of parsed.dropped) expect(drop.reason).toContain(String(COMMAND_LIMITS.gateCmd))
   })
 
   it('两条传输同口径：同一对象的工具解析与围栏解析结果一致', () => {

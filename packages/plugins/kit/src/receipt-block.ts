@@ -80,10 +80,11 @@ export function parseReceiptBlockWithIssues(output: string): ReceiptBlockParse {
   return receiptFromObject(parsed)
 }
 
-/** 只补回执字段，不改 output/终态；被拒键原因合并去重后写入 receiptIssues。 */
-export function applyReceiptBlock(receipt: Receipt, output: string): void {
-  const { block, dropped } = parseReceiptBlockWithIssues(output)
-  if (block) applyReceiptFields(receipt, block)
+/** 把一次解析的 dropped 合并进回执诊断；两条通道共用，同一 key+reason 只记一次。 */
+export function addReceiptIssues(
+  receipt: Pick<Receipt, 'receiptIssues'>,
+  dropped: readonly ReceiptDrop[],
+): void {
   if (dropped.length === 0) return
   const issues = receipt.receiptIssues ?? []
   for (const drop of dropped) {
@@ -91,4 +92,11 @@ export function applyReceiptBlock(receipt: Receipt, output: string): void {
     issues.push({ key: drop.key, reason: drop.reason })
   }
   receipt.receiptIssues = issues
+}
+
+/** 只补回执字段，不改 output/终态；被拒键原因合并去重后写入 receiptIssues。 */
+export function applyReceiptBlock(receipt: Receipt, output: string): void {
+  const { block, dropped } = parseReceiptBlockWithIssues(output)
+  if (block) applyReceiptFields(receipt, block)
+  addReceiptIssues(receipt, dropped)
 }

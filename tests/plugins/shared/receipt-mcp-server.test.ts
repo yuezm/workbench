@@ -134,6 +134,32 @@ describe('receipt-mcp-server（MCP stdio）', () => {
     expect(call?.content?.[0]?.text).toContain('blocker')
   })
 
+  it('超长 checks.cmd / addresses.checkRef：回 isError 与上限，不返回「回执已收到」', async () => {
+    const long = 'x'.repeat(501)
+    const replies = await conversation([
+      request(1, 'tools/call', {
+        name: 'receipt',
+        arguments: { checks: [{ cmd: long, exitCode: 0 }] },
+      }),
+      request(2, 'tools/call', {
+        name: 'receipt',
+        arguments: {
+          addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: long }],
+        },
+      }),
+    ])
+    for (const [index, field] of [
+      [0, 'checks[0].cmd'],
+      [1, 'addresses[0].checkRef'],
+    ] as const) {
+      const call = replies[index]?.result as
+        { isError?: boolean; content?: Array<{ text?: string }> } | undefined
+      expect(call?.isError).toBe(true)
+      expect(call?.content?.[0]?.text).toContain(field)
+      expect(call?.content?.[0]?.text).toContain('500')
+    }
+  })
+
   it('合法载荷仍回「回执已收到」', async () => {
     const replies = await conversation([
       request(1, 'tools/call', { name: 'receipt', arguments: { notices: ['x'] } }),

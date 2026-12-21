@@ -1522,6 +1522,30 @@ describe('工具通道（M24）：tool_call 带回执参数', () => {
     expect(receipt.verdict).toBeUndefined()
   })
 
+  it('工具回执有超长字段：好键照收，整键被拒的原因进 receiptIssues（不再静默丢）', async () => {
+    const h = harness()
+    const { running } = startRun(h)
+    const child = h.children[0]
+    const long = 'x'.repeat(501)
+    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+    child.emitStdout(
+      toolCall({
+        notices: ['仍生效'],
+        checks: [{ cmd: long, exitCode: 0 }],
+        addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: long }],
+      }),
+    )
+    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: '做完了。' }))
+    child.close(0)
+
+    const receipt = await running
+    expect(receipt.notices).toEqual(['仍生效'])
+    expect(receipt.checks).toBeUndefined()
+    expect(receipt.addresses).toBeUndefined()
+    expect(receipt.receiptIssues?.map((issue) => issue.key)).toEqual(['checks', 'addresses'])
+    for (const issue of receipt.receiptIssues ?? []) expect(issue.reason).toContain('500')
+  })
+
   it('两条通道都有：工具通道优先（不吃「最后一块围栏块」的歧义）', async () => {
     const h = harness()
     const { running } = startRun(h)

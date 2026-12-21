@@ -21,7 +21,7 @@ import { createEffects } from '@workbench/host/effects'
 import { createFactFeed, type FactFeed } from '@workbench/host/feed'
 import { resolveReceiptTool } from '@workbench/host/receipt-tool'
 import { defaultSpawn, killPidTree } from '@workbench/host/process'
-import { createProcessRegistry } from '@workbench/host/process-registry'
+import { createProcessRegistry, registryOwnerOf } from '@workbench/host/process-registry'
 import { reconcile } from '@workbench/host/reconcile'
 import { createScheduler, type Scheduler } from '@workbench/host/scheduler'
 import { detectSystemDependencies } from '@workbench/host/system-deps'
@@ -172,8 +172,8 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
   }
   const channelEntries = channelEntriesOf(catalog, pluginRuntimeState, adapterDeps)
   const sourceEntries = sourceEntriesOf(catalog, pluginRuntimeState, adapterDeps)
-  // 先清残留 pid；启动期 scheduler 未装配，直接 store.dispatch 回收租约/超时，随后 wake 接住重排的 run。
-  const registry = createProcessRegistry(db)
+  // 先清残留 pid；登记带本数据目录，别的目录（如复制出来的副本库）的登记不归本次对账管。
+  const registry = createProcessRegistry(db, registryOwnerOf(dataDir))
   const reconciled = reconcile({
     registry,
     ...reconcileReadsOf(store),

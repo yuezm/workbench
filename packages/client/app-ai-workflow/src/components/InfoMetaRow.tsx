@@ -1,4 +1,5 @@
 import type { ReactElement } from 'react'
+import { CopyIcon } from 'lucide-react'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 
@@ -7,28 +8,52 @@ export interface InfoMetaRowProps {
   label: string
   value: string
   mono?: boolean
+  /** 给出则渲染复制按钮（复制 value），值即按钮的可访问名。 */
+  copyLabel?: string
 }
 
-export function InfoMetaRow({ icon, label, value, mono = false }: InfoMetaRowProps): ReactElement {
+export function InfoMetaRow({
+  icon,
+  label,
+  value,
+  mono = false,
+  copyLabel,
+}: InfoMetaRowProps): ReactElement {
+  const copy = (): void => {
+    void navigator.clipboard?.writeText(value)
+  }
+
   return (
     <div className="flex items-center gap-2">
       <dt className="flex w-[3.75rem] shrink-0 items-center gap-1 text-xs text-faint-foreground">
         {icon}
         {label}
       </dt>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <dd
-            className={cn(
-              'min-w-0 flex-1 truncate text-xs text-muted-foreground',
-              mono && 'font-mono',
-            )}
+      <dd className="flex min-w-0 flex-1 items-center gap-1">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              className={cn(
+                'min-w-0 flex-1 truncate text-xs text-muted-foreground',
+                mono && 'font-mono',
+              )}
+            >
+              {value}
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>{value}</TooltipContent>
+        </Tooltip>
+        {copyLabel !== undefined && (
+          <button
+            type="button"
+            aria-label={copyLabel}
+            onClick={copy}
+            className="inline-flex size-5 shrink-0 items-center justify-center rounded-md text-faint-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
           >
-            {value}
-          </dd>
-        </TooltipTrigger>
-        <TooltipContent>{value}</TooltipContent>
-      </Tooltip>
+            <CopyIcon className="size-3" aria-hidden="true" />
+          </button>
+        )}
+      </dd>
     </div>
   )
 }

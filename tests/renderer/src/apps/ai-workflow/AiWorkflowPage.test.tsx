@@ -148,6 +148,8 @@ const run: Run = {
   startedAt: 't',
   endedAt: 't',
   createdAt: 't',
+  cwd: 'D:/work/app',
+  deliverables: null,
 }
 
 const card: Card = {

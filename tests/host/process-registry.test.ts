@@ -1,4 +1,7 @@
 // @vitest-environment node
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decide } from '@workbench/kernel/decide'
@@ -10,7 +13,11 @@ import type { ExecutorIO, ExecutorPort, Receipt, Turn } from '@workbench/protoco
 import { openDatabase } from '@workbench/host-store/db'
 import { createExecutorPort } from '@workbench/host/executor'
 import { pluginFromBackend, testContext, type TestBackend } from './plugin-support'
-import { createProcessRegistry, type ProcessRegistry } from '@workbench/host/process-registry'
+import {
+  createProcessRegistry,
+  registryOwnerOf,
+  type ProcessRegistry,
+} from '@workbench/host/process-registry'
 import { createScheduler, type Scheduler, type SchedulerTimer } from '@workbench/host/scheduler'
 import { createStore, type Store } from '@workbench/host-store/index'
 
@@ -129,6 +136,48 @@ describe('createProcessRegistry', () => {
 
     world.store.rebuild()
     expect(registryRows()).toEqual([{ runId: 'run-1', pid: 99, startedAt: AT }])
+  })
+
+  it('登记带 owner（数据目录），list 回读 owner', () => {
+    const registry = createProcessRegistry(world.db, 'D:\\main')
+    registry.begin('run-1', AT)
+    registry.attachPid('run-1', 4242)
+
+    expect(registry.owner).toBe('D:\\main')
+    expect(registry.list()).toEqual([
+      { runId: 'run-1', pid: 4242, startedAt: AT, owner: 'D:\\main' },
+    ])
+  })
+
+  it('clear 只清本 owner 与无 owner 的旧行，别的数据目录的登记原样保留', () => {
+    const main = createProcessRegistry(world.db, 'D:\\main')
+    const copy = createProcessRegistry(world.db, 'D:\\copy')
+    main.begin('run-main', AT)
+    copy.begin('run-copy', AT)
+    world.db
+      .prepare('INSERT INTO process_registry (run_id, pid, started_at) VALUES (?, ?, ?)')
+      .run('run-legacy', 7, AT)
+
+    expect(copy.clear()).toBe(2)
+    expect(main.list().map((row) => row.runId)).toEqual(['run-main'])
+    expect(main.clear()).toBe(1)
+    expect(main.list()).toEqual([])
+  })
+
+  it('registryOwnerOf 按真路径归一：同一目录的不同写法得到同一个 owner', () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'wb-owner-'))
+    try {
+      expect(registryOwnerOf(dir + path.sep)).toBe(
+        registryOwnerOf(path.relative(process.cwd(), dir)),
+      )
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  })
+
+  it('registryOwnerOf 对不存在的目录退回绝对路径', () => {
+    const missing = path.join(tmpdir(), `wb-owner-missing-${Date.now()}`)
+    expect(registryOwnerOf(missing)).toBe(path.resolve(missing))
   })
 })
 

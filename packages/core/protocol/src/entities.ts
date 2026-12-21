@@ -689,6 +689,10 @@ export interface Run {
   startedAt: string | null
   endedAt: string | null
   createdAt: string
+  /** 本轮执行目录；空串 = 宿主默认目录。 */
+  cwd: string
+  /** 本轮交付声明；未声明为 null。 */
+  deliverables: RunDeliverables | null
 }
 
 /** `taskId=null` 是聊天 run；`attempt` 为当前领取次数，`attempts` 为累计失败次数。 */

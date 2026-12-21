@@ -42,6 +42,7 @@ import {
   type Message,
   type PermissionMode,
   type Run,
+  type RunDeliverables,
   type RunErrorCode,
   type RunEvent,
   type RunEventRow,
@@ -174,6 +175,8 @@ interface ExpectedIpcRun {
   startedAt: string | null
   endedAt: string | null
   createdAt: string
+  cwd: string
+  deliverables: RunDeliverables | null
 }
 
 interface ExpectedIpcRunEvent {
@@ -288,6 +291,8 @@ const sampleRun = {
   startedAt: null,
   endedAt: null,
   createdAt: '2026-01-01T00:00:00.000Z',
+  cwd: 'D:/work',
+  deliverables: null,
 } satisfies Run
 
 const sampleRunRow = {
@@ -541,9 +546,7 @@ describe('protocol/entities', () => {
       'attempts',
       'cancelRequested',
       'conversationId',
-      'cwd',
       'deadlineAt',
-      'deliverables',
       'eventIds',
       'executorKey',
       'hops',

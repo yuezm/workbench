@@ -1994,7 +1994,7 @@ describe('kernel/decide 闸门流转（M11）', () => {
     expect(movedTask.gateFailsByStage).toEqual({})
     const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
     expect(comment?.payload).toMatchObject({
-      comment: { taskId: 't-1', author: 'agent' },
+      comment: { taskId: 't-1', author: 'system' },
     })
   })
 })
@@ -2606,7 +2606,9 @@ describe('kernel/decide 闸门验收覆盖（M34）', () => {
       ).run.id,
     ).toBe('run-1')
     const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
-    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    const payload = (comment?.payload as { comment: { author: string; text: string } }).comment
+    expect(payload.author).toBe('system')
+    const text = payload.text
     expect(text).toContain('闸门「自测」没给结论')
     // R4：真正的原因是「没有 verdict」，不是「第 1 条验收缺证据」
     expect(text).toContain('没有 `verdict`')
@@ -3028,7 +3030,7 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     )
     const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
     const payload = comment?.payload as { comment: { author: string; text: string } } | undefined
-    expect(payload?.comment.author).toBe('agent')
+    expect(payload?.comment.author).toBe('system')
     expect(payload?.comment.text).toContain('未通过')
     expect(payload?.comment.text).toContain('Expected 2, received 3')
   })

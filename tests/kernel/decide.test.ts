@@ -2236,9 +2236,10 @@ describe('kernel/decide 任务', () => {
     ])
     expect((decision.facts[3]?.payload as { action: string }).action).toBe('notify')
     // 取消的子任务也算「结束」——rollup 认的是阶段语义，不是「做成没做成」
-    expect((decision.facts[1]?.payload as { comment: { text: string } }).comment.text).toContain(
-      '人工跳转',
-    )
+    const comment = (decision.facts[1]?.payload as { comment: { author: string; text: string } })
+      .comment
+    expect(comment.author).toBe('system')
+    expect(comment.text).toContain('人工跳转')
   })
 
   it('run.host_settled(cancelled)：该 run 还 open 的卡一并收起', () => {

@@ -386,6 +386,37 @@ function legacyStageRow(raw: Record<string, unknown>): {
 
 const CARDS_UPGRADE_TEMP = 'cards_m55_upgrade'
 
+const TASK_COMMENTS_UPGRADE_TEMP = 'task_comments_m61_upgrade'
+
+/** 旧 CHECK 只认 owner/agent：新作者 system 写不进，必须物理重建并把旧 agent 归一为 system。 */
+export function needsTaskCommentsRebuild(db: DatabaseSync): boolean {
+  const row = db
+    .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'task_comments'")
+    .get() as { sql?: string | null } | undefined
+  const sql = row?.sql ?? null
+  return sql !== null && !sql.includes("'system'")
+}
+
+export function rebuildLegacyTaskComments(db: DatabaseSync): boolean {
+  if (!needsTaskCommentsRebuild(db)) return false
+  const foreignKeys = readForeignKeys(db)
+  if (foreignKeys) db.exec('PRAGMA foreign_keys = OFF')
+  try {
+    withTx(db, () => {
+      db.exec(`DROP TABLE IF EXISTS ${TASK_COMMENTS_UPGRADE_TEMP}`)
+      db.exec(tableDdl.taskComments(TASK_COMMENTS_UPGRADE_TEMP))
+      db.exec(`INSERT INTO ${TASK_COMMENTS_UPGRADE_TEMP} (id, task_id, author, text, created_at)
+        SELECT id, task_id, CASE WHEN author = 'agent' THEN 'system' ELSE author END, text, created_at
+        FROM task_comments`)
+      db.exec('DROP TABLE task_comments')
+      db.exec(`ALTER TABLE ${TASK_COMMENTS_UPGRADE_TEMP} RENAME TO task_comments`)
+    })
+  } finally {
+    if (foreignKeys) db.exec('PRAGMA foreign_keys = ON')
+  }
+  return true
+}
+
 /** 旧 CHECK 未放行 stall 或 run_id 仍 NOT NULL 时必须物理重建，否则新卡写入会被拒。 */
 export function needsCardsRebuild(db: DatabaseSync): boolean {
   const row = db
@@ -510,6 +541,7 @@ export function openDatabase(filePath: string): DatabaseSync {
     upgradeLegacyConversations(db)
     rebuildLegacyCards(db)
     upgradeLegacyCards(db)
+    rebuildLegacyTaskComments(db)
     upgradeLegacyRuleSets(db)
     upgradeLegacyProcessRegistry(db)
     upgradeLegacyWorkflows(db)

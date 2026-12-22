@@ -407,7 +407,7 @@ function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
     <div className="rounded-xl border border-border bg-muted px-4 py-2.5">
       <div className="flex items-center gap-2 text-xs text-faint-foreground">
         <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-brand">
-          {comment.author === 'owner' ? '我' : '智能体'}
+          {comment.author === 'owner' ? '我' : '系统'}
         </span>
         <span className="tabular-nums">{formatLocalDateTime(comment.createdAt)}</span>
       </div>

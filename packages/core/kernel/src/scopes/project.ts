@@ -1,6 +1,7 @@
 import type { FactType, SnapshotImportedPayload } from '@workbench/protocol/facts'
 import type { Task, Card, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Change, Fact, Id, ProjectionRow, ProjectionTable } from '../core/types'
+import type { TaskComment } from '@workbench/protocol/task-comment'
 import { legacyHandoffs, normalizeHandoffs } from './workflow/stage-handoffs'
 import { legacyExits, legacyJudge } from './workflow/stage-machine'
 
@@ -77,6 +78,12 @@ function normalizeStage(row: WorkflowStage): WorkflowStage {
     notifyOnPark: (legacy.builtin ?? null) === null && (legacy.notifyOnPark ?? false),
     minTier: legacy.minTier ?? 'quick',
   }
+}
+
+/** 旧事实把系统留痕写成 `agent`：读回时统一归到 `system`。 */
+export function normalizeTaskComment(comment: TaskComment): TaskComment {
+  const author: string = comment.author
+  return author === 'agent' ? { ...comment, author: 'system' } : comment
 }
 
 /** 老卡片按 options 是否非空推出 kind，空串 runId 折为 null；新增列补缺省以免 undefined。 */
@@ -158,7 +165,7 @@ function changesOf(fact: AnyFact): Change[] {
     case 'task.removed':
       return [remove('tasks', fact.payload.task.id)]
     case 'task.comment_added':
-      return [put('task_comments', fact.payload.comment)]
+      return [put('task_comments', normalizeTaskComment(fact.payload.comment))]
     case 'task.children_settled':
       // 审计事实不写表；效果由 run.queued / card.opened / task.completed 表达。
       return []

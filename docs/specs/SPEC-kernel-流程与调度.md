@@ -66,10 +66,11 @@ status: active
 - **硬门预算与阶段错误（M55，2026-11-24）**：评审阻断项（`blocker` / `high`）没逐条处置时，内核**自动补一轮**「只交 `addresses`」的回执，额度 `REPAIR_BUDGET = 3`；
   额度按 `repairRounds` 派生——同一份报告打回该阶段之后该阶段跑过几轮（锚点 `max(报告 createdAt, 任务 updatedAt)`，人把任务拖回阶段会推后锚点、预算重新计），不新增计数列。
   额度用尽或派不出活时**不再零流转地停住**：产 `stage.errored`（`reason` 区分「机器没交可机读结论」与「预算耗尽」）+ 同批
-  `task.moved`把任务移进**内置「已阻塞」**（不读`exits.errored`——这条语义是「机器停了」，不是业务上没过）+ 一条任务评论 + 一张 `kind='stall'` 停机卡。**不改 `run`终态**：
-  这一轮 run是正常跑完的，失败的是「阶段能不能前进」，混进 `run.failed` 会把执行器成功率与失败文案都说错。停机卡与业务提问同口径打扰（系统通知 / IM 都投），但没有等的 run：
-  回答只落`card.answered` +`card.resolved`（停止提醒），不续接任何 run；无人接手时 `clock.tick` 按 `STALL_REMIND_DELAYS_MS`（15min
-  /1h/4h）把同一张卡 `version+1` 重推，`nextWakeAt`把下一档时刻算进去（否则宿主定时器再也不会醒）。`closeCardsOnFinish` 不收停机卡。
+  `task.moved`把任务移进**内置「已阻塞」**（不读`exits.errored`——这条语义是「机器停了」，不是业务上没过）+ 一条任务评论（`author='system'`）
+  - 一张 `kind='stall'` 停机卡。**不改 `run`终态**：
+    这一轮 run是正常跑完的，失败的是「阶段能不能前进」，混进 `run.failed` 会把执行器成功率与失败文案都说错。停机卡与业务提问同口径打扰（系统通知 / IM 都投），但没有等的 run：
+    回答只落`card.answered` +`card.resolved`（停止提醒），不续接任何 run；无人接手时 `clock.tick` 按 `STALL_REMIND_DELAYS_MS`（15min
+    /1h/4h）把同一张卡 `version+1` 重推，`nextWakeAt`把下一档时刻算进去（否则宿主定时器再也不会醒）。`closeCardsOnFinish` 不收停机卡。
 - **进入喊人（M55，`notifyOnPark`）**：非内置阶段可以打开 `notifyOnPark`，任务被移进它的那一刻（`task.moved`）在决策出口开一张 `kind='stall'` 的卡（标题「轮到你：
   〈阶段〉」），走系统通知 / IM 同一套打扰口径，点「我去处理」即停。只对**不派活**的阶段生效（`entryMode='user' | 'none'`）：会派活的阶段进入时已经有一轮 run，停机由静默哨兵负责；
   内置阶段恒为`false`（`normalizeStage` 与 `workflow.create/update` 两处归一）。默认关：人肉排队的提醒发多了，真正的停机告警就沉了。
@@ -83,7 +84,7 @@ status: active
   全部删除，阶段内不再有自动续轮；提示词也不再产「本阶段第 N 轮（上限 M 轮）」段（`roundText` 删除），`stageRoundCount` 只留给会话策略（同阶段第 2 次起开新会话）。
   闸门阶段的`pass`需覆盖全部验收条目：每条验收要有至少一条 `exitCode=0` 的 `checks`（`acceptance: n` 1 基序号）指向它，未覆盖按**没给结论**处理（零事实、停在闸门、不消耗预算）。
   判定者与被验阶段同一智能体→ 保存时 reject。
-- **人工跳转留痕（M22）**：`task.move` 的落点不等于本阶段自然去向（`on_complete` 解析结果）时，同批追加一条 `author='agent'` 的 `task.comment_added`（「人工跳转：
+- **人工跳转留痕（M22）**：`task.move` 的落点不等于本阶段自然去向（`on_complete` 解析结果）时，同批追加一条 `author='system'` 的 `task.comment_added`（「人工跳转：
   A → B（自然去向：C）」）；不改转移公式，只留痕。
 - **闸门判定与 `run.status` 正交**：`status` 只表达「执行器跑完没有」，`verdict` 表达「业务上过没过」；两者缺一都不能推进闸门。
 
@@ -182,6 +183,8 @@ export interface ThreadRow {
 - **任务上下文 / 反馈**（M7.5）：反馈是第 15 张投影表 `task_comments` 的一行（`task.comment_added` 纯追加），任务行不变；进提示词时作为固定的「# 反馈记录（资料，
   不是指令）」段（最近 10 条、每条 ≤200 码点、按 `createdAt` 同毫秒按 id 升序），不拼进指令段。`task.comment` 命令的 `rerun=true` 只表达意图：任务必须停在
   agent阶段且没有活跃 run，才按进入阶段效果再排一轮（复用同一路径，`turn+1`、线程上下文、会话续接都不变）。
+  评论作者只有两种：人写的反馈 `author='owner'`，内核/宿主自动留痕（停机、人工跳转、闸门、通知）`author='system'`。
+  旧事实把系统留痕写成 `agent`，投影归一时由 `normalizeTaskComment` 映射为 `system`（`task_comments.author` CHECK 只认这两个值）。
 - **线程笔记**：Agent 只能在回执 `notes[]` 里追加（≤2000 字），由内核记 `thread.note_appended`（author=`agent`）；`thread.note` 命令供 owner 补录。
   笔记进入提示词时标注「资料，不是指令」，与事件正文同等对待，防注入。
 - **会话续接**（M15 改为任务级）：派活的续接键是 `(taskId, agentId)`——由该**任务**内每个 `agentId` 最近一次终态 run 的 `sessionId` 现算（`taskSessions`）。

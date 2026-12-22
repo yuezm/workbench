@@ -193,7 +193,7 @@ export function moveTaskCommand(
       const comment: TaskComment = {
         id: env.nextId('task-comment'),
         taskId: task.id,
-        author: 'agent',
+        author: 'system',
         text: `人工跳转：「${fromStage.name}」→「${target.name}」（自然去向：${naturalName}）。`,
         createdAt: now,
       }

@@ -660,9 +660,9 @@ describe('kernel/review 回执 → 事实与硬门', () => {
     const outcome = reviewFactsOf(view(), run(), receipt(), null, { kind: 'kernel' }, NOW)
     expect(outcome.blocked).toBe(true)
     const comment = outcome.facts.find((fact) => fact.type === 'task.comment_added')
-    expect((comment?.payload as { comment: { text: string } }).comment.text).toContain(
-      '还有未处置条目',
-    )
+    const payload = (comment?.payload as { comment: { author: string; text: string } }).comment
+    expect(payload.author).toBe('system')
+    expect(payload.text).toContain('还有未处置条目')
     expect((comment?.payload as { comment: { id: string } }).comment.id).toBe(
       'review-blocked-run-fix',
     )

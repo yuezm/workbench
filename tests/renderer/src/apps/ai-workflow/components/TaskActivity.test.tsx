@@ -558,18 +558,18 @@ describe('TaskActivity', () => {
     expect(screen.queryByRole('list', { name: '提权记录' })).toBeNull()
   })
 
-  it('反馈渲染作者与正文：owner 显示「我」，agent 显示「智能体」', () => {
+  it('反馈渲染作者与正文：owner 显示「我」，system 显示「系统」', () => {
     render(
       <TaskActivity
         runs={[]}
-        comments={[makeComment(), makeComment({ id: 'c2', author: 'agent', text: '我改好了' })]}
+        comments={[makeComment(), makeComment({ id: 'c2', author: 'system', text: '我改好了' })]}
         stages={stages}
       />,
     )
     const items = screen.getAllByRole('listitem')
     expect(items[0]).toHaveTextContent('我')
     expect(items[0]).toHaveTextContent('按钮改成粉色')
-    expect(items[1]).toHaveTextContent('智能体')
+    expect(items[1]).toHaveTextContent('系统')
     expect(items[1]).toHaveTextContent('我改好了')
   })
 
@@ -578,7 +578,7 @@ describe('TaskActivity', () => {
     // 按 id 兜底时把运行排到了反馈前面。
     const comment = makeComment({
       id: 'd06e2442-0f4e-4ad5-817b-702f6a45e67f',
-      author: 'agent',
+      author: 'system',
       text: '人工跳转：「待办」→「修复」（自然去向：实现）。',
       createdAt: '2026-12-18T11:47:23.701Z',
     })

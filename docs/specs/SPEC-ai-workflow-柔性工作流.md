@@ -56,7 +56,7 @@ status: active
 - **阶段单轮超时**（M26）：阶段可配 `runTimeoutMs`（编辑器「单轮超时」按档位选：10 / 30 / 60 / 90 / 120 / 180 分钟，缺省 = 全局 60 分钟）。内核按它算本轮
   `deadlineAt`，宿主把「剩余时间」交给执行器进程，两边只有一套时限；到点落 `run.failed{errorCode:'timeout'}`。澄清 / 设计这类读代码多的阶段给 90 分钟，实现阶段给 90–120分钟，
   纯判定阶段可以保持缺省。
-- **人工跳转留痕**（M22）：`task.move` 的落点不等于本阶段自然去向时，自动追加一条 `author='agent'` 的评论（「人工跳转：A → B（自然去向：C）」），审计链不断。
+- **人工跳转留痕**（M22）：`task.move` 的落点不等于本阶段自然去向时，自动追加一条 `author='system'` 的评论（「人工跳转：A → B（自然去向：C）」），审计链不断。
 - **段间按引用**（M22）：配置了产物目录时，「最近一轮产出」段只给骨架 + `output.md` 绝对路径（`THREAD_LIMITS.precedingExcerptChars`）；没配时退回长摘要。
 - **阶段指标**（M23/M34）：只读派生视图 `workflow.stage-metrics`，按阶段给 `runs / verdicts / degraded / asks / humanComments`，
   用于「先放后收」的收紧判断（设置 → 工作流页展示有数据的阶段）。`verdicts` = 该阶段判定结论的 `pass` / `fail` 计数；`degraded` = 护栏放行次数。`avgRounds`

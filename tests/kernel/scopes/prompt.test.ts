@@ -1226,7 +1226,7 @@ const DAY_AT = (day: number): string => `2026-11-${String(day).padStart(2, '0')}
 const commentsArb: Arbitrary<TaskComment[]> = fc
   .array(
     fc.record({
-      author: fc.constantFrom<TaskComment['author']>('owner', 'agent'),
+      author: fc.constantFrom<TaskComment['author']>('owner', 'system'),
       text: fc.string({ maxLength: 300 }),
       createdAt: fc.integer({ min: 1, max: 9 }).map(DAY_AT),
     }),

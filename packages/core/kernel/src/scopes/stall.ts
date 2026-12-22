@@ -105,7 +105,7 @@ export function stageErroredFacts(
   const comment: TaskComment = {
     id: `stage-errored-${target.runId}`,
     taskId: task.id,
-    author: 'agent',
+    author: 'system',
     text:
       `${text}任务已移到「已阻塞」，处理完把它拖回该阶段即可继续（补轮预算从拖回时刻重新计）。` +
       (review.report === undefined

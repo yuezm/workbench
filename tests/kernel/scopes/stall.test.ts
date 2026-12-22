@@ -254,9 +254,9 @@ describe('M55 静默哨兵', () => {
     const errored = facts.find((fact) => fact.type === 'stage.errored')
     expect((errored?.payload as StageErroredPayload).stageName).toBe('修复')
     const comment = facts.find((fact) => fact.type === 'task.comment_added')
-    expect((comment?.payload as { comment: { text: string } }).comment.text).toContain(
-      '阶段「st-fix」已静默 10 分钟',
-    )
+    const payload = (comment?.payload as { comment: { author: string; text: string } }).comment
+    expect(payload.author).toBe('system')
+    expect(payload.text).toContain('阶段「st-fix」已静默 10 分钟')
   })
 })
 

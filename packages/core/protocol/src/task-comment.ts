@@ -1,6 +1,7 @@
 /** 评论只作资料，进入提示词时不得放进指令段。 */
 
-export const TASK_COMMENT_AUTHORS = ['owner', 'agent'] as const
+/** `system` 是内核/宿主自动留痕（停机、跳转、闸门、通知）；旧事实的 `agent` 由内核归一为它。 */
+export const TASK_COMMENT_AUTHORS = ['owner', 'system'] as const
 
 export type TaskCommentAuthor = (typeof TASK_COMMENT_AUTHORS)[number]
 

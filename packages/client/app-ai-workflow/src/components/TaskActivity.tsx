@@ -14,6 +14,7 @@ import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { Markdown } from '@workbench/client-ui-kit/markdown'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { PERMISSION_LABEL } from './AgentDialog'
@@ -64,10 +65,21 @@ function truncate(text: string, max: number): string {
   return text.length > max ? `${text.slice(0, max)}…` : text
 }
 
-function RunEventLine({ event }: { event: RunEvent }): ReactElement | null {
+function BodyText({ text, markdown }: { text: string; markdown: boolean }): ReactElement {
+  if (markdown) return <Markdown source={text} className="text-muted-foreground" />
+  return <p className="text-sm whitespace-pre-wrap text-muted-foreground">{text}</p>
+}
+
+function RunEventLine({
+  event,
+  markdown,
+}: {
+  event: RunEvent
+  markdown: boolean
+}): ReactElement | null {
   switch (event.type) {
     case 'text':
-      return <p className="text-sm whitespace-pre-wrap text-muted-foreground">{event.text}</p>
+      return <BodyText text={event.text ?? ''} markdown={markdown} />
     case 'thinking':
       return (
         <p className="text-sm whitespace-pre-wrap text-faint-foreground italic">{event.text}</p>
@@ -122,7 +134,7 @@ function ProcessFold({ process }: { process: RunEvent[] }): ReactElement {
       </summary>
       <div className="mt-1.5 flex flex-col gap-1.5">
         {process.map((event) => (
-          <RunEventLine key={event.seq} event={event} />
+          <RunEventLine key={event.seq} event={event} markdown={false} />
         ))}
       </div>
     </details>
@@ -171,6 +183,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
   const [expanded, setExpanded] = useState(false)
   const contentId = useId()
   const events = state.data ?? []
+  const markdown = run.agentId !== null
 
   if (state.error !== null) {
     return <FormError message={`事件流加载失败：${state.error}`} className="mt-2" />
@@ -200,7 +213,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
       return (
         <div className="mt-2 flex flex-col gap-1">
           <div id={contentId} className="min-w-0">
-            <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
+            <BodyText text={summary} markdown={markdown} />
           </div>
         </div>
       )
@@ -210,7 +223,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
       return (
         <div className="mt-2 flex flex-col gap-1">
           <div id={contentId} className="min-w-0">
-            <p className="text-sm whitespace-pre-wrap text-muted-foreground">{summary}</p>
+            <BodyText text={summary} markdown={markdown} />
           </div>
           <ContentToggle
             expandLabel={expandLabel}
@@ -226,7 +239,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
       <div className="mt-2 flex flex-col gap-1">
         <div id={contentId} className="flex flex-col gap-1.5">
           {body.map((event) => (
-            <RunEventLine key={event.seq} event={event} />
+            <RunEventLine key={event.seq} event={event} markdown={markdown} />
           ))}
           {process.length > 0 && <ProcessFold process={process} />}
         </div>
@@ -240,6 +253,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
     )
   }
   if (run.output === '') return null
+  if (markdown) return <Markdown source={run.output} className="text-muted-foreground" />
   return (
     <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2.5 text-sm whitespace-pre-wrap text-muted-foreground">
       {run.output}

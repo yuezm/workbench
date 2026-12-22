@@ -65,9 +65,12 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
   - **工作流下拉**（`components/WorkflowSwitcher.tsx`）只列真实工作流，不再有「未选择」选项；无激活工作流时只显示占位，不提供可选空值。
 * **工作台的二级页面**（`components/DetailHeader.tsx` + 页面组件）：栈式路由「看板 → 任务详情 → 线程详情 → 任务详情 …」，返回按钮与 Esc 出栈一级，换工作区 /
   切视图回到看板（详情栈不跨工作区保留）。
-  - **任务详情页**（`components/TaskDetailPage.tsx`）：读 `task.byId` + `runs.byTask` + `comments.byTask`（右栏执行信息另读 `agents.all` / `runtimes.all`，执行目录为空时读宿主视图 `runtimes.default-workdir`）；上部是任务信息（标题、工作流 ·
-    阶段线索、状态 / 来源 / 线程 / 时间 / 任务 id、标签），其下依次是审批 / 通知卡、**任务说明**（`components/TaskBrief.tsx`：单独成卡，长文本不再挤在字段表里，
-    空描述给「没有描述」；**只有停在「待办」的任务能就地改描述**——「修改描述」纯图标按钮（`ghost` + `icon-sm` + `EditIcon`，`aria-label=修改描述`）→ 多行输入 → 「保存」走 `task.update`，取消 / 保存成功回只读，失败文案留在编辑器里；
+  - **任务详情页**（`components/TaskDetailPage.tsx`）：读 `task.byId` + `runs.byTask` + `comments.byTask`
+    （右栏执行信息另读 `agents.all` / `runtimes.all`，执行目录为空时读宿主视图 `runtimes.default-workdir`）；
+    上部是任务信息（标题、工作流 · 阶段线索、状态 / 来源 / 线程 / 时间 / 任务 id、标签），
+    其下依次是审批 / 通知卡、**任务说明**（`components/TaskBrief.tsx`：单独成卡，长文本不再挤在字段表里，
+    空描述给「没有描述」；**只有停在「待办」的任务能就地改描述**——「修改描述」纯图标按钮（`ghost` + `icon-sm` + `EditIcon`，
+    `aria-label=修改描述`）→ 多行输入 → 「保存」走 `task.update`，取消 / 保存成功回只读，失败文案留在编辑器里；
     **标题任何阶段都没有入口**，它是任务的身份），下部是**上下文活动流**（`components/TaskActivity.tsx`：智能体每一轮运行与我的反馈按时间混排（同毫秒时反馈在前、运行在后），
     像issue时间线）和**反馈框**（`components/TaskCommentForm.tsx`：正文 + 「同时让智能体接着做」勾选，dispatch `task.comment`）。
     活动流的每一轮运行都带**阶段徽标**（`run.stageId` 查当前工作流阶段名，缺数据为「未知阶段」）与「第 N 轮」，正文默认只给缩略摘要（前 6 行且 ≤400 字符），

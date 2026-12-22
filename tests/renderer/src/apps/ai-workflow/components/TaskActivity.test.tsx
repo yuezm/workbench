@@ -715,8 +715,26 @@ describe('TaskActivity 智能体正文 Markdown 渲染', () => {
       />,
     )
 
-    expect(await screen.findByRole('heading', { level: 2, name: '验收通过' })).toBeVisible()
-    expect(screen.getByText(/## 脚本原文/).closest('pre')).not.toBeNull()
+    const agentHeading = await screen.findByRole('heading', { level: 2, name: '验收通过' })
+    expect(agentHeading).toBeVisible()
+    expect(agentHeading.parentElement?.parentElement).toHaveClass(
+      'mt-2',
+      'max-h-40',
+      'overflow-auto',
+      'rounded-lg',
+      'bg-muted',
+      'p-2.5',
+    )
+    const scriptOutput = screen.getByText(/## 脚本原文/).closest('pre')
+    expect(scriptOutput).not.toBeNull()
+    expect(scriptOutput).toHaveClass(
+      'mt-2',
+      'max-h-40',
+      'overflow-auto',
+      'rounded-lg',
+      'bg-muted',
+      'p-2.5',
+    )
   })
 
   it('同一轮夹着没有正文的 text 事件：展开后按空文本处理，不崩也不露 undefined', async () => {

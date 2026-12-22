@@ -200,10 +200,17 @@ describe('Markdown', () => {
     expect(container.textContent).toBe('[[a] b')
   })
 
-  it('粗体内容含单个星号时不按粗体吞掉星号', () => {
+  it('粗体内容含单个星号时保留内部星号，不破坏配对', () => {
     const { container } = render(<Markdown source={'**a*b**'} />)
-    expect(container.textContent).toBe('*ab**')
-    expect(screen.getByText('a').tagName).toBe('EM')
+    expect(container.textContent).toBe('a*b')
+    expect(screen.getByText('a*b').tagName).toBe('STRONG')
+    expect(container.querySelector('em')).toBeNull()
+  })
+
+  it('未闭合的粗体标记与通配符原样输出（字符守恒）', () => {
+    const { container } = render(<Markdown source={'**/*.ts'} />)
+    expect(container.textContent).toBe('**/*.ts')
+    expect(container.querySelector('strong, em')).toBeNull()
   })
 
   it('超长输入降级为纯文本，不做块级解析', () => {

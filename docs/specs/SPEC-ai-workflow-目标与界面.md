@@ -68,13 +68,18 @@ app 内只有一个页面，布局固定为「单列侧栏（w-64）+ 内容区�
   - **任务详情页**（`components/TaskDetailPage.tsx`）：读 `task.byId` + `runs.byTask` + `comments.byTask`
     （右栏执行信息另读 `agents.all` / `runtimes.all`，执行目录为空时读宿主视图 `runtimes.default-workdir`）；
     上部是任务信息（标题、工作流 · 阶段线索、状态 / 来源 / 线程 / 时间 / 任务 id、标签），
-    其下依次是审批 / 通知卡、**任务说明**（`components/TaskBrief.tsx`：单独成卡，长文本不再挤在字段表里，
+    其下依次是审批 / 通知卡、**评审结论**（`components/ReviewPanel.tsx`：最新一版默认折叠，标题行保留 rev / 判定 / 待处理 /
+    历史计数与纯图标展开按钮，展开后才渲染判定证据与待改清单；「提升为文档」留在面板底部）、**任务说明**
+    （`components/TaskBrief.tsx`：单独成卡，长文本不再挤在字段表里，
     空描述给「没有描述」；**只有停在「待办」的任务能就地改描述**——「修改描述」纯图标按钮（`ghost` + `icon-sm` + `EditIcon`，
     `aria-label=修改描述`）→ 多行输入 → 「保存」走 `task.update`，取消 / 保存成功回只读，失败文案留在编辑器里；
     **标题任何阶段都没有入口**，它是任务的身份），下部是**上下文活动流**（`components/TaskActivity.tsx`：智能体每一轮运行与反馈（人工 / 系统留痕）按时间混排（同毫秒时反馈在前、运行在后），
     像issue时间线）和**反馈框**（`components/TaskCommentForm.tsx`：正文 + 「同时让智能体接着做」勾选，dispatch `task.comment`）。
     反馈卡片的作者徽标按 `comment.author` 显示：`owner` 是「我」，`system` 是「系统」（内核自动留痕不是智能体发言，不挂「智能体」标签）。
     活动流的每一轮运行都带**阶段徽标**（`run.stageId` 查当前工作流阶段名，缺数据为「未知阶段」）与「第 N 轮」，正文默认只给缩略摘要（前 6 行且 ≤400 字符），
+    活动流的每一轮运行都带**阶段徽标**（`run.stageId` 查当前工作流阶段名，缺数据为「未知阶段」）与「第 N 轮」，正文默认只给缩略摘要（前 6 行且 ≤400 字符）；
+    智能体轮次（`run.agentId !== null`）的摘要、展开正文与无事件回落输出按 Markdown 渲染（标题 / 列表 / 粗体 / 斜体 / 行内代码 / 链接 / 表格 /
+    围栏代码块 / 引用 / 分割线），脚本轮次保持原样文本——
     摘要下方居中（`self-center`）是 `variant=ghost` 的纯图标双下箭头按钮（`ChevronsDownIcon`，`icon-sm`，`aria-label=展开全部（约N字）`），
     点击才渲染完整事件流——多阶段任务的输出不再把整页冲垮；展开后同一位置（全文与过程折叠下方居中）变为双上箭头按钮
     （`ChevronsUpIcon`，`aria-label=收起`），同样走 `ghost`（静止透明无描边，展开态用 `accent` 底反馈）；

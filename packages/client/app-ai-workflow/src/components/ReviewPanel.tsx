@@ -32,7 +32,7 @@ export interface ReviewPanelProps {
  *
  * 只读投影：判定、判定证据、待改清单与逐条状态都在这里。清单正文在 `<userData>/artifacts`
  * （应用数据，不进仓库），需要进仓库时人点「提升为文档」→ 宿主写到 `<项目>/docs/reviews/`。
- * 多个 `rev` 时只展开最新一版，历史版本给一行计数（旧结论不覆盖，但不占版面）。
+ * 最新一版默认折叠，展开后显示判定证据与待改清单；历史版本只给一行计数。
  */
 export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactElement {
   const latest = reports[reports.length - 1]

@@ -135,7 +135,7 @@ function parseMarkdown(source: string): Block[] {
 type InlineToken =
   | { kind: 'text'; text: string }
   | { kind: 'code'; text: string }
-  | { kind: 'strong'; text: string }
+  | { kind: 'strong'; tokens: InlineToken[] }
   | { kind: 'em'; text: string }
   | { kind: 'link'; label: string; url: string }
 
@@ -163,12 +163,15 @@ function tokenizeInline(text: string): InlineToken[] {
     } else if (ch === '*') {
       if (text[i + 1] === '*') {
         const end = text.indexOf('**', i + 2)
-        if (end > i + 2 && !text.slice(i + 2, end).includes('*')) {
+        if (end > i + 2) {
           flush()
-          tokens.push({ kind: 'strong', text: text.slice(i + 2, end) })
+          tokens.push({ kind: 'strong', tokens: tokenizeInline(text.slice(i + 2, end)) })
           i = end + 2
           continue
         }
+        plain += '**'
+        i += 2
+        continue
       } else {
         const end = text.indexOf('*', i + 1)
         if (end > i + 1) {
@@ -211,10 +214,10 @@ function tokenizeInline(text: string): InlineToken[] {
   return tokens
 }
 
-function InlineMarkdown({ text }: { text: string }): ReactElement {
+function renderInlineTokens(tokens: InlineToken[]): ReactElement {
   return (
     <>
-      {tokenizeInline(text).map((token, index) => {
+      {tokens.map((token, index) => {
         switch (token.kind) {
           case 'code':
             return (
@@ -225,7 +228,7 @@ function InlineMarkdown({ text }: { text: string }): ReactElement {
           case 'strong':
             return (
               <strong key={index} className="font-medium text-foreground">
-                {token.text}
+                {renderInlineTokens(token.tokens)}
               </strong>
             )
           case 'em':
@@ -251,6 +254,10 @@ function InlineMarkdown({ text }: { text: string }): ReactElement {
       })}
     </>
   )
+}
+
+function InlineMarkdown({ text }: { text: string }): ReactElement {
+  return renderInlineTokens(tokenizeInline(text))
 }
 
 function renderBlock(block: Block, index: number): ReactElement {

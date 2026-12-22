@@ -253,7 +253,13 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
     )
   }
   if (run.output === '') return null
-  if (markdown) return <Markdown source={run.output} className="text-muted-foreground" />
+  if (markdown) {
+    return (
+      <div className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2.5">
+        <Markdown source={run.output} className="text-muted-foreground" />
+      </div>
+    )
+  }
   return (
     <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2.5 text-sm whitespace-pre-wrap text-muted-foreground">
       {run.output}

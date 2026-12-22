@@ -9,10 +9,12 @@ import {
   needsRunsUpgrade,
   needsRuntimesUpgrade,
   needsStagesRebuild,
+  needsTaskCommentsRebuild,
   needsTasksRebuild,
   needsTasksUpgrade,
   openDatabase,
   rebuildLegacyCards,
+  rebuildLegacyTaskComments,
   rebuildLegacyTasks,
   upgradeLegacyAgents,
   upgradeLegacyCards,
@@ -1702,6 +1704,145 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
       expect(upgradeLegacyStagesTable(db)).toBe(false)
     } finally {
       db.close()
+    }
+  })
+})
+
+describe('M61 评论作者：旧 CHECK（owner/agent）升级为 owner/system', () => {
+  const LEGACY_TASK_COMMENTS_DDL = `
+CREATE TABLE task_comments (
+  id TEXT PRIMARY KEY,
+  task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  author TEXT NOT NULL CHECK (author IN ('owner','agent')),
+  text TEXT NOT NULL,
+  created_at TEXT NOT NULL
+);`
+
+  /** 建一个带任务行的空库，插一条旧系统留痕（author='agent'）与一条 owner 评论。 */
+  function seedLegacyComments(db: DatabaseSync): void {
+    db.exec(tableDdl.workflows())
+    db.exec(tableDdl.stages())
+    db.exec(tableDdl.tasks())
+    db.exec(LEGACY_TASK_COMMENTS_DDL)
+    db.prepare('INSERT INTO workflows (id, name, created_at) VALUES (?, ?, ?)').run(
+      'wf-1',
+      '旧流程',
+      SEED_AT,
+    )
+    db.prepare(
+      `INSERT INTO tasks (id, title, workflow_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run('tk-1', '旧任务', 'wf-1', SEED_AT, SEED_AT)
+    db.prepare(
+      `INSERT INTO task_comments (id, task_id, author, text, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run('tc-owner', 'tk-1', 'owner', '按钮改成粉色', SEED_AT)
+    db.prepare(
+      `INSERT INTO task_comments (id, task_id, author, text, created_at)
+       VALUES (?, ?, ?, ?, ?)`,
+    ).run('tc-agent', 'tk-1', 'agent', '阶段「实现」已静默 10 分钟', SEED_AT)
+  }
+
+  it('needsTaskCommentsRebuild：没有表 / 新表都判 false，rebuild 早退', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      expect(needsTaskCommentsRebuild(db)).toBe(false)
+      expect(rebuildLegacyTaskComments(db)).toBe(false)
+      db.exec(tableDdl.taskComments())
+      expect(needsTaskCommentsRebuild(db)).toBe(false)
+      expect(rebuildLegacyTaskComments(db)).toBe(false)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('rebuildLegacyTaskComments：外键开启时重建，旧 agent 归一 system、owner 保留、外键保持开启', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      seedLegacyComments(db)
+      expect(needsTaskCommentsRebuild(db)).toBe(true)
+      expect(rebuildLegacyTaskComments(db)).toBe(true)
+
+      const sql = (
+        db
+          .prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'task_comments'")
+          .get() as { sql: string } | undefined
+      )?.sql
+      expect(sql).toContain("'system'")
+      expect(sql).not.toContain("'agent'")
+      const rows = db
+        .prepare('SELECT id, author FROM task_comments ORDER BY id')
+        .all() as unknown as Array<{ id: string; author: string }>
+      expect(rows).toEqual([
+        { id: 'tc-agent', author: 'system' },
+        { id: 'tc-owner', author: 'owner' },
+      ])
+      db.prepare(
+        `INSERT INTO task_comments (id, task_id, author, text, created_at)
+         VALUES ('tc-system', 'tk-1', 'system', '人工跳转：待办 → 实现', ?)`,
+      ).run(SEED_AT)
+      expect(needsTaskCommentsRebuild(db)).toBe(false)
+      expect(rebuildLegacyTaskComments(db)).toBe(false)
+      expect(
+        (db.prepare('PRAGMA foreign_keys').get() as unknown as { foreign_keys: number })
+          .foreign_keys,
+      ).toBe(1)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('rebuildLegacyTaskComments：外键关闭时重建，外键保持关闭', () => {
+    const db = new DatabaseSync(':memory:')
+    try {
+      db.exec('PRAGMA foreign_keys = OFF')
+      seedLegacyComments(db)
+      expect(rebuildLegacyTaskComments(db)).toBe(true)
+      expect(
+        (db.prepare('PRAGMA foreign_keys').get() as unknown as { foreign_keys: number })
+          .foreign_keys,
+      ).toBe(0)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('openDatabase：旧库首启重建 task_comments，旧系统留痕归一 system', () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'hostdb-m61-'))
+    const file = path.join(root, 'ai-workflow.db')
+    const seeded = new DatabaseSync(file)
+    try {
+      seeded.exec(SCHEMA_SQL)
+      seeded.exec('DROP TABLE task_comments')
+      seeded.exec(LEGACY_TASK_COMMENTS_DDL)
+      seeded
+        .prepare('INSERT INTO workflows (id, name, created_at) VALUES (?, ?, ?)')
+        .run('wf-1', '旧流程', SEED_AT)
+      seeded
+        .prepare(
+          `INSERT INTO tasks (id, title, workflow_id, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run('tk-1', '旧任务', 'wf-1', SEED_AT, SEED_AT)
+      seeded
+        .prepare(
+          `INSERT INTO task_comments (id, task_id, author, text, created_at)
+           VALUES (?, ?, ?, ?, ?)`,
+        )
+        .run('tc-1', 'tk-1', 'agent', '阶段已静默 10 分钟', SEED_AT)
+    } finally {
+      seeded.close()
+    }
+
+    const local = openDatabase(file)
+    try {
+      expect(needsTaskCommentsRebuild(local)).toBe(false)
+      expect(local.prepare('SELECT author FROM task_comments WHERE id = ?').get('tc-1')).toEqual({
+        author: 'system',
+      })
+    } finally {
+      local.close()
+      rmSync(root, { recursive: true, force: true })
     }
   })
 })

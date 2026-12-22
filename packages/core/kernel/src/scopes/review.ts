@@ -349,7 +349,7 @@ export function reviewFactsOf(
       comment: {
         id: `review-blocked-${run.id}`,
         taskId: task.id,
-        author: 'agent',
+        author: 'system',
         text: blockedCommentText(applied.report, open),
         createdAt: now,
       },

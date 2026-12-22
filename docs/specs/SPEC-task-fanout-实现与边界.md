@@ -79,7 +79,7 @@ function childrenSettledFacts(view, parentId, now, env, overrides): FactDraft[] 
   if (action === 'wake')
     facts.push(...entryRunFacts(view, parent, now, env, HOST_SCHEDULER, childrenSettledTrigger()))
   else if (action === 'notify')
-    facts.push({ type: 'task.comment_added' /* author='agent' 的通知评论 */ })
+    facts.push({ type: 'task.comment_added' /* author='system' 的通知评论 */ })
   else if (action === 'complete')
     facts.push({ type: 'task.finished' /* 父任务进入内置「已完成」，不归档 */ })
   return facts

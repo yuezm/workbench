@@ -1353,7 +1353,7 @@ describe('loadView / queryView：任务上下文 / 反馈（M7.5）', () => {
   const other = {
     id: 'tc-3',
     taskId: 'tk-b',
-    author: 'agent' as const,
+    author: 'system' as const,
     text: '别的任务的反馈',
     createdAt: '2026-11-03T03:00:00.000Z',
   }

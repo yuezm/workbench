@@ -15,7 +15,13 @@ import type {
   WorkflowStage,
 } from '@workbench/protocol/entities'
 import type { FactPayload, FactType } from '@workbench/protocol/facts'
-import { normalizeCard, normalizeTask, project } from '@workbench/kernel/scopes/project'
+import {
+  normalizeCard,
+  normalizeTask,
+  normalizeTaskComment,
+  project,
+} from '@workbench/kernel/scopes/project'
+import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { Change, Fact, Id, ProjectionRow, ProjectionTable } from '@workbench/kernel/core/types'
 
 const ACTOR = { kind: 'owner', via: 'ui' } as const
@@ -346,6 +352,22 @@ describe('kernel/project', () => {
         createdAt: '2026-11-05T00:00:00.000Z',
       }),
     ])
+    // 旧事实把系统留痕写成 agent：投影统一归一为 system
+    const legacyComment = {
+      id: 'tc-legacy',
+      taskId: 'task-1',
+      author: 'agent',
+      text: '人工跳转：「待办」→「修复」。',
+      createdAt: '2026-11-05T00:00:00.000Z',
+    } as unknown as TaskComment
+    expect(project(fact(21, 'task.comment_added', { comment: legacyComment }))).toEqual([
+      put('task_comments', { ...legacyComment, author: 'system' }),
+    ])
+    // 已是新值的评论原样投影
+    expect(normalizeTaskComment({ ...legacyComment, author: 'system' })).toEqual({
+      ...legacyComment,
+      author: 'system',
+    })
     expect(
       project(
         fact(19, 'task.children_settled', {

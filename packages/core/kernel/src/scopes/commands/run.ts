@@ -252,7 +252,7 @@ function stageTransitionFacts(
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,
-      author: 'agent',
+      author: 'system',
       text: degradedCommentText(current.name, current.judge?.maxFails),
       createdAt: now,
     }
@@ -271,7 +271,7 @@ function stageTransitionFacts(
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,
-      author: 'agent',
+      author: 'system',
       text,
       createdAt: now,
     }
@@ -283,7 +283,7 @@ function stageTransitionFacts(
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,
-      author: 'agent',
+      author: 'system',
       text: noConclusionCommentText(current, noConclusion, { retrying }),
       createdAt: now,
     }

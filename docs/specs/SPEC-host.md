@@ -115,6 +115,9 @@ status: active
 - **M7.5 结构升级**：新增第 15 张投影表 `task_comments`（任务上下文 / 反馈，纯追加；`task_id` 建列 + 索引 + `ON DELETE CASCADE`，增量路径由
   `projection-apply` 按父键显式联删，保证重建与增量等价）；不需要给既有表补列，旧库首次打开由 `SCHEMA_SQL` 的 `CREATE TABLE IF NOT EXISTS` 直接建出，投影指纹随
   DDL变化（`KERNEL_VERSION=M7.5.0.0`）触发全量重建。
+- **M61 评论作者**：`TASK_COMMENT_AUTHORS` 改为 `owner`/`system`。既有 `task_comments` 的 CHECK 只认旧值，
+  `openDatabase` 发现建表 SQL 不含 `'system'` 时物理重建该表（临时表 → 拷贝时把旧 `agent` 行归一为 `system` → 删旧 → 改名，
+  外键状态保持）；`KERNEL_VERSION=M61.0.0` 触发一次投影重建。
 - **启动顺序固定**：「结构升级（`openDatabase`）→ 存量导入（`importLegacyIfNeeded`）→ 指纹重建（`store.ensureProjection`）」。重建 fold 的是历史事实
   payload，所以老 payload 的归一函数（`normalizeRuntime`）必须先于指纹/DDL 变化落地，否则老库升级失败。
 - 备份：`<dataDir>/workbench.db` 与 `<dataDir>/artifacts/` 直接复制即完整备份（事实日志自足）；设置页提供「导出全部事实为 JSON」。

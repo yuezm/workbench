@@ -164,6 +164,7 @@ status: active
 ### `task.comment_added`
 
 - **payload 关键字段**：`comment: TaskComment`（`id/taskId/author/text/createdAt`；任务行不变，纯追加）
+  `author` 只有 `owner`（人）与 `system`（内核/宿主自动留痕）；旧事实的 `agent` 投影时归一为 `system`
 - **投影**：`task_comments`（第 15 张投影表；任务删除时按 `task_id` 联删）
 
 ### `thread.opened`

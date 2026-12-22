@@ -357,7 +357,7 @@ const taskCommentsTable = (name = 'task_comments'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
   task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
-  author TEXT NOT NULL CHECK (author IN ('owner','agent')),
+  author TEXT NOT NULL CHECK (author IN ('owner','system')),
   text TEXT NOT NULL,
   created_at TEXT NOT NULL
 );`

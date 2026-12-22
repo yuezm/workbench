@@ -113,7 +113,7 @@ export function readSpawnState(dbPath: string, seed: SpawnSeed): SpawnState {
     ).n
     const comment = db
       .prepare(
-        `SELECT text FROM task_comments WHERE task_id = ? AND author = 'agent'
+        `SELECT text FROM task_comments WHERE task_id = ? AND author = 'system'
          ORDER BY created_at DESC LIMIT 1`,
       )
       .get(seed.parentTaskId) as { text: string } | undefined

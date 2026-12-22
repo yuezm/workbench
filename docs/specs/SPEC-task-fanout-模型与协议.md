@@ -54,7 +54,7 @@ status: active
 ### **D4**
 
 - **决策**：父任务 rollup：全部（或某批）子任务终态时，按父任务阶段 `onChildrenSettled` 三选一：`wake`（默认，唤醒父 Agent 续接）/ `notify`（追加一条
-  `author='agent'` 的任务评论等人）/ `complete`（父任务落到该工作流内置「已完成」并产 `task.finished`，**不自动归档**；
+  `author='system'` 的任务评论等人）/ `complete`（父任务落到该工作流内置「已完成」并产 `task.finished`，**不自动归档**；
   工作流缺内置「已完成」这类脏数据时退成「结束并归档」——`task.finished` + `task.archived`；M53 前是直接 `status=completed` 即归档）。**默认 wake**，
   若父当前阶段非`agent` 入口则降级为 `notify`。卡片必须挂 run（`cards.run_id` 非空外键），父任务此时没有 run，故 notify 用任务评论承载，不用信息卡
 - **理由 / 取舍**：对齐 Multica「父子不联动、子完成唤醒父」；避免「子完成父自动完成」的语义歧义

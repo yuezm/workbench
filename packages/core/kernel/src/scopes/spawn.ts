@@ -266,7 +266,7 @@ export function childrenSettledFacts(
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: parent.id,
-      author: 'agent',
+      author: 'system',
       text: truncate(childrenSettledPrompt(children), 2_000),
       createdAt: now,
     }

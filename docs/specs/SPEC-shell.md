@@ -40,19 +40,6 @@ status: active
   [SPEC-ui](./SPEC-ui.md)）
 - 测试：Vitest + @testing-library/react
 
-## Commands
-
-```
-Dev:    pnpm dev              # vite watch 构建服务端 + node --watch + Web dev server（/api 代理到服务端）
-Build:  pnpm build            # 只产出 out/server + out/web（类型门是 pnpm check:types）
-Start:  pnpm start            # node --disable-warning=ExperimentalWarning out/server/index.js（常驻交给进程管理器）
-Test:   pnpm check:test      # vitest run
-Lint:   pnpm check:lint      # ESLint（含架构边界）
-Check:  pnpm check:all      # 全闸门 + E2E（提交前必过）
-```
-
-> 没有安装包与打包态：`pnpm build` 只产出 `out/server`（服务）与 `out/web`（静态产物），服务自己同源托管 `out/web`。
-
 ## 核心契约：AppPlugin
 
 shell 拥有并定义"一个 app 是什么"。注册表是 app 的唯一数据源：

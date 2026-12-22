@@ -209,7 +209,7 @@ status: active
   归一收口在`kernel/workflow/stage-handoffs.ts#handoffThreadOf`，口径见 [SPEC-thread-topics](./SPEC-thread-topics.md)。
 - **接单的人看得到来源**（M31，M50 起是补强而非唯一入口）：提示词保留「来源工单」段——来源工作流 / 阶段 / 任务、那一轮的 run 与**结论末尾**（保尾 1200 码点，标「前文略」）；人工派出的没有 run，
   退回来源任务在来源阶段上最后一条终态 run，再没有就写明「没有可引用的执行结论」。解析在 `kernel/handoff-source.ts`，排版在 `kernel/prompt.ts#handoffSourceText`，
-  都是纯函数。同话题后线程上下文本身已带任务树与上一轮产出，两段互补：一段给跨工作流来源，一段给话题内的作业记忆；跨流程时智能体笔记不注入（见 SPEC-thread-topics D3）。
+  都是纯函数。同话题后线程上下文本身已带任务树与上一轮产出，两段互补：一段给跨工作流来源，一段给话题内的作业记忆；跨流程时智能体笔记不注入（见 SPEC-thread-topics.md「上下文与调度边界」）。
 
 **打回原地不重试：** `RUN_FAILED` 时若 `exits.errored` 未配置（缺省为「停在这里等人」）或解析结果就是当前阶段（显式配 `goto` 自身），任务保持原阶段、不产生 effects——避免 agent
 阶段失败后立刻重建 run 形成无限自动重试；此时卡片可拖走重试或完成，详情页也可直接「重新执行」原地重排（`task.rerun`，见下）。

@@ -1,11 +1,11 @@
 ---
 type: spec
-status: active
+status: archived
 ---
 
 # Spec: ai-workflow · 质量与边界
 
-> 返回 [SPEC-ai-workflow.md](./SPEC-ai-workflow.md)
+> 返回 [SPEC-ai-workflow.md](../../../specs/SPEC-ai-workflow.md)
 
 ## Testing Strategy
 

@@ -32,7 +32,7 @@ status: active
   ArchivedTasksDialog 按最近更新倒序列出已归档任务（阶段名 / 未知阶段兜底 / 计数）、点行交回上层并关闭、空态、不传打开回调时行禁用、Esc 与 × 关闭；TaskCard 可拖拽（有活跃 run 时不可拖）、
   按进入方式显示提示、点击 / Enter / Space 进详情且线程入口不冒泡；TaskInfoPanel 任务信息（来源 / 创建 / 线程 / 任务 ID / 标签 +
   「复制任务 ID」）；ThreadInfoPanel 线程信息（来源 / 外部入口 / 状态 / 并发 / 创建 / 线程 ID + 「复制线程 ID」）；
-  TaskBrief 任务说明（单独成卡、空态「没有描述」、「修改描述」为 `quiet` 文字按钮）；
+  TaskBrief 任务说明（单独成卡、空态「没有描述」、「修改描述」为 `ghost` 纯图标按钮）；
   TaskDetailPage 右上动作（失败后可「重新执行」→ `task.rerun`（无历史 run / 执行中 / 已完成不出现；动作失败展示后端文案）；
   执行中给「停止执行」→ `task.stop`；「完成任务」执行中禁用并带 title；已完成只留标记）；底部动作区「删除任务」（与线程详情同位置，走确认弹窗，成功出栈、失败贴顶部文案）；
   TaskActivity上下文活动流（运行与反馈混排、text/thinking/tool 折叠、**提权记录**（`run.approvals`：工具 / 理由 / 结果，未知结果原样显示，无记录不占版面）、

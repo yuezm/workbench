@@ -5,6 +5,7 @@ import { Button } from '@workbench/client-ui-primitives/button'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -43,8 +44,14 @@ function EditableBrief({
     <div className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3">
       <BriefText text={description} />
       <div className="flex items-center justify-end">
-        <Button type="button" variant="quiet" size="sm" onClick={() => setEditing(true)}>
-          修改描述
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="修改描述"
+          onClick={() => setEditing(true)}
+        >
+          <EditIcon className="size-3.5" />
         </Button>
       </div>
     </div>

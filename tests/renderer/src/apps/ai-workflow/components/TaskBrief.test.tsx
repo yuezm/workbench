@@ -35,13 +35,14 @@ describe('TaskBrief', () => {
     expect(screen.queryByLabelText('任务描述')).not.toBeInTheDocument()
   })
 
-  it('「修改描述」是文字按钮：quiet 变体、带可见文字，不换成纯图标按钮', () => {
+  it('「修改描述」是纯图标按钮：ghost / icon-sm、带图标，没有可见文字', () => {
     render(<TaskBrief task={task()} onSave={vi.fn()} />)
 
     const edit = screen.getByRole('button', { name: '修改描述' })
-    expect(edit).toHaveAttribute('data-variant', 'quiet')
-    expect(edit).toHaveTextContent('修改描述')
-    expect(edit.querySelector('svg')).toBeNull()
+    expect(edit).toHaveAttribute('data-variant', 'ghost')
+    expect(edit).toHaveAttribute('data-size', 'icon-sm')
+    expect(edit).toHaveTextContent('')
+    expect(edit.querySelector('svg')).not.toBeNull()
   })
 
   it('点「修改描述」就地换成编辑器，保存时把去空白的正文交给上层并收起', async () => {

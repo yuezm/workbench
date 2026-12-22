@@ -35,7 +35,8 @@ status: active
   TaskBrief 任务说明（单独成卡、空态「没有描述」、「修改描述」为 `ghost` 纯图标按钮）；
   TaskDetailPage 右上动作（失败后可「重新执行」→ `task.rerun`（无历史 run / 执行中 / 已完成不出现；动作失败展示后端文案）；
   执行中给「停止执行」→ `task.stop`；「完成任务」执行中禁用并带 title；已完成只留标记）；底部动作区「删除任务」（与线程详情同位置，走确认弹窗，成功出栈、失败贴顶部文案）；
-  TaskActivity上下文活动流（运行与反馈混排、text/thinking/tool 折叠、**提权记录**（`run.approvals`：工具 / 理由 / 结果，未知结果原样显示，无记录不占版面）、
+  TaskActivity上下文活动流（运行与反馈混排、text/thinking/tool 折叠、智能体轮次正文按 Markdown 渲染而脚本轮次保持纯文本、
+  **提权记录**（`run.approvals`：工具 / 理由 / 结果，未知结果原样显示，无记录不占版面）、
   errorCode文案、用量/退出码/耗时、空态与事件流失败）；TaskCommentForm 反馈提交（空文本禁用、勾选接着做、提交中禁用、失败保留输入）；TaskDetailPage
   三个视图的加载/空态/读失败与`task.comment` 提交；ThreadDetailPage 任务列表与笔记 / 归档（不渲染绑定入口）；TaskDialog 选择起始阶段；WorkflowEditor 编辑阶段三项目标；
   RuntimeManager健康pill（可用/不可用/未检测）、CLI版本、负载、探测按钮 pending/成功/失败、行间独立；RuntimeDialog 字段与校验、模型下拉、

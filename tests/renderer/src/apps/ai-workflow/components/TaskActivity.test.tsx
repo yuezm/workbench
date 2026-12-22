@@ -655,3 +655,98 @@ describe('TaskActivity 判定证据（M49）', () => {
     expect(screen.queryByRole('list', { name: '判定证据' })).toBeNull()
   })
 })
+
+describe('TaskActivity 智能体正文 Markdown 渲染', () => {
+  const body = [
+    '## 结论',
+    '',
+    '**通过**，可以合并',
+    '',
+    '- 第一步',
+    '- 第二步',
+    '',
+    '### 明细',
+    '',
+    '| 项 | 结果 |',
+    '| --- | --- |',
+    '| 门禁 | 全绿 |',
+  ].join('\n')
+
+  it('智能体轮次：缩略摘要与展开全文都按 Markdown 渲染', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [text(1, body)])
+    render(<TaskActivity runs={[makeRun({ agentId: 'a1' })]} comments={[]} stages={stages} />)
+
+    expect(await screen.findByRole('heading', { level: 2, name: '结论' })).toBeVisible()
+    expect(screen.getByText('通过').tagName).toBe('STRONG')
+    expect(document.querySelectorAll('ul > li')).toHaveLength(2)
+    expect(screen.queryByRole('table')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /展开全部/ }))
+    expect(screen.getByRole('heading', { level: 3, name: '明细' })).toBeVisible()
+    expect(screen.getByRole('table')).toBeVisible()
+    expect(screen.getByRole('cell', { name: '全绿' })).toBeVisible()
+  })
+
+  it('脚本轮次正文保持纯文本，不解析 Markdown 结构', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [text(1, '## 不是标题\n\n- 不是列表')])
+    render(<TaskActivity runs={[makeRun({ agentId: null })]} comments={[]} stages={stages} />)
+
+    expect(await screen.findByText(/## 不是标题/)).toBeVisible()
+    expect(screen.queryByRole('heading', { name: '不是标题' })).toBeNull()
+    expect(document.querySelector('ul')).toBeNull()
+  })
+
+  it('无事件回落 output：智能体轮次按 Markdown，脚本轮次仍是 pre 原文', async () => {
+    kernel.setView('run.events', { runId: 'run-a' }, [])
+    kernel.setView('run.events', { runId: 'run-b' }, [])
+    render(
+      <TaskActivity
+        runs={[
+          makeRun({ id: 'run-a', agentId: 'a1', output: '## 验收通过' }),
+          makeRun({
+            id: 'run-b',
+            agentId: null,
+            output: '## 脚本原文',
+            createdAt: '2026-11-03T00:10:00Z',
+          }),
+        ]}
+        comments={[]}
+        stages={stages}
+      />,
+    )
+
+    const agentHeading = await screen.findByRole('heading', { level: 2, name: '验收通过' })
+    expect(agentHeading).toBeVisible()
+    expect(agentHeading.parentElement?.parentElement).toHaveClass(
+      'mt-2',
+      'max-h-40',
+      'overflow-auto',
+      'rounded-lg',
+      'bg-muted',
+      'p-2.5',
+    )
+    const scriptOutput = screen.getByText(/## 脚本原文/).closest('pre')
+    expect(scriptOutput).not.toBeNull()
+    expect(scriptOutput).toHaveClass(
+      'mt-2',
+      'max-h-40',
+      'overflow-auto',
+      'rounded-lg',
+      'bg-muted',
+      'p-2.5',
+    )
+  })
+
+  it('同一轮夹着没有正文的 text 事件：展开后按空文本处理，不崩也不露 undefined', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [
+      { seq: 1, type: 'text', text: '正文' },
+      { seq: 2, type: 'text' },
+      { seq: 3, type: 'thinking', text: '思考' },
+    ])
+    render(<TaskActivity runs={[makeRun({ agentId: 'a1' })]} comments={[]} stages={stages} />)
+
+    fireEvent.click(await screen.findByRole('button', { name: /展开全部/ }))
+    expect(screen.getByText('正文')).toBeVisible()
+    expect(screen.queryByText(/undefined/)).toBeNull()
+  })
+})

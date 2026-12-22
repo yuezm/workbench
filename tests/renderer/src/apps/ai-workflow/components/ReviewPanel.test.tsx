@@ -46,12 +46,35 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.queryByLabelText('待改清单')).toBeNull()
   })
 
-  it('渲染最新一版：rev / 判定 / 判定证据 / 清单（位置、状态、验收）', () => {
+  it('默认折叠：标题行给 rev / 判定 / 待处理与展开图标，证据与清单不渲染', () => {
     render(<ReviewPanel reports={[report()]} onExport={async () => ''} />)
     const panel = screen.getByLabelText('评审结论')
     expect(within(panel).getByText('rev 1')).toBeTruthy()
     expect(within(panel).getByText('fail')).toBeTruthy()
     expect(within(panel).getByText('待处理 1')).toBeTruthy()
+    const expand = within(panel).getByRole('button', { name: '展开评审结论' })
+    expect(expand).toHaveAttribute('data-variant', 'ghost')
+    expect(expand).toHaveAttribute('data-size', 'icon-sm')
+    expect(expand).toHaveTextContent('')
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(expand).not.toHaveAttribute('aria-controls')
+    expect(expand.querySelector('svg')).toHaveClass('lucide-chevrons-down')
+    expect(within(panel).queryByText('pnpm check')).toBeNull()
+    expect(within(panel).queryByText('BOM 文件被判非法 JSON')).toBeNull()
+    expect(within(panel).getByRole('button', { name: '提升为文档' })).toBeTruthy()
+  })
+
+  it('展开后显示最新一版：判定证据 / 清单（位置、状态、验收），收起后回到标题行', async () => {
+    render(<ReviewPanel reports={[report()]} onExport={async () => ''} />)
+    const panel = screen.getByLabelText('评审结论')
+    await userEvent.click(within(panel).getByRole('button', { name: '展开评审结论' }))
+
+    const collapse = within(panel).getByRole('button', { name: '收起评审结论' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(collapse.querySelector('svg')).toHaveClass('lucide-chevrons-up')
+    const contentId = collapse.getAttribute('aria-controls')
+    expect(contentId).toBeTruthy()
+    expect(document.getElementById(contentId ?? '')).not.toBeNull()
     expect(within(panel).getByText('pnpm check')).toBeTruthy()
     const list = within(panel).getByLabelText('待改清单')
     expect(within(list).getByText('R1')).toBeTruthy()
@@ -60,6 +83,51 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(within(list).getByText('BOM 文件被判非法 JSON')).toBeTruthy()
     expect(within(list).getByText('验收：改成 utf-8-sig 后复跑')).toBeTruthy()
     expect(within(list).getByText('待处理')).toBeTruthy()
+
+    await userEvent.click(collapse)
+    expect(within(panel).queryByText('pnpm check')).toBeNull()
+    expect(within(panel).queryByText('BOM 文件被判非法 JSON')).toBeNull()
+    expect(within(panel).getByRole('button', { name: '展开评审结论' })).toBeTruthy()
+  })
+
+  it('报告出现新版本时回到默认折叠', async () => {
+    const { rerender } = render(
+      <ReviewPanel
+        reports={[report({ id: 'run-0:1', rev: 1, checks: [], findings: [] })]}
+        onExport={async () => ''}
+      />,
+    )
+    await userEvent.click(screen.getByRole('button', { name: '展开评审结论' }))
+    expect(screen.getByText('没有待改条目。')).toBeInTheDocument()
+
+    rerender(
+      <ReviewPanel
+        reports={[
+          report({ id: 'run-0:1', rev: 1, checks: [], findings: [] }),
+          report({ id: 'run-1:2', rev: 2, checks: [], findings: [] }),
+        ]}
+        onExport={async () => ''}
+      />,
+    )
+    expect(screen.getByRole('button', { name: '展开评审结论' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.queryByText('没有待改条目。')).not.toBeInTheDocument()
+  })
+
+  it('报告清空后再出现时回到默认折叠', async () => {
+    const { rerender } = render(<ReviewPanel reports={[report()]} onExport={async () => ''} />)
+    await userEvent.click(screen.getByRole('button', { name: '展开评审结论' }))
+    expect(screen.getByLabelText('待改清单')).toBeInTheDocument()
+
+    rerender(<ReviewPanel reports={[]} onExport={async () => ''} />)
+    rerender(<ReviewPanel reports={[report()]} onExport={async () => ''} />)
+    expect(screen.getByRole('button', { name: '展开评审结论' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    expect(screen.queryByLabelText('待改清单')).not.toBeInTheDocument()
   })
 
   it('多版本：只展开最新一版，其余给历史计数', () => {
@@ -73,7 +141,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.getByText('另有 1 个历史版本')).toBeTruthy()
   })
 
-  it('已处置条目的状态文案与「不改 / 延后」的说明', () => {
+  it('已处置条目的状态文案与「不改 / 延后」的说明', async () => {
     render(
       <ReviewPanel
         reports={[
@@ -94,6 +162,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
         onExport={async () => ''}
       />,
     )
+    await userEvent.click(screen.getByRole('button', { name: '展开评审结论' }))
     const list = screen.getByLabelText('待改清单')
     expect(within(list).getByText('不改')).toBeTruthy()
     expect(within(list).getByText('说明：这是设计取舍')).toBeTruthy()
@@ -102,7 +171,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.queryByText('（未给出复核命令）')).toBeNull()
   })
 
-  it('无判定 / 无条目 / 无证据：给对应占位文案', () => {
+  it('无判定 / 无条目 / 无证据：展开后给对应占位文案', async () => {
     render(
       <ReviewPanel
         reports={[report({ verdict: null, checks: [], findings: [] })]}
@@ -110,6 +179,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       />,
     )
     expect(screen.getByText('无判定')).toBeTruthy()
+    await userEvent.click(screen.getByRole('button', { name: '展开评审结论' }))
     expect(screen.getByText('没有待改条目。')).toBeTruthy()
   })
 
@@ -156,7 +226,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.queryByText(/已写入/)).toBeNull()
   })
 
-  it('判定证据的退出码分色：0 是成功色，非 0 是警告色', () => {
+  it('判定证据的退出码分色：0 是成功色，非 0 是警告色', async () => {
     render(
       <ReviewPanel
         reports={[
@@ -171,6 +241,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       />,
     )
 
+    await userEvent.click(screen.getByRole('button', { name: '展开评审结论' }))
     const evidence = screen.getByLabelText('判定证据')
     expect(within(evidence).getByText('0')).toHaveClass('text-success')
     expect(within(evidence).getByText('1')).toHaveClass('text-warning')

@@ -1101,6 +1101,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     render(
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
+    await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
     const exported = kernel.dispatched.find((command) => command.type === 'review.export')
@@ -1131,6 +1132,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
 
+    await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
 

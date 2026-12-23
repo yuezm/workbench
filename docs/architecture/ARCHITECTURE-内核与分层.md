@@ -63,12 +63,15 @@ apps/web                ──▶ client-* + protocol + contract
 
 ## 内核
 
+> 内核对外承诺的命令、事实、状态迁移与缺省数值以 [SPEC-kernel.md](../specs/SPEC-kernel.md) 四分册为准；
+> 本节只解释内部职责切分与机制形态，不另立数值口径。
+
 ### 四件事
 
 - **收事件**：把外部触发（定时、Webhook、app 事件、用户动作）规范化为 `event.received`；内核自己不抓取、不轮询、不发请求。
 - **分活**：按规则或阶段决定交给哪个执行目标（智能体或脚本）。运行时只提供连接（怎么起 CLI），执行配置（模型、思考强度、访问权限、环境变量 / 脚本步骤与超时）在执行目标上。
   内核只透传 `executorKey`，不认识具体产品名。
-- **派活**：生成 `run.queued` 并按执行目标的并发窗口发租约 `run.claimed`（智能体 `maxConcurrent` 1–8 默认 1；脚本按连接 1 条；线程闸门另算）。内核不 spawn 进程。
+- **派活**：生成 `run.queued` 并按执行目标的并发窗口发租约 `run.claimed`（并发窗口口径见 SPEC-kernel「流程与调度」）。内核不 spawn 进程。
 - **记账**：追加事实、更新投影、给出 `why` 时间线；不做 UI、通知或手写迁移。
 
 ### 任务来源与阶段链
@@ -76,8 +79,9 @@ apps/web                ──▶ client-* + protocol + contract
 规则命中与人工新建走同一套工作流引擎：规则只建 `task.created`（指定工作流与起始阶段），不直接派活。进入阶段后按 `entry_mode` 分流：
 
 ```
-任务 → 阶段（entry_mode = agent / user / none）
+任务 → 阶段（entry_mode = agent / script / user / none）
      → agent：该阶段绑定的智能体 → 它的运行时 → 执行器插件
+     → script：连接上的脚本步骤（argv），不经执行器插件
      → user：停下等人
      → none：停在列里等人拖
 ```
@@ -86,25 +90,22 @@ apps/web                ──▶ client-* + protocol + contract
 
 ### 分活不是模型判断
 
-「按规则分活」是确定性匹配：按 `source` 相等、`types` 精确 / `*` / `x.*` 命中，cron 规则由 `clock.tick` 到点触发；多条命中全部建任务，不排序。
-事件自报 `cwd` / `agent` / `access` 直接拒收；`why` 可查用了哪版规则。需要语义分类时由分类执行器产出新事件类型，再回到规则建任务；需要语义匹配规则本身时走 `authority` 研判。
-
-Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
+「按规则分活」是确定性匹配：按 `source` 与 `types`（精确 / `*` / `x.*`）匹配规则，cron 规则由 `clock.tick` 到点触发；
+多条命中各自建任务、不排序（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)）。
+需要语义分类时由分类执行器产出新事件类型再回到规则；需要语义匹配规则本身时走 `authority` 研判。Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
 
 ### Thread（线程）
 
-- 同一入口事件按 `(source, externalRef)` 归入 `threads` 状态投影；新事件默认追加到线程内未完成任务再跑一轮（`reuse-task`），也可配 `new-task`。
-- 上下文是派生的：每轮从事实现算任务清单、最近一轮产出（独立 2000 字预算）、最近 3 条运行摘要、未决卡片、最近 10 条线程笔记与资料清单，简报 ≤6000 字并标注为资料。
-- 线程默认串行（同一线程同时只有一个运行），跨线程可并行；会话按 `(thread, agent)` 续接，首轮不续接。
-- 手工任务自动建隐式线程（`source='manual'`），可后绑定外部入口；派生子任务默认继承线程。
+线程把同一入口的多轮事件归并到同一上下文中，避免每轮新建孤立工单；上下文每轮由内核从事实现算而非持久化副本（字段预算与丢弃顺序见
+[SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「Thread」）。线程串行执行、跨线程并行，会话按 `(thread, agent)` 维度续接；
+手工任务通过隐式线程走同一模型，派生任务继承线程。
 
 ### 机制不变量
 
-- **挂起零消耗**：Agent 需要拍板时本轮结束、进程退出、run 进 `waiting` 并释放租约；回答后按会话续接重开一轮（`run.waiting` → `card.answered` → `run.queued`）
-  。
+- **挂起零消耗**：等待人拍板时不占进程与租约，回答后按会话续接重开一轮（状态序列见 [SPEC-kernel-安全与重建.md](../specs/SPEC-kernel-安全与重建.md)）。
 - **事件溯源**：唯一权威是只追加的 `facts`；`project(fact)` 是纯函数，投影可按 `projection_meta.format` 重建；`why` 可还原因果链。
-- **指令数据分离**：外部文字只进资料文件与 `summary`；目标、目录与权限只来自本机规则与配置。
-- **跳数熔断**：回执派生事件继承 `hops+1`，超过上限（默认 8）只记 `event.dropped` 审计与卡片，不派活。
+- **指令数据分离**：外部文字只进资料文件与 `summary` 数据段；目标、目录与权限只来自本机规则与配置。
+- **跳数熔断**：回执派生事件继承并递增 `hops`，超过上限只记审计不派活（上限缺省见 SPEC-kernel「契约与输入」）。
 - **确定性边界**：`decide(view, input, now, env)` 不读时钟、随机数、文件或网络；时间、ID、规则版本与密钥全由宿主在边界传入。同 `(view, input, now, env)` 必得同样
   `facts`。
 
@@ -112,16 +113,16 @@ Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段�
 
 规则匹配之外，准入、授权与研判由内核 `authority` 域处理（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）：
 
-- 准入：来源身份 × 准入表 × 接受模式 → `event.admitted` / `event.denied`。
-- 授权：建任务同批授 `mandate.granted`，`task.stop` 或领取前重校验失败产 `mandate.revoked`。
-- 研判：`purpose='assess'` 的一次运行产出规则匹配证据，`assess.decided` 入账；`observe` 期只记 `wouldAccept`。
+- 准入：来源身份 × 准入表 × 接受模式 → 准入通过或拒绝事实。
+- 授权：建任务同批授予授权（mandate），任务停止或领取前重校验失败时撤销。
+- 研判：`purpose='assess'` 的一次运行产出规则匹配证据并入账；`observe` 期只记 `wouldAccept` 不拦截。
 
 `Authority` 随 `rule_sets` 一起版本化，不另立配置表；`acceptance` / `judge` 只判产出，与准入授权不共用事实。
 
 ## 规模与性能预算
 
-- **内核规模**：`scripts/check-kernel-budget.mjs`（含注释）——`core/` ≤2000 行、单个 `scopes/<域>` ≤900 行、`decide.ts` ≤220 行，
-  内核零第三方运行时依赖。
+- **内核规模**：`scripts/check-kernel-budget.mjs`（按文件原始行数计）——`core/` 合计 ≤2000 行、`scopes/` 单文件 ≤900 行、
+  `decide.ts` ≤220 行，内核零第三方运行时依赖。
 - **决策性能**：「装载 + `decide`」p99 < 8 ms（10 万事实、1 万任务规模），按 `viewSpec` 切片计量（`scripts/bench.mjs`）。
 - **可靠性与重建**：强杀重启后投影与事实一致、无残留 `running`；10 万事实全量重建 < 5 s、启动增量 < 100 ms。
 - **可追溯**：任一 run 能通过一条查询还原触发事件、规则版本、智能体、运行时、回执与阶段流转。

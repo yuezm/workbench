@@ -18,13 +18,13 @@ status: active
 - **`app`**：界面插件，内置 `ai-workflow`，契约 `AppPlugin`（见
   [SPEC-plugins-接口-channel与app.md](../specs/SPEC-plugins-接口-channel与app.md)「app」）。
 
-硬约束：
+内部结构与装配方式：
 
-- 定时（cron）不是 source 插件：规则里的 cron 由内核 `clock.tick` 派生事实；交付流水线也不是新插件类型，而是规则 + 智能体 + 项目配置的组合。
-- 插件之间禁止互相 import；副作用只能经 `@workbench/capabilities` 且受声明的 `capabilities` 约束。
+- 定时（cron）不单独做 source 插件：规则里的 cron 由内核 `clock.tick` 派生事实；交付流水线是规则 + 智能体 + 项目配置的组合，不是新插件类型。
+- 依赖边界（插件不互引、副作用只经 `@workbench/capabilities`）作为编码纪律维护，见 [RULE-coding.md](../rules/RULE-coding.md)。
 - 注册表（`@workbench/plugins-registry`）是唯一静态注册点，数组顺序即 UI 下拉与 `detect` 顺序。宿主 `executor-registry` 只按
-  `runtime.executorKey` 查注入清单，
-  不 import 具体插件；未知 key 返回 `null` 并落 `runtime_missing` 终态。
+  `runtime.executorKey` 查注入清单，不 import 具体插件；未知 key 的兜底行为见 [SPEC-host.md](../specs/SPEC-host.md)
+  （落 `failed` 终态、`runtime_missing`）。
 - 内置插件编译期注册；用户目录外部插件（`source` / `channel`）以独立子进程 + JSONL 帧运行，宿主按能力授权下发 config / secret 并过滤环境变量。
 
 ### 对象分层
@@ -43,9 +43,9 @@ status: active
 
 - **host**：唯一有副作用的层——开库、重建、装配插件、对账租约、单定时器、spawn 子进程、发通知。`server` 只做装配、传输、鉴权与进程生命周期。
 - **传输**：三个动词 `dispatch` / `query` / `subscribe`（`protocol/http.ts` 的 `API_PATHS`），走同源 HTTP + SSE；浏览器唯一传输实现是
-  `@workbench/client-bridge`。
-- **客户端**：`kernelStore` 先订阅后快照、按 `seq` 续传并失效重取；只持有交互态（草稿、计时器、拖拽），不计算「执行中」。
-- **运行帧**：执行器帧实时旁路给界面显示，同时按批写 `run.frames` 事实（单批 ≤500），`run_events` 可重建；一轮结束写终态事实与 `message.appended`。
+  `@workbench/client-bridge`（信封与错误形状见 `SPEC-server`）。
+- **客户端**：`kernelStore` 先订阅后快照、按 `seq` 续传并失效重取（启动握手顺序见 `SPEC-host`）；只持有交互态（草稿、计时器、拖拽），不计算「执行中」。
+- **运行帧**：执行器帧实时旁路给界面显示，同时按批写 `run.frames` 事实，`run_events` 可重建（分批上限见 `SPEC-kernel` 与 `SPEC-host`）。
 
 ## 一次运行的完整链路
 
@@ -77,7 +77,7 @@ sequenceDiagram
 
 ## 数据
 
-- 单一 `ai-workflow.db`：`facts`（只追加）+ 投影表。投影表清单与字段以 `PROJECTION_TABLES` 和 schema 定义为准。
+- 单一 `ai-workflow.db`：`facts`（只追加）+ 投影表。投影表清单与字段以 `PROJECTION_TABLES` 和 schema 定义为准（目录见 `SPEC-kernel-事实目录.md`）。
 - `project(fact) → Change[]` 是纯函数，实时写入与重建走同一条投影路径。启动时 `projection_meta.format` 不匹配或 `seq` 落后，
   在同一事务内从 `facts` 全量重建；不写多步手写迁移。表结构变更前必须先有旧事实 payload 的 `normalize*` 归一。
 - `snapshot.imported` 用于早期存量数据导入（无 `cause` 的导入根）；此后日志即唯一权威。

@@ -8,6 +8,13 @@ status: active
 > 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律）；机器事实来源是 `global.css` 与 `scripts/check-ui-rules.mjs`。
 > 主题 token 数值、主题偏好存储与覆盖层组件 API 契约见 [SPEC-ui.md](../specs/SPEC-ui.md)；具体页面/弹窗行为见 `SPEC-ai-workflow-界面-*.md`。
 
+## 0. 基座与组件归属
+
+- 视觉基调：macOS 风格、细腻留白、原生控件质感。
+- 样式用 Tailwind；**组件基座是 shadcn/ui v4（Radix 底座）**，不另引组件库或自造平行原语。
+- 通用无业务原语放 `packages/client/ui-primitives/`，跨 app 复合组件与主题件放 `packages/client/ui-kit/`；
+  看板专属业务组件留在 `packages/client/app-ai-workflow/src/components/`。仓库没有根级 `components/ui/` 目录，不要往里写。
+
 ## 1. 圆角刻度
 
 以 `--radius: 0.5rem`（8px，上限 ≤8px，超出报 `radius-too-large`）派生刻度：

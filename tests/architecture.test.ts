@@ -292,6 +292,22 @@ describe('arch：契约一致', () => {
     expect(missing, `这些输入缺 viewSpec 分支：${missing.join(', ')}`).toEqual([])
   })
 
+  it('每个输入的视图切片禁止全表装载或接近全表装载', async () => {
+    const { viewSpec } = await import('@workbench/kernel/scopes/view-spec')
+    // 当前最宽合理切片 rule.replay 装 15 张（复用事件归并线程与建任务链路）；上限 16 张挡住顺手装全表的偷懒写法
+    const maxTables = 16
+    expect(maxTables).toBeLessThan(KERNEL_PROJECTION_TABLES.length)
+    const offending = INPUT_NAMES.map((name) => ({
+      name,
+      count: viewSpec({ type: name } as Parameters<typeof viewSpec>[0]).length,
+    })).filter((x) => x.count >= maxTables)
+    expect(
+      offending,
+      `这些输入的 viewSpec 切片过宽（须 < ${maxTables} 张，禁止全表装载）：\n` +
+        offending.map((x) => `${x.name}: ${x.count} 张`).join('\n'),
+    ).toEqual([])
+  })
+
   it('两张 PROJECTION_TABLES 清单一致', () => {
     expect(HOST_PROJECTION_TABLES).toEqual(KERNEL_PROJECTION_TABLES)
   })

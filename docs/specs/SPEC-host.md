@@ -20,7 +20,7 @@ status: active
 - **sources**：按注入清单启停；`ctx.emit` 统一转成 `event.received`（`hops` 默认 1、`originRunId=null`）。单来源启动失败隔离记日志（供 `plugins.all`
   展示）；退出先停来源再停通道。
 - **scheduler**：按运行时 `run.claim`（`capacity` ≤8，放行由 `maxConcurrent` 与线程闸门决定）；按 `executorKey` 调执行器 `run(turn)
-`（配置取自智能体），回执交内核，不自行定派活目标。
+`（配置取自智能体），回执交内核，不自行定派活目标；运行帧按 `maxFramesPerBatch` 分批写 `run.frames` 事实，一轮结束写终态与 `message.appended`。
 - **executor-registry**：只按 `runtime.executorKey` 查注入清单；未知 key 返回 `null`，调度器不 spawn，直接 `run.host_settled` 落
   `failed`（`runtime_missing`，文案带 key）。
 - **线程上下文**：由内核纯函数派生（见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread」）；宿主只供 `viewSpec` 与 `artifactsRoot`。

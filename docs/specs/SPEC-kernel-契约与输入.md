@@ -30,7 +30,8 @@ status: active
 - `decide(view, input, now, env): Decision` 返回
   `{ facts: FactDraft[], reject?: { code: Reason, message: string } }`；纯函数、不抛业务异常。
 - `project(fact): Change[]` 把事实映射为投影行变更（`row = null` 表示删除）；实时写入与全量重建共用同一函数。
-- `viewSpec(input)` 声明该输入要装载的投影表与切片；`nextWakeAt(view, now, env)` 返回下一个到期时刻（cron、`notBefore`、租约或提醒）。
+- `viewSpec(input)` 声明该输入要装载的投影表与切片，禁止全表装载；决策耗时按「装载 + `decide`」一起计量（基准口径见
+  `scripts/bench.mjs`）。`nextWakeAt(view, now, env)` 返回下一个到期时刻（cron、`notBefore`、租约或提醒）。
 - 可重建投影表以 `PROJECTION_TABLES` 为准（含 `tasks`、`workflows`、`workflow_stages`、`agents`、`runtimes`、`projects`、`runs`、
   `run_events`、
   `conversations`、`messages`、`cards`、`rule_sets`、`rule_fires`、`threads`、`plugin_settings`、`task_comments`、

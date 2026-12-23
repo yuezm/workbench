@@ -83,7 +83,7 @@ docker run -d --name workbench \
 
 ## 命令
 
-分四区，共 17 条。**闸门（判定项目好坏）一律以 `check` 开头**；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
+分四区。**闸门（判定项目好坏）一律以 `check` 开头**；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
 
 **构建**
 
@@ -155,5 +155,5 @@ workbench/
 ## 约定
 
 - 用简体中文写文档与注释；命名：组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE。
-- UI 走 Tailwind + `components/ui/`（shadcn/ui v4 上游源码）；配色/圆角/对比度编码规则见 [RULE-ui](docs/rules/RULE-ui.md)，主题 token 与覆盖层契约见 [SPEC-ui](docs/specs/SPEC-ui.md)。
+- UI 基座与组件编码纪律见 [RULE-ui](docs/rules/RULE-ui.md)（Tailwind + shadcn/ui v4 基座）；主题 token 与覆盖层契约见 [SPEC-ui](docs/specs/SPEC-ui.md)。
 - 一次性运行日志、临时产物、临时脚本放 `.scratch/`（不进仓库）。

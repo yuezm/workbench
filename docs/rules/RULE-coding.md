@@ -31,7 +31,8 @@ status: active
 - 前端编码纪律：React 函数组件 + hooks；命名导出（入口文件除外）；组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE；
   不额外引入状态管理或路由库；UI 文案用简体中文；表单草稿等 UI 状态只存本地 state，不用 effect 做双向同步冗余 state。
 
-机检：ESLint `no-restricted-imports`、`tests/architecture.test.ts`、`scripts/check-packages.mjs`、`scripts/check-ui-rules.mjs`。
+机检：ESLint `no-restricted-imports`、`tests/architecture.test.ts`、
+`scripts/check-packages.mjs`、`scripts/check-ui-rules.mjs`。
 
 ## 视图装载与输入边界
 
@@ -49,7 +50,8 @@ status: active
 - 局部 why / 硬约束：代码推不出来、别处也没有承载的，压到一行
 - 工具侧指令与生成标记（`prettier-ignore`、`v8 ignore`、lint 行内指令等）
 
-规格条款、口径复述、批次号（`M\d+`）与迁移/变更记录不进注释：契约归 `docs/specs/`，历史归 git，行为归测试与类型。删掉注释还能从代码推出行为，就不写。
+规格条款、口径复述、批次号（`M\d+`）与迁移/变更记录不进注释：契约归 `docs/specs/`，历史归 git，
+行为归测试与类型。删掉注释还能从代码推出行为，就不写。
 改到含旧批次号或口径复述注释的代码时顺手删掉该注释，不单独开清理批次。
 
 ## npm scripts 与验证纪律
@@ -59,7 +61,9 @@ status: active
 
 ## 测试与源码目录边界
 
-- 包内 `src/` 只放产品代码；测试统一放 `tests/` 按层镜像包路径（如 `packages/api/http/src/http.ts` ↔ `tests/server/http.test.ts`），夹具放 `tests/support/`，E2E 放 `tests/e2e/`（测试分层与单档命令见 `docs/testing/TESTING-分层与命令.md`）。
+- 包内 `src/` 只放产品代码；测试统一放 `tests/` 按层镜像包路径
+  （如 `packages/api/http/src/http.ts` ↔ `tests/server/http.test.ts`），夹具放 `tests/support/`，E2E 放 `tests/e2e/`。
+  测试分层与单档命令见 [TESTING-分层与命令.md](../testing/TESTING-分层与命令.md)。
 
 ## 评审维护纪律
 

@@ -1,9 +1,9 @@
 ---
-type: explanation
+type: adr
 status: active
 ---
 
-# ADR-0002：事实日志只追加，投影表可重建
+# ADR：事实日志只追加，投影表可重建
 
 > 决策日期 2026-11-04。行为规格见 [SPEC-kernel](../specs/SPEC-kernel.md) 的「事实目录」与「阶段语义」。
 

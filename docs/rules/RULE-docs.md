@@ -37,7 +37,7 @@ status: active
 | `docs/specs/SPEC-*.md` | 当前对外行为与稳定不变量（WHAT） | 有长期读者，代码、类型与测试表达不了 | 行为变了同次更新；过时即删 |
 | `docs/architecture/ARCHITECTURE*.md` | 内部分层、模块关系、调用链与代码锚点（HOW 的结构） | 结构跨多包、读代码难还原全貌 | 结构变了同次更新；模块删即删 |
 | `docs/rules/RULE-*.md` | 编码、UI、文档等开发纪律（怎么写代码） | 约束写代码的人且机检覆盖不全 | 纪律失效即删；能机检的移进脚本 |
-| `docs/decisions/NNNN-*.md` | 为什么这样选、放弃了什么（WHY） | 难逆、反直觉、有真取舍，三条都满足 | 只追加；新 ADR 引用旧号 |
+| `docs/decisions/ADR-*.md` | 为什么这样选、放弃了什么（WHY） | 难逆、反直觉、有真取舍，三条都满足 | 只追加；新 ADR 链接旧决策 |
 | `docs/testing/` | 怎么验证、哪些只能人验 | 跨次复用的验证策略或人工边界 | 留策略；一次结果不留 |
 | 任务条目、`tasks.md`、计划 | 怎么做、做完没有 | 跨会话、并行或交接才需要 | 完成即归档，不升级成规格 |
 
@@ -63,6 +63,11 @@ status: active
 ## 编辑与写法约束
 
 - 活体就地改、过时即删：只写当前成立的内容，不写批次号、改版日期、实现记录或被取代的旧条款。
+- 不建改造史、复盘史、`HISTORY-*.md` 类文档：某年某月合并了哪些文件、改版做了什么，一律查 `git log` / 提交说明。
+  即使用户口头要求「记下来方便以后查」，也只能写进任务条目、提交说明或 `.scratch/`；确有取舍的决策写成 ADR。
+  唯一例外是登记在 `doc-rules.json` `historyFiles` 的历史台账（如 `CONSTRAINTS-HISTORY.md`），不得照它的样子新增 `history` 文件。
+- ADR 命名 `ADR-<主题>.md`：不带数字编号，`<主题>` 用小写英文 kebab-case 短语；
+  清单登记在 `docs/decisions/README.md`。
 - 三类真相源不混写：SPEC 只写外部可观察行为、协议字段、默认值、错误码与边界；
   内部函数名、源码路径、SQL 表结构写进 `docs/architecture/`；编码纪律写进 `docs/rules/`。
 - 单文件超 **300 行或 40 KB** 时按主题拆册为 `<name>-<特性>.md`，母文件只留分册索引并链接全部活跃分册；分册开头链接回母索引。
@@ -72,25 +77,28 @@ status: active
 
 ## 体检阈值
 
-判定命令：`node scripts/doc-lint.mjs docs`。脚本只管结构与红线，行为真伪由代码、测试与行为验证回答。
+判定命令：`node scripts/doc-lint.mjs docs`（任何 error 或 warn 都会非零退出，「与基线一致」不算通过）。
+脚本管结构、命名与红线，行为真伪由代码、测试与行为验证回答。
 
 <!-- prettier-ignore -->
 | 规则 | 阈值 |
 |---|---|
 | 每篇 frontmatter | `type` + `status` 两个字段；取值见脚本的 `TYPES` 与 `STATUS` |
-| 单篇体量 | ≤300 行、≤40KB（超 40KB 为 warn） |
-| 正文单行 | ≤120 字符（超为 warn）；>200 判 error |
-| 表格 | 单元格 ≤80 字符（超为 error）；≤6 列（超为 warn） |
-| 标题 | 恰好一个 H1，不跳级（跳级为 warn） |
-| 元话语与模糊词 | 0 命中（`type: index` 豁免） |
+| 单篇体量 | ≤300 行（error）；≤40KB（warn） |
+| 正文单行 | ≤120 字符（error；代码块、归档件不计） |
+| 表格 | 单元格 ≤80 字符（error）；≤6 列（warn） |
+| 标题 | 恰好一个 H1（error），不跳级（跳级 warn） |
+| 元话语与模糊词 | 0 命中（error；`type: index`、代码块与归档件豁免） |
 | 相对链接 | 0 死链（error） |
 | 索引自身 | `type: index` 时 ≤120 行（error） |
-| 规则门禁保护 | `floor-guard` 只对 `CONSTRAINTS.md` 判规则行删除与阈值松紧 |
-| 归档件 | `status: archived` 或 `archive/` 下不判体量与行长 |
+| 规则门禁保护 | `floor-guard` 守 `CONSTRAINTS.md` 与本表、`doc-lint` BUDGET、`doc-rules.json` 防删除/放松 |
+| 归档件 | `archived` 仅限 `archive/` 内；`history` 仅限 `historyFiles` 登记文件 |
+| 槽位文件名 | 匹配 `doc-rules.json` `slotFilePatterns`（如 `rules/` 只准 `RULE-*`） |
+| 架构不抄数值 | `architecture/` 非「预算/性能」H2 节不得写时长或「默认/缺省 N」 |
 | 分册 | 登记在 `doc-rules.json` 的族按 `<family>-<主题>` 命名并链接在母索引；禁用 `-part-NN` |
-| 母索引 | 正文 ≤60 行（超为 warn），只放分册索引与入口说明 |
+| 母索引 | 正文 ≤60 行（warn），只放分册索引与入口说明 |
 | 节级指针 | `某文件.md §N` 的文件要存在且有编号 `N.` 的节；源码注释同查 |
 | 槽位路由 | `docs/AGENTS.md` 的写槽位表与 `docs/` 实有一级目录双向一致（含空目录） |
 | 变更与 SPEC 结构 | delta 的 target 在 `docs/specs/`；SPEC 写了 `## Requirements` 才查 `R-` 与 GWT 场景 |
 
-- `doc-lint` 是当前实现的下限，不是规则边界；脚本未覆盖的判据由评审照守。
+- 不得以 `doc-lint` 已覆盖为由放宽人工判据；脚本未覆盖的部分由评审照守。

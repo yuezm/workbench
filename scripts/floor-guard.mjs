@@ -84,7 +84,12 @@ const isTest = (f) => /\.(test|spec)\.|_test\.|test_/.test(f)
 // 复核记录 / 例外理由 / 实测值演进在详情页。两处正文都会合法引用 `@ts-ignore` 这类字样，
 // 一律不做代码类扫描（它们不是源码）。
 // 规则与详情页的路径只写一份：scripts/doc-rules.json，doc-lint 读同一份。
-const DOC_RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
+let DOC_RULES
+try {
+  DOC_RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
+} catch {
+  bail('doc-rules.json 缺失或 JSON 非法')
+}
 const HISTORY_BASE = DOC_RULES.ledgerFile.split('/').pop()
 const CONSTRAINTS_BASE = DOC_RULES.constraintsFile
 // 规则与阈值只认 CONSTRAINTS.md；历史台账是已关闭例外存档，删改不判 rule-removed，也不给迁移豁免——
@@ -428,6 +433,133 @@ for (const r of removedRules) {
     })
   }
   if (verdict) flag(verdict, r.file, r.text + '  ->  ' + a.text)
+}
+
+// 1c. 文档规则门禁防放松：对比基线完整文件（不看 diff 上下文，避免行未改动而漏判）。
+// 覆盖四件事：RULE-docs 阈值表不删行/不放大上限/不抹掉 error、doc-lint 的 error 规则 id 不降级或删除、
+// BUDGET 上限不放大且禁止 --max-* 参数放宽、doc-rules.json 的命名槽位不删键且 historyFiles 白名单不扩容。
+const fileAt = (ref, file) => git(['show', `${ref}:${file}`])
+const readCurrent = (file) => {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    return null
+  }
+}
+const DOC_RULES_DOC = 'docs/rules/RULE-docs.md'
+const DOC_LINT_SCRIPT = 'scripts/doc-lint.mjs'
+const DOC_RULES_JSON = 'scripts/doc-rules.json'
+
+const docRulesBase = fileAt(mergeBase, DOC_RULES_DOC)
+if (docRulesBase !== null) {
+  const curText = readCurrent(DOC_RULES_DOC)
+  if (curText === null) {
+    flag('rule-removed', DOC_RULES_DOC, '文件被删除')
+  } else {
+    const tableRows = (text) => {
+      const s = text.indexOf('## 体检阈值')
+      if (s < 0) return new Map()
+      const rest = text.slice(s)
+      const next = rest.slice(3).search(/^## /m)
+      const block = next >= 0 ? rest.slice(0, next + 3) : rest
+      const map = new Map()
+      for (const line of block.split('\n')) {
+        const t = line.trim()
+        if (!t.startsWith('|') || /^[|\s:-]+$/.test(t)) continue
+        const cells = t.split('|').map((c) => c.trim())
+        const key = stripLinks(cells[1] ?? '')
+        if (key && key !== '规则') map.set(key, stripLinks(t))
+      }
+      return map
+    }
+    // 收紧时可能把宽松档并进严格档（如 120/200 合成 120）或合并相近条目；
+    // 判据是「最小上限不得变大」+「基线标了 error 的不得去掉 error」，而非逐位置数字比对。
+    const beforeRows = tableRows(docRulesBase)
+    const afterRows = tableRows(curText)
+    for (const [key, bText] of beforeRows) {
+      const aText = afterRows.get(key)
+      if (!aText) {
+        flag('rule-removed', DOC_RULES_DOC, `体检阈值行被删：${key}`)
+        continue
+      }
+      const bNums = thresholds(bText).map((x) => x.n)
+      const aNums = thresholds(aText).map((x) => x.n)
+      if (bNums.length > 0) {
+        const bMin = Math.min(...bNums)
+        const aMin = aNums.length > 0 ? Math.min(...aNums) : Number.POSITIVE_INFINITY
+        if (aMin > bMin)
+          flag('threshold-loosened', DOC_RULES_DOC, `${key} 上限变大: ${bMin} -> ${aMin}`)
+      }
+      if (bText.includes('error') && !aText.includes('error'))
+        flag('threshold-loosened', DOC_RULES_DOC, `${key} 不再标 error`)
+    }
+  }
+}
+
+const lintBase = fileAt(mergeBase, DOC_LINT_SCRIPT)
+if (lintBase !== null) {
+  const curText = readCurrent(DOC_LINT_SCRIPT)
+  if (curText === null) {
+    flag('rule-removed', DOC_LINT_SCRIPT, '文件被删除')
+  } else {
+    const errorIds = (text) => {
+      const ids = new Set()
+      for (const m of text.matchAll(/add\(\s*['"]error['"]\s*,\s*['"]([^'"]+)['"]/g)) ids.add(m[1])
+      return ids
+    }
+    const curIds = errorIds(curText)
+    for (const id of errorIds(lintBase)) {
+      if (!curIds.has(id))
+        flag('rule-removed', DOC_LINT_SCRIPT, `error 规则 ${id} 被删除或降为 warn`)
+    }
+    const budgetOf = (text) => {
+      const m = /const BUDGET = \{([\s\S]*?)\}/.exec(text)
+      const map = new Map()
+      if (!m) return map
+      for (const line of m[1].split('\n')) {
+        const kv = /^\s*([A-Za-z]+)\s*:\s*(.+?),?\s*$/.exec(line)
+        if (!kv) continue
+        const nums = kv[2].match(/\d+(?:\.\d+)?/g)?.map(Number) ?? []
+        map.set(kv[1], nums.length > 0 ? Math.min(...nums) : Number.NaN)
+      }
+      return map
+    }
+    const bBudget = budgetOf(lintBase)
+    const aBudget = budgetOf(curText)
+    for (const [k, v] of bBudget) {
+      let nv = aBudget.get(k)
+      // 收紧合并登记：hardLine（200 才判 error）取消、直接由 maxLine（120）判 error 属收紧，不算删除。
+      if (nv === undefined && k === 'hardLine') nv = aBudget.get('maxLine')
+      if (nv === undefined || nv > v)
+        flag('threshold-loosened', DOC_LINT_SCRIPT, `BUDGET.${k}: ${v} -> ${nv}`)
+    }
+    if (curText.includes("'max-") || curText.includes('"max-') || curText.includes('--max-'))
+      flag('threshold-loosened', DOC_LINT_SCRIPT, '禁止通过命令行 --max-* 参数放宽 doc-lint 阈值')
+  }
+}
+
+const rulesJsonBase = fileAt(mergeBase, DOC_RULES_JSON)
+if (rulesJsonBase !== null) {
+  const curRaw = readCurrent(DOC_RULES_JSON)
+  try {
+    const b = JSON.parse(rulesJsonBase)
+    const a = curRaw === null ? null : JSON.parse(curRaw)
+    if (!a) {
+      flag('rule-removed', DOC_RULES_JSON, '文件被删除或 JSON 非法')
+    } else {
+      for (const k of Object.keys(b.slotFilePatterns ?? {})) {
+        if (!a.slotFilePatterns || !Object.hasOwn(a.slotFilePatterns, k))
+          flag('rule-removed', DOC_RULES_JSON, `槽位命名规则 ${k} 被删除`)
+      }
+      const bHistory = new Set(b.historyFiles ?? (b.ledgerFile ? [b.ledgerFile] : []))
+      for (const f of a.historyFiles ?? []) {
+        if (!bHistory.has(f))
+          flag('threshold-loosened', DOC_RULES_JSON, `新增 history 白名单：${f}`)
+      }
+    }
+  } catch {
+    flag('rule-removed', DOC_RULES_JSON, '基线或当前 JSON 解析失败')
+  }
 }
 
 if (findings.length === 0) {

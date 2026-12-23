@@ -26,6 +26,7 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 | 依赖漏洞           | 生产依赖无 high 及以上                                                                                                                             | `pnpm audit`                                                   | 任务结束 / CI         |
 | Floor              | 零违规                                                                                                                                             | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
 | UI 规则            | shadcn 基线零违规：只用语义 token 类名、零调色板外色值、无重玻璃；前景对比度 foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 / brand≥4.5 | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
+| 文档体检           | `doc-lint` 零 error、零 warn（阈值表见 `docs/rules/RULE-docs.md`）                                                                                 | `node scripts/doc-lint.mjs docs`                               | 每次编辑 / pre-commit |
 | 变异分数（试点）   | `packages/core/kernel/src/core/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                             | `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
 
 每一行都写出产生判定的命令；没有命令的维度只是愿望，不是约束。

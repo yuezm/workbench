@@ -37,7 +37,7 @@ status: active
 | `docs/specs/SPEC-*.md` | 当前对外行为与稳定不变量（WHAT） | 有长期读者，代码、类型与测试表达不了 | 行为变了同次更新；过时即删 |
 | `docs/architecture/ARCHITECTURE*.md` | 内部分层、模块关系、调用链与代码锚点（HOW 的结构） | 结构跨多包、读代码难还原全貌 | 结构变了同次更新；模块删即删 |
 | `docs/rules/RULE-*.md` | 编码、UI、文档等开发纪律（怎么写代码） | 约束写代码的人且机检覆盖不全 | 纪律失效即删；能机检的移进脚本 |
-| `docs/decisions/ADR-NNNN-*.md` | 为什么这样选、放弃了什么（WHY） | 难逆、反直觉、有真取舍，三条都满足 | 只追加；新 ADR 引用旧号 |
+| `docs/decisions/ADR-*.md` | 为什么这样选、放弃了什么（WHY） | 难逆、反直觉、有真取舍，三条都满足 | 只追加；新 ADR 链接旧决策 |
 | `docs/testing/` | 怎么验证、哪些只能人验 | 跨次复用的验证策略或人工边界 | 留策略；一次结果不留 |
 | 任务条目、`tasks.md`、计划 | 怎么做、做完没有 | 跨会话、并行或交接才需要 | 完成即归档，不升级成规格 |
 
@@ -66,7 +66,7 @@ status: active
 - 不建改造史、复盘史、`HISTORY-*.md` 类文档：某年某月合并了哪些文件、改版做了什么，一律查 `git log` / 提交说明。
   即使用户口头要求「记下来方便以后查」，也只能写进任务条目、提交说明或 `.scratch/`；确有取舍的决策写成 ADR。
   唯一例外是登记在 `doc-rules.json` `historyFiles` 的历史台账（如 `CONSTRAINTS-HISTORY.md`），不得照它的样子新增 `history` 文件。
-- ADR 命名 `ADR-NNNN-slug.md`：`NNNN` 全仓四位递增（不看模块前缀、不复用、不跳号占位），`slug` 用小写英文 kebab-case；
+- ADR 命名 `ADR-<主题>.md`：不带数字编号，`<主题>` 用小写英文 kebab-case 短语；
   清单登记在 `docs/decisions/README.md`。
 - 三类真相源不混写：SPEC 只写外部可观察行为、协议字段、默认值、错误码与边界；
   内部函数名、源码路径、SQL 表结构写进 `docs/architecture/`；编码纪律写进 `docs/rules/`。

@@ -10,13 +10,13 @@ status: active
 
 ## 清单
 
-- [ADR-0001：内核不读时钟、随机数、文件与网络](./ADR-0001-kernel-is-pure.md) · 2026-11-04
-- [ADR-0002：事实日志只追加，投影表可重建](./ADR-0002-facts-append-only.md) · 2026-11-04
-- [ADR-0003：传输只有一处——api-http 三动词 + SSE](./ADR-0003-single-transport.md) · 2026-11-04
+- [ADR：内核不读时钟、随机数、文件与网络](./ADR-kernel-is-pure.md) · 2026-11-04
+- [ADR：事实日志只追加，投影表可重建](./ADR-facts-append-only.md) · 2026-11-04
+- [ADR：传输只有一处——api-http 三动词 + SSE](./ADR-single-transport.md) · 2026-11-04
 
 ## 写法
 
-- 文件名固定 `ADR-NNNN-slug.md`：`NNNN` 是全仓四位递增序号（不复用、不按模块分段、不占编号空缺），
-  `slug` 用小写英文 kebab-case；编号是全仓唯一的引用锚点（引用写 `ADR-NNNN` 或链接）。
+- 文件名固定 `ADR-<主题>.md`，不带数字编号；`<主题>` 用小写英文 kebab-case 短语概括决策内容。
+  引用其它决策时写它的标题或直接链到对应 `.md` 文件。
 - 正文五节：背景、决策、替代方案、后果、强制手段。「强制手段」写具体脚本或测试名，不写「靠评审」。
-- 决策被推翻时不删旧文件：新 ADR 引用旧编号，旧文首行加 `Superseded by:`。
+- 决策被推翻时不删旧文件：新 ADR 链接旧文件，旧文首行加 `Superseded by:` 并链到新文件。

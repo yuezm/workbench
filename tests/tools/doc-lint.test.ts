@@ -103,9 +103,9 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
     expect(res.findings.some((f) => f.rule === 'archive-mismatch')).toBe(true)
   })
 
-  it('decisions 只收 ADR-NNNN-slug.md 与 README.md，type=adr 合法', async () => {
+  it('decisions 只收 ADR-<主题>.md（无编号）与 README.md，type=adr 合法', async () => {
     const dir = makeSandbox()
-    writeDoc(dir, 'decisions/0004-bad.md', fm('adr') + '# ADR-0004\n\n## 背景\n\nx\n')
+    writeDoc(dir, 'decisions/0004-bad.md', fm('adr') + '# ADR：错误\n\n## 背景\n\nx\n')
     let res = await runLint(dir)
     expect(
       res.findings.some(
@@ -114,7 +114,20 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
     ).toBe(true)
 
     rmSync(join(dir, 'docs/decisions/0004-bad.md'))
-    writeDoc(dir, 'decisions/ADR-0004-ok-name.md', fm('adr') + '# ADR-0004\n\n## 背景\n\nx\n')
+    writeDoc(dir, 'decisions/ADR-0042-bad.md', fm('adr') + '# 带数字编号也不允许\n')
+    res = await runLint(dir)
+    expect(
+      res.findings.some(
+        (f) => f.rule === 'slot-name-invalid' && f.file === 'decisions/ADR-0042-bad.md',
+      ),
+    ).toBe(true)
+
+    rmSync(join(dir, 'docs/decisions/ADR-0042-bad.md'))
+    writeDoc(
+      dir,
+      'decisions/ADR-single-transport-2.md',
+      fm('adr') + '# ADR：新决策\n\n## 背景\n\nx\n',
+    )
     res = await runLint(dir)
     expect(res.findings).toEqual([])
   })

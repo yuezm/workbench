@@ -25,8 +25,8 @@ Single-context repo (most repos):
 /
 ├── GLOSSARY.md
 ├── docs/decisions/
-│   ├── ADR-0001-kernel-is-pure.md
-│   └── ADR-0002-facts-append-only.md
+│   ├── ADR-kernel-is-pure.md
+│   └── ADR-facts-append-only.md
 └── ...
 ```
 
@@ -42,4 +42,4 @@ doesn't use (reconsider) or there's a real gap (note it for `/domain-modeling`).
 
 If your output contradicts an existing ADR, surface it explicitly rather than silently overriding:
 
-> _Contradicts ADR-0003 (single transport), but worth reopening because…_
+> _Contradicts ADR-single-transport (single transport), but worth reopening because…_

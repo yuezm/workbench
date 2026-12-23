@@ -30,7 +30,7 @@ node scripts/doc-lint.mjs docs --json    # 全量明细
 | `heading-jump` | 补中间层级，不硬跳 h2→h4 |
 | `archive-misplaced` | `archived` 或 `type: history` 出现在活体目录：优先按「不建改造史」把有效契约并回对应 SPEC 后删文件；确属完结计划过程稿才移入对应目录的 `archive/`。不许照 `CONSTRAINTS-HISTORY.md` 的样子新建 history 件 |
 | `archive-mismatch` | `archive/` 下不许 `status: active`；若仍是现行口径，移回槽位并改回 `active` |
-| `slot-name-invalid` | 按 `doc-rules.json` `slotFilePatterns` 改名或移回正确槽位（如 `docs/rules/` 只准 `RULE-*.md`，ADR 为 `ADR-NNNN-slug.md`），同批修全部相对链接与节级指针 |
+| `slot-name-invalid` | 按 `doc-rules.json` `slotFilePatterns` 改名或移回正确槽位（如 `docs/rules/` 只准 `RULE-*.md`，ADR 为 `ADR-<主题>.md`（不带数字编号）），同批修全部相对链接与节级指针 |
 | `index-missing` / `index-too-long` | 建或瘦身 `docs/AGENTS.md`，只放读/写槽位路由与入口指针 |
 | `slot-routing-missing` / `slot-routing-empty` / `slot-unregistered` / `slot-missing` | 对齐 `docs/AGENTS.md` §二第一列 `docs/<槽位>/` 与 `docs/` 实有一级目录；不留空壳目录 |
 

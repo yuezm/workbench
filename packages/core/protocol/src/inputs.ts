@@ -190,6 +190,8 @@ export interface RunCancelInput {
 /** 唯一定时器到点：内核据此产出租约过期 / 退避到期 / 超时等事实 */
 export interface ClockTickInput {
   type: 'clock.tick'
+  /** 宿主停机后恢复的补时：在跑 run 的 deadlineAt 顺延这么久（不续租，租约照常过期重领） */
+  downtimeMs?: number
 }
 
 /** 版本已变化或该版本已送达时，迟到回调不产生事实。 */

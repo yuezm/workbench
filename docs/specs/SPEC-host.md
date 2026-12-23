@@ -64,7 +64,8 @@ status: active
 ### `reconcile`
 
 - **职责**：启动与定时对账：`claimed` 超租约 → 先终止残留子进程再 `run.abandoned`；`waiting` 保留卡片；`waiting` 且无 open 卡的历史 run 补
-  `run.host_settled{cancelled}`（D13）；中断的聊天轮次落错误消息
+  `run.host_settled{cancelled}`（D13）；中断的聊天轮次落错误消息；启动时把最后一条事实到 `startedAt` 的整机空窗作为
+  `clock.tick{downtimeMs}` 先补时（`bootDowntimeMs`），再走原结算
 - **归属**：进程登记带 `owner`（数据目录真路径，`registryOwnerOf`）；启动对账只终止 owner 与本实例一致的登记，
   别的数据目录（复制出来的副本库）的行不杀不清，旧版本无 owner 的行只清理、不按 pid 杀
 

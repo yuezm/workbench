@@ -275,6 +275,11 @@ describe('protocol/inputs', () => {
       ok: true,
       input: { type: 'clock.tick', extra: 1 },
     })
+    expect(validateInput({ type: 'clock.tick', downtimeMs: 3_600_000 }).ok).toBe(true)
+    expect(rejected(host('clock.tick', { downtimeMs: -1 }))).toBe(
+      'downtimeMs必须在 0 到 86400000 之间',
+    )
+    expect(rejected(host('clock.tick', { downtimeMs: 1.5 }))).toBe('downtimeMs必须是整数')
   })
 
   it('chat.*：命令形态（commandId 必填）与引用/正文形状', () => {

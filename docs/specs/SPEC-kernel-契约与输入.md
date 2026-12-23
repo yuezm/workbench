@@ -256,8 +256,9 @@ export interface Change {
 ### `clock.tick`
 
 - **来源**：host 单定时器
-- **前置校验**：—
-- **事实**：到期事实：重试、租约过期、cron 到点（`task.created` + 入口 run + `rule.fired`；同刻一次、停机错过只补最近一次）
+- **前置校验**：`downtimeMs`（可选，整数 0..86400000）为宿主停机恢复的补时
+- **事实**：到期事实：重试、租约过期、cron 到点（`task.created` + 入口 run + `rule.fired`；同刻一次、停机错过只补最近一次）；
+  带 `downtimeMs` 时只产在跑 run 的 `run.lease_extended`（`deadlineAt += downtimeMs`），本轮不判超期
 
 去重与幂等：同一 `(source, dedupeKey)` 只处理一次，重复输入不产生事实；每轮回执按 `(runId, turn, payload 哈希)` 判定，同哈希返回上次结果、异哈希返回 `conflict`；所有命令带
 `commandId`，重复提交返回原结果——M5 起由宿主 `commands` 表按事实区间回放（同事务记录，reject 不缓存；编排命令由命令路由二次校验）。

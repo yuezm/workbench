@@ -266,6 +266,18 @@ export function deadlineReached(run: RunRow, now: Iso): boolean {
   return run.status === 'running' && run.deadlineAt !== null && run.deadlineAt <= now
 }
 
+/** 宿主停机恢复的补时：只顺延在跑 run 的 deadlineAt，不续 leaseUntil（旧进程已死，交给租约过期重领）。 */
+export function downtimeGraceFacts(
+  run: RunRow,
+  downtimeMs: number,
+  now: Iso,
+  actor: Actor,
+): FactDraft<'run.lease_extended'>[] {
+  if (downtimeMs <= 0 || run.status !== 'running' || run.deadlineAt === null) return []
+  const next: RunRow = { ...run, deadlineAt: plusMs(run.deadlineAt, downtimeMs) }
+  return [{ type: 'run.lease_extended', actor, at: now, payload: { run: next } }]
+}
+
 /** 退避时长：`backoffBaseMs × 2^(attempts-1)`，封顶 `backoffCapMs`（SPEC-kernel-流程与调度.md「调度」）。 */
 export function backoffMs(attempts: number, limits: Limits): number {
   return Math.min(limits.backoffBaseMs * 2 ** (attempts - 1), limits.backoffCapMs)
@@ -331,7 +343,14 @@ export function abandonedFacts(
 
 /** 单次运行超时（D5）：`deadlineAt` 到期 → `run.failed{errorCode:'timeout'}`，actor 由调用方给 host/timeout。 */
 export function timeoutFacts(run: RunRow, now: Iso, actor: Actor): FactDraft<'run.failed'>[] {
-  const failed = terminalRow(run, now, { status: 'failed', error: null, errorCode: 'timeout' })
+  const durationMs =
+    run.startedAt === null ? null : Math.max(0, Date.parse(now) - Date.parse(run.startedAt))
+  const failed = terminalRow(run, now, {
+    status: 'failed',
+    error: null,
+    errorCode: 'timeout',
+    durationMs,
+  })
   return [{ type: 'run.failed', actor, at: now, payload: { run: failed } }]
 }
 

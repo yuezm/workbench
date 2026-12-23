@@ -1349,7 +1349,7 @@ const checkHostPayload = (type: HostInputName, input: Obj): Check => {
     case 'run.cancel':
       return requiredId(input.runId, 'runId')
     case 'clock.tick':
-      return null
+      return optionalIntegerIn(input.downtimeMs, 'downtimeMs', 0, COMMAND_LIMITS.elapsedMs)
     case 'card.delivered':
       // 通道投递回写（M43）：版本 1 基正整数（与回执/轮次同档上界），按通道分别记账。
       return (

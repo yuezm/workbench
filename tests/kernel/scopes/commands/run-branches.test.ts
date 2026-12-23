@@ -417,3 +417,37 @@ describe('receiveRun：老 run 行没有 script 列', () => {
     expect(text).toContain('✕ adds')
   })
 })
+
+describe('receiveRun：闸门失败评论的输出去噪', () => {
+  it('带 ANSI 的输出剥掉转义，只回流 × 失败行，不贴通过清单', () => {
+    const decision = receive(
+      emptyView({
+        workflows: new Map([['wf-1', workflow()]]),
+        stages: new Map([
+          [
+            'st-test',
+            stage({
+              id: 'st-test',
+              name: '跑门禁',
+              position: 0,
+              judge: { maxFails: null },
+              exits: { failed: { do: 'goto', stageId: 'st-fix' } },
+            }),
+          ],
+          ['st-fix', stage({ position: 1 })],
+        ]),
+        tasks: new Map([['t-1', task()]]),
+        runs: new Map([['run-1', run({ script: undefined as unknown as null })]]),
+      }),
+      receipt({
+        verdict: 'fail',
+        output:
+          '\u001b[32m ✓ passes\u001b[39m\n\u001b[31m     × broken case\u001b[39m\n\u001b[32m ✓ also passes\u001b[39m',
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toContain('× broken case')
+    expect(text).not.toContain('\u001b[')
+    expect(text).not.toContain('✓ passes')
+  })
+})

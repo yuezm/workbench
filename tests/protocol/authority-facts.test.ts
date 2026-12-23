@@ -19,7 +19,7 @@ describe('准入相关事实类型', () => {
     expect(FACT_TYPES).toContain('event.denied')
   })
 
-  it('payload 形状与 SPEC-authority-概念与契约.md §事实 一致', () => {
+  it('payload 形状与 SPEC-authority.md §事实 一致', () => {
     const admitted: EventAdmittedPayload = {
       eventId: 'evt-1',
       ruleId: 'rule-1',

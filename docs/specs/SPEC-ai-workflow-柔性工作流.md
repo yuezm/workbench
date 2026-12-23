@@ -26,12 +26,12 @@ status: active
 - 人写内容（任务描述、阶段说明、`Instructions`）拼装时整体平移标题层级，使最小标题落在所在标题下一级，代码围栏内不动；空白 `systemPrompt` 不产 `## Instructions` 段。
 - 挂线程的阶段 run 把最终回复原样落盘 `output.md`；提示词的「本轮正文」要求自包含（结论 / 契约 / 落盘路径 / 未决项与假设，禁过程叙述），线程上下文只给骨架与 `output.md`
   路径（未配产物目录时退回长摘要）。不挂线程的任务不产该段。
-- 线程上下文不复述当前任务：任务树只列其余任务（当前任务被排除后子任务按可见层级缩进），「最近一轮产出」段不写任务名；线程里只有当前任务时任务索引整段不产。
+- 线程上下文小节的字段预算、子节构成与当前任务排除规则统一见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread（线程：上下文容器）」。
 - 回执块按阶段裁剪，文案取自协议包单键说明：只保留本轮有出口的键——挂线程加 `notes`、闸门加 `verdict`/`checks`/`findings`、定位到评审报告时加 `addresses`；执行阶段不含
   `acceptance` 键。闸门轮标题为「`## 回执块（闸门：必须给 verdict）`」，并说明缺 `verdict` 会让任务停在闸门等人。聊天轮使用精简回执键集。
 - 「询问用户」固定文案分三类必须停下先问：自相矛盾/严重 BUG/偏离原方案；不可逆动作（发布、发消息、花钱、改删生产数据、force push）；口径缺失且猜错返工面大（波及 ≥3 个模块、动公共契约、推翻已通过测试、
   结论对外）。可查代码或业界共识解决的问题不问；提问一次问完、每题 2–4 个选项标推荐并写代价。
-- 会话策略不进提示词：自动流转跨阶段默认新开会话，人工重跑、反馈与补回执轮续接原会话（见「运行时」册会话契约）。
+- 会话策略不进提示词：自动流转跨阶段默认新开会话，人工重跑、反馈与补回执轮续接原会话（见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「会话续接」）。
 
 ## 档位
 
@@ -130,7 +130,7 @@ status: active
   `verdict` 不入账。人回答（可附 `note` 说明异议）后续接同一 `sessionId` 讨论，谈清后由判定轮给出 `verdict`。`card.resolve` 只关卡不停 run，放弃判定用
   `task.stop`。
 
-### 派单（handoffs）与子任务收尾
+### 派单（handoffs）
 
 派单让本单离开阶段时在其他工作流建新工单，不决定本单去向（与 `exits` 正交）。
 
@@ -146,9 +146,11 @@ status: active
 - 话题策略 `thread`：`inherit`（缺省）让新任务落回来源任务的话题；`new` 为独立事项新开 `source='handoff'` 的线程（来源无 `threadId` 时 `inherit` 也退化为新开），
   见 [SPEC-thread-topics.md](./SPEC-thread-topics.md)。
 - 派单任务提示词的「来源工单」段给来源工作流 / 阶段 / 任务、那一轮 run 与结论末尾（保尾 1200 码点，截断标「前文略」）；人工派单无 run 时退回来源任务在该阶段最后一条终态 run，再没有则写明无执行结论。
-- `subtaskStageId` 指定本阶段 spawn 子任务默认落点（`null` = 父任务当前阶段）；`onChildrenSettled`（`wake` / `notify` / `complete`，默认
-  `agent` 阶段 `wake`、其余 `notify`）决定 spawn 子任务全部结束时的父任务动作；`spawnPolicy`（`off` / `agent`）控制 Agent 是否可 `spawn` 派生子任务，见
-  [SPEC-task-fanout-模型与协议.md](./SPEC-task-fanout-模型与协议.md)。
+
+### 子任务收尾与拆分子任务配置
+
+阶段上三项 spawn 相关配置（`subtaskStageId` / `onChildrenSettled` / `spawnPolicy`）的语义、界面展示条件与汇聚规则见
+[SPEC-task-fanout.md](./SPEC-task-fanout.md)。它们只作用于 `parentTaskId` 指向本任务的直接子任务；跨工作流 `handoffs` 派生的是独立工单，不参与汇聚。
 
 ### 并发与单轮超时
 

@@ -11,7 +11,7 @@ status: active
 ## 宿主职责
 
 - **装配**：开库、结构兼容、校验指纹并按需重建、合并内置与用户目录插件、启动 sources/channels、挂单一定时器；无窗口与托盘。
-- **store（独占写库）**：每个输入按 `viewSpec` 装载切片 → `decide` → 单事务内追加事实、应用 `project` 变更并更新 `projection_meta` → 提交成功才应答。
+- **store（独占写库）**：每个输入按 `viewSpec` 装载切片 → `decide` → 单事务内追加事实、应用 `project` 变更并更新投影格式指纹与已应用序号 → 提交成功才应答。
 - **clock**：只挂一个定时器，按 `nextWakeAt` 到点发 `clock.tick`；页面可见性不影响定时器。
 - **effects**：提交后分发——新 `run.queued` 唤醒调度器；`card.*` 交通道 hub（异步、异常隔离）；事实增量批量推 SSE。
 - **channels**：按注入清单启停（停用或未授权的不启动）；分发新卡/新版本与终态回写，启动补投未同步的 open 卡。
@@ -40,7 +40,7 @@ status: active
   正常退出释放，持有者已退出的残留锁按 pid 接管。锁放在数据目录外，复制数据目录不会带走锁。
 - SQLite PRAGMA：`journal_mode=WAL`、`busy_timeout=5000`、`foreign_keys=ON`、`synchronous=NORMAL`；启动跑
   `PRAGMA integrity_check`，失败先备份坏库再从事实重建。
-- 启动顺序固定：**开库与必要的一次性结构升级 → 存量导入（仅首次）→ 校验 `projection_meta` 并重建投影 → 启动组件**。
+- 启动顺序固定：**开库与必要的一次性结构升级 → 存量导入（仅首次）→ 校验投影格式指纹并重建投影 → 启动组件**。
   老事实 payload 的 `normalize*` 归一必须先于指纹/DDL 变化，否则重建失败。
 - 投影表与宿主私有表边界：`plugin_secrets`、`commands`（命令幂等回放）、`process_registry`（进程登记）是宿主私有表，不进 `PROJECTION_TABLES`、不被重建清空；
   `plugin_settings` 是投影表，可由 `plugins.replaced` 重建。

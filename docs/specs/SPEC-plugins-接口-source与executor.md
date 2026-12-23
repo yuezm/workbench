@@ -83,7 +83,7 @@ status: active
   `addresses[].disposition` 为 `fixed` 须带 `checkRef`、为 `rejected`/`deferred` 须带 `note`。
 - 各执行器的回执归一都要走同一套字段解析：`dsh` 从 `result` 帧 `output` 解析，`command` 从 stdout 解析；漏接字段会导致对应能力（如 `verdict`/`checks` 或
   `findings`/`addresses`）断路。
-  回执字段映射见 [SPEC-kernel-事实目录.md](./SPEC-kernel-事实目录.md) 与 [SPEC-task-fanout-模型与协议.md](./SPEC-task-fanout-模型与协议.md)。
+  回执字段映射见 [SPEC-kernel-事实目录.md](./SPEC-kernel-事实目录.md) 与 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 
 工具通道（结构化回执）：
 

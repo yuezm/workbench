@@ -32,11 +32,8 @@ status: active
 - `project(fact): Change[]` 把事实映射为投影行变更（`row = null` 表示删除）；实时写入与全量重建共用同一函数。
 - `viewSpec(input)` 声明该输入要装载的投影表与切片，禁止全表装载；决策耗时按「装载 + `decide`」一起计量（基准口径见
   `scripts/bench.mjs`）。`nextWakeAt(view, now, env)` 返回下一个到期时刻（cron、`notBefore`、租约或提醒）。
-- 可重建投影表以 `PROJECTION_TABLES` 为准（含 `tasks`、`workflows`、`workflow_stages`、`agents`、`runtimes`、`projects`、`runs`、
-  `run_events`、
-  `conversations`、`messages`、`cards`、`rule_sets`、`rule_fires`、`threads`、`plugin_settings`、`task_comments`、
-  `review_reports`、`events`、
-  `event_skips`、`mandates`、`assessments`）；`facts` 本身不在清空白名单里。
+- 可重建状态投影涵盖：任务、工作流与阶段、智能体、运行时、项目、运行与运行事件、对话与消息、卡片、规则集与规则触发记录、线程、插件设置、
+  任务反馈、评审报告、事件与事件跳过记录、授权与研判结论。原始事实日志本身不可被清空。
 - `Limits` 缺省值：`maxStagesPerWorkflow=50`、`maxArrayLength=500`、`maxHops=8`、`leaseMs=600000`（10 min）、
   `heartbeatMs=30000`、
   `maxAttempts=3`、`backoffBaseMs=15000`、`backoffCapMs=60000`、`runTimeoutMs=3600000`（60 min）、`cancelGraceMs=3000`、

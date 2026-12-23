@@ -5,16 +5,23 @@ status: active
 
 # Spec: ai-workflow（个人 AI 工作流）
 
-> Module id：`ai-workflow`。分册导航；索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)。
+> Module id：`ai-workflow`。索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)。
+> 本文件为母索引，目标与范围见下，其余契约按分册阅读，分册开头均链接回本文件。
 
 ## 分册
 
-- [SPEC-ai-workflow-目标与范围.md](./SPEC-ai-workflow-目标与范围.md)：目标与范围
 - [SPEC-ai-workflow-数据与接口.md](./SPEC-ai-workflow-数据与接口.md)：实体契约与三动词读写映射
 - [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)：阶段、出口、闸门、派单与档位
 - [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)：连接、执行配置、探测、协议与终态归一
-- [SPEC-ai-workflow-审批与通知.md](./SPEC-ai-workflow-审批与通知.md)：审批等待、通知分层与停机卡
-- [SPEC-ai-workflow-界面-工作台与看板.md](./SPEC-ai-workflow-界面-工作台与看板.md)：布局、路由、看板与归档
-- [SPEC-ai-workflow-界面-任务详情.md](./SPEC-ai-workflow-界面-任务详情.md)：任务详情、阶段动作与反馈
-- [SPEC-ai-workflow-界面-线程详情.md](./SPEC-ai-workflow-界面-线程详情.md)：任务树、笔记、归档与删除
-- [SPEC-ai-workflow-界面-设置.md](./SPEC-ai-workflow-界面-设置.md)：设置栏目、表单规则与显示顺序
+- [SPEC-ai-workflow-审批与通知.md](./SPEC-ai-workflow-审批与通知.md)：审批入口摘要、界面落点、通知分层
+- [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)：工作台与看板、任务详情、线程详情与设置界面
+
+## 目标与范围
+
+在工作台内提供本地多阶段自动化闭环：配置运行时与智能体，用阶段和有向出口组成工作流，再用看板创建、推进和查看任务。人负责配置、拖拽决策与验收；智能体或脚本负责执行；内核负责流转、记账与派生状态。
+
+- 单机、本地优先：数据保存在本机 SQLite，业务视图全部是事实投影，可从事实日志重建。
+- 工作台只负责 AI 自动化任务，不提供聊天界面；内核保留的会话能力不进入本模块界面。
+- 远端 Worker、多设备分发与多租户不在范围内。
+- 运行协议通过执行器插件接入，新增协议不改内核与宿主，见 [SPEC-plugins.md](./SPEC-plugins.md)。
+- 读写只经三动词（`dispatch` / `query` / `subscribe`）与 `window.workbench` 桥接，不新增具名 RPC。

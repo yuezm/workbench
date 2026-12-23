@@ -10,7 +10,7 @@ status: active
 ## Shell Objective
 
 Web 外壳（浏览器端 SPA）顶部列出已注册的 app，内容区挂载当前 app；`shell` 自身不含任何 app 的业务逻辑。
-新增 app 不改外壳组件，只需：新建 `packages/client/app-<id>/`、实现 `AppPlugin`、在注册表加一行。
+新增 app 不改外壳组件，只需：按约定新增独立 app 包、实现 `AppPlugin`、在注册表加一行（目录约定见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)）。
 关闭浏览器页面不影响后台服务运行，重开回到同一份数据与视图。
 
 ## 界面结构

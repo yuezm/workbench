@@ -53,7 +53,7 @@ describe('authority 契约常量', () => {
 })
 
 describe('DEFAULT_ADMISSION_TABLE', () => {
-  it('缺省值按 SPEC-authority-准入授权与研判.md §准入表', () => {
+  it('缺省值按 SPEC-authority.md §准入表', () => {
     expect(DEFAULT_ADMISSION_TABLE).toEqual({
       listedAddressed: 'explicit',
       listedUnaddressed: 'inferred',

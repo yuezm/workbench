@@ -3,13 +3,5 @@
   "ledgerFile": "docs/testing/CONSTRAINTS-HISTORY.md",
   "archiveDirName": "archive",
   "templateDirs": ["decisions", "templates"],
-  "splitFamilies": [
-    "SPEC-kernel",
-    "SPEC-plugins",
-    "SPEC-authority",
-    "SPEC-ai-workflow",
-    "SPEC-review-handoff",
-    "SPEC-task-fanout",
-    "TESTING"
-  ]
+  "splitFamilies": ["SPEC-kernel", "SPEC-plugins", "SPEC-ai-workflow", "TESTING"]
 }

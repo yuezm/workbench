@@ -6,7 +6,7 @@ status: active
 # Spec: thread-topics（话题与跨工作流派单）
 
 > Module id：`thread-topics`。关联 [SPEC-ai-workflow-柔性工作流](./SPEC-ai-workflow-柔性工作流.md)、
-> [SPEC-ai-workflow-界面-线程详情](./SPEC-ai-workflow-界面-线程详情.md)、[SPEC-kernel](./SPEC-kernel.md)。
+> [SPEC-ai-workflow-界面](./SPEC-ai-workflow-界面.md)、[SPEC-kernel](./SPEC-kernel.md)。
 
 ## 模型与话题策略
 

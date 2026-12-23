@@ -3,7 +3,7 @@ type: spec
 status: active
 ---
 
-# SPEC：服务器形态（`apps/server`）
+# Spec: server（服务器形态）
 
 > 内核契约见 [SPEC-kernel.md](./SPEC-kernel.md)，宿主层见 [SPEC-host.md](./SPEC-host.md)，外壳见 [SPEC-shell.md](./SPEC-shell.md)
 > 。

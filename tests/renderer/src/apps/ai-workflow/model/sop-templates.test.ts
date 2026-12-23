@@ -258,7 +258,7 @@ describe('SOP_TEMPLATES', () => {
     const impl = dev!.stages.find((stage) => stage.name === '编码实现')
     expect(impl?.acceptance ?? []).toEqual([])
     expect(review?.acceptance ?? []).toContain('`pnpm check:all` 退出码 0')
-    // 模板里没有「任务拆解」阶段：拆分归 Agent（SPEC-task-fanout-模型与协议.md R-TASK-FANOUT-004）
+    // 模板里没有「任务拆解」阶段：拆分归 Agent（SPEC-task-fanout.md R-TASK-FANOUT-004）
     expect(dev!.stages.some((stage) => stage.name.includes('拆解'))).toBe(false)
   })
 

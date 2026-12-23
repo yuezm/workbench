@@ -65,26 +65,26 @@ status: active
 
 ### 读视图（`query`）
 
-| 视图 id                                                             | 参数                            | 用途                                                                        |
-| ------------------------------------------------------------------- | ------------------------------- | --------------------------------------------------------------------------- |
-| `runtimes.all` / `runtimes.statuses` / `runtimes.workloads`         | 无                              | 连接清单、健康与 running/queued 负载                                        |
-| `runtimes.executors` / `runtimes.detected` / `runtimes.models`      | 无 / 无 / `runtimeId`           | 宿主只读视图：执行器选择项、本机检测、模型列表                              |
-| `runtimes.default-workdir`                                          | 无                              | 智能体 `workdir` 留空时的实际工作目录                                       |
-| `system.dependencies`                                               | 无                              | 现场探测 Node.js / Git / GitHub CLI，不落库、不含 token                     |
-| `agents.all` / `workflows.all` / `projects.all`                     | 无                              | 智能体、工作流（含阶段）、工作区清单                                        |
-| `tasks.byWorkflow` / `tasks.byProject`                              | `workflowId` / `projectId`      | 任务查询（另见 `tasks.unassigned` / `task.byId`）                           |
-| `tasks.executing` / `projects.executing` / `tasks.byParent`         | 无 / 无 / `parentTaskId`        | 执行中任务与工作区、子任务                                                  |
-| `runs.byTask` / `run.byId` / `runs.active-by-task` / `runs.waiting` | `taskId` / `id` / `taskId` / 无 | 运行查询                                                                    |
-| `run.events` / `run.last-event-seq`                                 | `runId`                         | 运行事件流与最大 seq                                                        |
-| `run.approvals`                                                     | `runId`                         | 宿主只读：会话日志里的沙箱提权记录                                          |
-| `cards.open` / `cards.byRun`                                        | 无 / `runId`                    | 未关闭卡片                                                                  |
-| `comments.byTask` / `reviews.byTask`                                | `taskId`                        | 反馈与评审报告                                                              |
-| `thread.byId` / `threads.open`                                      | `id` / 无                       | 线程查询                                                                    |
-| `workflow.stage-metrics`                                            | `workflowId`                    | 阶段指标：`runs`、`verdicts`、`degraded`、`asks`、`humanComments`、`byTier` |
-| `usage.daily` / `usage.byAgent`                                     | `UsageArgs`                     | 用量统计                                                                    |
-| `rules.all` / `rules.preview` / `rules.next`                        | 见内核视图契约                  | 规则查询与预览                                                              |
+<!-- prettier-ignore -->
+- `runtimes.all` / `runtimes.statuses` / `runtimes.workloads`（无参）：连接清单、健康状态与 running/queued 负载。
+- `runtimes.executors`（无参）：执行器选择项（`RuntimeExecutorChoice` 列表，顺序同注册表）。
+- `runtimes.detected`（无参）：宿主只读的本机运行时检测结果；`runtimes.models`（`runtimeId`）：模型列表。
+- `runtimes.default-workdir`（无参）：智能体 `workdir` 留空时的实际工作目录。
+- `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI，不落库、不含 token。
+- `agents.all` / `workflows.all` / `projects.all`（无参）：智能体、工作流（含阶段）、工作区清单。
+- `tasks.byWorkflow`（`workflowId`）/ `tasks.byProject`（`projectId`）：按工作流 / 工作区查任务；另有 `tasks.unassigned` / `task.byId`。
+- `tasks.executing` / `projects.executing`（无参）：执行中任务与执行中工作区；`tasks.byParent`（`parentTaskId`）：直接子任务。
+- `runs.byTask`（`taskId`）/ `runs.active-by-task`（`taskId`）：任务运行记录；`run.byId`（`id`）：单条运行；`runs.waiting`（无参）：等待中的运行。
+- `run.events` / `run.last-event-seq`（`runId`）：运行事件流与最大 `seq`。
+- `run.approvals`（`runId`）：宿主只读：会话日志里的沙箱提权记录。
+- `cards.open`（无参）/ `cards.byRun`（`runId`）：未关闭卡片查询。
+- `comments.byTask` / `reviews.byTask`（`taskId`）：任务反馈与评审报告。
+- `thread.byId`（`id`）/ `threads.open`（无参）：线程查询。
+- `workflow.stage-metrics`（`workflowId`）：阶段指标 `runs`、`verdicts`、`degraded`、`asks`、`humanComments`、`byTier`。
+- `usage.daily` / `usage.byAgent`（`UsageArgs`）：用量统计。
+- `rules.all` / `rules.preview` / `rules.next`（参数见内核视图契约）：规则查询与预览。
 
-完整视图清单以 `protocol/views` 的 `VIEW_IDS` 为准。宿主视图只读、不写库、不发失效。
+完整视图清单以协议包 `VIEW_IDS` 为准。宿主视图只读、不写库、不发失效。
 
 ### 写命令（`dispatch`）
 

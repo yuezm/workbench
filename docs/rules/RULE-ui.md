@@ -6,7 +6,7 @@ status: active
 # UI 视觉与组件编码规则
 
 > 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律）；机器事实来源是 `global.css` 与 `scripts/check-ui-rules.mjs`。
-> 主题 token 数值、主题偏好存储与覆盖层组件 API 契约见 [SPEC-ui.md](../specs/SPEC-ui.md)；具体页面/弹窗行为见 `SPEC-ai-workflow-界面-*.md`。
+> 主题 token 数值、主题偏好存储与覆盖层组件 API 契约见 [SPEC-ui.md](../specs/SPEC-ui.md)；具体页面/弹窗行为见 `SPEC-ai-workflow-界面.md`。
 
 ## 0. 基座与组件归属
 

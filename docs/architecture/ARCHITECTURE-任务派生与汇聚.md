@@ -6,7 +6,7 @@ status: active
 # 架构：任务派生与完成汇聚（task-fanout）
 
 > 行为契约（字段约束、落点优先级、幂等与汇聚规则、验收场景）见
-> [SPEC-task-fanout-模型与协议.md](../specs/SPEC-task-fanout-模型与协议.md)；母索引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> [SPEC-task-fanout.md](../specs/SPEC-task-fanout.md)；母索引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 > 本文只记录内部代码锚点与数据流链路，不复述 SPEC 中的规则阈值。
 
 ## 组件与代码锚点

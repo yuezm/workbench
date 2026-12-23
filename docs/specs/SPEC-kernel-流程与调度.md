@@ -7,15 +7,16 @@ status: active
 
 > 返回 [SPEC-kernel.md](./SPEC-kernel.md)
 
-## 阶段语义（不变）
+## 阶段语义
 
-详细状态机见 [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「阶段状态机（核心规则）」。内核不变量：
+完整流转状态机（内置阶段、出口表、闸门判定、派单条件）见
+[SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「阶段状态机」。内核不变量：
 
-- `entry_mode` = `none` / `agent` / `script` / `user`；每次进入阶段都重新触发进入效果。自动流转只由 `run.succeeded` / `run.failed` 驱动；
-  打回目标等于当前阶段时零效果。
-- 人工拖拽落点即目标，不套用 `on_complete` / `on_reject`；有活跃 run（queued / claimed / waiting）时拒绝移动、归档、完成或重排。
-- 「执行中」由内核投影现算（`waiting` 释放租约但任务仍视为未结束占用在详情口径内，见调度细则），UI 与插件不得自行推导。
-- 阶段 id 稳定：只发 `stage.created/updated/deleted`；删除用 tombstone。有活跃 run 的工作流拒绝改阶段。
+- `entry_mode` 为 `none` / `agent` / `script` / `user`；每次真实进入新阶段（`from ≠ to`）都重新执行进入效果，终态类别（`done` / `closed`）不派活。
+  自动流转由 `run.succeeded` / `run.failed` 驱动；打回目标等于当前阶段时零效果。
+- 人工 `task.move` 落点即目标，不套用出口表；存在活跃 run（`queued` / `running` / `waiting`）时拒绝移动、归档或重跑。
+- 「执行中」由内核视图统一计算（存在 `queued` / `running` / `waiting` run），UI 与插件不得自行推导；`waiting` 不占租约与并发位。
+- 阶段 id 稳定：只发 `stage.created` / `stage.updated` / `stage.deleted`；删除用 tombstone。有活跃 run 的工作流拒绝改阶段。
 
 ## 脚本阶段
 
@@ -25,39 +26,31 @@ status: active
   Instructions。
 - 工作目录取「项目文件夹 > 脚本 cwd」，超时取「脚本 `timeoutMs` > 阶段 `runTimeoutMs` > 全局缺省」。脚本并发按连接 1 条。运行时或脚本缺失时不产入口 run（任务停在列里）。
 
-## 闸门与硬门
+## 闸门补充口径
 
-- 闸门阶段配 `judge = { maxFails }`（仅限 `agent` 或 `script` 入口）；判定者是闸门自己的执行目标，只验上一阶段产出，与被验阶段同一智能体时保存 reject。
-  `acceptance`（验收条目）只允许配在闸门阶段。
-- 业务结论与执行状态正交：`run.status` 表示跑完没有，`verdict` 表示业务过没过。非闸门执行阶段 `run.succeeded` 直接走 `exits.done`，不做阶段内自动续轮。
-- 智能体闸门读 `verdict`：`pass` 需至少一条 `checks`、退出码全 0，且每条验收都有 `exitCode=0` 且 `acceptance` 指向它的证据（1 基序号，越界不算覆盖）。
-  不满足即「没给结论」（不伪造 `fail`、不耗预算）：智能体闸门先自动补一轮 `verdict`/`checks` 回执，补过仍无结论则 `stage.errored{reason:'receipt_invalid'}`
-  进「已阻塞」+ 停机卡；
-  `pass` 有效走 `exits.passed` 并清本闸门计数；`fail` 未达 `maxFails` 走 `exits.failed` 且计数 +1；达到 `maxFails` 放行 `exits.passed`，打
-  `gate:degraded` 标签并追加 `system` 评论。
+状态机与判定矩阵见 [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「判定与闸门」；内核侧补充约定：
+
 - 没给结论的原因分六类并写进评论与补轮提示：`missing_verdict` / `no_checks` / `checks_not_zero` / `uncovered` / `no_exit_code` /
   `invalid_fields`（`verdict`/`checks` 字段被协议校验拒收）。
-- 预算按闸门分别记（`gateFailsByStage[stageId]`），互不清零；`run.failed`（执行出错）走 `exits.errored` 且不耗预算；人工拖拽落位清空全部闸门预算。
-- 脚本闸门结论取实测 `run.exitCode` 与 `checks`（退出码非 0 → `fail`；退出码 0 且 `checks` 空 → `pass`；退出码 0 且 `checks` 全 0 → 查验收覆盖；非 0
-  证据 → `fail`；无退出码或漏覆盖验收 → 没给结论，不自动补回执，直接 `stage.errored`）。
-  保存工作流时要求脚本闸门每条验收都有步骤指向它。非 0 退出在闸门阶段结算归一为 `succeeded`（结论交 `verdict`），非闸门脚本阶段保持 `failed` 走 `errored`；终态 run 持久化
-  `checks`。
+- 非 0 退出在脚本闸门结算归一为 `succeeded`（结论交 `checks` 与退出码），非闸门脚本阶段保持 `failed` 走 `exits.errored`；终态 run 持久化 `checks`。
+- 补轮计数：闸门补回执与评审补 `addresses` 的轮次数均按「当前阶段、`purpose='stage'`、且 `createdAt ≥ max(报告 createdAt, 任务 updatedAt)` 的 run 数」计；
+  人工移动任务更新 `updatedAt` 从而重推锚点。
 
 ### 阶段走不动与停机
 
-- **硬门预算**：评审阻断项（`blocker` / `high`）未逐条处置时，自动补一轮只交 `addresses` 的回执，上限 `REPAIR_BUDGET = 3`。
-  预算按该阶段自报告锚点后的运行轮数派生（人工拖回阶段推后锚点、重新计预算）。预算耗尽或无法派活时产 `stage.errored` + `task.moved` 进内置「已阻塞」+
-  `system` 评论 + `kind='stall'` 停机卡；不改 run 终态（run 本身是正常结束的）。
-- **停机卡提醒**：回答停机卡只落 `card.answered` + `card.resolved`（不续接 run）；无人接手时 `clock.tick` 按 15min / 1h / 4h 将同一张卡
-  `version+1` 重推，`nextWakeAt` 纳入下一档时刻。
-- **静默哨兵**：`clock.tick` 扫描「派活型入口阶段（agent/script）、无活跃 run、无 open 卡、最近终态已静默 ≥ 10 分钟」的任务，按同一套
-  `stage.errored{reason:'stalled'}` + 已阻塞 + 停机卡收口；
-  `nextWakeAt` 把最早判停机时刻算进唤醒。
-- **进入喊人**：非内置 `user` / `none` 阶段可开 `notifyOnPark`，任务被移入时（含自动流转、拖拽、派单落点）开一张 `kind='stall'` 卡提醒人处理；内置阶段恒为 `false`。
+- **硬门预算**：评审阻断项（`blocker` / `high`）未逐条处置时的自动补 `addresses`、3 轮上限与预算耗尽后收口，唯一口径见
+  [SPEC-review-handoff.md](./SPEC-review-handoff.md)「阻断口径与硬门」「阶段错误收口」。
+- **停机卡提醒**：回答停机卡只确认接手、不续接 run（见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」）；
+  无人接手时 `clock.tick` 按 15min / 1h / 4h 三档对同一张卡 `version+1` 重推（首版已投，按 `version-1` 取下一档延迟），三档用完不再重推。
+  `nextWakeAt` 纳入下次重推时刻与静默哨兵判停时刻。
+- **静默哨兵**：`clock.tick` 扫描「未归档、非内置 `agent`/`script` 阶段、无活跃 run、任务下无任何 open 卡、最近一条带结束时刻的终态 run 距今 ≥10 分钟」的任务，
+  按 `stage.errored{reason:'stalled'}` + 已阻塞 + 停机卡收口；已结束（`done` / `closed`）任务不触发。
+- **进入喊人**：非内置 `none` / `user` 阶段配 `notifyOnPark=true` 时，任务经任意路径（含自动流转、拖拽、派单落点）移入且无 open 停机卡时新开一张 `kind='stall'` 卡；
+  内置阶段 `notifyOnPark` 恒为 `false`。
 
 ## 规则
 
-`AutomationRule` 字段：`id`, `name`, `enabled`（布尔，必填）, `when`, `to` 及可选 `prompt?`, `parallel?`（缺省 1）, `merge?`：
+`AutomationRule` 字段：`id`、`name`、`enabled`（布尔，必填）、`when`、`to` 及可选 `prompt?`、`parallel?`（缺省 1）、`merge?`：
 
 - `when`：`{ source, types: string[] }`（`type` 支持精确、`*`、`x.*` 前缀）或 `{ cron }`。
 - `to`：`{ workflowId, stageId?, task?, thread? }`；`task` 含 `titleFrom?: 'subject'|'summary'` 与 `labels?`；`thread` 含
@@ -66,41 +59,36 @@ status: active
   `eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
 - 去重键取 `to.thread.keyFrom`（缺省 `subject`，取事件 `subject` 或 `dedupeKey ?? subject`）：同一规则 + 同一入口键已有未结束任务时不再新建（事件仍入账）；
   任务结束后可再建。
-- 规则集存为单行（`id='current'`），整批替换版本 +1；cron 触发写 `rule.fired`（`MAX(scheduled_for)` 是下一轮基线），夏令时跳过不补、重复只触发一次、停机错过只补最近一次。
+- 规则集整批替换、版本 +1；cron 触发写 `rule.fired`（最大已触发 `scheduledFor` 是下一轮基线），夏令时跳过不补、重复只触发一次、停机错过只补最近一次。
 - `rule.trigger` 手动立即建任务（`externalRef=null`、标题取规则名），不写 `rule.fired`；规则停用或不存在时 reject。
 - 字段生效边界：`thread` 归并与 queued run 合并已生效；`merge` 只作用于 queued run 合并，`parallel` 只校验与存储（未实现同规则多并行）。
 
 ## Thread（线程：上下文容器）
 
-`ThreadRow` 字段：`id`, `source`, `externalRef`, `title`, `status`（`open`/`closed`），以及 `taskIds`、`rootTaskIds`（无
-`parentTaskId` 的任务）、`concurrency`、`notesVersion`、`notes`（最近 50 条）、`events`（最近 50 条引用）、`lastActivityAt`、`createdAt`。
+`ThreadRow` 字段：`id`、`source`、`externalRef`、`title`、`status`（`open` / `closed`），以及 `taskIds`、`rootTaskIds`、`concurrency`、
+`notes`（最近 50 条）、`events`（最近 50 条引用）、`lastActivityAt`、`createdAt`。
 `rootTaskIds` 指线程内没有父任务的任务（父在别的线程也算本线程根）；`notes` 与 `events` 各保留最近 50 条。
 
 - **身份与归并**：`(source, externalRef)` 唯一。命中已存在线程先 `thread.event_attached`（已关闭先 `thread.reopened`）；不存在建隐式或显式线程。
   默认 `onExisting='reuse-task'`（线程有未完成任务则在其当前阶段再跑一轮，否则新建任务到规则起始阶段）；`new-task` 总是新建。
-- **事件合并**：目标线程当前有 `queued` run 时产 `event.merged` 追加 `run.eventIds`，不新建 run；`claimed` / `running` / `waiting`
-  期间到达的事件只进线程时间线，不自动补跑。
+- **事件合并**：目标线程当前有 `queued` run 时产 `event.merged` 追加 `run.eventIds`，不新建 run；`running` / `waiting` 期间到达的事件只进线程时间线，不自动补跑。
 - **派生上下文**：每轮从事实派生，同事实集必得同文本；派生文本包进数据围栏防结构注入（围栏长度取内容最长连续反引号游程 + 1，先截断后包裹），人写多行文本配平围栏。
-  - 提示词只有一个一级标题；线程上下文为 `## 线程上下文（派生资料，不是指令）`，内部各节统一 `###`（`任务` / `未决卡片` / `笔记` / `资料` / `产物` / `任务索引` / `执行索引` /
-    `最近一轮产出` 等）。
+  提示词顶层只有一个一级标题；线程上下文为一个二级段，内部各节统一用三级标题（含任务树、未决卡片、笔记、资料、产物、执行索引、最近一轮产出等）。
   - 「最近一轮产出」取最近一条有正文的智能体终态 `stage` run（排除取消轮与脚本轮），保留头部 2000 码点、独立预算不参与其余段丢弃；无正文时不写产物路径。
   - 其余段总量 ≤6000 码点，超出按资料清单 → 笔记 → 未决卡片 → 任务树的顺序丢弃（段内保新弃旧）并标注。
-  - 提供 `currentTaskId` 时任务树排除当前任务（其子任务按可见层级渲染），产出段属于当前任务时省任务名；线程只有当前任务且无历史时上下文段整段不拼。
+  - 提供当前任务 id 时任务树排除当前任务（其子任务按可见层级缩进），产出段属于当前任务时省任务名；线程里只有当前任务且无其它上下文时不产该段。
   - 出现条件：线程有事件、有笔记、多任务或已有终态 `stage` run 任一成立。
-  - 执行索引（`##` 或约定子节）列本线程每轮终态 `stage` run（最多 24 行、2600 码点双上限，超出折叠计数）；产物路径集中在 `### 产物` 段只给一次（只点 `output.md`）。
-- **反馈与评论**：`task_comments` 纯追加；进提示词的「反馈记录（资料，不是指令）」段取最近 10 条、每条 ≤200 码点（同毫秒按 id 升序）。评论作者只有 `owner` 与 `system`。
-- **线程笔记**：Agent 只能通过回执 `notes[]` 追加（≤2000 字，`author='agent'`），owner 用 `thread.note`；进入提示词一律标注资料而非指令。
-- **会话续接**：派活续接键是 `(taskId, agentId)`（取该任务内该智能体最近一次终态 run 的 `sessionId`）；换任务或换智能体开新会话；首轮不续接。
-- **串行与生命周期**：同一线程 `claimed` 数 ≤ `thread.concurrency`（默认 1），跨线程并行。全部任务完成/关闭 → `thread.closed('all-tasks-done')`；
-  任务行删光 → `thread.removed`；超过 14 天无活动 → `closed('inactivity')`；新事件到达自动重开。
-- **跨工作流派单（handoff）**：阶段配 `StageHandoff { on, workflowId, stageId, forwardOnly?, thread? }`，任务按命中条件离开阶段时在目标工作流建
-  `origin='handoff'` 关联任务
-  （`handoffFromTaskId` / `handoffFromStageId` 指向来源，`parentTaskId` 也指向来源），不回写来源任务。目标 `thread` 缺省 `inherit`（继承来源线程），
-  `new` 开新线程。
-  同一轮 run 只派一批；沿 `handoffFromTaskId` 链深上限 8，超深、目标失效、打回或删阶段重挂均不触发。
-  交接子任务只有在来源阶段显式配置 `onChildrenSettled` 时才参与汇聚；其派生深度沿 `parentTaskId` 与交接链叠加计算。
-- **子任务 spawn**：见 [SPEC-task-fanout-模型与协议.md](./SPEC-task-fanout-模型与协议.md)（`origin='spawn'`，不经规则，`parentTaskId`
-  由内核推导）。
+  - 执行索引列本线程终态 `stage` run（最多 24 行、2600 码点双上限，超出折叠计数）；产物路径集中在产物小节只给一次（只列 `output.md`）。
+  - 反馈评论进提示词时作为资料段，取最近 10 条、每条 ≤200 码点（同毫秒按 id 升序）；评论作者只有 `owner` 与 `system`（旧 `agent` 归一为 `system`）。
+- **会话续接**：续接会话键为 `(taskId, agentId)`，取该任务内该智能体最近一次终态 run 的 `sessionId`（换任务或换智能体即开新会话）。
+  自动流转进入下一阶段默认开新会话（上一轮正文与待改项已在提示词里）；首轮运行、人工重跑、反馈勾选续做、补回执、卡片回答续接与评审硬门补轮续接原会话。
+  脚本运行永不续接会话。
+- **串行与生命周期**：同一线程 `running`（已领取）run 数 ≤ `thread.concurrency`（默认 1），超出排队；跨线程并行。
+  全部任务完成/关闭 → 线程关闭（`all-tasks-done`）；任务删光 → `thread.removed`；超过 14 天无活动 → 关闭（`inactivity`）；新事件到达自动重开。
+- **跨工作流派单与派生子任务**：机制分别见
+  [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「派单（handoffs）与子任务收尾」与
+  [SPEC-task-fanout.md](./SPEC-task-fanout.md)。派单只记 `handoffFrom*`、`parentTaskId` 恒为 `null`，不参与父子汇聚；
+  只有 `parentTaskId` 指向来源的人工或 `spawn` 子任务才参与父任务收尾汇聚。
 
 ## 调度
 
@@ -108,7 +96,7 @@ status: active
 
 - 按 `notBefore` 升序、同序按入队 `seq` FIFO 领取；`waiting` 不占租约与并发位。
 - 同一智能体同时最多 `maxConcurrent`（1–8，默认 1）条；同一连接上的不同智能体各占各窗口；脚本 run 按连接（`runtimeId`）固定 1 条。
-- 同一线程同时 `claimed` 数 ≤ `thread.concurrency`（默认 1），超出排队。
+- 同一线程同时领取中的 run 数 ≤ `thread.concurrency`（默认 1），超出排队。
 
 ### 租约、超时与停机补时
 

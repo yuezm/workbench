@@ -77,7 +77,8 @@ sequenceDiagram
 
 ## 数据
 
-- 单一 `ai-workflow.db`：`facts`（只追加）+ 投影表。投影表清单与字段以 `PROJECTION_TABLES` 和 schema 定义为准（目录见 `SPEC-kernel-事实目录.md`）。
+- 单一 `ai-workflow.db`：`facts`（只追加）+ 投影表。投影表清单与字段以 `PROJECTION_TABLES` 和 schema 定义为准；
+  事实 payload 与业务效果目录见 [SPEC-kernel-事实目录.md](../specs/SPEC-kernel-事实目录.md)。
 - `project(fact) → Change[]` 是纯函数，实时写入与重建走同一条投影路径。启动时 `projection_meta.format` 不匹配或 `seq` 落后，
   在同一事务内从 `facts` 全量重建；不写多步手写迁移。表结构变更前必须先有旧事实 payload 的 `normalize*` 归一。
 - `snapshot.imported` 用于早期存量数据导入（无 `cause` 的导入根）；此后日志即唯一权威。

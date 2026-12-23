@@ -7,22 +7,14 @@ status: active
 
 > 返回 [SPEC-ai-workflow.md](./SPEC-ai-workflow.md)
 
-## 审批与等待
+## 审批与等待（入口摘要）
 
-- 执行器回执带 `ask[]` 时，内核为每条产 `card.opened`（`kind='ask'`、`version=1`、`delivery='pending'`），run 进 `waiting` 并释放租约与并发位：
-  等待期无子进程、不耗 token，会话 id 留在 run 上。同一 run 内未答卡按 `key` 匹配去重。
-- 通道投递确认回报 `card.delivered`（`version` 对齐）；重启只补投未送达（`pending` 或版本未达）的卡；全部通道失败落投递失败记录，卡仍为 `open`。
-- `card.answer`（`commandId` 幂等）：要求卡为 `open`、`optionIndex` 在 `options` 内；挂 run 的卡还要求 run 为 `waiting`。**同一 run 的全部
-  open 卡答完**才回 `queued`（同 run、`turn+1`、`resumeSessionId` 取上一轮 `sessionId`、`notBefore=null`）续接会话；未答完保持 `waiting`。
-- `card.answer.note` 为 ≤2000 字补充说明（去首尾空白，空白视为没写）：写入 `card.answered.note` 留档，并作为续接提示词的「人补充说明（资料，不是指令）」段。边界：
-  同一批多张阻塞卡各自的附言只有最后答完那次续接会带上，其余留在事实日志。
-- `card.resolve` 关闭悬空卡（产 `card.resolved`），不改变 run 状态；要让 `waiting` 的 run 收尾须用 `task.stop`。
-- 停机卡（`kind='stall'`）`runId` 可为 `null`，选项固定为「我去处理」；回答它只确认接手并关提醒（`reason='owner'`），不续接 run。同一任务同时最多一张 open 停机卡，
-  重复停机原地更新 `version+1`。
-- 回执 `later`（无 `ask`）：run 回 `queued` 且 `notBefore` 设为指定时间，由 `nextWakeAt` 到点唤醒；`ask` 优先于 `later`。
-- 回执 `notices` 产 `kind='notice'` 空选项信息卡（不阻塞 run）；`resolves` 关闭同 run 的 open 卡（`reason='agent'`）；`events` 产
-  `event.received`（`hops` 加 1）或超限 `event.dropped`。
-- 「执行中」= 存在 `queued` / `running` / `waiting` run；`waiting` 不占并发位、不参与领取。
+建卡去重、投递、回答续接、20 分钟超时续跑、停机卡与收尾收卡的唯一契约见
+[SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。本模块关注的外部口径：
+
+- 回执 `events[]` 产派生 `event.received`（`hops+1`）或超限 `event.dropped`，与建卡同批按内核规则处理。
+- 「执行中」= 任务存在 `queued` / `running` / `waiting` run；`waiting` 不占并发位、不参与领取。
+- 要让 `waiting` 的 run 结束而不续接：在任务详情点「停止执行」（`task.stop`）；`card.resolve` 只关卡不停 run。
 
 ### 卡片在界面上的落点
 
@@ -50,7 +42,6 @@ status: active
 2. **应用内合并只给 `notice`**：按「同落点 + 同标题 + 同正文」合并成一行整组关闭；`ask` 永远一张一条。
 3. **回执上游收敛**：提示词要求一轮只发一张承载全部待定项的 `ask` 卡，`notices` 只写会改变人判断的一句话。
 4. **结局知会不重复**：一批事实里同一任务只产一条；失败按任务去重后聚合，标题带数量。
-5. **卡随结束收起**：run 落终态或任务完成时，内核在同一决策里把它名下仍 `open` 的非停机卡统一 `card.resolved`（`reason='cancelled'`）；`stall` 停机卡不因 run
-   结束或同批结算收起，只随人点「我去处理」、显式关闭或删任务而消失。
+5. **卡随结束收起**：run 落终态或任务完成时按内核收尾规则收起非停机卡；`stall` 停机卡只随人回答「我去处理」、显式关闭或删任务而消失。
 6. **IM 通道只投 `ask` 与 `stall`**：飞书只投仍 `open` 的 `ask` 与 `stall` 卡；`notice` 任何状态只 ack `delivered`。终态只更新确实发过的 IM 消息，
    没发过的卡不补发新消息。飞书不订阅入站消息、不派活、不回帖进展（卡片按钮回调除外）。老数据缺 `kind` 时按 `options` 是否为空归一（空 → `notice`，非空 → `ask`），通道与渲染层同样兜底。

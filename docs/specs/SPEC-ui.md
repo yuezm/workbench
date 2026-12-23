@@ -12,8 +12,6 @@ status: active
 
 ## 1. 主题基座与切换
 
-- **包分层**：上游基座组件在 `packages/client/ui-primitives/`（`button` / `input` / `textarea` / `label` / `select` /
-  `dialog` / `switch` / `tooltip`），项目覆盖层组件在 `packages/client/ui-kit/`。
 - **三层定位**：组件 API = 上游 API；主题层只改 token 值；覆盖层承载上游没有、项目必需的语义（见 §4）。
 - **双主题**：亮色值写在 `:root, .light`，暗色写在 `.dark`；`<html>` 上的 `light` / `dark` 类切换 token 并激活 `dark:` 变体。
 
@@ -71,11 +69,6 @@ status: active
 | `foreground`                 | 12:1       | 标题、正文、输入框值、任务描述、运行输出正文 |
 | `muted-foreground`           | 8:1        | 字段值、辅助说明、未选中项                   |
 | `faint-foreground` / `brand` | 4.5:1      | 占位符与计数 / 强调文字图标                  |
-
-### 主题偏好与切换
-
-- 三档偏好：亮色 / 暗色 / 跟随系统。跟随系统读 `prefers-color-scheme` 并监听媒体查询变化实时切换；偏好存 localStorage `workbench.theme`（不进事实日志）。
-- 在渲染前调用 `initTheme()` 在 `<html>` 挂 `light` / `dark` 类，首帧不闪；切换入口是 shell 顶栏右侧的 `ThemeSwitcher`（图标按钮 + hover 浮层三个选项图标）。
 
 ## 4. 组件覆盖层（上游之上）
 

@@ -67,7 +67,9 @@ status: active
   即使用户口头要求「记下来方便以后查」，也只能写进任务条目、提交说明或 `.scratch/`；确有取舍的决策写成 ADR。
   唯一例外是登记在 `doc-rules.json` `historyFiles` 的历史台账（如 `CONSTRAINTS-HISTORY.md`），不得照它的样子新增 `history` 文件。
 - ADR 命名 `ADR-<主题>.md`：不带数字编号，`<主题>` 用小写英文 kebab-case 短语；
-  清单登记在 `docs/decisions/README.md`。
+  清单登记在 `docs/decisions/DECISIONS.md`。
+- `docs/` 下的文档面向 Agent 而非人浏览仓库，**不用 `README.md` 作索引或说明文件**（lint 报 `readme-in-docs`）；
+  目录清单/入口按 `ARCHITECTURE.md`、`DECISIONS.md` 这类主题名命名并标 `type: index`。
 - 三类真相源不混写：SPEC 只写外部可观察行为、协议字段、默认值、错误码与边界；
   内部函数名、源码路径、SQL 表结构写进 `docs/architecture/`；编码纪律写进 `docs/rules/`。
 - 单文件超 **300 行或 40 KB** 时按主题拆册为 `<name>-<特性>.md`，母文件只留分册索引并链接全部活跃分册；分册开头链接回母索引。
@@ -94,6 +96,7 @@ status: active
 | 规则门禁保护 | `floor-guard` 守 `CONSTRAINTS.md` 与本表、`doc-lint` BUDGET、`doc-rules.json` 防删除/放松 |
 | 归档件 | `archived` 仅限 `archive/` 内；`history` 仅限 `historyFiles` 登记文件 |
 | 槽位文件名 | 匹配 `doc-rules.json` `slotFilePatterns`（如 `rules/` 只准 `RULE-*`） |
+| 禁用 README | `docs/` 下不建 `README.md`（error；面向 Agent，索引按主题命名如 `DECISIONS.md`） |
 | 架构不抄数值 | `architecture/` 非「预算/性能」H2 节不得写时长或「默认/缺省 N」 |
 | 分册 | 登记在 `doc-rules.json` 的族按 `<family>-<主题>` 命名并链接在母索引；禁用 `-part-NN` |
 | 母索引 | 正文 ≤60 行（warn），只放分册索引与入口说明 |

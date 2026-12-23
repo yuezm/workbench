@@ -11,7 +11,7 @@ How the engineering skills should consume this repo's domain documentation when 
 
 - **`GLOSSARY.md`** at the repo root.
 - **`docs/decisions/`**: read the ADRs that touch the area you're about to work in.
-  Start from `docs/decisions/README.md`, which lists every ADR.
+  Start from `docs/decisions/DECISIONS.md`, which lists every ADR.
 
 If any of these files don't exist, proceed silently. Don't flag their absence; don't suggest creating them upfront.
 The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them

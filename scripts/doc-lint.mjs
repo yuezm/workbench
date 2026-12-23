@@ -145,6 +145,15 @@ for (const abs of files) {
   const firstDir = rel.split('/')[0]
   const inArchiveDir = ARCHIVE_DIR.test(rel)
   const slotPattern = SLOT_PATTERNS.find(([dir]) => dir === firstDir)?.[1]
+  if (!inArchiveDir && rel.endsWith('README.md')) {
+    add(
+      'error',
+      'readme-in-docs',
+      rel,
+      1,
+      'docs/ 下面向 Agent，不用 README.md 作索引或说明文件；按槽位命名（目录清单用 <主题大写>.md）',
+    )
+  }
   if (!inArchiveDir && slotPattern && !slotPattern.test(rel.slice(firstDir.length + 1))) {
     add(
       'error',

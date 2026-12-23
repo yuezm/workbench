@@ -119,7 +119,7 @@ export function TaskDialog({
         onCancel()
       }}
     >
-      {/* 高度上限 + 内部滚动：长描述不把弹窗顶出视口（SPEC-ui-基础与组件.md §4「Dialog 的尺寸」） */}
+      {/* 高度上限 + 内部滚动：长描述不把弹窗顶出视口（SPEC-ui.md §4「Dialog 的尺寸」） */}
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>新建任务</DialogTitle>

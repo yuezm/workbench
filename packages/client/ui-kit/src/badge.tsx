@@ -14,7 +14,7 @@ export type BadgeProps = Omit<HTMLAttributes<HTMLSpanElement>, 'onClick'> & {
   tone?: BadgeTone
 }
 
-/** 只读标签：表达状态或计数，不响应点击（SPEC-ui-视觉与交互规范.md §12）。 */
+/** 只读标签：表达状态或计数，不响应点击（RULE-ui.md）。 */
 export function Badge({ tone = 'neutral', className, ...props }: BadgeProps): ReactElement {
   return (
     <span

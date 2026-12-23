@@ -6,7 +6,7 @@ status: active
 # Spec: host（宿主）与客户端桥接
 
 > Module ids：`host`（宿主层）、`server`（装配根 + HTTP/SSE，详见 [SPEC-server.md](./SPEC-server.md)）与客户端 `bridge`。
-> 索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)。**宿主是唯一有副作用的层**；浏览器只读视图、只发命令，不持有业务权威状态。
+> 索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)。**宿主是唯一有副作用的层**；浏览器只读视图、只发命令，不持有业务权威状态。
 
 ## 宿主职责
 

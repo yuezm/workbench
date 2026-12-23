@@ -146,14 +146,14 @@ workbench/
 
 ## 文档
 
-- [架构总纲：内核 + 插件](docs/specs/ARCHITECTURE.md)
+- [架构总纲：内核 + 插件](docs/architecture/ARCHITECTURE.md)
 - [服务器形态规格](docs/specs/SPEC-server.md) · [宿主规格](docs/specs/SPEC-host.md) · [外壳规格](docs/specs/SPEC-shell.md)
-- [能力地图 / 模块索引](docs/specs/CAPABILITY-MAP.md)
+- [能力地图 / 模块索引](docs/architecture/CAPABILITY-MAP.md)
 - [测试策略](docs/testing/TESTING.md)
-- [文档管理规则](docs/DOCUMENT-RULES.md) · [文档路由](docs/AGENTS.md)
+- [文档规则](docs/rules/RULE-docs.md) · [编码规则](docs/rules/RULE-coding.md) · [文档路由](docs/AGENTS.md)
 
 ## 约定
 
 - 用简体中文写文档与注释；命名：组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE。
-- UI 走 Tailwind + `components/ui/`（shadcn/ui v4 上游源码）；配色/圆角/对比度硬规则见 [SPEC-ui](docs/specs/SPEC-ui.md)。
+- UI 走 Tailwind + `components/ui/`（shadcn/ui v4 上游源码）；配色/圆角/对比度编码规则见 [RULE-ui](docs/rules/RULE-ui.md)，主题 token 与覆盖层契约见 [SPEC-ui](docs/specs/SPEC-ui.md)。
 - 一次性运行日志、临时产物、临时脚本放 `.scratch/`（不进仓库）。

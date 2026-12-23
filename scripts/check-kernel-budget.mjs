@@ -1,7 +1,7 @@
 /**
  * 内核行数预算（M37）：拆两层之后，「内核膨胀」要有一个当场能判定的读数。
  *
- * 预算（写进 docs/specs/ARCHITECTURE-边界与验收.md 验收表）：
+ * 预算（写进 docs/architecture/ARCHITECTURE-内核与分层.md「规模与性能预算」）：
  * - `packages/core/kernel/src/core/**` 合计 ≤ 2000 行（真正的纯基础：类型 / 常量 / cron / 下次唤醒）；
  * - `packages/core/kernel/src/scopes/**` 里**单个文件** ≤ 900 行（域可以多文件，但一个文件不许长成巨石）；
  * - `packages/core/kernel/src/decide.ts` ≤ 220 行（只做表驱动分派）。

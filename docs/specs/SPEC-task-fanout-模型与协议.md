@@ -5,7 +5,8 @@ status: active
 
 # Spec: task-fanout · 模型与协议
 
-> 返回 [SPEC-task-fanout.md](./SPEC-task-fanout.md)；内部结构见 [ARCHITECTURE-任务派生与汇聚.md](./ARCHITECTURE-任务派生与汇聚.md)。
+> 返回 [SPEC-task-fanout.md](./SPEC-task-fanout.md)；
+> 内部结构见 [ARCHITECTURE-任务派生与汇聚.md](../architecture/ARCHITECTURE-任务派生与汇聚.md)。
 
 ## 范围与术语
 
@@ -22,24 +23,26 @@ Agent 在一轮回执里把工作拆成子任务，物化为看板上独立的�
 
 可选数组，最多 32 项，每项只解释下列字段：
 
-| 字段      | 约束            | 语义                                 |
-| --------- | --------------- | ------------------------------------ |
-| `subject` | 必填，≤200 字   | 子任务标题，也是缺省幂等键           |
-| `summary` | 可选，≤2000 字  | 子任务描述与验收说明，只作资料       |
-| `stageId` | 可选阶段 id     | 期望落点；不属于父任务工作流时回退   |
-| `batch`   | 可选整数，1–999 | 记在子任务 `batchNo`；不影响汇聚行为 |
-| `key`     | 可选幂等键      | 同一父任务下相同键只建一个子任务     |
+<!-- prettier-ignore -->
+| 字段 | 约束 | 语义 |
+|---|---|---|
+| `subject` | 必填，≤200 字 | 子任务标题，也是缺省幂等键 |
+| `summary` | 可选，≤2000 字 | 子任务描述与验收说明，只作资料 |
+| `stageId` | 可选阶段 id | 期望落点；不属于父任务工作流时回退 |
+| `batch` | 可选整数，1–999 | 记在子任务 `batchNo`；不影响汇聚行为 |
+| `key` | 可选幂等键 | 同一父任务下相同键只建一个子任务 |
 
 其它字段（如 `agentId`、`cwd`、`permissionMode`、`parentTaskId`）一律忽略，不改变派活目标、权限、目录、项目、线程或父任务。条目字段不合法或超过 32 项时协议校验拒绝；Markdown
 回执块解析下非法 `spawn` 条目被丢弃并记入回执问题，同块其它合法键仍生效。
 
 ### 阶段配置
 
-| 字段                | 取值                                     | 缺省语义                                             |
-| ------------------- | ---------------------------------------- | ---------------------------------------------------- |
-| `subtaskStageId`    | 本工作流阶段 id 或 `null`                | 空或不属于本工作流时取父任务当前阶段                 |
+<!-- prettier-ignore -->
+| 字段 | 取值 | 缺省语义 |
+|---|---|---|
+| `subtaskStageId` | 本工作流阶段 id 或 `null` | 空或不属于本工作流时取父任务当前阶段 |
 | `onChildrenSettled` | `wake` / `notify` / `complete` 或 `null` | `null` 时 `agent` 入口为 `wake`，其它入口为 `notify` |
-| `spawnPolicy`       | `off` / `agent` 或 `null`                | `null` 等同 `agent`                                  |
+| `spawnPolicy` | `off` / `agent` 或 `null` | `null` 等同 `agent` |
 
 ### 只读视图
 

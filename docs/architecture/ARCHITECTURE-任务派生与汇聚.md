@@ -5,7 +5,7 @@ status: active
 
 # 架构：任务派生与完成汇聚（task-fanout）
 
-> 行为契约见 [SPEC-task-fanout-模型与协议.md](./SPEC-task-fanout-模型与协议.md)；母索引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> 行为契约见 [SPEC-task-fanout-模型与协议.md](../specs/SPEC-task-fanout-模型与协议.md)；母索引见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
 > 本文记录当前内部结构、数据与调用链锚点。
 
 ## 组件与调用链

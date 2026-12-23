@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// check-ui-rules.mjs — 守护 shadcn/ui 基线 + 项目覆盖层（docs/specs/SPEC-ui.md）。
+// check-ui-rules.mjs — 守护 shadcn/ui 基线 + 项目覆盖层编码规则（docs/rules/RULE-ui.md，契约见 docs/specs/SPEC-ui.md）。
 // 覆盖层（docs/specs/SPEC-ui.md）：
 //   6. 前景对比度下限：foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 /
 //      brand≥4.5（对 card 与 muted 两个底色；light / dark 两套主题分别校验）
 //   7. 表单校验静默失败守卫：`if (!x.trim()) return` 这类「点了没反应」
 //   8. 文字按钮静止态可辨认：`ghost` 只能在图标按钮或自带边界（border）的按钮上用，
-//      文字型行内操作走 `quiet` / `quiet-destructive`；`ghost` / `ghost-destructive` 只给纯图标或自带边界的文字按钮（SPEC-ui-视觉与交互规范.md §12）
+//      文字型行内操作走 `quiet` / `quiet-destructive`；`ghost` / `ghost-destructive` 只给纯图标或自带边界的文字按钮（docs/rules/RULE-ui.md「可点性」）
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 
@@ -173,7 +173,7 @@ for (const [theme, body] of [
 const BUILTIN_COLOR =
   /\b(?:text|bg|border|ring|ring-offset|from|to|via|fill|stroke|outline|divide|accent|placeholder|caret|decoration)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d{2,3})?\b/
 
-/** 静默校验（SPEC-ui-视觉与交互规范.md §11）：`if (!title.trim()) return` 让点击毫无反馈，禁止 */
+/** 静默校验（docs/rules/RULE-ui.md「表单校验与错误反馈」）：`if (!title.trim()) return` 让点击毫无反馈，禁止 */
 const SILENT_GUARD = /if\s*\(\s*![^)]*\.trim\(\)\s*\)\s*return\b/
 
 const TYPE_EXEMPT = new Set([])
@@ -454,7 +454,7 @@ if (findings.length === 0) {
   console.log('check-ui-rules: clean')
   process.exit(0)
 }
-console.error(`check-ui-rules: ${findings.length} 处违反 SPEC-ui.md：`)
+console.error(`check-ui-rules: ${findings.length} 处违反 UI 编码规则：`)
 for (const f of findings) console.error(`  [${f.rule}] ${f.file}: ${f.detail}`)
-console.error('\n规则见 docs/specs/SPEC-ui.md 分册；改样式，不改规则。')
+console.error('\n规则见 docs/rules/RULE-ui.md；改样式，不改规则。')
 process.exit(1)

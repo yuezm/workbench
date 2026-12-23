@@ -5,7 +5,7 @@ status: active
 
 # Spec: ai-workflow（个人 AI 工作流）
 
-> Module id：`ai-workflow`。分册导航；索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)。
+> Module id：`ai-workflow`。分册导航；索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)。
 
 ## 分册
 

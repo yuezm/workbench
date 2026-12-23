@@ -1,7 +1,7 @@
 /**
  * 执行器注册表装配（M3）：把插件清单 + 宿主能力面接成调度器要的 `SchedulerExecutors`。
  *
- * 依赖方向：`host → sdk + protocol + plugins/registry`（见 docs/specs/ARCHITECTURE-边界与验收.md「边界守则（可检查）」）。
+ * 依赖方向：`host → sdk + protocol + plugins/registry`（见 docs/rules/RULE-coding.md「依赖方向与副作用归属」）。
  * 本文件不 import 任何具体插件：装配根（`src/main`）把 `src/plugins/registry.ts` 的
  * `executors` 清单传进来，测试可传假插件——「新增协议只写插件 + registry 一行」的
  * 验收（`tests/plugins/acceptance.test.ts`）就走这条路径。

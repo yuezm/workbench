@@ -5,7 +5,7 @@ status: active
 
 # Spec: shell（工作台外壳）
 
-> Module id：`shell`。模块索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)，组件与视觉硬规则见 [SPEC-ui.md](./SPEC-ui.md)。
+> Module id：`shell`。模块索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)，组件与视觉契约见 [SPEC-ui.md](./SPEC-ui.md)。
 
 ## Shell Objective
 

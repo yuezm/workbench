@@ -5,7 +5,8 @@ status: active
 
 # Spec: kernel（内核）
 
-> Module id：`kernel`。索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)，总纲见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> Module id：`kernel`。索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)；
+> 总纲见 [ARCHITECTURE.md](../architecture/ARCHITECTURE.md)。
 > 纯 TS 模块：无 IO、无时钟、无随机数、无网络、无产品名；不 import 宿主或插件实现。
 > 本文件只做分册导航；改口径就地改对应分册。
 

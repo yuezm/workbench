@@ -6,6 +6,8 @@ status: active
 # Capability Map: Workbench（个人工作台）
 
 > 本文件是模块索引与现行边界决定：规格、任务与文档引用以这里的 module id 为准。
+> 编码规则见 [RULE-coding.md](../rules/RULE-coding.md)，UI 视觉规则见 [RULE-ui.md](../rules/RULE-ui.md)，
+> 行为契约在 [docs/specs/](../specs/)。
 
 ## 定位与范围
 
@@ -20,16 +22,16 @@ status: active
 <!-- prettier-ignore -->
 | module id | 包 / 位置 | 职责 | 规格 |
 | --- | --- | --- | --- |
-| `kernel` | `@workbench/kernel` | 纯内核 `decide`/`project`、阶段机、规则与调度（仅依赖类型） | [SPEC-kernel.md](./SPEC-kernel.md) |
-| `authority` | 内核准入/授权/研判域 | 来源准入、授权生命周期与研判（不含注意力面板，只依赖类型） | [SPEC-authority.md](./SPEC-authority.md) |
-| `protocol` | `@workbench/protocol` | 命令/视图/回执/规则/manifest/authority 类型与校验 | [SPEC-kernel.md](./SPEC-kernel.md) |
-| `sdk` | `@workbench/capabilities` | 插件能力接口：日志、时钟、配置与受约束的 process/net | [SPEC-plugins.md](./SPEC-plugins.md) |
-| `host` | `@workbench/host` 及 store 包 | 独占写库与重建、单定时器、spawn、落盘、知会、插件装载与对账 | [SPEC-host.md](./SPEC-host.md) |
-| `server` | `apps/server` 等 | 装配根、HTTP/SSE 三动词、token 鉴权、Web 托管与密钥加密 | [SPEC-server.md](./SPEC-server.md) |
-| `plugins` | `packages/plugins/*` | 四类插件（source/executor/channel/app）与注册表 | [SPEC-plugins.md](./SPEC-plugins.md) |
-| `shell` | Web 外壳 | 顶栏 app 标签、`AppPlugin` 契约与注册表、`kernelStore` | [SPEC-shell.md](./SPEC-shell.md) |
-| `ui` | UI 基座与覆盖层 | shadcn/ui v4 基线、覆盖层组件、圆角/前景/对比度硬规则 | [SPEC-ui.md](./SPEC-ui.md) |
-| `app-ai-workflow` | 看板 app | 运行时/智能体/工作流/看板/设置界面，经三动词访问内核 | [SPEC-ai-workflow.md](./SPEC-ai-workflow.md) |
+| `kernel` | `@workbench/kernel` | 纯内核 `decide`/`project`、阶段机、规则与调度（仅依赖类型） | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
+| `authority` | 内核准入/授权/研判域 | 来源准入、授权生命周期与研判（不含注意力面板，只依赖类型） | [SPEC-authority.md](../specs/SPEC-authority.md) |
+| `protocol` | `@workbench/protocol` | 命令/视图/回执/规则/authority 类型与校验 | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
+| `sdk` | `@workbench/capabilities` | 插件能力接口：日志、时钟、配置与受约束的 process/net | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
+| `host` | `@workbench/host` 及 store 包 | 独占写库与重建、单定时器、spawn、落盘、知会、插件装载与对账 | [SPEC-host.md](../specs/SPEC-host.md) |
+| `server` | `apps/server` 等 | 装配根、HTTP/SSE 三动词、token 鉴权、Web 托管与密钥加密 | [SPEC-server.md](../specs/SPEC-server.md) |
+| `plugins` | `packages/plugins/*` | 四类插件与注册表 | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
+| `shell` | Web 外壳 | 顶栏 app 标签、`AppPlugin` 契约与注册表、`kernelStore` | [SPEC-shell.md](../specs/SPEC-shell.md) |
+| `ui` | UI 基座与覆盖层 | shadcn/ui v4 基线、覆盖层组件契约 | [SPEC-ui.md](../specs/SPEC-ui.md) |
+| `app-ai-workflow` | 看板 app | 运行时/智能体/工作流/看板/设置界面，经三动词访问内核 | [SPEC-ai-workflow.md](../specs/SPEC-ai-workflow.md) |
 
 ## 包依赖方向
 

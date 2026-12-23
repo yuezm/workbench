@@ -16,7 +16,7 @@ status: active
   接口 `probe` / `models` / `detect(ctx)` / `run(ctx, turn, io)`。
 - **`channel`**：把卡片送到人面前并接回答案。内置应用内卡片（默认）、桌面通知、Webhook（单向出站）、飞书（经本机 `lark-cli`，只推需要拍板的卡）。
 - **`app`**：界面插件，内置 `ai-workflow`，契约 `AppPlugin`（见
-  [SPEC-plugins-接口-channel与app.md](./SPEC-plugins-接口-channel与app.md)「app」）。
+  [SPEC-plugins-接口-channel与app.md](../specs/SPEC-plugins-接口-channel与app.md)「app」）。
 
 硬约束：
 

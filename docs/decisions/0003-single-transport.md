@@ -5,7 +5,7 @@ status: active
 
 # ADR-0003：传输只有一处——api-http 三动词 + SSE
 
-> 决策日期 2026-11-04。契约见 [SPEC-host](../specs/SPEC-host.md)，架构总纲见 [ARCHITECTURE](../specs/ARCHITECTURE.md)。
+> 决策日期 2026-11-04。契约见 [SPEC-host](../specs/SPEC-host.md)，架构总纲见 [ARCHITECTURE](../architecture/ARCHITECTURE.md)。
 
 ## 背景
 

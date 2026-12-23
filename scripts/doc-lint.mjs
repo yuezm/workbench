@@ -9,7 +9,7 @@
  *
  * 设计约束:
  * - 只读，不改文件。
- * - 每个判定对应一条可执行规则（见 docs/AGENTS.md §三「文档规则」表）。
+ * - 每个判定对应一条可执行规则（见 docs/rules/RULE-docs.md「体检阈值」表）。
  * - 行数按正文算（不含 frontmatter）；索引类文件按自身预算判。
  */
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs'

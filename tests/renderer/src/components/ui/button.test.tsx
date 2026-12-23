@@ -36,7 +36,7 @@ describe('Button（shadcn 基座）', () => {
   it('quiet 静止态就有边界：不 hover 也看得出是按钮', () => {
     render(<Button variant="quiet">编辑</Button>)
     const btn = screen.getByRole('button', { name: '编辑' })
-    // SPEC-ui-视觉与交互规范.md §12：行内文字操作不许靠 hover 才显形。
+    // RULE-ui.md：行内文字操作不许靠 hover 才显形。
     // 暗色下 muted 与 card 的亮度比只有 1.07:1，底色本身看不出来，描边才是可辨识的那层。
     expect(restingClasses(btn)).toContain('border-border')
     expect(restingClasses(btn)).toContain('bg-muted')

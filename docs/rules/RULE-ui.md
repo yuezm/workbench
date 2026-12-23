@@ -1,0 +1,156 @@
+---
+type: reference
+status: active
+---
+
+# UI 视觉与组件编码规则
+
+> 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律）；机器事实来源是 `global.css` 与 `scripts/check-ui-rules.mjs`。
+> 主题 token 数值、主题偏好存储与覆盖层组件 API 契约见 [SPEC-ui.md](../specs/SPEC-ui.md)；具体页面/弹窗行为见 `SPEC-ai-workflow-界面-*.md`。
+
+## 1. 圆角刻度
+
+以 `--radius: 0.5rem`（8px，上限 ≤8px，超出报 `radius-too-large`）派生刻度：
+
+| Token         | 值     | 用在哪                                     |
+| ------------- | ------ | ------------------------------------------ |
+| `rounded-sm`  | 4.8px  | 徽标、标签、计数、键帽、小方块             |
+| `rounded-md`  | 6.4px  | 按钮、输入、下拉、图标按钮、分段项         |
+| `rounded-lg`  | 8px    | 分段容器、工具条、代码块、消息气泡、小卡片 |
+| `rounded-xl`  | 11.2px | 面板、卡片、看板列、列表块、弹窗           |
+| `rounded-2xl` | 14.4px | 仅页面级容器，默认不用                     |
+
+禁止 `rounded-3xl` / `rounded-4xl`（`radius-out-of-scale`）与任意值 `rounded-[Npx]`（硬编码圆角由守卫拦截）；矩形块禁
+`rounded-full`（胶囊按钮/标签）。`rounded-full` 只用于圆点（`size-*`）、开关滑块与 1px 线段端点。
+
+## 2. 质感
+
+- 不使用 `backdrop-blur`（守卫 `heavy-glass` 拦截）；`DialogOverlay` 用实心半透明遮罩 `bg-black/50`。
+- 阴影只给浮层与弹窗（下拉、modal、Tooltip）；平面卡片用描边分层，不加投影。
+- 不用大面积模糊光斑、渐变背景或渐变按钮；品牌标记用实心主色方块。
+- 动效克制：颜色/位移过渡 150–200ms；只保留 `animate-rise`（浮层与卡片入场）。
+- 层次靠实心底色与描边（不靠模糊）；圆角走小刻度（控件 `rounded-md`、徽标 `rounded-sm`）；正文对比度由检查脚本强制，不靠 opacity 压暗。
+
+## 3. 字阶与控件尺寸
+
+沿用 Tailwind 原生档位名并在 `global.css` 定义紧凑值，保证上游组件的 `text-sm` / `text-xs` 与本项目同号：
+
+<!-- prettier-ignore -->
+| 档 | 类名 | 字号 / 行高 | 字重 | 用在哪 |
+|---|---|---|---|---|
+| 页面标题 | `text-lg` | 15 / 22 | `font-semibold`（唯一允许处） | 每页顶部唯一标题 |
+| 标题 | `text-base` | 14 / 20 | `font-medium` | 区块、卡片、详情与弹窗标题 |
+| 正文 / 操作 | `text-sm` | 13 / 19 | 正文常规；操作（按钮/菜单项/可点行主文字）`font-medium` | 描述、活动流、输入值、错误条、按钮与 tab |
+| 元信息 / 徽标 | `text-xs` | 11 / 16 | 常规（分组小标题可 `font-medium`） | 字段标签、时间戳、计数、状态标签 |
+
+- 同区域字号自内向外单调不增：标题 14 ≥ 正文/操作 13 > 元信息 11；同类元素在同一区块用同一档字重与字阶。
+- 禁止 `text-[Npx]`、`tracking-wide`、`leading-*` 覆盖、`font-semibold`（页面标题除外）；不写 `leading-relaxed`，中文不加字距。
+- 控件高度：`sm` 32 / `default` 36 / `lg` 40；输入框与下拉统一 `h-9`（36）。间距基数 4px，
+  列表行纵向内边距 12–16px，面板内边距 12–20px。
+
+## 4. 状态约定
+
+| 状态          | 表达                                                               |
+| ------------- | ------------------------------------------------------------------ |
+| hover         | `bg-accent` + 描边加强                                             |
+| 选中 / 当前   | `bg-accent text-accent-foreground`（侧栏与顶栏一致）               |
+| focus-visible | `ring-[3px] ring-ring/50`                                          |
+| disabled      | `opacity-50 cursor-not-allowed`，不另改文字色                      |
+| 危险          | `text-destructive` / `bg-destructive/10` + `border-destructive/30` |
+
+焦点环是向外画的 3px box-shadow：放在 `overflow` 容器内的控件，容器内边距须 ≥3px，或负外边距补偿（如 `-mx-1 px-1`），避免聚焦环被边缘裁平。
+
+### 色彩与组件书写禁令
+
+- tsx 只用 token 类名（`bg-card` / `text-foreground` / `border-border`），不写内置调色板类（`text-red-300` 等）或调色板外 `#rrggbb`。
+- `--primary` 只用于填充与边框（`bg-` / `border-` / `ring-`）；暗底上的强调文字与图标用 `--brand`（`text-brand`），不用深靛蓝 `primary` 写暗底小字。
+- 主色只给可交互强调（主按钮、当前选中、进行中、进度环），单屏主色面积控制在 10% 以内；语义色只用成功、信息、危险、警告与基线 token。
+- 禁止用 `text-foreground/60` 等透明度压暗代替换层级；禁止把正文放进 10px 字号配 `faint-foreground`；输入框底色不叠 `bg-black/*`。
+- 阶段类别强调色只用列头圆点与徽标（底色 `/10`–`/15`），不铺满列背景、不给卡片上色；列头只显示阶段名与类别圆点，不挂类别文案。
+- 主题切换只切 token：组件不写按主题分支的样式或写死黑白色；切换入口只在 shell 顶栏右侧 `ThemeSwitcher`，app 侧栏不放第二份。
+- 上游基座组件在 `packages/client/ui-primitives/`：调用点用上游复合 API，不写项目自研扁平封装（如 `options` 数组式 Select）或在上游文件塞项目专属逻辑。
+- `DialogContent` 加宽一律写 `sm:max-w-*`（不写裸 `max-w-*` 顶掉窄窗保底）；内容可能超高时同时加 `max-h-[85vh] overflow-y-auto`。
+
+## 5. 检查方式
+
+机械检查命令 `pnpm check:guards`（并入 `check:fast` 与 pre-commit），覆盖：圆角刻度上限与 `rounded-3xl/4xl`、任意值圆角、`backdrop-blur` 玻璃拟态、
+调色板外色值与 Tailwind 内置色类（`off-palette-color` / `off-palette-utility`）、前景对比度下限、字阶越界、表单静默校验（`silent-validation-guard`）、
+纯文字 `ghost` 按钮（`invisible-text-button`）。
+
+脚本管不到、靠审阅保证的项目：
+
+- 重要文字不落进 `faint-foreground`；按钮、输入、下拉均为 `rounded-md` 无胶囊形。
+- 新面板用 `card` 实心底，无新增半透明叠层；主色只在强调位，一屏无第二种彩色；空态、错误态、禁用态用既有 token。
+- 正文默认可选（`user-select: text`），只有按钮、标签、菜单项外壳设 `user-select: none`；日志、提示词、回复都能选中复制。
+- 同一区块同类元素字阶字重一致。
+
+## 6. 可操作性与反例（出现即改）
+
+### 反例清单
+
+- 按钮用 `rounded-xl` / `rounded-full`，卡片用 `rounded-2xl`。
+- 输入框 `bg-black/25` 配 `text-foreground/60` 输入值或 `faint-foreground` 之外的低对比输入色。
+- 面板叠 `bg-white/[0.02]` + `backdrop-blur-xl` + 大阴影；顶栏或背景铺渐变光斑。
+- 组件内写 `#8b7cf7` 或 `text-amber-400` 等调色板外/内置色值。
+- 在上游组件文件里塞项目专属逻辑或自造扁平 `options` 封装（项目专属行为走 §4 覆盖层）。
+
+### 可操作性底线
+
+拖拽本身不是唯一排序路径（抓手必须有键盘 ↑ / ↓ 替代）；整行可点的列表行要有可见边界或方向指示；
+不用 `disabled` 按钮承载不可点的信息行；不可点列表行不设 hover 底色。
+
+## 7. 表单校验与错误反馈
+
+「点了没反应」是缺陷，不是简洁。本节由覆盖层 `Field` 与 `FormError` 承载。
+
+<!-- prettier-ignore -->
+| 场景 | 必须怎么做 |
+|---|---|
+| 必填字段 | `Field required`（红 `*` + sr-only「必填」），不靠禁用按钮表达必填 |
+| 空值提交 | `role="alert"` 就地文案 + 焦点移回出错字段；禁静默返回 |
+| 字段级错误 | `Field error={...}` 就地展示 |
+| 表单 / 命令被拒 | `<FormError message={...} />` 在弹窗内展示，弹窗不关、已填输入不丢 |
+| 动作成功 | `toast('已保存…')`（`role="status"`），不用 `FormError` 红条 |
+| 页面级错误条 | 只放整体状态：视图读失败（不可关）或跨组件写失败（可关），不放字段可改的错误 |
+| 同一错误播报 | 一条错误只挂一处播报；通知组件自身不重复挂错误条 |
+| 文本字段 | 提交前 `trim()`，以 trim 后判空 |
+| 数字 / JSON 字段 | 非法值给可见错误文案，禁 `Number(x)` 兜底 |
+| 禁用按钮 | 必须伴随可见原因（空态提示、前置条件说明或已写明的必填错误） |
+| 错误配色 | 只用 `text-destructive` / `border-destructive/30` / `bg-destructive/10` 语义 token |
+
+测试「空值提交」用例必须同时断言：没有发出命令 + 页面出现可见提示。
+
+## 8. 可点性（静止态必须看得出是按钮）
+
+行内文字操作只靠 hover 显形视为缺陷。按钮变体按下表选择：
+
+<!-- prettier-ignore -->
+| 变体 | 用在哪 | 静止态 |
+|---|---|---|
+| `default` | 一屏一个主操作（创建 / 保存 / 发送，含区域主新建图标） | 主色实底 |
+| `secondary` | 次操作（与主操作并排） | `secondary` 实底 |
+| `outline` | 工具按钮或弹窗底部需描边边界的次操作 | 描边 + 底色 |
+| `quiet` | 行内文字操作（取消 / 返回 / 重新扫描） | `muted` 底 + 常规描边，hover 到 `accent` |
+| `quiet-destructive` | 行内危险文字操作（删除 / 移除） | `destructive/10` 底 + `destructive/30` 描边 |
+| `ghost` | 纯 icon-only 按钮，或自带 `border` 的文字按钮 | 透明无描边，hover / 激活出 `accent` 底 |
+| `ghost-destructive` | 纯 icon-only 危险操作 | 透明，仅图标 `destructive`；hover 出 `destructive/10` 底 |
+| `link` | 正文里的外链或文档跳转 | 主题色文字 |
+
+规则：
+
+- **文字按钮静止态必须有底色或描边**：`check:guards` 的 `invisible-text-button` 拦截整块 `<Button …>` 中不含 `svg` / `Icon`、
+  `size="icon…"` / `border` 的 `ghost` 与 `ghost-destructive`。
+- 行内文字操作用 `quiet`（`muted` 底 + 描边、`sm`/`xs` 高度），危险文字用 `quiet-destructive`（不手写
+  `className="text-destructive hover:…"`）；`outline` 留给工具条与弹窗底部次操作。
+- 可辨识主要来自**描边**：`muted` 与 `card` 在暗/亮下亮度比仅约 1.07/1.13，底色只给体积感，想压暗就调 `--muted` token，不叠 `bg-black/*`。
+- 图标按钮不受静止态边界限制：普通 icon-only 统一 `ghost`（危险用 `ghost-destructive`），不套 `quiet`/`secondary`/`quiet-destructive`；区域主新建
+  `+` 保留 `default` 主色实底。
+- 弹窗底部「取消」用 `quiet`，与 `default` 的「保存 / 创建」分主次。
+- 提示用 `Tooltip`（不用原生 `title`）且只给不自明图标写动作短名（如「归档」「停止执行」），不写原因/后果；删除、编辑、新增、关闭、返回、刷新、复制等
+  通用图标不设 Tooltip，只留 `aria-label`。
+- 状态用只读 `Badge`（跟在名称后，不占行尾操作列），操作才用 `Button`；查看原因另给按钮，徽标不变按钮。
+
+## 9. 不可逆删除的二次确认
+
+- 任何不可撤回的删除动作（设置里的工作区、运行时、智能体、工作流、规则、连接/profile、任务、线程等）在首次点击后必须进入独立二次确认，写明删除对象及不可撤销或连带删除的后果。
+- 确认前不 dispatch 删除命令、不调删除接口；取消只关闭确认，不执行任何动作。删除失败原因在弹窗或页面就地展示。

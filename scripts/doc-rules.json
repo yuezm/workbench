@@ -5,13 +5,11 @@
   "templateDirs": ["decisions", "templates"],
   "splitFamilies": [
     "SPEC-kernel",
-    "SPEC-ui",
     "SPEC-plugins",
     "SPEC-authority",
     "SPEC-ai-workflow",
     "SPEC-review-handoff",
     "SPEC-task-fanout",
-    "ARCHITECTURE",
     "TESTING"
   ]
 }

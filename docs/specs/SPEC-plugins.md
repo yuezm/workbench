@@ -5,7 +5,8 @@ status: active
 
 # Spec: plugins（插件体系）
 
-> Module id：`plugins`。索引见 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)，总纲见 [ARCHITECTURE.md](./ARCHITECTURE.md)。
+> Module id：`plugins`。索引见 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)；
+> 总纲见 [ARCHITECTURE.md](../architecture/ARCHITECTURE.md)。
 > 内核之外的事件来源、运行时协议适配、通知通道与界面都由插件提供；插件只实现接口，不在内核里加分支。
 > 本文件只做分册导航；改口径就地改对应分册。
 

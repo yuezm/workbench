@@ -44,7 +44,7 @@ flowchart TB
 
 浏览器只经同源 HTTP + 一条 SSE 长连接访问服务；没有 IPC、没有窗口、没有安装包。
 
-依赖方向（包名 + ESLint + `scripts/check-packages.mjs` 三重强制）：
+依赖方向（包名 + ESLint + `scripts/check-packages.mjs` 三重强制；编码边界纪律见 [RULE-coding.md](../rules/RULE-coding.md)）：
 
 ```
 @workbench/kernel       ──▶ @workbench/protocol；不 import node:* / 时钟 / 随机数 / 网络
@@ -110,10 +110,20 @@ Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段�
 
 ### 准入、授权与研判
 
-规则匹配之外，准入、授权与研判由内核 `authority` 域处理（契约见 [SPEC-authority.md](./SPEC-authority.md)）：
+规则匹配之外，准入、授权与研判由内核 `authority` 域处理（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）：
 
 - 准入：来源身份 × 准入表 × 接受模式 → `event.admitted` / `event.denied`。
 - 授权：建任务同批授 `mandate.granted`，`task.stop` 或领取前重校验失败产 `mandate.revoked`。
 - 研判：`purpose='assess'` 的一次运行产出规则匹配证据，`assess.decided` 入账；`observe` 期只记 `wouldAccept`。
 
 `Authority` 随 `rule_sets` 一起版本化，不另立配置表；`acceptance` / `judge` 只判产出，与准入授权不共用事实。
+
+## 规模与性能预算
+
+- **内核规模**：`scripts/check-kernel-budget.mjs`（含注释）——`core/` ≤2000 行、单个 `scopes/<域>` ≤900 行、`decide.ts` ≤220 行，
+  内核零第三方运行时依赖。
+- **决策性能**：「装载 + `decide`」p99 < 8 ms（10 万事实、1 万任务规模），按 `viewSpec` 切片计量（`scripts/bench.mjs`）。
+- **可靠性与重建**：强杀重启后投影与事实一致、无残留 `running`；10 万事实全量重建 < 5 s、启动增量 < 100 ms。
+- **可追溯**：任一 run 能通过一条查询还原触发事件、规则版本、智能体、运行时、回执与阶段流转。
+- **插件扩展成本**：新增运行时协议只加执行器插件 + registry 一行，`runtimes.executors()` 与 `detect` 自动纳入，kernel / host / server / 前端
+  零改动。

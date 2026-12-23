@@ -5,7 +5,7 @@ status: active
 
 # Spec: authority（准入 · 授权 · 研判）
 
-> 返回 [CAPABILITY-MAP.md](./CAPABILITY-MAP.md)。纯内核域：无 IO、无时钟、无随机数、无网络、无产品名。
+> 返回 [CAPABILITY-MAP.md](../architecture/CAPABILITY-MAP.md)。纯内核域：无 IO、无时钟、无随机数、无网络、无产品名。
 > 本文件只做分册导航；改口径就地改对应分册。
 
 ## authority 分册

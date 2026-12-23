@@ -5,8 +5,9 @@ status: active
 
 # UI 视觉与组件编码规则
 
-> 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律）；机器事实来源是 `global.css` 与 `scripts/check-ui-rules.mjs`。
-> 主题 token 数值、主题偏好存储与覆盖层组件 API 契约见 [SPEC-ui.md](../specs/SPEC-ui.md)；具体页面/弹窗行为见 `SPEC-ai-workflow-界面.md`。
+> 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律与覆盖层组件契约）；token 数值以 `global.css` 为准，
+> 机检由 `scripts/check-ui-rules.mjs`（`pnpm check:guards`）执行。
+> 主题偏好行为见 [SPEC-shell.md](../specs/SPEC-shell.md)；具体页面/弹窗行为见对应 app SPEC（如 `SPEC-ai-workflow-界面.md`）。
 
 ## 0. 基座与组件归属
 
@@ -19,13 +20,13 @@ status: active
 
 以 `--radius: 0.5rem`（8px，上限 ≤8px，超出报 `radius-too-large`）派生刻度：
 
-| Token         | 值     | 用在哪                                     |
-| ------------- | ------ | ------------------------------------------ |
-| `rounded-sm`  | 4.8px  | 徽标、标签、计数、键帽、小方块             |
-| `rounded-md`  | 6.4px  | 按钮、输入、下拉、图标按钮、分段项         |
-| `rounded-lg`  | 8px    | 分段容器、工具条、代码块、消息气泡、小卡片 |
-| `rounded-xl`  | 11.2px | 面板、卡片、看板列、列表块、弹窗           |
-| `rounded-2xl` | 14.4px | 仅页面级容器，默认不用                     |
+| Token         | 值     | 用在哪                                           |
+| ------------- | ------ | ------------------------------------------------ |
+| `rounded-sm`  | 4.8px  | 徽标、标签、计数、键帽、小方块                   |
+| `rounded-md`  | 6.4px  | 按钮、输入、下拉、图标按钮、分段项               |
+| `rounded-lg`  | 8px    | 分段容器、工具条、代码块、消息气泡、小卡片、弹窗 |
+| `rounded-xl`  | 11.2px | 面板、卡片、看板列、列表块                       |
+| `rounded-2xl` | 14.4px | 仅页面级容器，默认不用                           |
 
 禁止 `rounded-3xl` / `rounded-4xl`（`radius-out-of-scale`）与任意值 `rounded-[Npx]`（硬编码圆角由守卫拦截）；矩形块禁
 `rounded-full`（胶囊按钮/标签）。`rounded-full` 只用于圆点（`size-*`）、开关滑块与 1px 线段端点。
@@ -73,8 +74,8 @@ status: active
 - `--primary` 只用于填充与边框（`bg-` / `border-` / `ring-`）；暗底上的强调文字与图标用 `--brand`（`text-brand`），不用深靛蓝 `primary` 写暗底小字。
 - 主色只给可交互强调（主按钮、当前选中、进行中、进度环），单屏主色面积控制在 10% 以内；语义色只用成功、信息、危险、警告与基线 token。
 - 禁止用 `text-foreground/60` 等透明度压暗代替换层级；禁止把正文放进 10px 字号配 `faint-foreground`；输入框底色不叠 `bg-black/*`。
-- 阶段类别强调色只用列头圆点与徽标（底色 `/10`–`/15`），不铺满列背景、不给卡片上色；列头只显示阶段名与类别圆点，不挂类别文案。
-- 主题切换只切 token：组件不写按主题分支的样式或写死黑白色；切换入口只在 shell 顶栏右侧 `ThemeSwitcher`，app 侧栏不放第二份。
+- 阶段类别强调色只用于阶段徽标与工作流编辑器圆点（徽标底色 `/10`–`/15`），不铺满列背景、不给卡片上色；看板列头只显示阶段名与任务计数。
+- 主题切换只切 token：组件不写按主题分支的样式或写死黑白色（切换入口唯一性见 `SPEC-shell.md`）。
 - 上游基座组件在 `packages/client/ui-primitives/`：调用点用上游复合 API，不写项目自研扁平封装（如 `options` 数组式 Select）或在上游文件塞项目专属逻辑。
 - `DialogContent` 加宽一律写 `sm:max-w-*`（不写裸 `max-w-*` 顶掉窄窗保底）；内容可能超高时同时加 `max-h-[85vh] overflow-y-auto`。
 
@@ -154,10 +155,27 @@ status: active
   `+` 保留 `default` 主色实底。
 - 弹窗底部「取消」用 `quiet`，与 `default` 的「保存 / 创建」分主次。
 - 提示用 `Tooltip`（不用原生 `title`）且只给不自明图标写动作短名（如「归档」「停止执行」），不写原因/后果；删除、编辑、新增、关闭、返回、刷新、复制等
-  通用图标不设 Tooltip，只留 `aria-label`。
+  通用图标不设 Tooltip，只留 `aria-label`；禁用按钮要挂 Tooltip 时由可聚焦的 `span` 包住作触发器。
 - 状态用只读 `Badge`（跟在名称后，不占行尾操作列），操作才用 `Button`；查看原因另给按钮，徽标不变按钮。
 
 ## 9. 不可逆删除的二次确认
 
 - 任何不可撤回的删除动作（设置里的工作区、运行时、智能体、工作流、规则、连接/profile、任务、线程等）在首次点击后必须进入独立二次确认，写明删除对象及不可撤销或连带删除的后果。
 - 确认前不 dispatch 删除命令、不调删除接口；取消只关闭确认，不执行任何动作。删除失败原因在弹窗或页面就地展示。
+- 二次确认用覆盖层 `ConfirmDialog`（上游 `Dialog` + `Button`），确认按钮只调 `onConfirm`，删除命令由调用方在回调里发起。
+
+## 10. 覆盖层组件契约
+
+以下组件位于 `packages/client/ui-kit/`，承载上游没有的项目语义，保留自研 API、不改成上游形态；上游原语在 `packages/client/ui-primitives/`：
+
+- `Field` / `FormError` / `Toast`（`toast()`）：用法见 §7。`FormError` 为 `role="alert"`，传 `onDismiss` 才显示关闭按钮；
+  `toast()` 在常驻容器上以 `role="status"` + `aria-live="polite"` 播报，约 2.4s 自动消失。
+- `SortHandle`：拖拽排序抓手，聚焦后 ↑ / ↓ 挪一格（到头方向不传回调），保证排序有键盘路径（底线见 §6）。
+- `ConfirmDialog`：二次确认弹窗，契约见 §9。
+- `FolderPickerDialog`：文件夹选择弹窗（上游 `Dialog` + `Button`），目录数据由调用方注入，供项目路径与工作目录共用。
+- `Panel`（附 `panelCls` / `badgeCls`）：`card` 底 + 描边的面板容器；`Segmented`：分段选择控件；`Menu`：锚定按钮 + 分组条目的轻量菜单。
+- `ErrorBoundary`：渲染层错误兜底；`Badge`：只读状态/计数标签（使用边界见 §8）。
+
+上游组件仅保留从类型看不出的一条坑（Radix `Select` 空值项）：
+
+- 有 `value=""` 空值项时，触发器显示 `placeholder` 而非该项 label，故 `placeholder` 必须写成空值项的 label（如「未设置」）；无空值项时用中性提示（如「请选择」）。

@@ -21,7 +21,7 @@ status: active
 | --- | --- | --- |
 | 要不要写文档 / 怎么写 / 体检阈值 | `docs/rules/RULE-docs.md` | 本文件 §一、§二 |
 | 编码与架构边界纪律 / 代码注释 | `docs/rules/RULE-coding.md` | 根 `AGENTS.md`、`CONSTRAINTS.md` |
-| UI 设计原则、基座与组件编码规则 | `docs/rules/RULE-ui.md` | 涉及主题 token / 覆盖层契约时读 `docs/specs/SPEC-ui*.md` |
+| UI 设计原则、基座与组件编码规则 | `docs/rules/RULE-ui.md` | 主题偏好行为读 `SPEC-shell.md`，页面行为读对应 app SPEC |
 | 进仓 / 跨模块 / 架构问题 | `docs/architecture/ARCHITECTURE.md` | 它链接的分册 |
 | 改某模块行为或接口 | `docs/specs/SPEC-<模块>.md` | 关联 SPEC、命中的 ADR |
 | 改行为或外部契约 | 现行 SPEC + `docs/rules/RULE-docs.md` 分档 | 跨模块/高风险时再开变更提案 |

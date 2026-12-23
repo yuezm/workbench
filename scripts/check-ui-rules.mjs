@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// check-ui-rules.mjs — 守护 shadcn/ui 基线 + 项目覆盖层编码规则（docs/rules/RULE-ui.md，契约见 docs/specs/SPEC-ui.md）。
-// 覆盖层（docs/specs/SPEC-ui.md）：
+// check-ui-rules.mjs — 守护 shadcn/ui 基线 + 项目覆盖层编码规则（docs/rules/RULE-ui.md）：
 //   6. 前景对比度下限：foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 /
 //      brand≥4.5（对 card 与 muted 两个底色；light / dark 两套主题分别校验）
 //   7. 表单校验静默失败守卫：`if (!x.trim()) return` 这类「点了没反应」

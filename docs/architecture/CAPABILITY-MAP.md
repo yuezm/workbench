@@ -30,7 +30,7 @@ status: active
 | `server` | `apps/server` 等 | 装配根、HTTP/SSE 三动词、token 鉴权、Web 托管与密钥加密 | [SPEC-server.md](../specs/SPEC-server.md) |
 | `plugins` | `packages/plugins/*` | 四类插件与注册表 | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
 | `shell` | Web 外壳 | 顶栏 app 标签、`AppPlugin` 契约与注册表、`kernelStore` | [SPEC-shell.md](../specs/SPEC-shell.md) |
-| `ui` | UI 基座与覆盖层 | shadcn/ui v4 基线、覆盖层组件契约 | [SPEC-ui.md](../specs/SPEC-ui.md) |
+| `ui` | UI 基座与覆盖层 | shadcn/ui 基线与 `ui-kit` 组件 | [RULE-ui.md](../rules/RULE-ui.md) |
 | `app-ai-workflow` | 看板 app | 运行时/智能体/工作流/看板/设置界面，经三动词访问内核 | [SPEC-ai-workflow.md](../specs/SPEC-ai-workflow.md) |
 
 ## 包依赖方向

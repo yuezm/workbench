@@ -18,10 +18,10 @@
  * 本项目是双主题应用：
  *   - 亮色 token 写在 `:root, .light`（`:root` 兜底，`.light` 与之同值）
  *   - 暗色 token 写在 `.dark`
- * `<html>` 上的 light / dark 类决定生效哪一套（见 src/renderer/src/lib/theme.ts），
+ * `<html>` 上的 light / dark 类决定生效哪一套（由 ui-kit/theme.ts 维护），
  * 组件里的 `dark:` 变体也随之生效（上游 radix 组件用 dark: 覆盖输入框/下拉等底色）。
  *
- * 项目扩展 token（shadcn 基线之外，overlay 记录在 docs/specs/SPEC-ui.md）：
+ * 项目扩展 token（shadcn 基线之外）：
  *   faint-foreground 第三级前景 / brand 靛蓝（暗底用亮靛、亮底用深靛）/
  *   success / info / warning
  */

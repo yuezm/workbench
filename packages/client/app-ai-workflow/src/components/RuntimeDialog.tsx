@@ -142,7 +142,7 @@ export function RuntimeDialog({
         onCancel()
       }}
     >
-      {/* 高度上限 + 内部滚动：字段多的表单不把弹窗顶出视口（SPEC-ui.md §4「Dialog 的尺寸」） */}
+      {/* 高度上限 + 内部滚动：字段多的表单不把弹窗顶出视口（RULE-ui.md「色彩与组件书写禁令」） */}
       <DialogContent className="max-h-[85vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{editing ? '编辑运行时' : '新建运行时'}</DialogTitle>

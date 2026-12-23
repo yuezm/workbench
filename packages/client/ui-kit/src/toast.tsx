@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore, type ReactElement } from 'react'
 import { cn } from './cn'
 
 /**
- * 轻提示（覆盖层组件，SPEC-ui.md §4）：动作做完后浮一句、约 2.4 秒自己消失，不看它也不耽误事。
+ * 轻提示（覆盖层组件，契约见 RULE-ui.md「覆盖层组件契约」）：动作做完后浮一句、约 2.4 秒自己消失，不看它也不耽误事。
  *
  * 为什么不复用 `FormError`：那是 `role="alert"` 的红色错误条。拿它报成功有三处不对——
  * 颜色说「出错了」、读屏以打断方式朗读一句「已保存 1 条连接」、而且只有点 × 才消失，

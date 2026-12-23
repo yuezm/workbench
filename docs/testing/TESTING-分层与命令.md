@@ -29,6 +29,9 @@ status: active
   `// @vitest-environment node`。jsdom 逐文件冷启动成本高，`vitest.setup.ts` 只在有 DOM 时加载 RTL。
 - **不用 `pool: 'vmThreads'` 或 `isolate: false` 换速度**：有用例会改 `window.location` 或 stub 掉 `document`，
   环境复用会让同 worker 跨文件互相污染。
+- **Radix `Dialog` / `Select` 的断言方式**：`DialogContent` 是真模态（打开时背景 `aria-hidden` 且禁指针），测试先关弹窗再操作背景、
+  只断言弹窗内元素（不用 `hidden: true` 绕过），点浮层外部用 `pointerEventsCheck: 0` 或 `fireEvent`。`Select` 触发器无 `value` 属性，
+  断言选中态看触发器可见文案，或打开浮层查 `data-state="checked"`。
 - **E2E 每次先构建再测**：`tests/e2e/helpers/launch.ts` 用临时 `WORKBENCH_DATA_DIR` 与 `WORKBENCH_PORT=0` 启动
   `out/server/index.js`，从 stdout 解析实际监听地址；只跑单条 spec 前也要先 `pnpm build`。
 - **覆盖率不达标时的合法处理顺序**（阈值为 100%，见 `CONSTRAINTS.md`）：

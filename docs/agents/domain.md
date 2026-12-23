@@ -25,8 +25,8 @@ Single-context repo (most repos):
 /
 ├── GLOSSARY.md
 ├── docs/decisions/
-│   ├── 0001-kernel-is-pure.md
-│   └── 0002-facts-append-only.md
+│   ├── ADR-0001-kernel-is-pure.md
+│   └── ADR-0002-facts-append-only.md
 └── ...
 ```
 

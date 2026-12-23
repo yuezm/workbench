@@ -3,5 +3,15 @@
   "ledgerFile": "docs/testing/CONSTRAINTS-HISTORY.md",
   "archiveDirName": "archive",
   "templateDirs": ["decisions", "templates"],
-  "splitFamilies": ["SPEC-kernel", "SPEC-plugins", "SPEC-ai-workflow", "TESTING"]
+  "splitFamilies": ["SPEC-kernel", "SPEC-plugins", "SPEC-ai-workflow", "TESTING"],
+  "slotFilePatterns": {
+    "specs": "^SPEC-[A-Za-z0-9\\u4e00-\\u9fff].*\\.md$",
+    "architecture": "^(ARCHITECTURE(\\.md$|-[^-].*\\.md$)|CAPABILITY-MAP\\.md$)",
+    "rules": "^RULE-[A-Za-z0-9].*\\.md$",
+    "decisions": "^(ADR-\\d{4}-[a-z0-9][a-z0-9-]*\\.md|README\\.md)$",
+    "testing": "^(TESTING(\\.md$|-.*\\.md$)|CONSTRAINTS-HISTORY\\.md)$",
+    "agents": "^[a-z0-9-]+\\.md$",
+    "templates": "^([a-z-]+\\.md|change/[a-z-]+\\.md)$"
+  },
+  "historyFiles": ["docs/testing/CONSTRAINTS-HISTORY.md"]
 }

@@ -1,5 +1,5 @@
 ---
-type: explanation
+type: adr
 status: active
 ---
 

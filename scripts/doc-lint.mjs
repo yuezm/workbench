@@ -3,9 +3,9 @@
  * doc-lint.mjs — 文档结构与冗余体检器（零依赖）
  *
  * 用法:
- *   node tools/doc-lint.mjs [docsDir=docs] [--json] [--max-lines=300] [--max-cell=80]
+ *   node scripts/doc-lint.mjs [docsDir=docs] [--json]
  *
- * 退出码: 0 无 error；1 有 error；2 路径不存在
+ * 退出码: 0 零 error 且零 warn；1 有 error 或 warn；2 路径不存在
  *
  * 设计约束:
  * - 只读，不改文件。
@@ -27,12 +27,12 @@ const flags = new Map(
 const ROOT = resolve(argv.find((a) => !a.startsWith('--')) ?? 'docs')
 const JSON_OUT = flags.has('json')
 
+// 阈值写死在脚本里（不接受命令行放宽），由 floor-guard 防放松保护。
 const BUDGET = {
-  maxLines: Number(flags.get('max-lines') ?? 300),
+  maxLines: 300,
   maxBytes: 40 * 1024,
-  maxLine: Number(flags.get('max-line') ?? 120),
-  hardLine: 200,
-  maxCell: Number(flags.get('max-cell') ?? 80),
+  maxLine: 120,
+  maxCell: 80,
   indexLines: 120,
   minPartLines: 80,
   maxParentLines: 60,
@@ -43,6 +43,13 @@ const RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.ur
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
 const ARCHIVE_DIR = new RegExp(`(^|/)${escapeRe(RULES.archiveDirName)}/`)
+const HISTORY_FILES = new Set(RULES.historyFiles ?? [])
+const SLOT_PATTERNS = Object.entries(RULES.slotFilePatterns ?? {}).map(([dir, pattern]) => [
+  dir,
+  new RegExp(pattern),
+])
+const SPEC_NUM_RE =
+  /(?:\d+(?:\.\d+)?\s*(?:ms|毫秒|秒|分钟|小时|min\b))|(?:缺省|默认)\s*(?:值)?\s*[为是=：:]?\s*\d+/
 
 const META_TALK = [
   '值得注意的是',
@@ -104,6 +111,7 @@ const h2Owners = new Map()
 const paragraphOwners = new Map()
 const partOwners = new Map()
 
+const repoRelOf = (abs) => relative(dirname(ROOT), abs).replaceAll('\\', '/')
 for (const abs of files) {
   const rel = relative(ROOT, abs).replaceAll('\\', '/')
   const raw = readFileSync(abs, 'utf8')
@@ -131,6 +139,31 @@ for (const abs of files) {
       add('error', 'fm-type-invalid', rel, 1, `type=${fm.type} 不在 ${[...TYPES].join('|')}`)
     if (fm.status && !STATUS.has(fm.status))
       add('error', 'fm-status-invalid', rel, 1, `status=${fm.status} 不在 ${[...STATUS].join('|')}`)
+  }
+
+  // 槽位命名与归档/历史件限制：防止把历史记录或非标文件塞进活体槽位再借 archived 豁免体检。
+  const firstDir = rel.split('/')[0]
+  const inArchiveDir = ARCHIVE_DIR.test(rel)
+  const slotPattern = SLOT_PATTERNS.find(([dir]) => dir === firstDir)?.[1]
+  if (!inArchiveDir && slotPattern && !slotPattern.test(rel.slice(firstDir.length + 1))) {
+    add(
+      'error',
+      'slot-name-invalid',
+      rel,
+      1,
+      `文件名不符 docs/${firstDir}/ 命名规则（${RULES.slotFilePatterns[firstDir]}）`,
+    )
+  }
+
+  const isHistoryLedger = HISTORY_FILES.has(repoRelOf(abs))
+  if (!inArchiveDir && !isHistoryLedger && (fm?.status === 'archived' || fm?.type === 'history')) {
+    add(
+      'error',
+      'archive-misplaced',
+      rel,
+      1,
+      'archived / type: history 只允许放在 archive/ 目录或 doc-rules.json historyFiles 登记的文件',
+    )
   }
 
   // 归档件已完结、不再进评审，长度不构成成本。
@@ -175,6 +208,7 @@ for (const abs of files) {
 
   let inFence = false
   let prevLevel = 0
+  let inPerfBudgetSection = false
   const h1 = []
   const body = []
   lines.forEach((l, i) => {
@@ -196,15 +230,16 @@ for (const abs of files) {
         const t = m[2].trim()
         if (!h2Owners.has(t)) h2Owners.set(t, [])
         h2Owners.get(t).push(rel)
+        inPerfBudgetSection = firstDir === 'architecture' && /(预算|性能)/.test(t)
+      } else if (level < 2) {
+        inPerfBudgetSection = false
       }
       prevLevel = level
       return
     }
 
-    if (!isArchived && l.length > BUDGET.hardLine)
-      add('error', 'line-too-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.hardLine}`)
-    else if (!isArchived && l.length > BUDGET.maxLine)
-      add('warn', 'line-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.maxLine}`)
+    if (!isArchived && l.length > BUDGET.maxLine)
+      add('error', 'line-too-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.maxLine}`)
 
     const isTable = l.trimStart().startsWith('|')
     if (isTable) {
@@ -214,15 +249,21 @@ for (const abs of files) {
         add('error', 'cell-too-long', rel, i + 1, `单元格 ${worst.length} 字符 > ${BUDGET.maxCell}`)
       if (cells.filter((c) => c.trim().length > 0).length > 6)
         add('warn', 'table-too-wide', rel, i + 1, `${cells.length} 列，宽表难读`)
-      return
     }
 
-    // 词表：索引/规则元文档本身要写这些词当反例，跳过
-    if (fm?.type !== 'index') {
+    if (fm?.type !== 'index' && !isArchived) {
       for (const w of META_TALK)
-        if (l.includes(w)) add('warn', 'meta-talk', rel, i + 1, `元话语「${w}」`)
+        if (l.includes(w)) add('error', 'meta-talk', rel, i + 1, `元话语「${w}」`)
       for (const w of VAGUE)
-        if (l.includes(w)) add('warn', 'vague-word', rel, i + 1, `模糊词「${w}」`)
+        if (l.includes(w)) add('error', 'vague-word', rel, i + 1, `模糊词「${w}」`)
+    }
+
+    if (
+      firstDir === 'architecture' &&
+      !inPerfBudgetSection &&
+      SPEC_NUM_RE.test(l.replaceAll(/\[([^\]]*)\]\([^)]*\)/g, '$1'))
+    ) {
+      add('error', 'arch-copies-value', rel, i + 1, '架构文档抄录时长/缺省数值，应链接对应 SPEC')
     }
   })
 
@@ -258,14 +299,6 @@ for (const abs of files) {
     }
   }
 
-  const inArchiveDir = new RegExp(`[\\\\/]${escapeRe(RULES.archiveDirName)}[\\\\/]`).test(abs)
-  if (
-    (fm?.type === 'plan' || CHANGE_TYPES.has(fm?.type)) &&
-    fm?.status === 'archived' &&
-    !inArchiveDir
-  ) {
-    add('warn', 'archive-misplaced', rel, 1, `${fm.type} 标 archived 但不在 archive/ 下`)
-  }
   if (fm?.status === 'active' && inArchiveDir) {
     add('error', 'archive-mismatch', rel, 1, '在 archive/ 下但 status=active')
   }
@@ -729,7 +762,10 @@ const scanPointers = (text, fileLabel) => {
 for (const abs of activeDocs)
   scanPointers(readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'), relOf(abs))
 
-const SOURCE_DIRS = ['packages', 'apps', 'scripts', 'tests', 'resources']
+const sourceBase = dirname(ROOT)
+const SOURCE_DIRS = ['packages', 'apps', 'scripts', 'tests', 'resources'].map((d) =>
+  join(sourceBase, d),
+)
 const SOURCE_EXT = /\.(ts|tsx|mts|mjs|js|jsx|css)$/
 const collectSources = (dir, acc = []) => {
   if (!existsSync(dir)) return acc
@@ -775,4 +811,4 @@ if (JSON_OUT) {
     console.log(`  [${f.level}] ${f.file}:${f.line} ${f.rule} — ${f.msg}`)
   if (findings.length > 60) console.log(`  … 共 ${findings.length} 条，--json 看全量`)
 }
-process.exitCode = errors.length > 0 ? 1 : 0
+process.exitCode = findings.length > 0 ? 1 : 0

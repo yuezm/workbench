@@ -37,13 +37,13 @@ status: active
 <!-- prettier-ignore -->
 | 槽位 | 收录 | 命名 | 生命周期 | 二级路由 |
 | --- | --- | --- | --- | --- |
-| `docs/specs/` | 外部行为契约：字段、默认值、错误码、状态机与不变量（不含源码路径/SQL） | `SPEC-<模块>.md`（可带分册） | 活体，行为变同次改 | `architecture/CAPABILITY-MAP.md` |
-| `docs/architecture/` | 内部分层、模块职责、调用链与代码锚点（不抄 SPEC 数值表） | `ARCHITECTURE-<主题>.md` 等 | 活体，结构变同次改 | `architecture/ARCHITECTURE.md` |
-| `docs/rules/` | 编码、文档、UI 的专项开发纪律（不含系统对外行为承诺） | `RULE-<主题>.md` | 活体，纪律变同次改 | — |
+| `docs/specs/` | 外部行为契约：字段、默认值、错误码、状态机（不含源码路径/SQL） | `SPEC-<模块>.md` | 活体，行为变同次改 | `architecture/CAPABILITY-MAP.md` |
+| `docs/architecture/` | 内部分层、模块职责与调用链（不抄 SPEC 数值） | `ARCHITECTURE*.md` 等 | 活体，结构变同次改 | `architecture/ARCHITECTURE.md` |
+| `docs/rules/` | 编码、文档、UI 纪律（不含对外行为承诺） | `RULE-<主题>.md` | 活体，纪律变同次改 | — |
 | `docs/templates/` | 文档模板，只供复制 | `<kind>.md` | 模板，不作现行口径 | — |
-| `docs/decisions/` | 难逆、反直觉、有真取舍的决策 | `NNNN-slug.md` | 冻结，只追加 | `decisions/README.md` |
-| `docs/testing/` | 测试边界、假绿防护与质量台账 | `TESTING-<主题>.md` 等 | 策略活体 | `testing/TESTING.md` |
-| `docs/agents/` | 工程技能仓库配置：issue 与领域文档 | — | 活体 | — |
+| `docs/decisions/` | 难逆、反直觉、有真取舍的决策 | `ADR-NNNN-slug.md` | 冻结，只追加 | `decisions/README.md` |
+| `docs/testing/` | 测试边界、假绿防护与质量台账 | `TESTING-*.md` 等 | 策略活体 | `testing/TESTING.md` |
+| `docs/agents/` | 工程技能仓库配置：issue 与领域文档 | `<kebab-case>.md` | 活体 | — |
 
 - `docs/templates/` 只供复制，不作为现行事实来源；`docs/decisions/` 只在追溯来历或引用上版口径时打开，与现行 SPEC 冲突一律以 SPEC 为准。
 - 槽位退役就清空目录、删表行并同批移走或删除文件，不留墓碑指针。跨会话或高风险任务的过程稿放 `.scratch/` 或

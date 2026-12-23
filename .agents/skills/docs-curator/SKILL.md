@@ -24,13 +24,13 @@ node scripts/doc-lint.mjs docs --json    # 全量明细
 
 | rule | 手法 |
 | ---- | ---- |
-| `fm-missing` / `fm-field-missing` / `fm-type-invalid` / `fm-status-invalid` | 补或修正 `type` / `status`：`specs/`→`spec`、`architecture/`→`explanation`、`rules/`→`reference`、`decisions/ADR-*`→`adr`、`decisions/README.md` 与母索引→`index`、`changes/`→模板里的类型。不写 `owner` / `updated` |
+| `fm-missing` / `fm-field-missing` / `fm-type-invalid` / `fm-status-invalid` | 补或修正 `type` / `status`：`specs/`→`spec`、`architecture/`→`explanation`、`rules/`→`reference`、`decisions/ADR-*`→`adr`、`decisions/DECISIONS.md` 与母索引→`index`、`changes/`→模板里的类型。不写 `owner` / `updated` |
 | `link-broken` | 相对路径按当前文件位置重算；目标已删除则先查 `git log` 确认内容去向（如已并入母索引或其它槽位），改指新位置；不要保留"文件已移除"墓碑 |
 | `h1-multi` / `h1-missing` | 多余 H1 降级为 H2；补缺失 H1 |
 | `heading-jump` | 补中间层级，不硬跳 h2→h4 |
 | `archive-misplaced` | `archived` 或 `type: history` 出现在活体目录：优先按「不建改造史」把有效契约并回对应 SPEC 后删文件；确属完结计划过程稿才移入对应目录的 `archive/`。不许照 `CONSTRAINTS-HISTORY.md` 的样子新建 history 件 |
 | `archive-mismatch` | `archive/` 下不许 `status: active`；若仍是现行口径，移回槽位并改回 `active` |
-| `slot-name-invalid` | 按 `doc-rules.json` `slotFilePatterns` 改名或移回正确槽位（如 `docs/rules/` 只准 `RULE-*.md`，ADR 为 `ADR-<主题>.md`（不带数字编号）），同批修全部相对链接与节级指针 |
+| `slot-name-invalid` | 按 `doc-rules.json` `slotFilePatterns` 改名或移回正确槽位（如 `docs/rules/` 只准 `RULE-*.md`，ADR 为 `ADR-<主题>.md`（不带数字编号），`docs/` 下禁建 `README.md`），同批修全部相对链接与节级指针 |
 | `index-missing` / `index-too-long` | 建或瘦身 `docs/AGENTS.md`，只放读/写槽位路由与入口指针 |
 | `slot-routing-missing` / `slot-routing-empty` / `slot-unregistered` / `slot-missing` | 对齐 `docs/AGENTS.md` §二第一列 `docs/<槽位>/` 与 `docs/` 实有一级目录；不留空壳目录 |
 

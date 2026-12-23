@@ -30,7 +30,7 @@ status: active
 | 改质量底线 / 命令 / 阈值 | `CONSTRAINTS.md` | — |
 | 写 / 改测试 | `docs/testing/TESTING-分层与命令.md` | `docs/testing/TESTING-假绿防护.md` |
 | 查术语口径 | `GLOSSARY.md` | — |
-| 翻某个决策的来历 | `docs/decisions/README.md` | 命中的 ADR |
+| 翻某个决策的来历 | `docs/decisions/DECISIONS.md` | 命中的 ADR |
 
 ## 二、写：内容 → 槽位（唯一路由表）
 
@@ -41,7 +41,7 @@ status: active
 | `docs/architecture/` | 内部分层、模块职责与调用链（不抄 SPEC 数值） | `ARCHITECTURE*.md` 等 | 活体，结构变同次改 | `architecture/ARCHITECTURE.md` |
 | `docs/rules/` | 编码、文档、UI 纪律（不含对外行为承诺） | `RULE-<主题>.md` | 活体，纪律变同次改 | — |
 | `docs/templates/` | 文档模板，只供复制 | `<kind>.md` | 模板，不作现行口径 | — |
-| `docs/decisions/` | 难逆、反直觉、有真取舍的决策 | `ADR-<主题>.md` | 冻结，只追加 | `decisions/README.md` |
+| `docs/decisions/` | 难逆、反直觉、有真取舍的决策 | `ADR-<主题>.md` | 冻结，只追加 | `decisions/DECISIONS.md` |
 | `docs/testing/` | 测试边界、假绿防护与质量台账 | `TESTING-*.md` 等 | 策略活体 | `testing/TESTING.md` |
 | `docs/agents/` | 工程技能仓库配置：issue 与领域文档 | `<kebab-case>.md` | 活体 | — |
 

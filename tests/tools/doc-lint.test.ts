@@ -103,7 +103,7 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
     expect(res.findings.some((f) => f.rule === 'archive-mismatch')).toBe(true)
   })
 
-  it('decisions 只收 ADR-<主题>.md（无编号）与 README.md，type=adr 合法', async () => {
+  it('decisions 只收 ADR-<主题>.md 与 DECISIONS.md，且 docs/ 下禁建 README.md', async () => {
     const dir = makeSandbox()
     writeDoc(dir, 'decisions/0004-bad.md', fm('adr') + '# ADR：错误\n\n## 背景\n\nx\n')
     let res = await runLint(dir)
@@ -130,6 +130,13 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
     )
     res = await runLint(dir)
     expect(res.findings).toEqual([])
+
+    writeDoc(dir, 'decisions/README.md', fm('index') + '# README\n')
+    res = await runLint(dir)
+    expect(res.findings.some((f) => f.rule === 'readme-in-docs')).toBe(true)
+    expect(
+      res.findings.some((f) => f.rule === 'slot-name-invalid' && f.file === 'decisions/README.md'),
+    ).toBe(true)
   })
 
   it('architecture 非预算节禁止抄时长/缺省数值，预算节豁免，引用 SPEC 链接允许', async () => {

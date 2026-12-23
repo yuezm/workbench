@@ -40,10 +40,9 @@ status: active
 - **回答唯一性**：只有 `status='open'` 的卡能回答（重复或越界 `conflict` 零事实）；通道传入的 `ref` 须对应当前版本发出的消息，旧消息点击不计入。
 - **隔离**：通道抛错、超时或崩溃不影响内核与写路径，卡保持 `open`；本轮全部通道都没成功才记 `card.delivery_failed`。通道不改卡片内容、不决定派给谁。
 - **文本安全**：卡片标题、正文与选项是智能体写的自由文本，只能作为参数传给平台 API 或 `notify`，绝不拼进脚本、HTML 或命令行字符串。
-- **Windows `.cmd` 参数保护**：`spawn(..., { shell: true })` 会把参数经 `cmd.exe` 解释（吞双引号、展开 `&` / `%`）。宿主在 `shell: true` 时先读
-  `.cmd` / `.bat` 垫片，
-  把指向 node 脚本的调用折回「`node` + 脚本绝对路径」直接 spawn（`shell: false`、argv 原样传）；解析不出脚本路径才退回 shell。执行器 `command` 插件提示词走 stdin，
-  不受此影响。
+- **Windows `.cmd` 参数保护**：宿主处理 `shell: true` 调用时，对能识别出目标 node 脚本的 `.cmd` / `.bat` 垫片，保证不经 `cmd.exe` 解释、
+  直接启动 `node` 并按 argv 原样传参（不吞双引号、不展开 `&` / `%` 等元字符）；识别不出目标脚本的调用才退回 `shell: true`。
+  `command` 执行器提示词默认走 stdin 且 Windows `.cmd` / `.bat` 拒绝 `{prompt}`，不经 `cmd.exe` 二次解释。
 
 #### 保留的入站派活协议语义（供外部通道）
 
@@ -68,13 +67,13 @@ hub 用 `chat.create` + `chat.send` 落地，幂等键 `channel:<通道>:<平台
 - **配置写入边界**：`connections` 只由设置页飞书面板读写，不由 manifest 声明；`manifest.config` 为空数组（`lark` / `user` / `chat` / `answerers`
   旧字段只在 `connections` 为空时兜底读取，界面不暴露）。
   `sdk.config()` 合并时：manifest 声明字段按类型收；内置插件额外透传设置里未声明的标量键（如面板写的 `connections`），外部插件只认 manifest 声明字段；非标量值一律不下发。
-- **表单与面板校验**：落点三选一（跟随登录人 / 私聊某人 `user` / 发到群 `chat`，`chat` 优先于 `user`）；选了落点没填地址、或连接名与 profile 同时为空时报错；无「派给哪个智能体」项。
-  面板四段布局：状态卡（状态点 + 结论 + `lark-cli` 路径/工作区/身份 token）→ 连接列表 → 本机应用（profile 表：名称/应用/登录人/token 状态，行内登录与删除，删除二次确认）→
-  管理弹窗。
-- **设备码登录判定**：`lark-cli auth login --device-code` 进度日志写 stderr，且 token 已拿到但写存储失败时可能非零退出。所以登录轮询在非零退出时先用 `whoami` 复查
-  token，token 在则判成功；
-  真失败时先找 JSON 失败信封、再剔除 `[lark-cli]` 进度日志行后给出原因或带退出码的兜底文案，不把进度日志当错误原样上报（`add-profile` / `logout` / `remove-profile`
-  同口径）。
+- **表单校验**：落点三选一（跟随登录人 / 私聊某人 `user` / 发到群 `chat`，`chat` 优先于 `user`）；选了落点没填地址、或连接名与 profile
+  同时为空时报错；无「派给哪个智能体」项。面板布局见 [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)「规则、插件与依赖」。
+- **设备码登录与 CLI 操作结果**：`lark-cli` 子进程返回非零退出码时，仅设备码登录轮询会用 `whoami` 复查 profile token——能查到有效 token
+  （`available` 为真且 `tokenStatus` 非空）仍判登录成功（容忍拿到 token 后写存储失败/抢锁超时）；其余操作非零退出即判失败。
+  任何失败结果的原因文案都优先取 CLI JSON 失败信封里的错误信息；没有失败信封时返回剔除 `[lark-cli]` 进度日志行后的剩余文本；
+  两者皆空时给含退出码的固定兜底文案（「lark-cli 退出码 <code>，没有给出原因：…」），不把进度日志当失败原因上报。
+  `login-start` 非零退出但 stdout 能解析出登录链接时仍返回链接成功。
   app secret 只经 stdin 交给 CLI，不落工作台库；连接配置写后需重启生效（同插件设置口径）。
 
 ### app

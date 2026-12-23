@@ -20,12 +20,13 @@ CI/CD 不是第五类插件，而是自动化规则 + 智能体 + 项目配置�
 
 ## 目录与注册
 
-内置插件由共享注册表静态导出 `executors`、`channels`、`sources` 清单（条目 `{ key, label, manifest, plugin }`）：
+内置插件由共享注册表静态导出 `executors`、`channels`、`sources` 清单（条目 `{ key, label, manifest, plugin }`，`key = manifest.id`）：
 
+- **注册表是唯一内置插件来源**：宿主只按 `executorKey` / 通道 key 查注册表清单，未注册的 `executorKey` 报 `执行器插件未注册: <key>`，
+  不通过动态路径扫描装载内置插件；清单由装配根注入宿主与命令路由。
 - **顺序即契约**：`executors` 顺序决定运行时表单下拉、`runtimes.executors` 返回与 `detect` 汇总顺序；`channels` 顺序决定投递与补投顺序。
-- 只有装配根 import 注册表，把清单注入宿主 `executor-registry` 与命令路由；宿主不 import 具体插件实现。
-- 新增内置插件 = 新增插件目录（`manifest.ts` 元数据、`index.ts` 实现；有副作用的插件只暴露 `start` 或 `run`）+ 注册表一行。
-- 插件之间禁止互相 import；类型与能力只来自协议与能力包。唯一跨插件共享例外是 `@workbench/plugins-kit` 的纯函数（协议帧、参数转 argv）。
+- 插件目录含清单模块 `manifest.ts` 与入口模块 `index.ts`；注册纪律与跨插件 import 边界见
+  [RULE-coding.md](../rules/RULE-coding.md)「依赖方向与副作用归属」。
 
 ## SDK 与能力门控
 

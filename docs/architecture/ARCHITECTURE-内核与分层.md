@@ -92,7 +92,7 @@ apps/web                ──▶ client-* + protocol + contract
 
 「按规则分活」是确定性匹配：按 `source` 与 `types`（精确 / `*` / `x.*`）匹配规则，cron 规则由 `clock.tick` 到点触发；
 多条命中各自建任务、不排序（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)）。
-需要语义分类时由分类执行器产出新事件类型再回到规则；需要语义匹配规则本身时走 `authority` 研判。Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
+语义分类由分类执行器产新事件类型回规则；内核当前不派发语义研判（见 SPEC-authority「研判边界」）。Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
 
 ### Thread（线程）
 
@@ -109,22 +109,40 @@ apps/web                ──▶ client-* + protocol + contract
 - **确定性边界**：`decide(view, input, now, env)` 不读时钟、随机数、文件或网络；时间、ID、规则版本与密钥全由宿主在边界传入。同 `(view, input, now, env)` 必得同样
   `facts`。
 
-### 准入、授权与研判
+### 准入与授权
 
-规则匹配之外，准入、授权与研判由内核 `authority` 域处理（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）：
+规则匹配之外，准入与授权由内核 `authority` 域处理（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）：
 
 - 准入：来源身份 × 准入表 × 接受模式 → 准入通过或拒绝事实。
 - 授权：建任务同批授予授权（mandate），任务停止或领取前重校验失败时撤销。
-- 研判：`purpose='assess'` 的一次运行产出规则匹配证据并入账；`observe` 期只记 `wouldAccept` 不拦截。
+- 研判：`assessments` 投影表与 `assess.decided` 类型已预留，但当前运行链路不派发 `purpose='assess'` 运行、不产出研判事实。
 
 `Authority` 随 `rule_sets` 一起版本化，不另立配置表；`acceptance` / `judge` 只判产出，与准入授权不共用事实。
 
+## 内核端口与投影编码
+
+内核端口 `KernelPort`（定义在 `packages/core/kernel/src/core/types.ts`）是宿主唯一依赖的内核门面：
+
+<!-- prettier-ignore -->
+| 端口方法 | 签名 | 职责与返回语义 |
+| --- | --- | --- |
+| `decide` | `decide(view, input, now, env): Decision` | 纯决策，拒绝走 `reject` 字段返回而不抛异常（结构见下） |
+| `project` | `project(fact): Change[]` | 把单条事实映射为投影行变更；`Change` 为 `{ table, key, row }`，删除行时 `row = null` |
+| `viewSpec` | `viewSpec(input): ProjectionTable[]` | 声明该输入需装载的投影表集合，宿主据此做切片装载而非全表装载 |
+| `nextWakeAt`（可选） | `nextWakeAt(view, now, env): Iso \| null` | 返回 `now` 之后最近的下次唤醒时刻（租约/超时、`notBefore`、cron、提醒等） |
+
+`Decision` 结构为 `{ facts: FactDraft[], reject?: { code: Reason, message: string } }`；`nextWakeAt` 无到期项或未注入时返回 `null`。
+实时写入与全量重建对每条事实都调用同一个 `project(fact)` 生成 `Change[]` 交给投影写入器应用。
+
 ## 规模与性能预算
 
-- **内核规模**：`scripts/check-kernel-budget.mjs`（按文件原始行数计）——`core/` 合计 ≤2000 行、`scopes/` 单文件 ≤900 行、
-  `decide.ts` ≤220 行，内核零第三方运行时依赖。
-- **决策性能**：「装载 + `decide`」p99 < 8 ms（10 万事实、1 万任务规模），按 `viewSpec` 切片计量（`scripts/bench.mjs`）。
-- **可靠性与重建**：强杀重启后投影与事实一致、无残留 `running`；10 万事实全量重建 < 5 s、启动增量 < 100 ms。
+- **内核规模**：行数预算由 `scripts/check-kernel-budget.mjs` 机检并接入 `pnpm check:guards`（含 `core/` 合计、`scopes/` 单文件与 `decide.ts`
+  的行数上限），具体阈值数字以脚本常量为准，此处不抄；内核零第三方运行时依赖。
+- **性能基线测量**：`scripts/bench.mjs` 是手工基线测量工具，输出实测读数（表格或 `--json`），无 CI 阈值断言、非门禁。
+  默认造数规模 `FACTS = 100_000` 条事实、`TASKS = 5_000` 个任务（可用 `--facts` / `--tasks` 覆盖），采样次数默认 `SAMPLES = 200`。
+  输出指标包括：「装载 + decide」p50/p99（`decideP50Ms` / `decideP99Ms`）、「装载 + tick」p50/p99（`tickP50Ms` / `tickP99Ms`）、
+  全量重建耗时（`rebuildMs`）与投影最新时的启动增量耗时（`startupMs`）及库体积（`dbBytes`）。
+- **可靠性与重建**：强杀重启后投影与事实一致、无残留 `running`（行为不变量，由测试与对账保障；重建与启动耗时看上方实测读数，不设未机检毫秒承诺）。
 - **可追溯**：任一 run 能通过一条查询还原触发事件、规则版本、智能体、运行时、回执与阶段流转。
 - **插件扩展成本**：新增运行时协议只加执行器插件 + registry 一行，`runtimes.executors()` 与 `detect` 自动纳入，kernel / host / server / 前端
   零改动。

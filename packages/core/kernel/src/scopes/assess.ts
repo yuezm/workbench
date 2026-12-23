@@ -1,15 +1,6 @@
 /**
- * 研判（A3）：把一次 `purpose='assess'` 运行的判定折算成结论。
- *
- * 纯函数：不读时钟、不读文件、不调模型。三条硬约束来自 SPEC-authority.md §研判契约：
- *
- * 1. **覆盖精确**：当前启用的每条规则恰好判一次——漏判、多判、重判都算失败；
- * 2. **命中必须有证据**：`match=true` 时 `evidence` 非空且 ≤300 字（指向具体文字/链接）；
- * 3. **模式决定接不接单**：只有 `auto` 才可能 `accept`；`observe` / `off` 一律 `ignore`，
- *    命中与否另记 `wouldAccept`，用于「本来会接」复盘。
- *
- * 失败不是异常：返回 `{ok:false, reason}`，调用方记 `via='failed'` 并按 A3 口径重试一次，
- * 二次失败落 `event.denied{assess-failed}`——宁可漏接，不可瞎接。
+ * 研判结论折算的预留纯函数：当前 `decide` 与回执结算链路尚未接入调用方（边界见 SPEC-authority「研判边界」）。
+ * 覆盖精确（每条启用规则恰判一次）、`match=true` 必须有非空 evidence（≤300 字）；`auto` 才可 `accept`，其余 `ignore`。
  */
 import type { AutomationRule } from '@workbench/protocol/rules'
 import type { RunRow } from '@workbench/protocol/entities'

@@ -51,12 +51,22 @@ status: active
 - **开放范围**：只开放 `source` / `channel` 两类；外部 `executor` 或 `app` 的 manifest 即便形状合法也以 `kind_unsupported` 拒绝并在界面展示原因。
 - **合并与唯一性**：同 `(kind, id)` 时用户目录覆盖内置（只保留一份）；跨 kind 撞 id 或外部目录内重复 id 判 `duplicate_id` 拒绝；
   manifest 非法、目录名与 id 不符或缺 `plugin.mjs` 时不装载、记日志并在 `plugins.all` 里给出拒绝原因（`detail` 不拼插件运行输出），不静默降级。目录不可读时降级为空清单不抛错。
-- **子进程协议**：独立子进程运行，stdio JSONL 帧（协议版本 `v=1`）：
-  - 握手：子进程先发 `hello{id,kind,version,capabilities}`，宿主校验后发 `welcome`（含 `granted` 授权能力与合并 secret 的 `config`）。
-  - host → plugin 帧：`welcome`、`card`（含 `ref` 与可选 `context`）、`shutdown`。
-  - plugin → host 帧：`hello`、`log`、`event`（source）、`delivered` / `answer`（channel）。
-  - 限额与恢复：单帧 ≤64 KiB（超长整行丢弃）、`hello` 超时 5 s；非 0 退出/崩溃最多按 1 s 间隔重拉 3 次，之后置 `error` 状态；`stop` 先 `shutdown` 再 SIGTERM
-    再 `killTree`。
+- **子进程协议**：独立子进程运行，stdio JSONL 帧，协议版本 `v: 1`（每帧必带 `v` 与 `type` 判别字段，非 `v=1` 或形状非法的帧记警告丢弃）：
+  - 握手：子进程先发 `{ v:1, type:'hello', id, kind, version, capabilities }`（四项自报值须与磁盘 manifest 完全一致）。
+    宿主校验通过后发 `welcome`；自报字段与 manifest 不一致或 `hello` 超时 5 s 判协议失败：终止进程、置 `error` 且不重拉（重复 `hello` 忽略）。
+  - host → plugin 帧完整外层字段：
+    - `welcome`：`v`、`type:'welcome'`、`pluginId`（= manifest `id`）、`granted`（授权能力列表）、`config`（非 secret 配置 + 已授权 secret）。
+    - `card`：`v`、`type:'card'`、`card`（完整 `Card` 对象，包在 `card` 键内不平铺）、可选 `ref`（`string | null`）、
+      可选 `context`（归属上下文）。
+    - `shutdown`：`v`、`type:'shutdown'`。
+  - plugin → host 帧完整外层字段（均含 `v` 与 `type`）：
+    - `hello`：`id`、`kind`、`version`、`capabilities`。
+    - `log`：`line`（字符串，≤2000 字；宿主加插件 id 前缀记日志）。
+    - `event`（仅 source）：`event`（`RawEvent` 对象）；channel 发 `event` 只记告警忽略。
+    - `delivered`（仅 channel）：`cardId`、`version`、`ref`。
+    - `answer`（仅 channel）：`cardId`、`optionIndex`（无 `ref` 字段，适配器按未传 `ref` 处理，只校验卡仍 open）。
+  - 限额与恢复：单帧 ≤64 KiB（超长整行丢弃、不落原文）；非 0 退出/崩溃（非协议违规）最多按 1 s 间隔重拉 3 次（共尝试 4 次），
+    之后置 `error` 状态；`stop` 先 `shutdown` 再 SIGTERM 再 `killTree`。
 - **环境与 secret**：子进程环境变量走白名单（`PATH` / `SystemRoot` / `SystemDrive` / `COMSPEC` / `PATHEXT` / `TEMP` / `TMP` /
   `USERPROFILE` /
   `APPDATA` / `LOCALAPPDATA` / `HOME` / `SHELL` / `LANG` / `LC_*`），不继承其余 `process.env`；secret 只经 `welcome` 下发，
@@ -67,12 +77,12 @@ status: active
   密钥不可用时写入口拒绝，不落明文。端口、地址、secret 等运行期配置在启动时装配，修改后需重启服务生效。
 - **设置页「插件」**：列表只给概览（名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写）与错误原因放在编辑弹窗内。
 
-## 插件边界（审查红线）
+## 插件安全与权限不变量
 
-出现以下行为即判定违反边界：
+外部可观察的安全与权限承诺（import、目录与装载落点纪律见 [RULE-coding.md](../rules/RULE-coding.md)「依赖方向与副作用归属」）：
 
-- import 宿主内部实现、其它插件或直接开 SQLite；通过运行时拼接路径绕过静态注册表装载内置插件。
-- 调用未声明的能力；读取其它插件的 secret 或让内核密钥进入子进程环境。
-- 把事件或卡片文字拼进提示词指令段、命令行或 HTML；让事件携带的 `cwd` / `executor` / `access` 影响派活。
-- 把打开链接当作回答卡片；执行器绕过智能体自行挑活或在 `decide` 前做业务状态判断。
-- 插件失败导致宿主或内核不可用（所有插件调用必须可超时、可中止、可隔离）。
+- 调用未声明的 `sdk` 能力访问属性时即抛 `capability_not_declared`；外部插件未全量授权或未启用时不启动（状态 `unauthorized`）。
+- 外部插件不能读取其它插件的 secret；内核加密密钥与子进程环境白名单外的 `process.env` 变量不进入外部插件子进程。
+- 外部 source 插件只能经 `event` 帧产出 `event.received`；事件携带的 `cwd` / `executor` / `access` 不改变派活目标与权限。
+- 外部 channel 插件不能改卡片内容或决定派给谁；打开卡片链接不等于回答卡片，回答只经 `answer` 入口且仅对 `open` 卡生效。
+- 执行器不自行挑活、只在宿主调用 `run` 时执行一轮；单个插件抛错、超时或子进程崩溃不导致宿主或内核不可用。

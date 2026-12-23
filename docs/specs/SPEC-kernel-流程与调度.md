@@ -33,8 +33,13 @@ status: active
 - 没给结论的原因分六类并写进评论与补轮提示：`missing_verdict` / `no_checks` / `checks_not_zero` / `uncovered` / `no_exit_code` /
   `invalid_fields`（`verdict`/`checks` 字段被协议校验拒收）。
 - 非 0 退出在脚本闸门结算归一为 `succeeded`（结论交 `checks` 与退出码），非闸门脚本阶段保持 `failed` 走 `exits.errored`；终态 run 持久化 `checks`。
-- 补轮计数：闸门补回执与评审补 `addresses` 的轮次数均按「当前阶段、`purpose='stage'`、且 `createdAt ≥ max(报告 createdAt, 任务 updatedAt)` 的 run 数」计；
-  人工移动任务更新 `updatedAt` 从而重推锚点。
+- **手动 `task.reask` 补轮计数**：按「本阶段累计轮次」计，即该任务在当前阶段全部 `purpose='stage'` 的 run 总数（含 `queued` / `running` / `waiting`），
+  不看 `createdAt` / `updatedAt`。闸门补 `verdict` / `checks` 在累计轮次 ≤1 时受理（>1 拒绝）；非闸门补 `addresses` 在累计轮次 ≤2 时受理（>2 拒绝）。
+  人工 `task.move` 只清空 `gateFailsByStage` 预算，不清零本阶段累计轮次（但会更新 `task.updatedAt`，影响下方评审硬门锚点）。
+- **评审硬门自动补 `addresses`**：按锚点计当前阶段、`purpose='stage'` 且 `createdAt ≥ max(报告 createdAt, 任务 updatedAt)` 的 run 数；
+  预算 3 轮（`REPAIR_BUDGET`）与耗尽收口见 [SPEC-review-handoff.md](./SPEC-review-handoff.md)「阻断口径与硬门」；人工移动更新 `updatedAt` 推后锚点。
+- **智能体闸门自动补回执**：不按 run 数计数，只看本阶段最近一次 run 是否已带补回执标记（`promptRef` 为 `receipt-repair`）；最多自动补一次，
+  补过仍无结论即转 `receipt_invalid` 收口（见 [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「判定与闸门（judge）」）。
 
 ### 阶段走不动与停机
 

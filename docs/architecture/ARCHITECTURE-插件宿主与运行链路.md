@@ -46,6 +46,11 @@ status: active
   `@workbench/client-bridge`（信封与错误形状见 `SPEC-server`）。
 - **客户端**：`kernelStore` 先订阅后快照、按 `seq` 续传并失效重取（启动握手顺序见 `SPEC-host`）；只持有交互态（草稿、计时器、拖拽），不计算「执行中」。
 - **运行帧**：执行器帧实时旁路给界面显示，同时按批写 `run.frames` 事实，`run_events` 可重建（分批上限见 `SPEC-kernel` 与 `SPEC-host`）。
+- **Windows `.cmd` / `.bat` 两条 spawn 路径**（外部承诺见 channel 接口与 source/executor 接口 SPEC）：
+  - 宿主通用 spawn（`packages/host/host/src/process.ts`）：垫片文本解析出引号包裹的 JS 脚本绝对路径时，折回 `node` + 脚本路径 + 原 args
+    并以 `shell: false` 启动（不经 `cmd.exe`）；解析失败退回 `shell: true`。
+  - `command` 执行器（`packages/plugins/executor-command/src/run.ts`）：不走 `shell: true`；含 `{prompt}` 的 `.cmd`/`.bat` 直接判失败；
+    其余用 `cmd.exe /c` + 独立 argv（`shell: false`）启动。
 
 ## 一次运行的完整链路
 
@@ -85,6 +90,38 @@ sequenceDiagram
 - 组织：`apps/{server,web}` 是可启动壳，`packages/{core,host,api,plugins,bundle,client,contract,sdk}/<包>` 是能力与装配。
   服务端是产品本体，没有 Web 产物照常起（`/` 返回纯 API 说明）；依赖方向由 `scripts/check-packages.mjs` 守，包路径由 `scripts/gen-workspace-paths.mjs`
   守。
+
+## 装配与启停顺序
+
+外部行为承诺见 [SPEC-host.md](../specs/SPEC-host.md)「启动、关闭与生效时机」与 [SPEC-server.md](../specs/SPEC-server.md)。
+代码锚点：
+
+- `apps/server/src/lifecycle.ts`：进程入口、实例锁、HTTP 生命周期与总超时。
+- `packages/bundle/base/src/index.ts`：`createWorkbench` 装配与 `shutdown` 清理。
+- `packages/api/http/src/http.ts`：`closeServer` 关连接逻辑。
+
+### 启动顺序
+
+1. `lifecycle.ts`：读配置与解析 Web 目录（非回环无 token 抛 `ConfigError`）→ `acquireInstanceLock` 取实例锁（早于对账）→ 建事件流。
+2. `bundle/base` `createWorkbench`：
+   - 创建数据目录并收紧 ACL → 回填缺失 `output.md` → `openDatabase` 开库（结构与完整性检查）→ `createStore`。
+   - `importLegacyIfNeeded` 导入存量（仅首次）→ `store.ensureProjection()`（指纹不符或落后则重建）→ `store.ensureBuiltinStages()` 补内置阶段。
+   - 建会话根目录、解析默认工作目录，构造 `sdkHost`、执行器注册表、secret 加密与 `plugin_secrets`、网络能力。
+   - 发现用户目录插件并与内置合并 catalog，解析通道/来源条目；建 `process_registry` 并执行启动对账 `reconcile`（含 `downtimeMs` 补时）。
+   - 构造 `feed`、`effects`、`channels` 并 `channels.startAll()`（补投未同步 open 卡）；再 `sources.startAll()`。
+   - 构造 `clock`、`scheduler`、宿主视图解析、`createCommandRouter` 与飞书管理面；最后 `scheduler.wake()` 唤醒遗留 `queued` run、`clock.start()`。
+3. `lifecycle.ts`：`createWorkbench` 成功后 `startWebServer` 监听 HTTP/SSE（此时才对外收请求）→ 打印监听地址行 → 挂 SIGINT/SIGTERM。
+   任一步骤抛错释放实例锁并向上抛（入口记退出码 1）。
+
+### 退出顺序（SIGINT / SIGTERM，幂等）
+
+`runServerEntry.stop` 用 `STOP_DEADLINE_MS = 10_000`（10 s）包裹 `server.stop()`；超时或清理异常不中止清理本身，只记录后继续走向出口 `process.exit(0)`：
+
+1. `server.stop()`：并行发起 `web.close()`（`closeServer` 停收新连接、周期清扫空闲连接，3 s `CLOSE_GRACE_MS` 后强制断开所有连接）
+   与 `events.close()`（显式关闭全部 SSE，否则 `server.close()` 等长连接会死锁），再 `await` HTTP 关闭完成。
+2. `workbench.shutdown()`（`bundle/base`）：先 `scheduler.cancelAll()`（杀进程树写取消终态）与 `clock.stop()`，
+   再依次 `sources.stopAll()` → `channels.stopAll()` → `feed.stop()` → `db.close()`。
+3. `finally` 释放实例锁 `lock.release()`；外层到点或完成后显式 `process.exit(0)`，防插件残留句柄吊住进程。
 
 ## 关键决策
 

@@ -109,8 +109,9 @@ status: active
 - `task.archive`：执行中拒绝归档；只写 `archivedAt`（`archived:false` 清除），不改阶段与完成事实。
 - `task.stop`：取消活跃 run 并撤销该任务未撤销的人工授权，任务留在原阶段，run 结算时关闭 open 卡且不推进阶段。
 - `task.rerun`：要求任务至少跑过一轮、当前阶段为 `agent` 或 `script`、未结束且无活跃 run；原地重排一轮，保留阶段与闸门预算。
-- `task.reask`：要求任务未结束、当前阶段 `entryMode='agent'`、无活跃 run。闸门场景须在本阶段轮次数 ≤1 时补一次 `verdict`/`checks`（再超则拒）；
-  非闸门场景须定位到一份打回当前阶段且仍有 `open` 阻断项的评审报告、且本阶段轮次数 ≤2 时补一轮 `addresses`（再超则拒）。执行失败可改用 `task.rerun`。
+- `task.reask`：要求任务未结束、当前阶段 `entryMode='agent'`、无活跃 run。这里的「本阶段轮次数」指当前阶段累计 `purpose='stage'` 的 run 总数
+  （含 `queued` / `running` / `waiting`），不随人工 `task.move` 重置。闸门场景须在本阶段轮次数 ≤1 时补一轮 `verdict`/`checks`（>1 拒收）；
+  非闸门场景须定位到一份打回当前阶段且仍有 `open` 阻断项的评审报告、且本阶段轮次数 ≤2 时补一轮 `addresses`（>2 拒收）。执行失败可改用 `task.rerun`。
 - `task.update`：只有停在 `todo` 内置阶段的任务可改 `description`，其余拒收。
 
 ### 判定与闸门（judge）

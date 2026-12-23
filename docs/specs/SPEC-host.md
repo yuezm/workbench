@@ -50,29 +50,28 @@ status: active
 
 ## 客户端接口（`window.workbench`）
 
-契约由共享 API 包定义，浏览器侧由 `@workbench/client-bridge` 实现并经 `window.workbench` 暴露：
+契约由共享 API 包定义，浏览器侧由 `@workbench/client-bridge` 实现并经 `window.workbench` 暴露，共 8 个方法：
 
-```ts
-export interface WorkbenchApi {
-  dispatch<C extends Command>(command: C): Promise<CommandDispatchResult<C>>
-  query<T extends ViewId>(view: T, params?: ViewParams<T>): Promise<ViewResult<T>>
-  subscribe(handler: (event: WorkbenchEvent) => void): () => void
-  onNotice(handler: (notice: NoticeEvent) => void): () => void
-  listDirs(path?: string): Promise<DirListing>
-  info(): Promise<ServerInfo>
-  lark<A extends LarkAdminAction>(action: A): Promise<LarkAdminResult<A>>
-  notify(title: string, body?: string): void
-}
+<!-- prettier-ignore -->
+| 方法 | 参数要点 | 返回 / 订阅语义 |
+| --- | --- | --- |
+| `dispatch` | `command`（含 `commandId`） | 唯一写入口；Promise 返回本次事实摘要与对应实体值 |
+| `query` | `view` 视图 id、可选 `params` | 唯一读入口；Promise 返回对应视图切片 |
+| `subscribe` | 事件回调 `handler` | 订阅事实批次与流式事件；返回取消订阅函数，同一页面只订阅一次 |
+| `onNotice` | 知会回调 `handler` | 订阅服务知会（任务完成 / 运行失败等）；返回取消订阅函数 |
+| `listDirs` | 可选目录路径 `path` | Promise 返回本机目录列表（路径、父级、根盘符、条目） |
+| `info` | 无 | Promise 返回服务信息（版本、数据目录、默认工作目录、在线页面数等） |
+| `lark` | 飞书管理动作 `action` | Promise 返回飞书连接管理结果（探测、新建 profile、设备码登录等） |
+| `notify` | `title`、可选 `body` | 触发通用轻提示广播，无返回值 |
 
-export type WorkbenchEvent =
-  | { kind: 'facts'; seq: number; types: FactType[] }
-  | { kind: 'stream'; runId: string; conversationId: string | null; event: RunEvent }
-  | { kind: 'stream-end'; runId: string; conversationId: string | null }
-```
+`subscribe` 回调事件 `WorkbenchEvent` 只有三种 `kind`：`facts`（事实批次，带 `seq` 与事实类型 `types`）、
+`stream`（流式帧，带 `runId`、可空 `conversationId` 与帧 `event`）、`stream-end`（流结束，带 `runId` 与可空 `conversationId`）；
+`notice` 不经 `subscribe` 推送，只走 `onNotice`。
 
 - 业务读写只走 `dispatch` / `query` / `subscribe`（外加知会、目录浏览、服务信息、飞书连接管理与轻提示），不再扩张具名 RPC 方法；app 自定义命令命名
   `app.<id>.<action>`。
-- 每个命令在服务端入口经 `protocol/validate` 校验；`commandId` 重复提交回放原结果（`commands` 表按事实区间记录），`reject` 不缓存。
+- 每个命令在服务端入口经 `protocol/validate` 校验；`commandId` 幂等与 `reject` 不缓存契约见
+  [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」。
 - 宿主只读视图（`runtimes.executors`、`runtimes.detected`、`runtimes.models`、`runtimes.workloads`、
   `runtimes.default-workdir`、`system.dependencies` 等）与 DB 视图共用 `query` 动词，不写库、不发失效。
 - `system.dependencies`：现场探测 Node.js、Git、GitHub CLI，返回名称、用途、状态（`ok` / `missing` / `needs_login`）、版本、路径与修复指引；绝不回传
@@ -94,9 +93,14 @@ export type WorkbenchEvent =
 
 ## 启动、关闭与生效时机
 
-- **启动**：读配置（非回环必须 token）→ 收紧数据目录 ACL → 取实例锁 → 开库与结构升级/存量导入/指纹重建 → 构造 `sdk` 能力与 secret 加密 → 扫描合并插件目录 →
-  构造执行器清单 → 启动对账 → 启动通道（补投 pending 卡）与来源（webhook 绑回环端口）→ 启动调度器与定时器 → 挂 HTTP/SSE/静态路由并监听。
-- **关闭**：SIGINT / SIGTERM → 停来源（不再收事件）→ 停通道（中止投递）→ 停事实推送 → 终止在跑子进程（cancel → SIGTERM → SIGKILL）→ 关 DB → 释放实例锁 → 退出。
+装配与启停的内部步骤与顺序见 [ARCHITECTURE-插件宿主与运行链路.md](../architecture/ARCHITECTURE-插件宿主与运行链路.md)「装配与启停顺序」；
+外部可观察承诺如下：
+
+- **启动**：同一数据目录的实例锁先于开库、装配与启动对账获取；启动对账在通道与来源启动前完成。装配全部成功后才监听 HTTP/SSE 对外服务，
+  监听成功才打印 `workbench listening on …` 地址行；装配或监听失败释放实例锁并以退出码 1 结束。
+- **关闭**：收到 SIGINT / SIGTERM 触发幂等优雅关闭；先关 HTTP 与 SSE 停收外部请求，再取消在跑 run（杀进程树并写取消终态，不等待回执）、
+  停时钟、停来源、停通道、停事实推送并关库，最后释放实例锁。关闭总上限 10 s（`STOP_DEADLINE_MS`），超时放弃剩余清理动作直接退出；
+  正常关闭、清理抛错或超时退出均以进程退出码 0 结束，避免插件遗留句柄拖住进程。
 - **插件设置生效时机**：`plugin.set` 只写设置事实与 secret；端口、地址、secret 等运行期配置需重启服务生效（UI 提示「重启后生效」），不做热重启状态机。
 
 ## 错误、诊断与安全

@@ -51,7 +51,8 @@ status: active
 - `card.answered`：整行 `card`（`status='answered'`）、`by`（`ui` 或 `channel`）、可选 `note`
 - `card.resolved`：整行 `card`（`status='resolved'`）、`reason`（`agent` / `manual` / `cancelled` / `expired`）
 
-- 卡片投递按 `(cardId, version)` 去重：同一版本只投一次；`delivery='delivered'` 表示已送达至少一个通道，`deliveryRef` 记最后成功通道。
+- 卡片投递去重与 `delivery` / `deliveryRef` 字段口径统一见
+  [SPEC-plugins-接口-channel与app.md](./SPEC-plugins-接口-channel与app.md)「投递两层账与去重」。
 - `run.prompt` 随 `run.queued` 整行入账供重建；`promptRef` 只是资料引用。
 
 ## 事件、规则、授权与评审

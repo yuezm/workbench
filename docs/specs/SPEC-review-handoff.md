@@ -8,8 +8,6 @@ status: active
 > Module id：`review-handoff`。关联 [SPEC-kernel](./SPEC-kernel.md)、[SPEC-ai-workflow](./SPEC-ai-workflow.md)、
 > [SPEC-artifacts](./SPEC-artifacts.md)。
 
-> 返回 [SPEC-review-handoff.md](./SPEC-review-handoff.md)
-
 ## 目标与职责分工
 
 评审结论与待改清单以结构化数据入账，修复阶段按阶段图定位读取，而不是从被截断的运行文本里猜；修复方逐条回应，内核判定阻断项是否全部处置。
@@ -61,7 +59,7 @@ status: active
 
 报告定位按以下顺序取第一份命中，返回 `ReviewReport | undefined`：
 
-1. **打回当前阶段的报告**：在 `task` 名下筛 打回当前阶段判定（报告所属阶段的 `exits.failed` 或 `exits.errored` 为 `goto` 到
+1. **打回当前阶段的报告**：在 `task` 名下筛满足「打回当前阶段判定」（报告所属阶段的 `exits.failed` 或 `exits.errored` 为 `goto` 到
    `task.currentStageId`）的报告，取 `rev` 最大（同 `rev` 比 `createdAt`、再比 `id`）。
 2. **本任务最新报告**：第 1 步未命中时取该任务所有报告中的最大者。
 3. **跨线程回溯**：该任务无报告时沿 `handoffFromTaskId ?? parentTaskId` 上溯一层重跑 1、2，链深上限 8（含本层 `depth < 8`），命中即停；成环或无父任务停止。
@@ -93,10 +91,8 @@ status: active
 - 未列出的剩余阻断项写一行计数并指向正文引用；`medium` / `low` 的 open 建议项不逐条内联，只写一行「另有 N 条建议项（medium/low）：只留痕，不要求处置；可用 `addresses` 顺手回应，
   不拦推进。」
 - 正文引用取 `artifact.path`（为 `null` 时写报告 `id` 与 `runId`）。全部条目已处置时写「清单已全部处置」。
-- 定位到的报告 打回当前阶段判定 为真（即当前阶段正是被打回的修复目标）时，执行阶段提示词回执块打开 `addresses` 出口并把标题改为「回执块（必须给 `addresses` 或 ask）」；
+- 定位到的报告满足打回当前阶段判定（即当前阶段正是被打回的修复目标）时，执行阶段提示词回执块打开 `addresses` 出口并把标题改为「回执块（必须给 `addresses` 或 ask）」；
   否则回执块不含 `addresses`。
-
-> 返回 [SPEC-review-handoff.md](./SPEC-review-handoff.md)
 
 ## 逐条处置规则
 
@@ -115,7 +111,7 @@ status: active
   都**不阻断推进**、不进漏项评论、不参与提示词逐条内联。
 - 硬门触发（两个条件同时成立）：
   1. 处置后的报告仍有 `open` 阻断项；
-  2. 打回当前阶段判定 为真：定位到的这份报告所属评审阶段的 `exits.failed` 或 `exits.errored` 指向当前任务所在阶段（`goto` 该 `stageId`）。
+  2. 满足打回当前阶段判定：定位到的这份报告所属评审阶段的 `exits.failed` 或 `exits.errored` 指向当前任务所在阶段（`goto` 该 `stageId`）。
 - 触发硬门时不走正常阶段出口流转，改为：
   - 追加一条 `system` 评论列出未处置阻断项（前 10 个完整 `id`，超出写「等 N 条」；若还有 `open` 建议项，末尾注明建议项条数不拦推进）。
   - **预算内自动补一轮 `addresses`**：仅当当前阶段 `entryMode='agent'` 且非闸门（`judge === null`），且该报告补轮轮次未超过 3 时执行。

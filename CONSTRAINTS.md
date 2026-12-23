@@ -26,7 +26,7 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 | 依赖漏洞           | 生产依赖无 high 及以上                                                                                                                             | `pnpm audit`                                                   | 任务结束 / CI         |
 | Floor              | 零违规                                                                                                                                             | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
 | UI 规则            | shadcn 基线零违规：只用语义 token 类名、零调色板外色值、无重玻璃；前景对比度 foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 / brand≥4.5 | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
-| 变异分数（试点）   | `src/kernel/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                                                | `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
+| 变异分数（试点）   | `packages/core/kernel/src/core/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                             | `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
 
 每一行都写出产生判定的命令；没有命令的维度只是愿望，不是约束。
 
@@ -34,8 +34,8 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 
 - `packages/client/**` 禁止 import Node 内置（`node:*`）与 `apps/server/**`；浏览器侧只有 `packages/client/bridge` 一个传输实现（`window.workbench`）。
 - `apps/server/**`（+ `packages/api/http/**`）禁止 import `renderer`，也不得直接 import 具体插件实现（只经 `plugins/registry`；依赖方向 server → host + 注册表单向）。
-- 测试同层同规：`tests/renderer/**` 禁 Node 内置与服务端 import，`tests/server/**` 禁 import `renderer`（ESLint 按同一规则集执行，门禁强度不因测试目录搬家而下降）。
-- app 之间不互相 import、app 只依赖 shell（`AppDefinition` 契约 + 桥接）——**暂无自动检查，靠 code review**。
+- 测试同层同规：`tests/renderer/**` 禁 Node 内置与服务端 import，`tests/server/**` 禁 import 前端包（`@workbench/client-*`）与具体插件实现（ESLint 按同一规则集执行，门禁强度不因测试目录搬家而下降）。
+- app 之间不互相 import、app 只依赖 shell（`AppPlugin` 契约 + 桥接）——**暂无自动检查，靠 code review**。
 
 ## Exceptions（放松门槛的唯一通道）
 

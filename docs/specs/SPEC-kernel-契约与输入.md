@@ -27,11 +27,11 @@ status: active
 ## 类型契约
 
 - 输入分两类：带 `commandId` 的用户命令（`COMMAND_NAMES`）与宿主内部输入（`HOST_INPUT_NAMES`，不经 HTTP、无 `commandId`）。
-- `decide(view, input, now, env): Decision` 返回
-  `{ facts: FactDraft[], reject?: { code: Reason, message: string } }`；纯函数、不抛业务异常。
-- `project(fact): Change[]` 把事实映射为投影行变更（`row = null` 表示删除）；实时写入与全量重建共用同一函数。
-- `viewSpec(input)` 声明该输入要装载的投影表与切片，禁止全表装载；决策耗时按「装载 + `decide`」一起计量（基准口径见
-  `scripts/bench.mjs`）。`nextWakeAt(view, now, env)` 返回下一个到期时刻（cron、`notBefore`、租约或提醒）。
+- 决策是纯函数：同 `(视图切片, 输入, now, env)` 必得同一结果，不读时钟、随机数或外部 IO，不抛业务异常；
+  非法输入返回拒绝回执（`reject`，错误码 `invalid_input` 等 `Reason` 之一），成功返回事实草稿列表。宿主内部函数签名见
+  [ARCHITECTURE-内核与分层.md](../architecture/ARCHITECTURE-内核与分层.md)「内核端口与投影编码」。
+- 宿主装载视图只取该输入声明的投影表切片，禁止无声明全表装载；下次唤醒时刻汇总 cron、`notBefore`、租约与提醒等到期项取最近值。
+- 投影是事实的纯函数映射，实时写入与全量重建共用同一映射，同一事实集实时投影与任意顺序分批重建结果逐表全等。
 - 可重建状态投影涵盖：任务、工作流与阶段、智能体、运行时、项目、运行与运行事件、对话与消息、卡片、规则集与规则触发记录、线程、插件设置、
   任务反馈、评审报告、事件与事件跳过记录、授权与研判结论。原始事实日志本身不可被清空。
 - `Limits` 缺省值：`maxStagesPerWorkflow=50`、`maxArrayLength=500`、`maxHops=8`、`leaseMs=600000`（10 min）、
@@ -42,7 +42,8 @@ status: active
 
 ## 输入目录
 
-用户命令（owner 发起，均带 `commandId` 由宿主幂等表回放；校验失败 reject 零事实、不缓存）：
+用户命令（owner 发起，均带 `commandId`）。`commandId` 幂等唯一口径：相同 `commandId` 重放直接返回首次产出的回执事实、不重复执行（零事实成功也记幂等，重放返回空事实）；
+被拒绝（`reject`）或校验失败抛错时不记 `commandId`、不缓存拒绝结果，同一 `commandId` 重发会重新校验与执行。具体命令清单：
 
 - `task.create`：标题必填、工作流与起始阶段有效；父任务存在且未结束、同工作流同项目；项目给了必须存在；按阶段 `entry_mode` 进入。
 - `task.move`：无活跃 run；落点即目标，落内置完成/取消阶段同批产 `task.finished`；偏离自然去向时追加 `system` 评论。
@@ -78,4 +79,4 @@ status: active
 - `clock.tick`：处理重试到期、cron 到点、租约过期、超时、线程闲置与静默巡检；带 `downtimeMs`（0–86400000）时只给在跑 run 补 `deadlineAt`。
 
 幂等：外部事件按 `(source, dedupeKey)` 去重；回执按 `(runId, turn, payload 哈希)` 判重（同哈希回放、异哈希 `conflict`）；
-命令按 `commandId` 由宿主在同事务回放已产事实区间。
+命令按 `commandId` 由宿主在同事务记录并按上文口径回放。

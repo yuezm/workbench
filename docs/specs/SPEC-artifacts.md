@@ -38,7 +38,8 @@ status: active
 - 目录名只用 `threadId` 与 `runId`：派发前落盘时标题、阶段名、轮次等标签尚未齐；人类可读信息写进 `meta.json` 与 `index.md`。
 - 选这些格式的原因：`prompt.md` 与正文用 Markdown 方便整段复制（不用 YAML front-matter 添噪）；`transcript.jsonl` 便于按行过滤与追加；
   `meta.json` 承载稳定机器字段。`thinking` 不另出单独文件，需要时按 `seq` 从 `transcript.jsonl` 合并相邻帧读取。
-- 索引表只给 `output.md` 一个链接；`prompt.md` / `transcript.jsonl` 体积大、只作排查材料，按 `runId` 进目录查看；`meta.files` 记录全部存在文件。
+- 索引表只给 `output.md` 一个链接；`prompt.md` / `transcript.jsonl` 体积大、只作排查材料，按 `index.md` 定位轮次后进对应 `runs/<runId>/` 目录查看；
+  `meta.files` 记录全部存在文件。
 
 ## 3. 归档范围与写入时机
 
@@ -57,13 +58,3 @@ status: active
 - `index.md` 只链 `output.md`，有评审报告的行带 `·review` 文本标记；评审正文由提示词「待修复清单」段引导，不靠索引链接。
 - **清理边界**：删线程（`thread.removed`，含删掉线程最后一个任务连带删线程）会清理 `<artifacts>/threads/<threadId>/`；
   只删线程内部分任务（保留线程）不删对应 run 目录（审计材料保留，可手工清理）。崩溃对账收尾（未经 `run.receipt`）不补归档，其 `prompt.md` 与库内帧仍在。
-
-## 5. 排查用法（PowerShell）
-
-```powershell
-$root = "$HOME\.workbench\artifacts\threads"
-notepad "$root\<threadId>\index.md"                       # 按阶段找轮次，点 output.md 看正文
-notepad "$root\<threadId>\runs\<runId>\prompt.md"         # 看本轮实际提示词
-Get-Content "$root\<threadId>\runs\<runId>\transcript.jsonl" |
-  ForEach-Object { $_ | ConvertFrom-Json } | Where-Object type -eq 'tool_call'
-```

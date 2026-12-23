@@ -49,8 +49,8 @@ status: active
 | `resumeSessionId?` / `fallbackPrompt?` | 续接会话 id，及续接被拒后带完整历史的重试提示词 |
 | `timeoutMs, contextFile?, signal` | 超时（`deadlineAt - now`）、资料文件路径（非指令）、中止信号 |
 
-`ExecutorIO` 提供 `emit(event: RunEvent)`（上报 text / thinking / tool_call / tool_result / status / usage 帧）、可选
-`session(id)` 与 `process(pid)`（spawn 即报，供崩溃对账）。
+`ExecutorIO` 提供 `emit(event: RunEvent)`（事件 `type` 只取 `status` / `text` / `thinking` / `tool_call` / `tool_result`；
+token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可选 `session(id)` 与 `process(pid)`（spawn 即报，供崩溃对账）。
 
 `Receipt` 关键字段：`status: 'succeeded'|'failed'|'cancelled'`、**必须原样带回的** `leaseId` 与 `turn`，以及 `output?`、`sessionId?`、
 `usage?`、
@@ -81,8 +81,8 @@ status: active
   只能是 `pass|fail`、
   `checks[].exitCode` 为整数且 `acceptance` 为正整数、`findings[].key` 不重复、`severity` 取 `blocker|high|medium|low`、
   `addresses[].disposition` 为 `fixed` 须带 `checkRef`、为 `rejected`/`deferred` 须带 `note`。
-- 各执行器的回执归一都要走同一套字段解析：`dsh` 从 `result` 帧 `output` 解析，`command` 从 stdout 解析；漏接字段会导致对应能力（如 `verdict`/`checks` 或
-  `findings`/`addresses`）断路。
+- 回执块解析来源：`dsh` 从 `result` 帧 `output` 解析，`command` 从 stdout 解析（内置执行器汇总见
+  [SPEC-plugins-内置与扩展.md](./SPEC-plugins-内置与扩展.md)「内置插件清单」）；解析规则共用本节口径。
   回执字段映射见 [SPEC-kernel-事实目录.md](./SPEC-kernel-事实目录.md) 与 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 
 工具通道（结构化回执）：
@@ -94,8 +94,16 @@ status: active
   `{ transport:'stdio', name, command, args, env:{KEY:'value'} }`（键名 `transport` 而非 `type`，`env` 为对象而非数组）。
 - 文本围栏与工具回执同时存在时**工具通道优先**；`tool_call` 帧照常写 `run.frames` 入账。
 
-`command` 执行器参数展开：`argsTemplate`（JSON 数组文本，≤20 项、单项 ≤500 字符）展开为 argv，占位符白名单 `{model}` / `{effort}` / `{cwd}` /
-`{context}` / `{prompt}`（未知占位符拒绝）；
-含 `{prompt}` 时提示词只占独立 argv 元素、不写 stdin，否则只走 stdin。Windows `.cmd` / `.bat` 包装成
-`cmd.exe /c <脚本> <参数...>`（`shell: false`），不做 shell 字符串拼接。
+`command` 执行器参数与提示词展开（`argsTemplate` 的 JSON 数组格式、项数/单项上限与占位符白名单见
+[SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)「运行时模型」，未知占位符拒绝）：
+
+- **非脚本轮**：`argsTemplate` 逐项做占位符内替换（不拆分 argv）。含 `{prompt}` 时提示词只替换进对应 argv 元素、不写 stdin；
+  不含 `{prompt}` 时提示词只写 stdin、不进 argv。
+- **脚本轮**：按 `steps` 逐项传 `step.args`（不展开占位符），提示词（若非空）只写第一步 stdin。
+- **Windows `.cmd` / `.bat` 拒绝 `{prompt}`**：可执行路径解析为 Windows 路径且后缀为 `.cmd` / `.bat` 时，若参数模板含 `{prompt}`，
+  不 spawn 子进程，直接返回 `status='failed'`、`errorCode='run_failed'`，错误文案要求移除 `{prompt}` 让提示词改走 stdin
+  （防 `cmd.exe` 二次解释提示词里的命令行元字符）。
+- **Windows `.cmd` / `.bat` 包装**：不含 `{prompt}`（或走 stdin）时，以 `cmd.exe /c <脚本绝对路径> <参数...>` 启动且 `shell: false`，
+  脚本路径与各参数作为独立 argv 元素传给 `cmd.exe`，不做字符串拼接。其它路径直接以 `shell: false` spawn 可执行文件。
+
 终态归一、`errorCode` 取值与取消时序见 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)。

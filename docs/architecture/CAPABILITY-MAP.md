@@ -22,8 +22,8 @@ status: active
 <!-- prettier-ignore -->
 | module id | 包 / 位置 | 职责 | 规格 |
 | --- | --- | --- | --- |
-| `kernel` | `@workbench/kernel` | 纯内核 `decide`/`project`、阶段机、规则与调度（仅依赖类型） | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
-| `authority` | 内核准入/授权/研判域 | 来源准入、授权生命周期与研判（不含注意力面板，只依赖类型） | [SPEC-authority.md](../specs/SPEC-authority.md) |
+| `kernel` | `@workbench/kernel` | 纯内核 decide/project、阶段机与调度 | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
+| `authority` | 内核准入/授权/研判域 | 来源准入与授权生命周期（研判预留未接入） | [SPEC-authority.md](../specs/SPEC-authority.md) |
 | `protocol` | `@workbench/protocol` | 命令/视图/回执/规则/authority 类型与校验 | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
 | `sdk` | `@workbench/capabilities` | 插件能力接口：日志、时钟、配置与受约束的 process/net | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
 | `host` | `@workbench/host` 及 store 包 | 独占写库与重建、单定时器、spawn、落盘、知会、插件装载与对账 | [SPEC-host.md](../specs/SPEC-host.md) |
@@ -35,7 +35,7 @@ status: active
 
 ## 包依赖方向
 
-`kernel → protocol`（仅类型）、`plugins → sdk → protocol`、`host → kernel + protocol + sdk`（插件清单由装配根注入）、
+`kernel → protocol`（类型、常量与纯函数）、`plugins → sdk → protocol`、`host → kernel + protocol + sdk`（插件清单由装配根注入）、
 `server → host + registry + kernel + protocol`、`client → protocol + contract + bridge`。插件禁互引，跨插件纯函数放共享 kit。
 
 新增 app = `packages/client/app-<id>/` + shell 注册表一行；新增运行时协议 = `packages/plugins/executor-<id>/` + 插件注册表一行。

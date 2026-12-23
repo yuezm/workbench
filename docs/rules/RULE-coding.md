@@ -23,9 +23,13 @@ status: active
 
 - 只有 `host`（含 `host-store`）能写库、spawn 子进程与发通知；`server` 只做装配、传输、鉴权与生命周期，不写业务表。
 - `packages/client/*` 与 `apps/web` 不得 import Node 内置或服务端包；浏览器侧传输只经 `@workbench/client-bridge`。
-- 插件不得 import 宿主内部实现或其它插件，也不得直接连数据库；副作用只经 `@workbench/capabilities` 且声明 `capabilities`。
-- 跨插件复用只放 `@workbench/plugins-kit` 纯函数；宿主不 import 具体插件实现，只按 `runtime.executorKey` 查注册表。
-- app 之间不互相 import，app 只依赖 shell（`AppDefinition` 契约 + 桥接）——暂无自动检查，靠 code review。
+- 插件不得 import 宿主内部实现或其它插件（含相对路径互引），也不得直接开 SQLite；副作用只经 `@workbench/capabilities` 且声明 `capabilities`。
+  禁止通过运行时拼接路径绕过静态注册表装载内置插件；只有装配根 import 注册表并注入宿主。
+- 跨插件复用只放 `@workbench/plugins-kit` 纯函数（协议帧、参数转 argv 等）；类型与能力只来自协议与能力包；
+  宿主不 import 具体插件实现，只按 `runtime.executorKey` 查注册表。
+- app 之间不互相 import，app 只依赖 shell（`AppPlugin` 契约 + 桥接）——暂无自动检查，靠 code review。
+- 前端编码纪律：React 函数组件 + hooks；命名导出（入口文件除外）；组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE；
+  不额外引入状态管理或路由库；UI 文案用简体中文；表单草稿等 UI 状态只存本地 state，不用 effect 做双向同步冗余 state。
 
 机检：ESLint `no-restricted-imports`、`tests/architecture.test.ts`、`scripts/check-packages.mjs`、`scripts/check-ui-rules.mjs`。
 

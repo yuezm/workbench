@@ -13,8 +13,8 @@ status: active
 
 ### 运行时与连接
 
-- `Runtime`：`name`、`executorKey`（执行器插件键）、`command`、`profile`、`argsTemplate`（JSON 数组文本，空串 = 无参数）、`enabled`、
-  `lastProbe`（`RuntimeProbe | null`）。执行配置不在运行时上。
+- `Runtime`：连接字段 `name`、`executorKey`、`command`、`profile`、`argsTemplate`、`enabled`、`lastProbe`（`RuntimeProbe | null`）；
+  字段约束与 `argsTemplate` 占位符白名单见 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)「运行时模型」。执行配置不在运行时上。
 - `RuntimeProbe`：`state`（`ready` / `unavailable`）、`path`、`cliVersion`、`protocolVersion`、`pluginVersion`、`error`、
   `output`（尾部 ≤4000 字符）、`elapsedMs`、`checkedAt`。
 - `DetectedRuntime`：`command`、`label`、`path`、`executorKey`（无插件认领为 `''`）、`supported`。仅供表单预填。
@@ -72,14 +72,16 @@ status: active
 - `runtimes.default-workdir`（无参）：智能体 `workdir` 留空时的实际工作目录。
 - `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI，不落库、不含 token。
 - `agents.all` / `workflows.all` / `projects.all`（无参）：智能体、工作流（含阶段）、工作区清单。
-- `tasks.byWorkflow`（`workflowId`）/ `tasks.byProject`（`projectId`）：按工作流 / 工作区查任务；另有 `tasks.unassigned` / `task.byId`。
-- `tasks.executing` / `projects.executing`（无参）：执行中任务与执行中工作区；`tasks.byParent`（`parentTaskId`）：直接子任务。
-- `runs.byTask`（`taskId`）/ `runs.active-by-task`（`taskId`）：任务运行记录；`run.byId`（`id`）：单条运行；`runs.waiting`（无参）：等待中的运行。
+- `tasks.byWorkflow`（`workflowId`）/ `tasks.byProject`（`projectId`）：按工作流 / 工作区查任务；另有 `tasks.unassigned` /
+  `task.byId`（`taskId`）。
+- `tasks.executing` / `projects.executing`（无参）：执行中任务与执行中工作区；`tasks.byParent`（`taskId`）：直接子任务。
+- `runs.byTask`（`taskId`）/ `runs.active-by-task`（`taskId`）：任务运行记录；`run.byId`（`runId`）：单条运行；
+  `runs.waiting`（无参）：等待中的运行。
 - `run.events` / `run.last-event-seq`（`runId`）：运行事件流与最大 `seq`。
 - `run.approvals`（`runId`）：宿主只读：会话日志里的沙箱提权记录。
 - `cards.open`（无参）/ `cards.byRun`（`runId`）：未关闭卡片查询。
 - `comments.byTask` / `reviews.byTask`（`taskId`）：任务反馈与评审报告。
-- `thread.byId`（`id`）/ `threads.open`（无参）：线程查询。
+- `thread.byId`（`threadId`）/ `threads.open`（无参）：线程查询。
 - `workflow.stage-metrics`（`workflowId`）：阶段指标 `runs`、`verdicts`、`degraded`、`asks`、`humanComments`、`byTier`。
 - `usage.daily` / `usage.byAgent`（`UsageArgs`）：用量统计。
 - `rules.all` / `rules.preview` / `rules.next`（参数见内核视图契约）：规则查询与预览。
@@ -88,7 +90,8 @@ status: active
 
 ### 写命令（`dispatch`）
 
-所有写命令带唯一 `commandId`；宿主 `commands` 表按命令幂等回放（`reject` 不缓存），重复提交不重复产事实。
+所有写命令由客户端生成唯一 `commandId`、重试沿用同一 id；幂等回放规则见
+[SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」。
 
 - 运行时：`runtime.create`（宿主先按 `executorKey` manifest 补齐 `command`/`profile` 等缺省并探测，失败不落库）、`runtime.update`（保存后重探测并更新
   `lastProbe`，探测失败不拒绝保存）、`runtime.remove`、`runtime.probe`（产 `runtime.probed`）。不支持探测的执行器返回可读错误。

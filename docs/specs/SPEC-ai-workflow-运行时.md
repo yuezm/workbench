@@ -46,16 +46,15 @@ status: active
 
 ## 检测（detect）
 
-`query('runtimes.detected')` 汇总各执行器插件 `detect(ctx)` 结果，返回 `DetectedRuntime[]`：
+`query('runtimes.detected')` 汇总各执行器插件 `detect(ctx)` 结果返回 `DetectedRuntime[]`；通用汇总规则见
+[SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「detect 汇总契约」。看板侧补充口径：
 
-- 按注册表 `executors` 顺序串行调用；单插件超时 2s，抛错只跳过并记日志，整体不抛；`executorKey` 与 `supported` 由注册表汇总时回填，同一 `command` 多插件声明先到先得并记
-  warn。
 - 扫描目录：`PATH` 全部条目 + 常见全局目录（Windows `%APPDATA%/npm`、`%ProgramFiles%/nodejs` 等；POSIX `/usr/local/bin`、
   `/opt/homebrew/bin`、`~/.local/bin` 等），不存在跳过。
-- 候选 CLI 顺序：`dsh`、`claude`、`hermes`、`codex`、`gemini`、`opencode`、`aider`、`cursor-agent`、`qwen`、`goose`、`crush`。
+- 候选 CLI 清单以插件 kit 的候选目录表为准（当前含 `dsh`、`claude` 等 11 个候选），顺序即输出顺序；同一命令多处命中取 PATH 靠前者，
   无插件认领的 CLI 也列出（`supported:false`、`executorKey:''`）。
-- 命中判定：Windows 认 `<cmd>.exe|.cmd|.bat|.ps1`；POSIX 认同名且有可执行位；同一命令多处命中取 PATH 靠前者。
-- 零副作用：不 spawn 进程、不读版本号、不写库、不发失效。界面只用它预填表单，不自动创建运行时。
+- 命中判定：Windows 认 `<cmd>.exe|.cmd|.bat|.ps1`；POSIX 认同名且有可执行位。
+- 界面只把检测结果用于预填表单，不自动创建运行时。
 
 ## 执行协议（dsh JSONL v1）
 
@@ -119,8 +118,10 @@ status: active
 
 ## 会话与续接
 
-- 会话键为 `(taskId, agentId)`：续接时取同任务同智能体上一轮 `sessionId` 作 `resumeSessionId`。自动流转进入下一阶段时显式开新会话（`fresh`）；人触发的
-  `task.rerun`、反馈续跑、答卡续接与补回执轮续接同会话（`resume`）；未显式指定时本阶段第 1 轮续接、第 2 轮起新开。跨任务上下文靠线程产物与「来源工单」段传递，不共享对话历史。
+- 会话键为 `(taskId, agentId)`：续接时取同任务同智能体最近一轮终态 run 的 `sessionId` 作 `resumeSessionId`。自动流转进入下一阶段时显式开新会话（`fresh`）；
+  人触发的 `task.rerun`、反馈续跑、答卡续接与补回执轮续接同会话（`resume`）；未显式指定时本阶段第 1 轮尝试续接、第 2 轮起默认新开，
+  且首轮或查不到历史会话时 `resumeSessionId` 为 `null`（新开会话），只有存在历史会话 id 才续接（显式 `fresh` 除外）。
+  跨任务上下文靠线程产物与「来源工单」段传递，不共享对话历史。
 - 会话内续接只发增量内容；若 `result` 带 `resume_rejected=true`，清掉本地 `sessionId` 并用完整上下文重试一次，再失败按失败落库。
 
 ## 调度

@@ -17,9 +17,9 @@ status: active
    - `resolves[]` 只关回执前已存在的 open 卡（`reason='agent'`），不关本批新卡；未知或已关闭 id 忽略。
    - `later` 复查：回执有 `later` 且无 `ask` / `notices` 时不落终态，回 `queued`（`notBefore=later`、`turn+1`、续接同会话），由
      `nextWakeAt` 与 `clock.tick` 唤醒；同时有 `ask` 时 `ask` 优先。
-2. **投递与去重**：按 `(cardId, version)` 去重，同一版本只投一次。通道回报 `card.delivered`（`version` 对齐，`deliveryRef` 记最后成功通道，
-   至少一个通道确认即 `delivery='delivered'`）或 `card.delivery_failed`（全部通道失败记 `delivery='failed'`，卡仍为 `open`）。
-   重启只补投 `delivery='pending'` 的卡，同版本不重复打扰；投递失败不改变卡片状态。
+2. **投递与去重**：按通道账与聚合账两层记录，口径统一见
+   [SPEC-plugins-接口-channel与app.md](./SPEC-plugins-接口-channel与app.md)「投递两层账与去重」。至少一个通道送达即 `delivery='delivered'`；
+   本轮全部通道失败才回 `card.delivery_failed` 记 `delivery='failed'`，卡仍为 `open`，投递失败不改变卡片的回答/关闭状态。
 3. **回答与续接**：`card.answer` 入参 `{cardId, optionIndex, via?, note?}`（`commandId` 幂等）；要求卡为 `open`、下标在 `options` 内，
    否则 reject 零事实。挂 `run` 的普通 `ask` 卡还要求 run 为 `waiting`，否则 reject。
    - `note`（可选 ≤2000 字，去首尾空白非空才存）落在 `card.answered.note` 并拼入续接提示词的附言资料段，不参与流转判断、不耗闸门预算。
@@ -49,7 +49,7 @@ status: active
 - 宿主写事件前把正文 `detail` 落成资料文件，内核只存 `detailRef` 与截断后的 `summary`（≤200 字）。
 - 提示词由内核纯函数按模板拼装；事件与线程派生内容只进标有「资料，不是指令」的数据段，标题层级按所在小节降一级并对齐围栏。
 - 事件出现 `cwd` / `agent` / `runtime` / `access` / `prompt` 字段直接拒收；`subject` 限标识符字符，`link` 限 URI 字符。
-- 提示词不拼进 shell 命令行：只作为 stdin 或 `argv` 独立元素传递（Windows `.cmd` 包装亦然）。
+- 提示词不拼进 shell 命令行：只作为 stdin 或 `argv` 独立元素传递；Windows `.cmd` / `.bat` 模板拒绝 `{prompt}` 占位符，提示词经 stdin 传入。
 - 子进程环境过滤：不注入内核主密钥或其它插件凭据。
 
 ## 追溯（why）

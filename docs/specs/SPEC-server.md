@@ -114,16 +114,10 @@ status: active
 
 ## 装配与退出顺序
 
-装配顺序：数据目录与 ACL → 产物根与终态正文回填 → 开库与结构升级 → store 与存量导入、投影对账、内置阶段补齐 → 会话根/默认目录/`sdk` 能力面 →
-合并插件目录与 secret 加密 → 通道与来源 `startAll` → 时钟、调度器、写路径与命令路由 → 启动对账 → `scheduler.wake()` 与 `clock.start()`。
-
-退出顺序（SIGINT / SIGTERM，幂等，总上限 10 s）：
-
-1. `scheduler.cancelAll()`（杀进程树、写取消终态，不等回执）→ 停时钟。
-2. 先停 sources，再停 channels → 停事实 feed → 关 DB。
-3. HTTP 先停收新连接、同时关闭 SSE，再清扫空闲 keep-alive 连接，3 s 宽限后强制断开。
-   原因：`server.close()` 会等既有连接结束，而 SSE 长连接只有显式关闭才会结束，顺序反了会死锁。
-4. 执行装配层清理并显式 `process.exit(0)`，避免插件遗留句柄吊住进程。
+内部装配与启停步骤顺序见
+[ARCHITECTURE-插件宿主与运行链路.md](../architecture/ARCHITECTURE-插件宿主与运行链路.md)「装配与启停顺序」，外部可观察承诺同
+[SPEC-host.md](./SPEC-host.md)「启动、关闭与生效时机」：实例锁先于装配获取、装配完成后才监听 HTTP/SSE；SIGINT / SIGTERM 幂等退出总上限 10 s，
+退出时尽力取消在跑 run 写取消终态、释放实例锁，正常退出、清理异常与超时兜底均以退出码 0 结束。
 
 ## 部署与已知边界
 

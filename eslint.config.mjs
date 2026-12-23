@@ -303,7 +303,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 架构边界（ARCHITECTURE「边界守则 1」）：kernel 是纯模块，只依赖 src/protocol 的类型；
+  // 架构边界（ARCHITECTURE「边界守则 1」）：kernel 是纯模块，只依赖 @workbench/protocol（类型、常量与纯函数）；
   // 时间、ID、随机数由宿主在边界传入，所以连 Date.now / Math.random 也禁。
   {
     files: ['packages/core/kernel/src/**/*.{ts,tsx}'],
@@ -344,7 +344,7 @@ export default tseslint.config(
                 '@workbench/channel-*',
                 '@workbench/source-*',
               ],
-              message: 'kernel 只允许依赖 @workbench/protocol 的类型。',
+              message: 'kernel 只允许依赖 @workbench/protocol（类型、常量与纯函数）。',
             },
           ],
         },
@@ -439,11 +439,25 @@ export default tseslint.config(
       ],
     },
   },
-  // HTTP/SSE 契约测试需真实回环连接，只放开 node:http/node:net/fetch，不得访问外网。
+  // HTTP/SSE 契约测试需真实回环连接（node:http/node:net/fetch 可用），但仍禁 import 前端包与具体插件实现。
   {
     files: ['tests/server/**/*.test.{ts,tsx}'],
     rules: {
-      'no-restricted-imports': 'off',
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@workbench/client-*'],
+              message: '服务端测试不得 import 前端包（依赖方向单向）。',
+            },
+            {
+              group: ['@workbench/executor-*', '@workbench/source-*', '@workbench/channel-*'],
+              message: '服务端测试不得直接 import 具体插件实现，只经注册表与宿主入口。',
+            },
+          ],
+        },
+      ],
     },
   },
   // 用 playwright/vitest 插件拦截空断言、漏 await、跳过及条件断言，expect-expect 提到 error 防无断言假绿。

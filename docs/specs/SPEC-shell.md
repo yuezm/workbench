@@ -19,10 +19,10 @@ Web 外壳（浏览器端 SPA）顶部列出已注册的 app，内容区挂载�
 
 - **顶部栏**（高 48px，全宽）是唯一一级导航：左侧品牌（实心主色方块标记 + Workbench），中间 app 标签（图标 + 名称，互斥，当前项 `aria-current="page"`，
   顺序取注册表顺序，默认打开 `apps[0]`），右侧全局主题切换器与版本号。
-- **app 内部**只允许「单列侧栏（`w-64` 上下）+ 内容区」两栏：侧栏放该 app 的二级切换与上下文列表，禁止再放跨 app 入口或第二份主题切换器。
+- **app 内部**只允许「单列固定宽度侧栏（约 256px）+ 内容区」两栏：侧栏放该 app 的二级切换与上下文列表，禁止再放跨 app 入口或第二份主题切换器。
 - **视图切换出口可见**：如从工作台进设置，入口放 app 侧栏底部整行按钮（图标 + 文字）；从设置返回的入口放设置侧栏顶部、位于二级栏目之上，
   必须是第一屏可见的整行按钮（箭头 + 文字），不允许只留角落图标或另开页头行。
-- **滚动**：app 内容区自己滚动（外层 `main` 不设 `overflow-auto`），两栏用 `min-h-0 flex-1` 吃满高度。
+- **滚动**：app 内容区内部滚动，外层不产生整页滚动，两栏吃满顶栏以下高度。
 
 ### 主题偏好
 
@@ -32,34 +32,28 @@ Web 外壳（浏览器端 SPA）顶部列出已注册的 app，内容区挂载�
 
 ## 核心契约：AppPlugin
 
-注册表 `appPlugins: AppPlugin[]` 是 app 的唯一数据源（类型约束 id 为 kebab-case、字段齐全，测试断言 id 不重复）：
+注册表 `appPlugins` 是 app 的唯一数据源：注册项 `id` 为 kebab-case 且不得重复，字段齐全。各字段语义：
 
-```ts
-export interface AppIconProps {
-  size?: number
-}
+| 字段        | 类型                    | 语义                                                     |
+| ----------- | ----------------------- | -------------------------------------------------------- |
+| `id`        | string                  | 唯一标识（kebab-case），也用于事件类型前缀与路由命名空间 |
+| `name`      | string                  | 顶部 app 标签显示名称                                    |
+| `icon`      | 组件（接收可选 `size`） | 顶部标签图标                                             |
+| `component` | 组件                    | 选中该 app 时挂载的界面组件                              |
+| `events?`   | 字符串数组              | 该 app 可发的事件类型声明（形如 `<appId>.<event>`）      |
 
-export interface AppPlugin {
-  id: string
-  name: string
-  icon: ComponentType<AppIconProps>
-  component: ComponentType
-  events?: readonly string[] // 形如 `<appId>.<event>`，白名单在 `@workbench/app-events`
-}
-```
+发事件走 `app.event` 命令，按 `APP_EVENTS` 白名单校验（见 [SPEC-plugins-接口-channel与app.md](./SPEC-plugins-接口-channel与app.md)）。
 
 ## 客户端桥接与状态
 
-- app 只能通过 `window.workbench`（HTTP + SSE 实现，契约见 [SPEC-host.md](./SPEC-host.md)「客户端接口（`window.workbench`）」）访问服务；
-  禁止直接 `fetch('/api/...')` 或 import 服务端包 / Node 内置。
+- app 只能通过 `window.workbench`（契约见 [SPEC-host.md](./SPEC-host.md)「客户端接口（`window.workbench`）」）访问服务，
+  不直接请求 `/api` 或 import 服务端包 / Node 内置。
 - 统一经外壳 `kernelStore` 读视图（`useKernelView` / `useKernelViewState`）与发命令（`dispatch`）：启动顺序为 subscribe → `kernel.seq` 快照
   → 回放；
-  app 不得自建 SSE 订阅、不得轮询、不得在组件里推导业务权威状态。
+  app 不自建 SSE 订阅、不轮询、不在组件里推导业务权威状态。
 - `notify(title, body?)` 经服务端落成 SSE `notice`，页面弹轻提示；`listDirs` 由服务端列目录，页面自绘文件夹选择器。
 
-## 代码与边界约束
+## 边界约束
 
-- React 函数组件 + hooks，命名导出（入口文件除外）；TS strict；组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE。不额外引入状态管理或路由库。
-- Tailwind v4 + shadcn/ui v4（上游基座与覆盖层约束见 [RULE-ui.md](../rules/RULE-ui.md)）。
-- shell 不依赖具体 app 的内部实现；业务规则不写进 shell。UI 文案为中文。
-- 改 `AppPlugin` 契约或 `window.workbench` 形状前必须检查所有 app 消费方。
+- `shell` 不依赖具体 app 的内部实现；业务规则不写进 shell。
+- 编码与组件选型纪律见 [RULE-coding.md](../rules/RULE-coding.md) 与 [RULE-ui.md](../rules/RULE-ui.md)。

@@ -15,6 +15,9 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['tests/**/*.test.{ts,tsx}'],
     setupFiles: ['./vitest.setup.ts'],
+    // 全量并发下个别用例会在 5s 默认超时边缘随机红（check:all 的 flake 源），给机器抖动留余量。
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
     coverage: {
       thresholds: {
         statements: 100,

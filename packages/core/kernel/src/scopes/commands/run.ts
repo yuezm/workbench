@@ -18,6 +18,7 @@ import {
   abandonedFacts,
   claimFacts,
   deadlineReached,
+  downtimeGraceFacts,
   heartbeatFacts,
   hostSettledFacts,
   leaseExpired,
@@ -74,6 +75,24 @@ function tailText(value: string, max: number): string {
   const chars = Array.from(value.trim())
   if (chars.length <= max) return chars.join('')
   return '…（前文略）\n' + chars.slice(chars.length - max).join('')
+}
+
+/** 闸门输出是终端着色文本：先去 ANSI，有 `×` 失败行就只贴它们（尾部常是通过清单）。 */
+function gateFailDigest(value: string, max: number): string {
+  const ansi = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g')
+  const plain = value.replace(ansi, '')
+  const lines = plain.split(/\r?\n/)
+  const picked: string[] = []
+  for (let index = 0; index < lines.length && picked.length < 40; index += 1) {
+    if (!/^\s*[×✕]\s/.test(lines[index])) continue
+    picked.push(lines[index].trimEnd())
+    for (let next = index + 1; next <= index + 3 && next < lines.length; next += 1) {
+      const line = lines[next]
+      if (line.trim() === '' || /^\s*[✓×✕]\s/.test(line)) break
+      picked.push(line.trimEnd())
+    }
+  }
+  return tailText(picked.length === 0 ? plain : picked.join('\n'), max)
 }
 
 function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): FactDraft[] {
@@ -263,7 +282,7 @@ function stageTransitionFacts(
     if (current.judge === null || run.script === null) return []
     if (verdict !== 'fail' || moved.gateExhausted === true) return []
     const body = run.output.trim() === '' ? (run.error ?? '') : run.output
-    const tail = tailText(body, GATE_FAIL_OUTPUT_TAIL)
+    const tail = gateFailDigest(body, GATE_FAIL_OUTPUT_TAIL)
     const text =
       tail === ''
         ? `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），退回返工；这一轮没有可回流的输出。`
@@ -670,8 +689,14 @@ export function settleRunByHost(
   return done(facts)
 }
 
-export function tickClock(view: View, now: Iso, env: Environment): Decision {
+export function tickClock(view: View, now: Iso, env: Environment, downtimeMs = 0): Decision {
   const facts: FactDraft[] = []
+  if (downtimeMs > 0) {
+    for (const run of view.runs.values()) {
+      facts.push(...downtimeGraceFacts(run, downtimeMs, now, HOST_SCHEDULER))
+    }
+    if (facts.length > 0) return done(facts)
+  }
   for (const run of view.runs.values()) {
     if (deadlineReached(run, now)) {
       facts.push(...timeoutFacts(run, now, HOST_TIMEOUT))

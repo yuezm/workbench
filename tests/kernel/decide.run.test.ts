@@ -1757,9 +1757,60 @@ describe('kernel/decide clock.tick 时间到期', () => {
         type: 'run.failed',
         actor: { kind: 'host', via: 'timeout' },
         at: NOW,
-        payload: { run: settledRow(active, { status: 'failed', errorCode: 'timeout' }) },
+        payload: {
+          run: settledRow(active, { status: 'failed', errorCode: 'timeout', durationMs: 0 }),
+        },
       },
     ])
+  })
+
+  it('deadlineAt 到期：durationMs = now − startedAt，超时 run 的耗时不留空', () => {
+    const active = running({
+      leaseUntil: NOW,
+      deadlineAt: NOW,
+      startedAt: '2026-11-04T11:00:00.000Z',
+    })
+    const decision = tick(view({ runs: [active] }))
+
+    expect((decision.facts[0]?.payload as { run: RunRow }).run.durationMs).toBe(3_600_000)
+  })
+
+  it('deadlineAt 到期但 startedAt 为空：durationMs 保持 null', () => {
+    const active = running({ leaseUntil: NOW, deadlineAt: NOW, startedAt: null })
+    const decision = tick(view({ runs: [active] }))
+
+    expect((decision.facts[0]?.payload as { run: RunRow }).run.durationMs).toBeNull()
+  })
+
+  it('downtimeMs 补时：在跑 run 的 deadlineAt 顺延，leaseUntil 不动，本轮不判超时', () => {
+    const active = running({ leaseUntil: NOW, deadlineAt: NOW })
+    const decision = decide(
+      view({ runs: [active] }),
+      { type: 'clock.tick', downtimeMs: 1_800_000 },
+      NOW,
+      env(),
+    )
+
+    expect(decision.facts).toEqual([
+      {
+        type: 'run.lease_extended',
+        actor: HOST,
+        at: NOW,
+        payload: { run: { ...active, deadlineAt: '2026-11-04T12:30:00.000Z' } },
+      },
+    ])
+  })
+
+  it('downtimeMs 补时只改 running：waiting / 终态不动（零事实后按原规则走）', () => {
+    const waiting = running({ status: 'waiting', leaseUntil: null, deadlineAt: null })
+    const decision = decide(
+      view({ runs: [waiting] }),
+      { type: 'clock.tick', downtimeMs: 1_800_000 },
+      NOW,
+      env(),
+    )
+
+    expect(decision.facts).toEqual([])
   })
 
   it('未到期 / 终态 / waiting：零事实', () => {

@@ -53,7 +53,7 @@ status: active
 
 ### `run.lease_extended`
 
-- **payload 关键字段**：`run: RunRow`（整行；仅 `leaseUntil` 前进）
+- **payload 关键字段**：`run: RunRow`（整行；心跳只进 `leaseUntil`，停机补时只进 `deadlineAt`）
 - **投影**：`runs`
 
 ### `run.waiting`

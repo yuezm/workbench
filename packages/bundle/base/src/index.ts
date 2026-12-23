@@ -22,7 +22,7 @@ import { createFactFeed, type FactFeed } from '@workbench/host/feed'
 import { resolveReceiptTool } from '@workbench/host/receipt-tool'
 import { defaultSpawn, killPidTree } from '@workbench/host/process'
 import { createProcessRegistry, registryOwnerOf } from '@workbench/host/process-registry'
-import { reconcile } from '@workbench/host/reconcile'
+import { bootDowntimeMs, reconcile } from '@workbench/host/reconcile'
 import { createScheduler, type Scheduler } from '@workbench/host/scheduler'
 import { detectSystemDependencies } from '@workbench/host/system-deps'
 import { ensureProjectAgents } from '@workbench/host/project-agents'
@@ -179,6 +179,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     ...reconcileReadsOf(store),
     dispatch: (input) => store.dispatch(input),
     killPid: killPidTree,
+    downtimeMs: bootDowntimeMs(store, startedAt),
   })
   for (const line of reconcileLogLines(reconciled)) log(line)
   const feed: FactFeed = createFactFeed()

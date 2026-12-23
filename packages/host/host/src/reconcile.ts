@@ -22,6 +22,8 @@ export interface ReconcileDeps {
   staleChatRuns?: () => ReadonlyArray<{ id: string; leaseId: string | null; turn: number }>
   waitingRuns?: () => ReadonlyArray<WaitingRunState>
   killPid?: (pid: number) => boolean
+  /** 宿主停机后恢复的补时：先给在跑 run 顺延 deadlineAt，再按原规则结算租约。 */
+  downtimeMs?: number
 }
 
 export interface ReconcileSummary {
@@ -82,6 +84,22 @@ export function reconcile(deps: ReconcileDeps): ReconcileSummary {
     if (settled.length > 0) settledWaitings += 1
   }
 
-  const facts = deps.dispatch({ type: 'clock.tick' }).facts
-  return { killed, cleared, settledChats, settledWaitings, facts: facts.length }
+  let facts = 0
+  const downtimeMs = deps.downtimeMs ?? 0
+  if (downtimeMs > 0) {
+    facts += deps.dispatch({ type: 'clock.tick', downtimeMs }).facts.length
+  }
+  facts += deps.dispatch({ type: 'clock.tick' }).facts.length
+  return { killed, cleared, settledChats, settledWaitings, facts }
+}
+
+/** 停机补时的时长：最后一条事实到启动之间整机没有活着（负值或非法归零）。 */
+export function bootDowntimeMs(
+  source: { factsCount(): number; factsSince(seq: number): ReadonlyArray<{ at: string }> },
+  startedAt: string,
+): number {
+  const count = source.factsCount()
+  if (count === 0) return 0
+  const value = Date.parse(startedAt) - Date.parse(source.factsSince(count - 1)[0].at)
+  return Number.isFinite(value) && value > 0 ? value : 0
 }

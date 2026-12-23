@@ -224,6 +224,11 @@ export interface ThreadRow {
 - **规则**：`clock.tick` 到 `deadlineAt` → `run.failed{errorCode:'timeout'}`（actor `{kind:'host',via:'timeout'}`），
   终止进程同取消时序
 
+### 停机补时
+
+- **规则**：宿主启动时把「最后一条事实 → 启动」的整机空窗 `downtimeMs` 交给 `clock.tick`（可选入参）：在跑 run 的
+  `deadlineAt += downtimeMs`，只产 `run.lease_extended`；租约不续，随后照常过期 → `run.abandoned` 重领。停机时长不计入单轮超时预算。
+
 ### 迟到的回执
 
 - **规则**：只接受 `leaseId` 与当前 `turn` 匹配的回执；旧 attempt 的回执直接丢弃并记 `run.receipt_rejected` 审计事实，**不覆盖终态**

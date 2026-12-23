@@ -57,8 +57,7 @@ const HANDLERS = {
   'run.receipt': run.receiveRun,
   'run.cancel': run.cancelRun,
   'run.host_settled': run.settleRunByHost,
-  // clock.tick 的 handler 不收 input（时钟没有命令载荷）：补一个忽略位保持表形状统一
-  'clock.tick': (_view, _input, now, env) => run.tickClock(_view, now, env),
+  'clock.tick': (_view, input, now, env) => run.tickClock(_view, now, env, input.downtimeMs ?? 0),
   'chat.create': chat.createConversation,
   'chat.send': chat.sendChat,
   'chat.remove': chat.removeConversation,

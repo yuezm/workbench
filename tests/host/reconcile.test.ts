@@ -6,7 +6,12 @@ import { project } from '@workbench/kernel/scopes/project'
 import { viewSpec } from '@workbench/kernel/scopes/view-spec'
 import type { KernelPort } from '@workbench/kernel/core/types'
 import type { Agent, Runtime, Task, WorkflowStage } from '@workbench/protocol/entities'
-import { reconcile, type ReconcileDeps, type WaitingRunState } from '@workbench/host/reconcile'
+import {
+  bootDowntimeMs,
+  reconcile,
+  type ReconcileDeps,
+  type WaitingRunState,
+} from '@workbench/host/reconcile'
 import { openDatabase } from '@workbench/host-store/db'
 import { createProcessRegistry, type ProcessRegistry } from '@workbench/host/process-registry'
 import { createProjectionWriter } from '@workbench/host-store/projection-apply'
@@ -617,5 +622,43 @@ describe('reconcile：无卡 waiting 兜底取消（M4 D13）', () => {
     const { summary } = runReconcile(() => true, undefined, waitingStates([runId]))
     expect(summary.settledWaitings).toBe(0)
     expect(runStatus(runId)).toBe('cancelled')
+  })
+})
+
+describe('reconcile：停机补时', () => {
+  it('downtimeMs：先顺延在跑 run 的 deadlineAt，再按租约过期回收为 queued', () => {
+    const { runId } = claimRun()
+    const now = Date.now()
+    staleLease(runId, {
+      leaseUntil: new Date(now - 60_000).toISOString(),
+      deadlineAt: new Date(now - 60_000).toISOString(),
+    })
+    const events: string[] = []
+    const summary = reconcile({
+      registry: world.registry,
+      dispatch: (input) => {
+        events.push('dispatch:' + (input as { type: string }).type)
+        return world.store.dispatch(input)
+      },
+      runStatus,
+      killPid: () => true,
+      downtimeMs: 3_600_000,
+    })
+
+    expect(events).toEqual(['dispatch:clock.tick', 'dispatch:clock.tick'])
+    expect(summary.facts).toBe(2)
+    expect(runRow(runId)).toMatchObject({ status: 'queued', attempts: 1 })
+  })
+
+  it('bootDowntimeMs：无事实或负差值归零，正常差值原样返回', () => {
+    const source = (at: string | null) => ({
+      factsCount: () => (at === null ? 0 : 1),
+      factsSince: () => (at === null ? [] : [{ at }]),
+    })
+    expect(bootDowntimeMs(source(null), '2026-01-01T00:00:00.000Z')).toBe(0)
+    expect(bootDowntimeMs(source('2026-01-01T00:01:00.000Z'), '2026-01-01T00:00:00.000Z')).toBe(0)
+    expect(bootDowntimeMs(source('2026-01-01T00:00:00.000Z'), '2026-01-01T00:01:00.000Z')).toBe(
+      60_000,
+    )
   })
 })

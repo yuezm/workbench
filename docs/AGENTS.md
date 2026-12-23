@@ -6,8 +6,8 @@ status: active
 # docs 路由（唯一入口）
 
 > 本文件是 `docs/` 的**唯一入口**：只回答两件事——这次任务读哪几份（§一）、这次改动写到哪个槽位（§二）。
-> 槽位内部细分交给各槽位的二级路由；行为契约的真相源是 `docs/specs/`，内部实现的真相源是
-> `docs/architecture/` 与代码，其余槽位只引用、不复述。
+> 槽位内部细分交给各槽位的二级路由；现行事实（行为契约与内部架构）的唯一真相源是
+> `docs/specs/`，其余槽位只引用、不复述。
 
 ## 规则
 
@@ -29,10 +29,10 @@ status: active
 <!-- prettier-ignore -->
 | 任务 | 必读 | 按需（命中才读） |
 | --- | --- | --- |
-| 第一次进仓 / 跨模块改动 / 架构问题 | `docs/specs/ARCHITECTURE.md` | 它指向的分册、`docs/architecture/README.md` |
+| 第一次进仓 / 跨模块改动 / 架构问题 | `docs/specs/ARCHITECTURE.md` | 它指向的分册 |
 | 改某模块行为 / 接口 | `docs/specs/SPEC-<模块>.md` | 关联 SPEC、架构分册、`docs/decisions/` 命中项 |
 | 提新功能 / 改行为或外部契约 | `docs/changes/README.md` | `docs/templates/`、命中的现行 SPEC |
-| 改内部实现 / 数据结构 / 运行链路 | `docs/architecture/README.md` | 命中的架构分册、ADR |
+| 改内部实现 / 数据结构 / 运行链路 | `docs/specs/ARCHITECTURE.md` | 命中的架构分册、ADR |
 | 改模块边界 / 新增 app 或插件 | `docs/specs/CAPABILITY-MAP.md` | `docs/specs/ARCHITECTURE.md`、相关 SPEC |
 | 改质量底线 / 命令 / 阈值 | `CONSTRAINTS.md` | `docs/testing/CONSTRAINTS-HISTORY.md` |
 | 写 / 改测试与验收 | `docs/testing/TESTING.md` | `docs/testing/TEST-CASES.md`、`ACCEPTANCE.md`、`PERF.md` |
@@ -45,8 +45,7 @@ status: active
 <!-- prettier-ignore -->
 | 槽位 | 收录 | 命名 | 生命周期 | 二级路由 |
 | --- | --- | --- | --- | --- |
-| `docs/specs/` | 现行行为契约：目的、需求、边界与验收场景 | `SPEC-<模块>.md` 母索引 / `SPEC-<模块>-<特性>.md` | 活体 | `specs/CAPABILITY-MAP.md` |
-| `docs/architecture/` | 现行内部设计：模块结构、运行链路、数据结构与实现约束 | `<主题>.md` | 活体 | `architecture/README.md` |
+| `docs/specs/` | 现行事实：行为契约、验收场景与内部架构 | `SPEC-<模块>.md` / `ARCHITECTURE-<主题>.md` | 活体 | `specs/CAPABILITY-MAP.md` |
 | `docs/changes/` | 在途变更：提案、规格 delta、技术设计、任务 | `<change-id>/` | 过程稿，验证后归档 | `changes/README.md` |
 | `docs/templates/` | 规格与变更模板，只供复制 | `<kind>.md` | 模板，不参与现行口径 | — |
 | `docs/decisions/` | 难逆、反直觉、有真权衡的决策 | `NNNN-slug.md` | 冻结，只追加 | `decisions/README.md` |
@@ -102,7 +101,7 @@ status: active
 - **只写现在。** 用现在时写必须成立的行为；不写批次号（`M\d+`）、改版日期、实现记录、口径修正、被取代旧条款，也不写「覆盖上文」之类的新旧并存注记。
 - **写行为，不抄实现。** 规格只写目的、角色、外部可观察行为、协议字段、默认值、错误与边界。
   内部函数或类名、源码路径、SQL 表结构、源码片段、逐控件样式、测试文件清单与里程碑记录归
-  `docs/architecture/`、ADR、测试文档或 git；对外字段名、命令名、错误码与限制保留在规格。
+  `docs/specs/ARCHITECTURE-*.md`、ADR、测试文档或 git；对外字段名、命令名、错误码与限制保留在规格。
 - **需求可验收。** 活体 SPEC 用 `## Requirements` 与 `### R-<CAPABILITY>-NNN 标题`；每条需求至少一个
   `#### Scenario:`，用 Given / When / Then 写清前置、动作与可观察结果。
 - **变更走 delta。** 行为或外部契约变化先在 `docs/changes/<change-id>/` 写提案与 delta

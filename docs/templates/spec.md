@@ -5,7 +5,7 @@ status: draft
 
 # Spec: <能力名>
 
-> 现行行为契约。内部结构与实现约束写进 `docs/architecture/` 并在下方链接，不复述实现细节。
+> 现行行为契约。内部结构与实现约束写进 `docs/specs/ARCHITECTURE-*.md` 并在下方链接，不复述实现细节。
 
 ## 目的与范围
 

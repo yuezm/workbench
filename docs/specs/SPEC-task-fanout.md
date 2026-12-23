@@ -15,4 +15,4 @@ status: active
 | 特性 | 文档 | 覆盖 |
 | --- | --- | --- |
 | 行为契约 | [SPEC-task-fanout-模型与协议.md](./SPEC-task-fanout-模型与协议.md) | 目的、对外契约、需求 R-TASK-FANOUT-001–008 与验收场景 |
-| 内部架构 | [architecture/task-fanout.md](../architecture/task-fanout.md) | 内核物化、幂等护栏、汇聚动作、数据与视图链路 |
+| 内部架构 | [ARCHITECTURE-任务派生与汇聚.md](./ARCHITECTURE-任务派生与汇聚.md) | 内核物化、幂等护栏、汇聚动作、数据与视图链路 |

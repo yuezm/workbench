@@ -7,7 +7,7 @@ status: active
 
 > 返回 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 > 本文是现行行为契约；内部结构、实现约束与验证锚点见
-> [architecture/task-fanout.md](../architecture/task-fanout.md)。
+> [ARCHITECTURE-任务派生与汇聚.md](./ARCHITECTURE-任务派生与汇聚.md)。
 
 ## 目的与范围
 

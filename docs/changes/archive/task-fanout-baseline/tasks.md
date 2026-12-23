@@ -13,7 +13,7 @@ change: task-fanout-baseline
   - 验收：`R-TASK-FANOUT-001` 至 `R-TASK-FANOUT-008` 都有可观察场景，规格不含源码路径、表结构、批次号与里程碑
   - 验证：`node scripts/doc-lint.mjs docs`
 - [x] 3. 迁移内部实现到架构分册
-  - 验收：`docs/architecture/task-fanout.md` 覆盖组件、数据、派生、汇聚、护栏与测试锚点；规格链接到它
+  - 验收：`docs/specs/ARCHITECTURE-任务派生与汇聚.md` 覆盖组件、数据、派生、汇聚、护栏与测试锚点；规格链接到它
   - 验证：`node scripts/doc-lint.mjs docs`
 - [x] 4. 更新引用并交付 delta
   - 验收：母索引、规格互链与测试注释指向新锚点；delta 并入活体规格后归档

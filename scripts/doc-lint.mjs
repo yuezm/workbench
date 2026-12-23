@@ -69,6 +69,7 @@ const META_TALK = [
 ]
 const VAGUE = ['适当', '尽量', '尽可能', '视情况', '酌情', '必要时应', '等等等']
 const REQUIRED_FM = ['type', 'status']
+const CHANGE_TYPES = new Set(['proposal', 'design', 'tasks', 'delta'])
 const TYPES = new Set([
   'tutorial',
   'how-to',
@@ -80,6 +81,7 @@ const TYPES = new Set([
   'review',
   'history',
   'index',
+  ...CHANGE_TYPES,
 ])
 const STATUS = new Set(['draft', 'active', 'deprecated', 'archived'])
 
@@ -261,8 +263,12 @@ for (const abs of files) {
   }
 
   const inArchiveDir = new RegExp(`[\\\\/]${escapeRe(RULES.archiveDirName)}[\\\\/]`).test(abs)
-  if (fm?.type === 'plan' && fm?.status === 'archived' && !inArchiveDir) {
-    add('warn', 'archive-misplaced', rel, 1, 'plan 标 archived 但不在 archive/ 下')
+  if (
+    (fm?.type === 'plan' || CHANGE_TYPES.has(fm?.type)) &&
+    fm?.status === 'archived' &&
+    !inArchiveDir
+  ) {
+    add('warn', 'archive-misplaced', rel, 1, `${fm.type} 标 archived 但不在 archive/ 下`)
   }
   if (fm?.status === 'active' && inArchiveDir) {
     add('error', 'archive-mismatch', rel, 1, '在 archive/ 下但 status=active')
@@ -273,8 +279,10 @@ for (const abs of files) {
 const TEMPLATE_DIRS = (RULES.templateDirs ?? []).map((d) => new RegExp(`(^|/)${escapeRe(d)}/`))
 const inTemplateDir = (rel) => TEMPLATE_DIRS.some((re) => re.test(rel))
 
+const duplicateScope = (f) => !inTemplateDir(f) && !f.startsWith('changes/')
+
 for (const [title, owners] of h2Owners) {
-  const uniq = [...new Set(owners)].filter((f) => !inTemplateDir(f))
+  const uniq = [...new Set(owners)].filter(duplicateScope)
   if (uniq.length >= 3)
     add(
       'warn',
@@ -285,7 +293,7 @@ for (const [title, owners] of h2Owners) {
     )
 }
 for (const [text, owners] of paragraphOwners) {
-  const uniq = [...new Set(owners)].filter((f) => !inTemplateDir(f))
+  const uniq = [...new Set(owners)].filter(duplicateScope)
   if (uniq.length >= 2) {
     add(
       'warn',
@@ -324,6 +332,184 @@ for (const [base, owners] of partOwners) {
       pStart + 1,
       `父索引正文 ${pBody} 行 > ${BUDGET.maxParentLines}，父文件只放 frontmatter 与分册链接`,
     )
+}
+
+// ---------- SDD：活体需求的稳定编号与验收场景；change delta 的结构 ----------
+const REQ_HEADING = /^###\s+(R-(?:[A-Z][A-Z0-9]*-)+\d{3})\s+\S/
+const readFrontmatter = (raw) => {
+  const out = {}
+  const end = raw.indexOf('\n---', 3)
+  if (!raw.startsWith('---') || end < 0) return out
+  for (const line of raw.slice(0, end).split(/\r?\n/)) {
+    const m = /^([A-Za-z_][\w-]*)\s*:\s*(.*)$/.exec(line)
+    if (m) out[m[1]] = m[2].trim().replace(/^["']|["']$/g, '')
+  }
+  return out
+}
+const scanBody = (raw) => {
+  const lines = raw.replace(/\r\n/g, '\n').split('\n')
+  let start = 0
+  if (lines[0]?.trim() === '---') {
+    const end = lines.indexOf('---', 1)
+    if (end > 0) start = end + 1
+  }
+  const out = []
+  let fence = false
+  for (let i = start; i < lines.length; i += 1) {
+    if (/^\s*(```|~~~)/.test(lines[i])) {
+      fence = !fence
+      continue
+    }
+    if (!fence) out.push({ text: lines[i], line: i + 1 })
+  }
+  return out
+}
+const checkScenario = (id, body, rel, line, rule) => {
+  const hasScenario = body.some((x) => /^####\s+Scenario:\s+\S/.test(x.text))
+  const hasGiven = body.some((x) => x.text.includes('**Given**'))
+  const hasWhen = body.some((x) => x.text.includes('**When**'))
+  const hasThen = body.some((x) => x.text.includes('**Then**'))
+  if (!hasScenario || !hasGiven || !hasWhen || !hasThen)
+    add('error', rule, rel, line, `${id} 至少一个 Scenario，且含 **Given** / **When** / **Then**`)
+}
+const collectRequirements = (section) => {
+  const starts = []
+  section.forEach((x, index) => {
+    if (/^###\s/.test(x.text)) starts.push({ index, line: x.line, text: x.text })
+  })
+  const reqs = starts.map((s, i) => ({
+    line: s.line,
+    text: s.text,
+    body: section.slice(s.index + 1, i + 1 < starts.length ? starts[i + 1].index : section.length),
+  }))
+  return reqs
+}
+const checkUniqueIds = (ids, rel, rule) => {
+  const seen = new Set()
+  for (const { id, line } of ids) {
+    if (seen.has(id)) add('error', rule, rel, line, `需求编号重复：${id}`)
+    seen.add(id)
+  }
+}
+{
+  const sddRel = (abs) => relative(ROOT, abs).replaceAll('\\', '/')
+  for (const abs of files) {
+    const rel = sddRel(abs)
+    if (inTemplateDir(rel) || /^changes\/archive\//.test(rel)) continue
+    const raw = readFileSync(abs, 'utf8')
+    const fm = readFrontmatter(raw)
+    const body = scanBody(raw)
+    if (fm.type === 'delta') {
+      const target = fm.target ?? ''
+      if (!/^docs\/specs\/[^/]+\.md$/.test(target) || !existsSync(join(ROOT, target.slice(5)))) {
+        add('error', 'delta-target', rel, 1, 'delta 需要 target: docs/specs/<文件>.md，且目标存在')
+      }
+      const ops = []
+      let current = null
+      body.forEach((x) => {
+        if (/^##\s/.test(x.text)) {
+          const m = /^##\s+(ADDED|MODIFIED|REMOVED)\s+Requirements\s*$/.exec(x.text)
+          if (!m) {
+            add('error', 'delta-section-unknown', rel, x.line, `未知的 delta 小节：${x.text}`)
+            current = null
+            return
+          }
+          current = { op: m[1], line: x.line, reqs: [], open: null }
+          ops.push(current)
+          return
+        }
+        if (/^###\s/.test(x.text)) {
+          if (current === null) {
+            add(
+              'error',
+              'delta-requirement-outside',
+              rel,
+              x.line,
+              '需求必须位于 ADDED/MODIFIED/REMOVED 小节内',
+            )
+            return
+          }
+          const m = REQ_HEADING.exec(x.text)
+          if (!m) {
+            add(
+              'error',
+              'delta-requirement-format',
+              rel,
+              x.line,
+              '需求标题写成 ### R-<CAPABILITY>-NNN <标题>',
+            )
+            current.open = null
+            return
+          }
+          current.open = { id: m[1], line: x.line, body: [] }
+          current.reqs.push(current.open)
+          return
+        }
+        if (current?.open) current.open.body.push(x)
+      })
+      if (ops.length === 0)
+        add('error', 'delta-empty', rel, 1, 'delta 至少有一个 ADDED/MODIFIED/REMOVED 小节')
+      const ids = []
+      for (const op of ops) {
+        if (op.reqs.length === 0)
+          add('error', 'delta-empty-section', rel, op.line, `${op.op} Requirements 小节没有需求`)
+        for (const req of op.reqs) {
+          ids.push(req)
+          if (op.op === 'REMOVED') {
+            if (!req.body.some((x) => /\*\*Reason\*\*/.test(x.text)))
+              add('error', 'delta-removal-reason', rel, req.line, `${req.id} 删除时需要 **Reason**`)
+          } else checkScenario(req.id, req.body, rel, req.line, 'requirement-scenario')
+        }
+      }
+      checkUniqueIds(ids, rel, 'requirement-id-duplicate')
+      continue
+    }
+    if (fm.type === 'spec' && rel.startsWith('specs/')) {
+      const start = body.findIndex((x) => /^##\s+Requirements\s*$/.test(x.text))
+      if (start < 0) continue
+      let end = body.findIndex((x, i) => i > start && /^##\s/.test(x.text))
+      if (end < 0) end = body.length
+      const section = body.slice(start + 1, end)
+      const reqs = collectRequirements(section)
+      if (reqs.length === 0)
+        add('error', 'spec-requirement-missing', rel, body[start].line, 'Requirements 小节没有需求')
+      const ids = []
+      for (const req of reqs) {
+        const m = REQ_HEADING.exec(req.text)
+        if (!m) {
+          add(
+            'error',
+            'spec-requirement-format',
+            rel,
+            req.line,
+            '需求标题写成 ### R-<CAPABILITY>-NNN <标题>',
+          )
+          continue
+        }
+        ids.push({ id: m[1], line: req.line })
+        checkScenario(m[1], req.body, rel, req.line, 'requirement-scenario')
+      }
+      checkUniqueIds(ids, rel, 'requirement-id-duplicate')
+    }
+  }
+  const changesDir = join(ROOT, 'changes')
+  if (existsSync(changesDir)) {
+    for (const entry of readdirSync(changesDir, { withFileTypes: true })) {
+      if (!entry.isDirectory() || entry.name === 'archive') continue
+      for (const name of ['proposal.md', 'tasks.md']) {
+        if (!existsSync(join(changesDir, entry.name, name)))
+          add('error', 'change-incomplete', `changes/${entry.name}/`, 0, `在途变更缺少 ${name}`)
+      }
+    }
+  }
+  for (const abs of files) {
+    const rel = sddRel(abs)
+    if (!/^changes\/archive\/.*\/tasks\.md$/.test(rel)) continue
+    for (const x of scanBody(readFileSync(abs, 'utf8'))) {
+      if (/^\s*-\s*\[\s\]\s+/.test(x.text))
+        add('error', 'change-tasks-open', rel, x.line, '归档变更仍有未勾选任务')
+    }
+  }
 }
 
 // ---------- 唯一入口与槽位路由：docs/AGENTS.md §二 写表 ↔ docs/ 实有一级目录 ----------

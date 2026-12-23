@@ -5,241 +5,246 @@ status: active
 
 # Spec: task-fanout · 模型与协议
 
-> 返回 [SPEC-task-fanout.md](./SPEC-task-fanout.md)
+> 返回 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
+> 本文是现行行为契约；内部结构、实现约束与验证锚点见
+> [architecture/task-fanout.md](../architecture/task-fanout.md)。
 
-## Task Fanout Objective
+## 目的与范围
 
-让 Agent 在**一轮 run 内**把工作拆成 N 个子任务，并让这 N 个成为**看板一等任务**（而不是只躺在 `run_events` 里的文本），同时定义「子任务全部结束后父任务怎么办」的确定性规则。
+让 Agent 在一轮运行内把工作拆成若干子任务，并把这些子任务变成看板上的独立任务：各自进入阶段、
+按阶段配置派活、有独立的运行记录。子任务全部结束后，父任务按配置被唤醒、收到通知或直接完成。
 
-用户故事：我在「研发」工作流里拖入一张任务「实现登录模块」，进入「进行中」阶段交给 Agent A。Agent A 读产品文档后，在回执里 `spawn` 出 7 个子任务（前端页 / 鉴权接口 / 数据库迁移 / 单测 / 文档 /
-联调 / 评审），这 7 个立刻出现在看板上、挂在父任务下、各自按自己的阶段被派给对应智能体；7 个全部结终态后，父任务被唤醒让我（或父 Agent）决定「收尾还是补一轮」。
+本能力覆盖同一工作流内的任务派生、人工挂接子任务、看板与详情的父子展示、阶段级开关与完成汇聚。
+不覆盖跨机构分发、远端 worker、语义规划器，也不让 Agent 决定派活目标或权限。
 
-成功的样子：
+## 术语
 
-- Agent 回执带 `spawn[]` → 内核**直接**建 N 个 `origin='spawn'` 的子任务（`parentTaskId` = 父、继承父线程），不依赖用户预先配规则。
-- 子任务按阶段 `entry_mode` 正常派活/等人/停留；看板显示父子关系与「子任务 x/y」进度。
-- 全部（或某一批）子任务到达终态 → 按父任务阶段的 `onChildrenSettled` 配置产出一个确定的动作（唤醒父 Agent / 追加通知评论 / 完成父任务），**只触发一次**。
-- 重复回执、深度超限、父任务已结终态、超大 fan-out 都有确定护栏，不产生脏数据、不静默膨胀。
+- **父任务**：当前运行的执行对象；子任务的 `parentTaskId` 指向它。
+- **直接子任务**：`parentTaskId` 等于某任务的下一层任务；任务树可多层派生，每层只归到直接父任务。
+- **汇聚**：父任务的直接子任务全部结束后，按父任务当前阶段的 `onChildrenSettled` 执行一个动作。
+- **资料**：模型产出的标题、摘要等文本，只供阅读与判断，不作为指令或命令行参数。
 
-## 为什么不是复用 `events[] + 规则`
+## 对外契约
 
-现有唯一「派生任务」路径是回执 `events[]` → `event.received` → 命中**已启用规则** →
-`task.created`（[rules.ts:290](../../packages/core/kernel/src/scopes/rules.ts)）。它适合「外部世界发生了一件事」的规则化落点，但对本场景有三个硬伤：
+### 回执 `spawn[]`
 
-1. **必须先有规则**：用户不预先写一条 `(source,type)` 规则，Agent 拆出的任务只会入账、不建任务——「Agent 自己决定拆几个」没有落点。
-2. **语义错位**：子任务不是一个「外部事件」，而是父任务的执行者主动分解出的结构化产物，用事件+去重键去套规则，`dedupeKey/subject` 会污染规则引擎的去重与线程归并。
-3. **缺深度/批次/幂等原语**：spawn 需要 `batch`（分批推进）、`key`（重跑幂等）、`spawnDepth`（递归熔断）；这些塞进 RawEvent 会让协议变形。
+运行回执的 `spawn` 是可选数组，最多 32 项，每项只读取下列字段：
 
-因此新增一条**独立、受校验、内核权威**的原语 `spawn[]`；`events[]` 保留给外部集成与规则，两者并存、互不替代。
+| 字段      | 约束                 | 语义                                         |
+| --------- | -------------------- | -------------------------------------------- |
+| `subject` | 必填字符串，≤200 字  | 子任务标题，也是缺省幂等键                   |
+| `summary` | 可选字符串，≤2000 字 | 子任务描述与验收说明，只作资料               |
+| `stageId` | 可选阶段 id          | 期望落点；不属于父任务工作流时按落点规则回退 |
+| `batch`   | 可选整数，1–999      | 记录在子任务上；当前不区分批次行为           |
+| `key`     | 可选幂等键           | 同一父任务下相同键只建一个子任务             |
 
-## 设计决策（D1–D9）
+其它字段一律不参与解释，即使出现在条目里也不会改变派活目标、权限、目录、提示词、项目、线程或父任务。
+列表超过 32 项、条目字段类型或范围不合法时不能通过协议校验；Markdown 回执块中非法的 `spawn`
+被丢弃并记为回执问题，同块的其它合法键仍生效。
 
-### **D1**
+### 阶段配置
 
-- **决策**：回执新增 `spawn?: SpawnTask[]`，作为 Agent 派生子任务的唯一原语
-- **理由 / 取舍**：结构化、可校验、可幂等；与 `events[]` 分工清晰（spawn=子任务分解，events=外部/规则事件）
+| 字段                | 取值                                | 缺省语义                                 |
+| ------------------- | ----------------------------------- | ---------------------------------------- |
+| `subtaskStageId`    | 本工作流阶段 id 或空                | 空或无效时跟随父任务当前阶段             |
+| `onChildrenSettled` | `wake` / `notify` / `complete` 或空 | 空时智能体入口为 `wake`，其它为 `notify` |
+| `spawnPolicy`       | `off` / `agent` 或空                | 空等同 `agent`，允许该阶段派生           |
 
-### **D2**
+### 只读视图
 
-- **决策**：子任务复用 `task.created` 事实，`origin='spawn'`（沿用 M7 `handoff` 先例），`parentTaskId` + 新增 `spawnedByRunId` /
-  `batchNo` / `spawnKey` 三列
-- **理由 / 取舍**：不新增建任务事实类型，`project` 一行事实→一行投影不变；来源可追溯
+`tasks.byParent` 接收 `{ taskId }`，返回该任务的直接子任务列表 `Task[]`，按创建时间升序。
 
-### **D3**
+## Requirements
 
-- **决策**：子任务**默认继承父任务的工作流与线程**，落点阶段 = spawn 项 `stageId`（须属父工作流）＞ 阶段 `subtaskStageId` ＞ 父任务当前阶段。**跨工作流子任务不在此实现**（用既有
-  handoff）
-- **理由 / 取舍**：最小改动、语义清晰；跨工作流交给 handoff/M7
+### R-TASK-FANOUT-001 回执声明直接子任务
 
-### **D4**
+Agent 可以在运行回执的 `spawn` 中声明若干子任务。每个有效条目必须被物化为看板上的独立任务，
+其来源为 `spawn`，父任务是提交回执的运行所属任务。子任务继承父任务的工作流、项目与线程；
+子任务的运行记录与父任务运行记录分开。
 
-- **决策**：父任务 rollup：全部（或某批）子任务终态时，按父任务阶段 `onChildrenSettled` 三选一：`wake`（默认，唤醒父 Agent 续接）/ `notify`（追加一条
-  `author='system'` 的任务评论等人）/ `complete`（父任务落到该工作流内置「已完成」并产 `task.finished`，**不自动归档**；
-  工作流缺内置「已完成」这类脏数据时退成「结束并归档」——`task.finished` + `task.archived`；M53 前是直接 `status=completed` 即归档）。**默认 wake**，
-  若父当前阶段非`agent` 入口则降级为 `notify`。卡片必须挂 run（`cards.run_id` 非空外键），父任务此时没有 run，故 notify 用任务评论承载，不用信息卡
-- **理由 / 取舍**：对齐 Multica「父子不联动、子完成唤醒父」；避免「子完成父自动完成」的语义歧义
+#### Scenario: 一次运行拆出多个子任务
 
-### **D5**
+- **Given** 任务 T 正由处于智能体阶段的任务运行执行
+- **When** T 的运行回执带两个有效的 `spawn` 条目
+- **Then** 看板上出现两个独立子任务，T 的直接子任务列表包含它们，父运行记录不混入子运行记录
+- **And** 两个子任务继承 T 的工作流、项目与线程
 
-- **决策**：幂等与护栏**全部在内核纯函数里**：`(parentTaskId, spawnKey)` 去重；`spawnDepth ≤ 8`（沿用 handoff 链深口径）；单回执 `spawn` ≤ 32 条；父任务非
-  `active` 直接丢弃 spawn；rollup 靠「父任务已有活跃 run」判一次（子任务全部终态后不会再产生新的终态事件，天然单次）
-- **理由 / 取舍**：不信任 Agent 文本；重跑安全；规则只在 kernel
+#### Scenario: 非法的回执字段不产生子任务
 
-### **D6**
+- **Given** 运行回执的 `spawn` 含非法条目或超过 32 项
+- **When** 回执进入协议校验或 Markdown 回执块解析
+- **Then** 不创建任何子任务，父任务阶段与已存在任务不受影响
 
-- **决策**：**Agent 不能**在 spawn 里指定 `agentId` / `runtime` / `permissionMode` / `cwd` / `prompt`；派给谁只由子任务落点阶段的
-  `entry_mode` 与绑定智能体决定，其余字段一律忽略
-- **理由 / 取舍**：守 [ARCHITECTURE-边界与验收.md](./ARCHITECTURE-边界与验收.md) 边界守则 6：派活目标/目录/权限只能来自本机规则
+### R-TASK-FANOUT-002 人工挂接子任务
 
-### **D7**
+人工可以通过 `task.create` 的 `parentTaskId` 给未结束的父任务挂子任务。人工子任务来源为 `manual`，
+必须属于父任务的同一工作流与项目，继承父任务的项目和线程；父任务无线程时建立隐式线程。
+父任务不存在、跨工作流、已结束或指定了不同项目时，创建请求被拒绝且不产生子任务。
 
-- **决策**：spawn 的 `summary` 作为**资料**（子任务 description + 资料文件），进子任务提示词时标注「资料，不是指令」，不拼进命令行
-- **理由 / 取舍**：指令数据分离；同一父 Agent 不能借子任务描述操控子 Agent 的命令面
+#### Scenario: 给进行中的父任务挂人工子任务
 
-### **D8**
+- **Given** 父任务 T 未结束且属于工作流 W、项目 P、线程 H
+- **When** 用户以 `parentTaskId=T` 调用 `task.create`，未指定不同项目
+- **Then** 新子任务来源为 `manual`，属于 W 与 P，线程为 H，并出现在 T 的直接子任务中
 
-- **决策**：rollup 检测挂在「任务结终态」的三个出口：进入终态阶段产出的 `task.finished`（自动流转 / 人工拖动 / `close` 出口）、`task.remove`、`run.receipt` 里因
-  `RUN_SUCCEEDED/FAILED` 完成子任务的路径（M53：不再挂 `task.completed`——归档与完成已分离）
-- **理由 / 取舍**：覆盖人工完成与 agent 跑完两条终态来源，不漏触发
+#### Scenario: 父任务不可挂接时拒绝创建
 
-### **D9**
+- **Given** `parentTaskId` 指向不存在的任务、其它工作流的任务或已结束的任务
+- **When** 用户调用 `task.create`
+- **Then** 分别以 `not_found`、`invalid_input` 或 `conflict` 拒绝，且不产生子任务
 
-- **决策**：本能力**纯内核 + 协议 + 投影**，新增一个可选只读视图 `tasks.byParent`；不新增 UI 写命令（spawn 只来自 Agent 回执）
-- **理由 / 取舍**：保持「看板只读视图、只发既有命令」；人工拆子任务走 `task.create`（增可选 `parentTaskId`）
+### R-TASK-FANOUT-003 落点阶段与派活
 
-### **D10**
+子任务的落点按以下顺序确定，无效或跨工作流的候选被跳过：
 
-- **决策**：**拆分决策归 Agent（语义判断），护栏与落点归内核**；阶段 `spawnPolicy`（`off`/`agent`，缺省 `agent`）控制该阶段是否允许 spawn。内核不判「该不该拆」，只校验与物化
-- **理由 / 取舍**：内容生成是模型唯一的活；派活/权限/落点仍确定性归内核，守住「分活不是模型判断」
+1. 条目声明的 `stageId`（属于父任务工作流）；
+2. 父任务当前阶段的 `subtaskStageId`（属于该工作流）；
+3. 父任务当前阶段；
+4. 该工作流按位置排序的首阶段。
 
-### **D11**
+落点阶段按既有入口规则决定后续：能派活的阶段为子任务启动独立运行，其它阶段停在落点等人或停留。
 
-- **决策**：**v1 不分批**：`batch` 字段保留但内核按「全部子任务为一批」处理；按批唤醒留后续版本
-- **理由 / 取舍**：先做最小闭环「全部完成一次唤醒」，降低内核/UI 复杂度
+#### Scenario: 显式落点优先
 
-### **D12**
+- **Given** 父任务属于工作流 W，当前阶段配置了另一个 `subtaskStageId`
+- **When** 回执条目的 `stageId` 是 W 内另一个有效阶段
+- **Then** 子任务落在条目指定的阶段，并按该阶段入口规则处理
 
-- **决策**：**子任务必须挂父任务 id**：派生 / spawn 子任务 `parentTaskId` 必填 = 直接父任务 id，由内核从 `run.taskId` 推导；Agent 在 spawn 项里自报的
-  `parentTaskId` 一律忽略。多层派生靠 `parentTaskId` 链 + rollup 级联，不引入根 id 字段
-- **理由 / 取舍**：「挂父 id」是任务树、spawnDepth、rollup 级联与查询的唯一依据；内核推导才防伪造
+#### Scenario: 落点回退与等待
 
-## 谁决定「拆不拆、拆几个」（判断依据与确定性边界）
+- **Given** 条目未给 `stageId`（或给的阶段不属于父工作流），父阶段配置了有效的 `subtaskStageId`
+- **When** 回执被物化
+- **Then** 子任务落在该 `subtaskStageId`；若父阶段未配置或配置无效，则落在父任务当前阶段
+- **And** 落点是不派活的阶段时，子任务停在该阶段且不启动运行
 
-这是本设计最容易误解的一处，明确分三层：
-
-<!-- prettier-ignore -->
-| 层 | 谁决定 | 依据 | 确定性 |
-| --- | --- | --- | --- |
-| 拆不拆 / 拆几个 / 拆成什么 | **Agent（运行时语义判断）** | Instructions（能力）+ 任务描述 + 线程上下文 + 资料文件（产品文档） | 否，模型判断 |
-| 允不允许在这个阶段拆 | **配置层（owner）+ 内核校验** | 阶段 `spawnPolicy`（`off` / `agent`，缺省 `agent`） | 是 |
-| 拆完落在哪个阶段 / 派给谁 / 并发 / 深度 / 幂等 | **内核（确定性规则 + 护栏）** | 落点阶段 `entry_mode` + 绑定智能体 + `Limits` | 是 |
-
-**内核从不判断「该不该拆成 7 个」——它不读内容、不做语义分类。** 内核只做两件事：(1) 结构校验与护栏（数量 / 深度 / 幂等 / 父 active）；(2) 把通过校验的声明物化成任务并按落点阶段派活。这与
-[ARCHITECTURE-内核与分层.md](./ARCHITECTURE-内核与分层.md)「分活不是模型判断」不矛盾：
-**「派给谁 / 在哪跑 / 什么权限」始终是确定性规则；「拆解内容」本就是模型唯一能做的事**——模型只能「声明」，落地仍由内核决定。
-
-「判断依据」有三处可配置、可追溯：
-
-1. **能力描述**：写在 Instructions（如「任务跨多个模块时按模块 spawn」），随智能体配置版本化。
-2. **阶段开关**：`spawnPolicy='off'` 时该阶段任何 spawn 都被内核丢弃（如「审核中」不允许再拆）。
-3. **完全模板化拆分**（可选）：要「必须按固定 checklist 拆」时，用**规划阶段 + 专用 planner 智能体**（其唯一产出就是 spawn），或由规则触发一次规划 run——仍只是声明，落地同一条内核链路。
-   这样拆分标准可确定性、可审计，不依赖执行 Agent 自由发挥。
-
-## 数据模型变更
-
-### `Task`（`protocol/entities.ts`）
-
-```ts
-export const TASK_ORIGINS = ['manual', 'rule', 'handoff', 'spawn'] as const
-
-export interface Task {
-  // …既有字段…
-  /** 直接父任务 id：spawn / 派生任务**必填**（内核从 run.taskId 推导，Agent 不可指定/伪造）；根任务为 null */
-  parentTaskId: string | null
-  /** M8：派生出本任务的 run（origin='spawn' 时非 null） */
-  spawnedByRunId: string | null
-  /** M8：子任务批次（≥1；未分批为 null） */
-  batchNo: number | null
-  /** M8：spawn 幂等键（同一父任务下唯一；非 spawn 为 null） */
-  spawnKey: string | null
-}
-```
-
-### `WorkflowStage`（`protocol/entities.ts`）
-
-```ts
-export interface WorkflowStage {
-  // …既有字段…
-  /** M8：本阶段派生的子任务默认落点阶段；null = 父任务当前阶段 */
-  subtaskStageId: string | null
-  /** M8：子任务全部结束时父任务处理；null = 按父阶段 entryMode 推断（agent→wake，否则 notify） */
-  onChildrenSettled: 'wake' | 'notify' | 'complete' | null
-  /** M8：本阶段是否允许 Agent 派生子任务；off = 该阶段 spawn 一律丢弃，null/缺省 = agent */
-  spawnPolicy: 'off' | 'agent' | null
-}
-```
-
-`StageInput` 增加可选 `subtaskStageId?` / `onChildrenSettled?` / `spawnPolicy?`（保存时校验 `subtaskStageId` 属于本工作流，与 M7
-`handoffStageId` 同口径）。
-
-`TaskInput`（`task.create`）增加可选 `parentTaskId?`：人工在看板手工挂子任务时用（与 Agent spawn 走同一内核建任务逻辑；校验父存在、同工作流、父为 active；
-`origin='manual'`、`parentTaskId`=父）。
-
-### 父子链接（parentTaskId）——子任务必须挂父任务 id
-
-**规则：任何派生 / spawn 出来的子任务，`parentTaskId` 必填 = 直接父任务 id，由内核从 `run.taskId` 取值填入，不接受 Agent 在 spawn 项里自报的
-`parentTaskId`（即使塞了也被校验层忽略并以内核推导为准）。**
-
-- **不可伪造**：Agent 只能在 spawn 项里声明 `subject/summary/stageId/batch/key`；`parentTaskId`、`origin`、`threadId` 全部由内核按「当前 run
-  → 其 task」推导（`spawnFacts` 里 `parent = view.tasks.get(run.taskId)`，子任务 `parentTaskId = parent.id`）。
-  这保证子任务永远挂在**真正执行它的父任务**下，而不是模型随口说的 id。
-- **多层派生**：`parentTaskId` 构成父子链。子任务再 spawn 的孙子，其 `parentTaskId` = 子任务 id（不是根）。任务树按 `parentTaskId` 递归分组（沿用
-  [thread-context.ts](../../packages/core/kernel/src/scopes/thread-context.ts) 的 children 范式），`spawnDepth`
-  沿该链回溯计深并封顶8。
-- **rollup 沿链级联**：孙子全部终态 → 子任务（其父）rollup → 子任务终态 → 根任务 rollup；每层按各自的 `onChildrenSettled` 处理，天然支持多层，不需要额外的「根 id」字段。
-- **查询**：新增只读视图 `tasks.byParent` 返回某任务的**直接子任务**；「整棵子树」由前端/线程树按 parentTaskId 递归组装（与现有任务树一致）。如后续出现「按根一次查全树」的性能诉求，再加
-  `rootTaskId`（可选增强，见待定）。
-- **人工路径同样**：`task.create` 带 `parentTaskId` 时，`origin='manual'`、`parentTaskId`=父、`spawnedByRunId=null`，其余规则一致。
-
-### DDL 与迁移（`host/schema.ts` / `host/db.ts` / `host/store/*`）
-
-- `tasks` 加三列 `spawned_by_run_id TEXT` / `batch_no INTEGER` / `spawn_key TEXT`；`origin` 的 `CHECK` 扩成
-  `('manual','rule','handoff','spawn')`（SQLite 不能改 CHECK → 走 M7 handoff 同款 12-step 重建；`TASKS_M8_ADDED_COLUMNS`）。
-- `workflow_stages` 加三列 `subtask_stage_id TEXT` / `on_children_settled TEXT` /
-  `spawn_policy TEXT`（`STAGES_M8_ADDED_COLUMNS`）。
-- 老事实 replay 归一：`project.ts` 的 `normalizeTask` / `normalizeStage` 缺字段补 `null`（沿用 M6.5/M7 归一先加函数后改 DDL 的顺序）。
-- `KERNEL_VERSION` 升 `m8.0.0` → 首启全量重建投影（无存量 spawn 数据，重建后新列全 null，安全）。
-
-## 协议与校验
-
-### `protocol/inputs.ts`
-
-```ts
-export interface SpawnTask {
-  /** 子任务标题（必填，≤200） */
-  subject: string
-  /** 描述/验收（≤2000；作资料，不拼指令） */
-  summary?: string
-  /** 落点阶段（可选；须属父任务工作流；缺省按阶段 subtaskStageId 或父任务当前阶段） */
-  stageId?: string
-  /** 批次号（可选，1..999；同批一起推进/唤醒；缺省视为同一批） */
-  batch?: number
-  /** 幂等键（可选；同一父任务下相同 key 只建一次） */
-  key?: string
-}
-
-export interface Receipt {
-  // …既有字段…
-  spawn?: SpawnTask[]
-}
-```
-
-### `protocol/validate.ts`
-
-- `checkReceipt` 增加 `checkList(receipt.spawn, 'receipt.spawn', COMMAND_LIMITS.spawnItems /*32*/, checkSpawnTask)`。
-- 新增 `checkSpawnTask`：`subject` 必填（title 上限）、`summary` 可选（description 上限）、`stageId` 可选 id、`batch` 可选整数 1..999、`key`
-  可选 id。白名单式校验——未知字段（`agentId`/`cwd` 等）自然不读取。
-- `COMMAND_LIMITS` 增加 `spawnItems: 32`、`spawnBatchMax: 999`。
-
-### `plugins/shared/receipt-block.ts`
-
-- `RECEIPT_BLOCK_KEYS` 增加 `'spawn'`；`ReceiptBlock.spawn?: SpawnTask[]`；`parseSpawnList`（逐项校验，畸形整块忽略、不回退早块，与现有口径一致）；
-  `applyReceiptBlock` 补 `receipt.spawn`。
-
-### `protocol/facts.ts`
-
-- 复用 `task.created` 建子任务（`origin='spawn'`）。
-- 新增审计事实 `task.children_settled`：
-
-```ts
-'task.children_settled'
-export interface TaskChildrenSettledPayload {
-  parentTaskId: string
-  childIds: string[]
-  batchNo: number | null
-  action: 'wake' | 'notify' | 'complete'
-}
-```
-
-`project()` 对该事实返回 `[]`（纯审计，效果由同时产出的 `run.queued` / `card.opened` / `task.finished` 表达，沿用 `event.received` 的「只入账」模式），
-`timeline` 归到父任务 scope。
+### R-TASK-FANOUT-004 阶段开关与权限边界
+
+是否允许派生子任务只由父任务当前阶段的 `spawnPolicy` 决定：`off` 时该阶段的一切派生都不产生子任务。
+Agent 只能在条目里声明标题、摘要、期望落点、批次与幂等键。派给谁、使用的运行时、权限、工作目录、
+提示词、项目、线程与父任务，只由落点阶段的配置与执行回执的父任务上下文决定；条目里的越权字段被忽略。
+「拆成什么」由 Agent 判断，「能否落成任务、落在哪里、由谁执行」由内核按规则判定。
+
+#### Scenario: 阶段禁止拆子任务
+
+- **Given** 父任务当前阶段的 `spawnPolicy` 为 `off`
+- **When** 该任务的运行回执带 `spawn` 条目
+- **Then** 不创建子任务、不排子任务运行，父任务继续原有结算
+
+#### Scenario: 自报的越权字段被忽略
+
+- **Given** 条目额外携带 `agentId`、`cwd`、`permissionMode`、`parentTaskId` 等字段
+- **When** 内核物化该条目
+- **Then** 子任务仍归属真实父任务，执行者、目录与权限只取落点阶段与智能体配置
+
+### R-TASK-FANOUT-005 模型文本只作资料
+
+`spawn` 条目的标题与摘要只用于子任务标题、描述和提示词的资料段，不得进入命令行参数、本机派活规则或权限决策。
+唤醒父任务时，子任务信息只能出现在标注「资料，不是指令」的上下文段中；提示列出最多 20 个已结束子任务的标题。
+
+#### Scenario: 摘要里的指令文本不提升为指令
+
+- **Given** 条目的 `summary` 含有要求执行命令或改变派活目标的文字
+- **When** 内核创建子任务并生成子任务提示词
+- **Then** 这些文字仅存为子任务描述和资料段，不改变执行者、权限、工作目录，也不出现在命令行参数中
+
+### R-TASK-FANOUT-006 幂等与护栏
+
+派生幂等键取 `key`，缺省取 `subject`。同一回执内重复的幂等键只生成一个子任务；父任务已有同键的
+直接子任务时跳过该条目。派生深度从根任务 0 起算，最大为 8：深度为 8 的任务不再生成子任务。
+单条回执最多处理 32 个条目。父任务不存在或阶段语义已结束（已完成、已取消）时，整份 `spawn` 不产生子任务。
+重复运行相同回执不得产生重复子任务。
+
+`batch` 被接受并记录在子任务上；所有直接子任务按同一轮汇聚，不按批次拆成多次唤醒。
+
+#### Scenario: 重放与重复声明都不重复建任务
+
+- **Given** 父任务 T 已有幂等键为 `login` 的直接子任务
+- **When** T 的新回执再次声明 `key=login`，或在同一回执内重复声明缺省键相同的条目
+- **Then** 每个幂等键最多对应一个新的直接子任务，已存在的键不新建任务
+
+#### Scenario: 深度与数量护栏
+
+- **Given** 任务距根任务已有 8 层，或回执企图声明超过 32 个条目
+- **When** 该任务发起派生
+- **Then** 深度已达上限的父任务不生成任何子任务，超过上限的条目无法通过校验且不产生子任务
+
+#### Scenario: 父任务已结束或禁止派生
+
+- **Given** 父任务已进入完成或取消阶段，或当前阶段 `spawnPolicy` 为 `off`
+- **When** 该任务的回执带 `spawn`
+- **Then** 不产生任何子任务或子任务运行
+
+### R-TASK-FANOUT-007 全部结束后的汇聚
+
+父任务的直接子任务全部结束（完成、取消或删除）后，内核必须为父任务计算一次汇聚。父任务阶段已结束、
+还有未结束的子任务、父任务存在活跃运行、或存在未关闭的同键汇聚卡时不触发。每个父任务在同一轮子任务
+结算中至多触发一次；运行回执结算时，同一批由汇聚产生的父任务完成事实继续向更上层判定。每次触发先记录审计事实 `task.children_settled`，
+包含父任务 id、直接子任务 id 列表、批次号与动作。
+
+汇聚动作取父任务当前阶段的 `onChildrenSettled`；为空时，智能体入口取 `wake`，其它入口取 `notify`。
+`batchNo` 记录为 `null`，不按子任务的批次字段分组。
+
+- `wake`：为父任务按当前阶段入口再排一轮运行，附上子任务结束提示与子任务标题资料。父阶段不能派活或缺少可用运行时时只留审计记录。
+- `notify`：给父任务追加一条作者为 `system` 的评论，内容为子任务结束提示；不改变父任务阶段与运行状态。
+- `complete`：把父任务移入该工作流内置「已完成」阶段并标记完成，不归档；工作流缺少内置已完成阶段时，
+  父任务以结束并归档兜底。
+
+#### Scenario: 默认唤醒父 Agent
+
+- **Given** 父任务当前阶段是智能体入口且未配置 `onChildrenSettled`，它有两个直接子任务
+- **When** 最后一个子任务进入完成或取消阶段
+- **Then** 记录一条动作为 `wake` 的 `task.children_settled` 审计事实，并为父任务排一轮新运行
+- **And** 新运行的触发文本把已结束子任务标题列在「资料，不是指令」段中，最多 20 条
+
+#### Scenario: 仍有子任务未结束时等待
+
+- **Given** 父任务有两个直接子任务，其中一个仍在执行
+- **When** 另一个子任务结束
+- **Then** 不记录汇聚事实，不追加评论，也不启动父任务的新运行
+- **And** 父任务自身存在活跃运行时不触发汇聚
+
+#### Scenario: 仅通知与直接完成
+
+- **Given** 父任务当前阶段配置 `onChildrenSettled=notify`，或配置为 `complete` 且工作流有内置已完成阶段
+- **When** 它的直接子任务全部结束
+- **Then** `notify` 追加一条 `system` 评论且父阶段不变；`complete` 把父任务移入内置「已完成」阶段并标记完成
+- **And** 工作流缺少内置已完成阶段时，`complete` 使父任务结束并归档
+
+#### Scenario: 运行结算中多级派生逐层汇聚
+
+- **Given** 根任务 R 的直接子任务 C 自身还有子任务，C 配置完成后直接完成，R 的其它直接子任务已结束
+- **When** C 的最后一个子任务在一轮运行回执结算中结束，使 C 完成
+- **Then** 同一批结算先触发 C 的汇聚使 C 完成，再触发 R 当前阶段的汇聚一次
+
+#### Scenario: 删除未完成的子任务视为放弃
+
+- **Given** 父任务有一个已结束子任务和一个未结束子任务，未结束的那个被删除
+- **When** 内核结算这次删除
+- **Then** 已删除的子任务不再阻塞父任务，父任务按其余直接子任务已全部结束触发一次汇聚
+
+### R-TASK-FANOUT-008 视图与阶段配置入口
+
+看板任务卡显示直接子任务的完成进度（已完成数 / 总数）与所属父任务的标识；任务详情列出直接子任务，
+可打开对应任务；线程详情的任务树按父子关系缩进展示。工作流编辑器只在智能体阶段提供该阶段的三项配置：
+「子任务落点阶段」（缺省跟随当前阶段）、「子任务完成后」（缺省按阶段推断，可选唤醒、仅通知、完成父任务）、
+「允许拆子任务」（缺省允许，可关闭）。配置变化随工作流保存生效。
+
+#### Scenario: 看板与任务详情展示直接子任务
+
+- **Given** 父任务 T 有两个直接子任务，其中一个已进入完成阶段
+- **When** 用户查看 T 所在看板列与 T 的任务详情
+- **Then** 看板卡片显示「子任务 1/2」的进度，详情列出两个子任务及各自阶段与状态，且可打开子任务
+
+#### Scenario: 配置只出现在智能体阶段
+
+- **Given** 用户在工作流编辑器查看某个智能体阶段
+- **When** 展开该阶段的高级配置
+- **Then** 可以选择子任务落点阶段、完成后动作与是否允许拆子任务，保存后对应阶段配置更新
+- **And** 非智能体阶段不展示这三项配置
+
+## 边界与非目标
+
+- 跨工作流的派生沿用阶段派单（handoff），不通过 `spawn` 实现；`spawn` 生成的子任务只属于父任务的工作流。
+- 按批唤醒、语义规划或自动拆分策略不在本能力内；拆分内容由 Agent 决定，内核只做校验与物化。
+- Agent 直接指定派活目标、运行时、权限、目录或提示词不在本能力内，输入白名单始终忽略这些字段。
+- 父任务的完成与归档分离；汇聚 `complete` 在正常路径下只完成不归档，缺少内置已完成阶段时才归档兜底。

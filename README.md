@@ -139,7 +139,7 @@ workbench/
 │   ├── bundle/{base,web}               # 服务端装配（Web 可选）
 │   └── client/                         # 浏览器端：shell / kernel-store / bridge / ui-primitives / ui-kit / app-ai-workflow
 ├── tests/                 # 按层镜像 packages/*/src 与 apps/*/src；e2e 在 tests/e2e
-├── docs/                  # 架构、规格、计划、测试
+├── docs/                  # 架构、规格、决策与测试策略
 ├── scripts/               # 构建与门禁脚本（dev / floor-guard / check-* / sim-*）
 └── vite.server.config.mts / vite.web.config.mts   # 服务端与 Web 的构建配置
 ```
@@ -149,8 +149,8 @@ workbench/
 - [架构总纲：内核 + 插件](docs/specs/ARCHITECTURE.md)
 - [服务器形态规格](docs/specs/SPEC-server.md) · [宿主规格](docs/specs/SPEC-host.md) · [外壳规格](docs/specs/SPEC-shell.md)
 - [能力地图 / 模块索引](docs/specs/CAPABILITY-MAP.md)
-- [测试策略](docs/testing/TESTING.md) · [人工验收](docs/testing/ACCEPTANCE.md)
-- [Electron → 服务端 迁移记录](docs/planning/archive/2026-Q4/rewrite-server-deployment.md)
+- [测试策略](docs/testing/TESTING.md)
+- [文档管理规则](docs/DOCUMENT-RULES.md) · [文档路由](docs/AGENTS.md)
 
 ## 约定
 

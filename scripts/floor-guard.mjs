@@ -85,11 +85,12 @@ const isTest = (f) => /\.(test|spec)\.|_test\.|test_/.test(f)
 // 一律不做代码类扫描（它们不是源码）。
 // 规则与详情页的路径只写一份：scripts/doc-rules.json，doc-lint 读同一份。
 const DOC_RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
-const HISTORY_FILE = DOC_RULES.ledgerFile
-const CONSTRAINTS_BASES = [DOC_RULES.constraintsFile, DOC_RULES.ledgerFile].map((p) =>
-  p.split('/').pop(),
-)
-const isConstraints = (f) => CONSTRAINTS_BASES.includes(f.split('/').pop())
+const HISTORY_BASE = DOC_RULES.ledgerFile.split('/').pop()
+const CONSTRAINTS_BASE = DOC_RULES.constraintsFile
+// 规则与阈值只认 CONSTRAINTS.md；历史台账是已关闭例外存档，删改不判 rule-removed，也不给迁移豁免——
+// 否则把规则行挪进台账删除即可绕过 rule-removed。isConstraints 此处仅用于豁免代码类正则扫描。
+const isConstraints = (f) => f === CONSTRAINTS_BASE || f.split('/').pop() === HISTORY_BASE
+const isRuleFile = (f) => f === CONSTRAINTS_BASE
 // 例外行同时接受 EX-001 与 E12/W3 两种首格写法。
 const isExceptionRow = (t) => /^\| *(?:W|E)X?-?\d+ *\|/.test(t.trim())
 
@@ -393,22 +394,9 @@ const REWRITTEN_RULES = {
     '例外索引行已下线（2026-11-26）：EX-001…EX-020 只在 CONSTRAINTS-HISTORY 的明细里出现；路径列当时写 src/**，2026-11-19 包拆分后对应 packages/** 与 apps/**。',
   打包验收: '服务冒烟',
 }
-const removedRules = removed.filter((l) => isConstraints(l.file) && ruleKey(l.text) !== null)
-const addedRules = added.filter((l) => isConstraints(l.file) && ruleKey(l.text) !== null)
-// 规则行迁到详情页（2026-11-18）：正文只留可判定的规则，复核记录 / 例外明细 / 实测值搬进
-// CONSTRAINTS-HISTORY.md。迁移成立的条件是「同一行文本在详情页逐字出现」——迁走即消失
-// （详情页里也没有）照样判 rule-removed；拿详情页当垃圾桶、把规则行塞进去来绕过 diff，
-// 会在详情页里留下一条原样的规则文本，review 时一眼可见。
-//
-// 比较前把连续空白归一成单空格：两边都是 Markdown 表格行，列宽对齐（Prettier）会插入
-// 若干空格，原样比对会把「同一行」判成两行（实测 10 条 EX 行全被误报成 threshold-removed）。
-// 只忽略空白差异，规则文本本身仍要逐字出现。
-const normalizeRow = (text) => stripLinks(text).trim().replace(/\s+/g, ' ')
-const relocatedToHistory = new Set(
-  added.filter((l) => l.file === HISTORY_FILE).map((l) => normalizeRow(l.text)),
-)
+const removedRules = removed.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)
+const addedRules = added.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)
 for (const r of removedRules) {
-  if (relocatedToHistory.has(normalizeRow(r.text))) continue
   const a = addedRules.find((x) => ruleKey(x.text) === ruleKey(r.text))
   if (!a) {
     const replacement = REWRITTEN_RULES[ruleKey(r.text)]

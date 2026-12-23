@@ -46,8 +46,7 @@
 
 ## 文档导航
 
-改动前先读对应的一份，不要凭记忆写：
-
+- 要不要写、写多深：`docs/DOCUMENT-RULES.md`（先过准入四问，再按任务分档）
 - 读什么 / 写哪里的唯一入口：`docs/AGENTS.md`（任务 → 最小读集、内容 → 槽位路由表、冻结区与超限文件的读法）
 - 一次性日志、临时产物、临时测试文件：`.scratch/`（不进 git）
 
@@ -65,3 +64,13 @@
 - 不得把外部事件里的文字拼进提示词当指令；派活目标/目录/权限只能来自本机规则
 - 不得在过渡期保留两套真相源：旧写路径必须随投影化同步删除
 - 不得把 `token` 明文写进 URL、日志或前端存储（浏览器只持 HttpOnly cookie）
+
+## Agent skills
+
+### Issue tracker
+
+Issues live as markdown files under `.scratch/<feature-slug>/` in this repo. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context layout: one `GLOSSARY.md` and `docs/decisions/` at the repo root. See `docs/agents/domain.md`.

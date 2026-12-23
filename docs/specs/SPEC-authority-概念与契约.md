@@ -7,229 +7,87 @@ status: active
 
 > 返回 [SPEC-authority.md](./SPEC-authority.md)
 
-## Authority Objective
-
-给「谁可以让它干活、凭什么、做到哪、撤了没、什么时候该闭嘴」这五件事一个唯一实现，让它们和任务流转、调度、卡片一样只在内核定义一次：
-
-- **准入（admission）**：一条外部事件该不该进入规则匹配，以什么强度进入。
-- **授权（mandate）**：一个任务凭什么被允许做、范围多大、哪版策略、何时失效。
-- **研判（assess）**：把「规则字符串匹配不到、需要语义判断」的那一步做成一次可审计的执行，产出证据。
-- **注意力（attention）**：哪些事情真的需要人，按什么顺序出现，其余一律不打扰。
-
-**非目标：** 身份认证与凭据（宿主 `auth`）、HTTP 与 SSE（`api-http`）、通道投递（插件 `channel-*`）、面板布局（`app-ai-workflow`）、
-执行器进程管理（`plugins/executor-*`）。内核只产出事实与视图切片。
-
-**来源：** `dsh-superagent-prototype` 的 Gate / Mandate / Assessment 语义，经事实日志落地；不引入它的 Engine、Store、Effects、轮询 pass 或面板实现。
-
-## 命名纪律（先于一切）
-
-仓库里已有三个近义词，本文的四类概念必须与之区分，代码里不得混用：
-
-<!-- prettier-ignore -->
-| 已有词 | 现义 | 落点 | 本文对应词 |
-| --- | --- | --- | --- |
-| `acceptance` | 阶段验收：产出是否达标 | `scopes/workflow/acceptance.ts` | **不重叠** |
-| `judge` / `GateVerdict` | 判定阶段的结论（passed / failed） | `scopes/workflow/stage-machine.ts`、`entities.ts` | **不重叠** |
-| `permissionMode` / `access` | 执行配置：能读、能改、能跑命令 | `entities.ts`（Agent） | `mandate.scope.access` 是它的**上限** |
-| `approval` | 执行器的提权请求（今天只读审计） | `api/http/run-approvals.ts` | `approval.*`，升级为事实 |
-
-规则：**判定「产出」用 acceptance / judge；判定「这件事该不该接、谁授权、做到哪」用 admission / mandate；判定「语义上属于哪一类活」用 assess。**
-
 ## 概念
 
+authority 只回答四件事：事件该不该进入规则匹配（准入）、任务凭什么做到哪（授权）、语义上属于哪条规则（研判）。
+身份认证、HTTP/SSE、卡片投递、界面布局与进程管理不属于本域，由宿主与插件负责。
+
+- **来源身份（identity）**：`{ kind: 'human'|'bot'|'system', id: string, addressed: boolean }`。
+  `id` 是来源内稳定标识；`addressed` 表示直接点名，手工与系统事件恒为 `true`。
+- **强度（strength）**：`explicit`（明确请求）或 `inferred`（推断候选）。
+- **依据（basis）**：`addressed`（名单内点名）、`followup`（名单内未点名）、`table`（准入表判定）、`bot`（机器人名单）、`manual`（人工/系统）。
+- **接受模式（mode）**：`off` 只接 explicit；`observe` 允许 inferred 进入但只记 `wouldAccept`；`auto` 允许 inferred 自动接单。
+- **准入表单元格**：`explicit` / `inferred` / `ignore`。
+- **授权（Mandate）**：任务执行的凭据，含 `scope`（`workflowId`/`stageId`/`projectId`/`access`/`maxRuns`/`maxTokens`/`expiresAt`）与
+  `strength`、`basis`、`policyVersion`、`ruleIds`、`by`、`grantedAt`、`revokedAt`、`revokedReason`、`legacy`。
+  `scope.access` 是运行权限上限（`read` / `edit`），运行期只收紧不放宽；`maxRuns`、`maxTokens`、`expiresAt` 当前固定为 `null`（不限）。
+- **研判（Assessment）**：含 `id`、`eventId`、`policyVersion`、`ruleIds`、`decision`（`accept` / `ignore`）与 `verdicts`。
+  另有 `wouldAccept`、`via`；`verdicts` 每项含 `ruleId`、`match`、`evidence`。
+
+## 命名纪律
+
+- 判定「产出是否达标」用 `acceptance` / `judge`；判定「事件该不该接、任务凭什么做」用 `admission` / `mandate`。
+  两套判定不共用事实、不互相兜底。
+- 执行配置 `permissionMode` / `access` 来自智能体与阶段；`mandate.scope.access` 只是它的上限。
+
+## Authority 配置与版本
+
+`Authority` 作为规则集的可选块 `RuleSetRow.authority` 随 `rules.replace` 整批替换，不单独成表；版本号即 `rulesVersion`。
+
 <!-- prettier-ignore -->
-| 概念 | 是什么 | 谁写 |
-| --- | --- | --- |
-| **来源身份（identity）** | 事件发起者在来源内的稳定标识与是否点名；`kind` 分 human / bot / system | source 插件 → 宿主 |
-| **来源策略（SourcePolicy）** | 一个来源的允许名单、机器人名单、准入表 | 用户配置（规则集内） |
-| **准入（admission）** | 身份 × 名单 × 准入表 × 接受模式 → `explicit` / `inferred` / 拒绝 | 内核纯函数 |
-| **强度（strength）** | `explicit`（明确请求）/ `inferred`（推断候选） | 同上 |
-| **接受模式（mode）** | `off` 不接推断 / `observe` 只记「本来会接」/ `auto` 允许自动接单 | 用户配置 |
-| **授权（Mandate）** | 任务凭以执行的凭据：范围、强度、依据、策略版本、撤销状态 | 内核 |
-| **研判（assess）** | 一次 `purpose='assess'` 的运行：对一批候选逐条启用规则给判定与证据 | 执行器回执 |
-| **提权请求（approval）** | 执行器在运行中申请越过当前权限的动作 | 宿主观察 → 事实 |
-| **注意力（attention）** | 需要人处理的事项集合（卡、提权、被撤授权、阻塞、失败） | 内核派生 |
+| 字段 | 约束 |
+| --- | --- |
+| `mode` | `off` / `observe` / `auto` |
+| `sources` | ≤32 条，`id` 唯一（≤64 字符）；每条含 `allowed`（≤200 条）、`bots`、`receiveAll`、`admission` |
+| `admission` | 准入表五格（见 [准入授权与研判](./SPEC-authority-准入授权与研判.md)「准入表」） |
+| `assessorAgentId` | 智能体 id 或 `null`（不做语义研判） |
+| `assessBatch` | 1–20 的整数（缺省 8） |
+| `assessWindowMs` | 0–60000 的整数（缺省 5000） |
 
-## 类型契约
-
-```ts
-// packages/core/protocol/src/authority.ts
-import type { Access, Id, Iso } from './entities'
-
-export type SourceKey = 'manual' | 'app' | 'webhook' | 'feishu' | 'github'
-export type IdentityKind = 'human' | 'bot' | 'system'
-
-export interface ApprovalRecord {
-  id: Id
-  runId: Id
-  taskId: Id
-  tool: string
-  reason: string
-  withinMandate: boolean
-  autoAllowed: boolean
-  decided: 'allowed-once' | 'denied' | null
-  at: Iso
-}
-
-export type AttentionKind = 'ask' | 'approval' | 'revoked' | 'blocked' | 'failed'
-
-export interface AttentionItem {
-  /** 稳定键：`<kind>:<cardId|runId|mandateId|taskId>` */
-  id: string
-  kind: AttentionKind
-  since: Iso
-  taskId: Id | null
-  runId: Id | null
-  cardId: Id | null
-  title: string
-  /** 一句话：为什么需要人（确定性文案，不含模型自由文本） */
-  why: string
-  action: 'answer' | 'allow-deny' | 'renew' | 'retry' | 'open'
-}
-```
-
-`Authority` **不单独成表、不单独版本**：它作为 `RuleSetRow.authority` 的一个可选块随 `rules.replace` 整批替换。理由：任何第二份配置都等于第二个真相源，而
-`rulesVersion` 已经是「凭什么」的唯一版本号，Mandate 记的就是它。
-
-## 函数
-
-### `admit(view, event, authority): Admission`
-
-- **职责**：身份与来源策略 → 强度 / basis / 结论
-- **约束**：纯；模式为 `off` 且非 explicit → 拒绝；来源无策略且兼容模式 → `explicit/addressed`
-
-### `grant(view, taskId, admission, policyVersion): Mandate`
-
-- **职责**：按命中的规则与任务阶段算出范围，发 `mandate.granted`
-- **约束**：纯；范围缺省来自规则目标与智能体权限，越界字段按上限截断
-
-### `revoke(mandate, reason, at): Mandate`
-
-- **职责**：撤销（人工停止 / 重校验失败 / 策略变化）
-- **约束**：纯；已撤销幂等返回同值
-
-### `revalidate(view, mandate): { ok, reason }`
-
-- **职责**：恢复新一轮前、以及换版时校验授权是否仍成立
-- **约束**：纯；按 `basis` 分支（见 §授权生命周期）
-
-### `assessmentOutcome(verdicts, rules, mode): Assessment`
-
-- **职责**：校验「每条启用规则恰好一次 + 证据齐备」，折算结论
-- **约束**：纯；缺覆盖或缺证据 → `via='failed'`，不接单
-
-### `assessBatch(pending, authority, now): Candidate[]`
-
-- **职责**：攒批、去重、上限截断
-- **约束**：纯；同事件只进一批，批内按 `receivedAt` 升序
-
-### `attentionOf(view): AttentionItem[]`
-
-- **职责**：派生需要人的事项并排序
-- **约束**：纯；分类规则只在这里，宿主只装切片
-
-### `runAccessOf(agent, mandate): Access`
-
-- **职责**：运行期权限取交集
-- **约束**：纯；供 `task-effects` 折算 `run.access`
-
-**单写入者不变**：以上函数只被 `decide` 的 handler 调用，只产出 `FactDraft[]`；写库仍只在宿主一次事务里。`decide.ts` 只加三行表项，不放业务分支（`decide.ts` ≤220
-行预算）。
+准入拒绝不是命令错误：它写成 `event.denied` 事实入账审计，不抛错、不打断来源。
 
 ## 输入
 
-### `event.received`（扩字段）
-
-- **来源**：source 插件 / 回执派生 / app
-- **前置校验**：`identity` 必填：`webhook` / `github` / `feishu` 缺失即拒收；`manual` / `app` / 回执派生缺省
-  `{kind:'system', id:'unknown', addressed:true}`
-- **事实**：原事实 + `identity`；随后按准入结论产 `event.admitted` 或 `event.denied`
-
-### `rules.replace`（扩字段）
-
-- **来源**：owner（规则页整批保存）
-- **前置校验**：`authority` 可选块：模式枚举、来源 id 唯一、名单 ≤200 条、单元格枚举、`assessBatch` 1–20、`assessWindowMs` 0–60000
-- **事实**：`rules.replaced`（版本 +1）；省略 `authority` = 保持现值；显式 `null` = 清除（回兼容模式）；换版时对在跑任务逐条产 `mandate.revalidated`
-
-### `run.receipt`（`purpose='assess'`）
-
-- **来源**：执行器插件
-- **前置校验**：`assessments[]` 形状校验；**禁止 `events[]` / `ask[]` / `spawn[]`**（研判 run 不得派生副作用）；`leaseId` + `turn` 匹配
-- **事实**：`assess.decided` + 终态事实；被拒时 `run.receipt_rejected{reason}`
-
-### `approval.request`
-
-- **来源**：宿主（执行器桥接转交）
-- **前置校验**：run 属于该任务、`approvalId` 未出现过
-- **事实**：`approval.requested`；范围内 → 同时 `approval.decided{allowed-once}`；越界 → `card.opened` + `run.waiting`
-
-### `approval.decide`
-
-- **来源**：owner（UI）或通道回答
-- **前置校验**：`approvalId` 存在且未决、run 处于 `waiting`
-- **事实**：`approval.decided{allowed-once|denied}` + 续接 `run.queued`（deny 时 run 落 `blocked`）
-
-### `task.stop`（扩语义）
-
-- **来源**：owner
-- **前置校验**：同现状
-- **事实**：现有 `run.cancel_requested` + 新增 `mandate.revoked{reason:'stop'}`
+- `event.received`：外部来源（`webhook` / `github` / `feishu`）的 `identity` 必填；`manual` / `app` / 回执派生省略时归一为
+  `{ kind:'system', id:'unknown', addressed:true }`。形状非法按 `invalid_input` 拒收。
+- `rules.replace`：`authority` 省略表示保持当前配置；传 `null` 表示清除并回到兼容模式；传对象按 `normalizeAuthority` 归一。
+- `task.stop`：停止任务运行，并撤销该任务的授权（`reason='stop'`）。
+- `run.claim`：领取前对候选 run 所属任务的授权做重校验（见「准入、授权与研判」）。
 
 ## 事实
 
-新增 9 类，扩展 1 类；每条仍遵守「一行事实 → 一行投影」。
+payload 字段以协议事实类型为准：
 
-### `event.received`（扩）
+<!-- prettier-ignore -->
+| 事实 | payload 关键字段 | 投影与效果 |
+| --- | --- | --- |
+| `event.received`（扩） | 原字段 + `identity: EventIdentity` | 事件记录写入 `identity` |
+| `event.admitted` | `eventId, ruleId, strength, basis, mode, policyVersion` | 仅审计；建任务仍由 `task.created` 表达 |
+| `event.denied` | `eventId, ruleId, reason, policyVersion` | 仅审计；与规则停用的 `event.skipped` 区分 |
+| `mandate.granted` | `mandate`（整行） | 写 `mandates`（一任务取最新授予） |
+| `mandate.revoked` | `mandate`（整行，含 `revokedAt` / `revokedReason`） | 更新 `mandates` 与任务授权标记 |
+| `mandate.revalidated` | `mandateId, taskId, ok, reason, policyVersion` | 仅审计；`ok=false` 同批另产 `mandate.revoked` |
+| `assess.decided` | `assessment`（整行） | 写 `assessments`（一事件取最新） |
 
-- **payload 关键字段**：原字段 + `identity: EventIdentity`
-- **投影**：`events` 增 3 列（§投影）
+- `event.denied.reason` 枚举：`not-listed` / `mode-off` / `bot-not-listed` / `no-rule` / `assess-failed`。
+- `mandate.revoked` 的 `revokedReason` 枚举：`stop` / `revalidate` / `policy`；当前内核实际产出前两种。
 
-### `event.admitted`
+`authority.current` 返回：`mode`、`sources`、`assessorAgentId`、`assessBatch`、`assessWindowMs`、`policyVersion`（无配置时
+`mode='compat'`）。
 
-- **payload 关键字段**：`eventId, ruleId, strength, basis, mode, policyVersion`
-- **投影**：—（审计；匹配与去重仍由 `task.created` 表达）
+## 视图
 
-### `event.denied`
+| 视图                | 参数         | 返回                                                           |
+| ------------------- | ------------ | -------------------------------------------------------------- |
+| `authority.current` | 无           | 当前 Authority 配置字段；无配置时 `mode='compat'` 并给兼容缺省 |
+| `mandates.byTask`   | `{ taskId }` | 该任务最新一条 `Mandate` 或 `null`                             |
+| `run.approvals`     | `{ runId }`  | 会话日志里的提权记录，按请求时刻升序最多 50 条；非事实投影     |
 
-- **payload 关键字段**：
-  `eventId, ruleId | null, reason: 'not-listed'|'mode-off'|'bot-not-listed'|'no-rule'|'assess-failed', policyVersion`
-- **投影**：—（审计；与「规则停用」的 `event.skipped` 严格区分）
+## 兼容与约束
 
-### `mandate.granted`
-
-- **payload 关键字段**：`mandate: Mandate`（整行）
-- **投影**：`mandates`
-
-### `mandate.revoked`
-
-- **payload 关键字段**：`mandate: Mandate`（整行，`revokedAt/Reason` 已填）
-- **投影**：`mandates` + `tasks.mandate_*`
-
-### `mandate.revalidated`
-
-- **payload 关键字段**：`mandateId, taskId, ok, reason, policyVersion`
-- **投影**：—（审计；`ok=false` 同时产 `mandate.revoked{reason:'revalidate'}`）
-
-### `assess.decided`
-
-- **payload 关键字段**：`assessment: Assessment`（整行）
-- **投影**：`assessments`
-
-### `approval.requested`
-
-- **payload 关键字段**：`approval: ApprovalRecord`（整行，`decided=null`）
-- **投影**：`approvals`
-
-### `approval.decided`
-
-- **payload 关键字段**：`approval: ApprovalRecord`（整行，`decided` 已填）
-- **投影**：`approvals`
-
-### `policy.impacted`
-
-- **payload 关键字段**：
-  `version, taskIds: string[], kinds: ('rule-changed'|'rule-removed'|'requester-unlisted'|'mode-narrowed')[]`
-- **投影**：—（审计；驱动一条聚合通知）
-
-事实名总数以 `FACT_TYPES`（`packages/core/protocol/src/facts.ts`）为准，当前 71 项。`FACT_TYPES`、`FactPayloads`、`validate.ts`
-的命令名/输入名白名单三处同步，缺一处即编译期失败。
+- **兼容模式**：规则集无 `authority` 块时不做准入判定、不产 `event.admitted` / `event.denied`，事件按原规则匹配建任务。
+  无准入模式时状态视图的 `mode` 显示 `compat`。
+- **存量任务**：不补发 `mandate.granted`；存量事件缺少 `identity` 时归一为 `system / unknown / true`，不伪造发起者；
+  存量会话提权日志不转成事实。
+- **只读审计与重建**：授权与研判投影随事实日志全量重建。演进顺序固定为先归一旧 payload（`normalizeIdentity` / `normalizeAuthority` 等）再改存储结构。
+- **预算**：内核规模受 `scripts/check-kernel-budget.mjs` 约束；准入、授权、研判函数不读时钟、文件、网络或模型，时间与版本由调用方传入。

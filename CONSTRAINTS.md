@@ -4,7 +4,7 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 
 > 每次交付前读本文件。**改代码不得为过关而放松本文件**；放松门槛必须显式、可追溯（走 Exceptions，附 owner 与到期日）。
 >
-> 本文件只放**规则**（有命令、可判定）。复核记录、例外理由、实测值演进在 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md)，新的叙述不要写回这里。
+> 本文件只放**规则**（有命令、可判定）。已下线的历史例外索引归档在 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md)，执行证据看测试与 git。
 
 ## Floor（永久底线，始终强制，无需额外配置）
 
@@ -37,15 +37,11 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 - 测试同层同规：`tests/renderer/**` 禁 Node 内置与服务端 import，`tests/server/**` 禁 import `renderer`（ESLint 按同一规则集执行，门禁强度不因测试目录搬家而下降）。
 - app 之间不互相 import、app 只依赖 shell（`AppDefinition` 契约 + 桥接）——**暂无自动检查，靠 code review**。
 
-## Measured, not yet enforced（只记录，不动）
-
-只记录、不拦的维度（开发依赖漏洞数、SAST 状态、打包体积）与逐轮数值演进见 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md) 的「只记录不拦的实测值」；方向仍是「不得下降」。覆盖率不在此列——它是上表的硬门禁。
-
 ## Exceptions（放松门槛的唯一通道）
 
-每条例外必须带 owner 与到期时点；理由、实测数字与关闭结论见 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md) 的「Exceptions 明细」。
+每条例外必须带 owner 与到期时点，理由与关闭结论写在例外行内。
 
-覆盖率是**绝对阈值**（四元组 100 + 改动行 100，见上表），不再有「不得低于基线」这种相对机制，因此「覆盖率基线」类例外失去对象：EX-001…EX-020 的索引行已下线，各条理由、实测四元组与关闭结论原样留在 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md) 的「Exceptions 明细」备查。
+覆盖率是**绝对阈值**（四元组 100 + 改动行 100，见上表），不再有「不得低于基线」这种相对机制，因此「覆盖率基线」类例外失去对象：EX-001…EX-020 已全部关闭并随机制下线，精简索引留在 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md) 备查。
 
 - 例外索引行已下线（2026-11-26）：EX-001…EX-020 只在 CONSTRAINTS-HISTORY 的明细里出现；路径列当时写 src/**，2026-11-19 包拆分后对应 packages/** 与 apps/**。
 

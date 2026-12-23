@@ -3,7 +3,8 @@
  * 性能基线脚本的冒烟（M36-G）：小规模真跑一遍，确保 `scripts/bench.mjs` 没腐化。
  *
  * 不断言具体毫秒数（机器差异会让它变成假红），只断言「表格结构齐全、关键数字 > 0」；
- * 基线数字写在 `docs/testing/PERF.md`，由人跑完整规模后更新。
+ * 默认规模基线：10 万事实 / 5000 任务下验收口径为启动增量 <100 ms、全量重建 <5 s，
+ * 具体数值由人跑完整规模后与 `docs/specs/ARCHITECTURE-边界与验收.md` 对照。
  */
 import { execFile } from 'node:child_process'
 import { resolve } from 'node:path'

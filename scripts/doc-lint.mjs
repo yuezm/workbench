@@ -40,11 +40,8 @@ const BUDGET = {
 
 // 规则里的路径只写一份：scripts/doc-rules.json，floor-guard 读同一份。
 const RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
-const LEDGER_BASE = RULES.ledgerFile.split('/').pop()
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-// 机器台账由 floor-guard 逐行比对，折行会误报 rule-removed，故不参与体量、行长与单元格判定。
-const MACHINE_LEDGER = new RegExp(`(^|/)${escapeRe(LEDGER_BASE)}$`)
 const ARCHIVE_DIR = new RegExp(`(^|/)${escapeRe(RULES.archiveDirName)}/`)
 
 const META_TALK = [
@@ -136,10 +133,9 @@ for (const abs of files) {
       add('error', 'fm-status-invalid', rel, 1, `status=${fm.status} 不在 ${[...STATUS].join('|')}`)
   }
 
-  // 台账被 floor-guard 逐行比对；归档件已完结、不再进评审，长度不构成成本。
-  const isLedger = MACHINE_LEDGER.test(rel)
+  // 归档件已完结、不再进评审，长度不构成成本。
   const isArchived = fm?.status === 'archived' || ARCHIVE_DIR.test(rel)
-  const exemptVolume = isLedger || isArchived
+  const exemptVolume = isArchived
 
   const bodyLines = lines.length - bodyStart
   if (!exemptVolume && bodyLines > BUDGET.maxLines)
@@ -205,16 +201,16 @@ for (const abs of files) {
       return
     }
 
-    if (!isLedger && !isArchived && l.length > BUDGET.hardLine)
+    if (!isArchived && l.length > BUDGET.hardLine)
       add('error', 'line-too-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.hardLine}`)
-    else if (!isLedger && !isArchived && l.length > BUDGET.maxLine)
+    else if (!isArchived && l.length > BUDGET.maxLine)
       add('warn', 'line-long', rel, i + 1, `${l.length} 字符 > ${BUDGET.maxLine}`)
 
     const isTable = l.trimStart().startsWith('|')
     if (isTable) {
       const cells = l.split('|').slice(1, -1)
       const worst = cells.reduce((a, b) => (b.length > a.length ? b : a), '')
-      if (!isLedger && !isArchived && worst.length > BUDGET.maxCell)
+      if (!isArchived && worst.length > BUDGET.maxCell)
         add('error', 'cell-too-long', rel, i + 1, `单元格 ${worst.length} 字符 > ${BUDGET.maxCell}`)
       if (cells.filter((c) => c.trim().length > 0).length > 6)
         add('warn', 'table-too-wide', rel, i + 1, `${cells.length} 列，宽表难读`)
@@ -674,10 +670,7 @@ for (const family of families) {
   }
 }
 
-const activeDocs = files.filter((abs) => {
-  const rel = relOf(abs)
-  return !ARCHIVE_DIR.test(rel) && rel !== 'testing/CONSTRAINTS-HISTORY.md'
-})
+const activeDocs = files.filter((abs) => !ARCHIVE_DIR.test(relOf(abs)))
 const docsMap = new Map(activeDocs.map((abs) => [baseOf(abs), abs]))
 const familyFiles = (mod) =>
   activeDocs.filter((abs) => {

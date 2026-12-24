@@ -3,7 +3,7 @@
 常驻服务形态的个人 Agent 工作台：一个 Node 进程收事件、按规则派活、记账，Web 界面用来观察执行情况和改配置。
 
 - **服务**：`node --disable-warning=ExperimentalWarning out/server/index.js`，同源托管 Web 产物并提供 HTTP 三动词 + SSE 推送。
-- **界面**：浏览器打开 `http://127.0.0.1:3000`（默认只监听回环）。顶部标签为「看板」，项目与工作流切换、任务详情、设置（运行时、智能体、工作流、插件、规则、依赖等）都在其中；不提供聊天界面。
+- **界面**：浏览器打开 `http://127.0.0.1:9001`（默认只监听回环）。顶部标签为「看板」，项目与工作流切换、任务详情、设置（运行时、智能体、工作流、插件、规则、依赖等）都在其中；不提供聊天界面。
 - **执行**：内核只决定「派给谁」，具体跑什么由执行器插件（dsh 等本机 CLI）负责；进程与目录都由服务端管理。
 - **数据**：默认 `~/.workbench`（库、产物、插件、密钥、会话），可用 `WORKBENCH_DATA_DIR` 改。
 
@@ -19,7 +19,7 @@ Node.js、Git、GitHub CLI 的安装与登录状态。
 ```bash
 pnpm install
 pnpm build        # 服务端产物 out/server + Web 产物 out/web（不含类型检查）
-pnpm start        # 前台运行，日志里会打印 workbench listening on http://127.0.0.1:3000
+pnpm start        # 前台运行，日志里会打印 workbench listening on http://127.0.0.1:9001
 ```
 
 开发态（服务端 `vite build --watch` 后轮询产物重启进程，不用 `node --watch`；前端走 Vite dev server HMR）：
@@ -28,8 +28,8 @@ pnpm start        # 前台运行，日志里会打印 workbench listening on htt
 pnpm dev          # 数据目录默认 .scratch/dev-data，不碰 ~/.workbench
 ```
 
-浏览器打开 **`http://127.0.0.1:5173`**（Vite dev server，`/api` 代理到 `127.0.0.1:3000`）。`pnpm dev` 不产出 `out/web`，
-访问 3000 端口看不到 HMR 页面。`pnpm dev` 的具体实现见 `scripts/dev.mjs`。
+浏览器打开 **`http://127.0.0.1:5173`**（Vite dev server，`/api` 代理到 `127.0.0.1:9001`）。`pnpm dev` 不产出 `out/web`，
+访问 9001 端口看不到 HMR 页面。`pnpm dev` 的具体实现见 `scripts/dev.mjs`。
 
 ## 配置
 
@@ -38,7 +38,7 @@ pnpm dev          # 数据目录默认 .scratch/dev-data，不碰 ~/.workbench
 | 变量                     | 默认           | 说明                                           |
 | ------------------------ | -------------- | ---------------------------------------------- |
 | `WORKBENCH_HOST`         | `127.0.0.1`    | 监听地址。**非回环必须配 token，否则启动失败** |
-| `WORKBENCH_PORT`         | `3000`         | 端口；`0` 表示由系统分配（日志会打印实际地址） |
+| `WORKBENCH_PORT`         | `9001`         | 端口；`0` 表示由系统分配（日志会打印实际地址） |
 | `WORKBENCH_DATA_DIR`     | `~/.workbench` | 库、产物、插件、密钥、会话                     |
 | `WORKBENCH_WEB_DIR`      | `out/web`      | Web 产物目录                                   |
 | `WORKBENCH_TOKEN`        | 无             | 共享口令（≥16 字符）。也可放 `<dataDir>/token` |
@@ -75,7 +75,7 @@ WantedBy=multi-user.target
 ```bash
 # 容器
 docker run -d --name workbench \
-  -p 127.0.0.1:3000:3000 \
+  -p 127.0.0.1:9001:9001 \
   -v workbench-data:/data \
   -e WORKBENCH_HOST=0.0.0.0 -e WORKBENCH_DATA_DIR=/data \
   -e WORKBENCH_TOKEN=$(openssl rand -hex 32) \

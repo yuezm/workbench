@@ -5,7 +5,7 @@ import path from 'node:path'
 import type { WebUiMode } from '@workbench/bundle-web'
 
 export const DEFAULT_HOST = '127.0.0.1'
-export const DEFAULT_PORT = 3000
+export const DEFAULT_PORT = 9001
 /** token 最短长度：太短的 token 在局域网里可被穷举 */
 export const MIN_TOKEN_LENGTH = 16
 /** 与 `secret.key` 同级。 */

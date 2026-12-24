@@ -36,13 +36,14 @@ describe('isLoopbackHost', () => {
 
 describe('parsePort', () => {
   it('空值取默认端口', () => {
-    expect(parsePort(undefined)).toBe(DEFAULT_PORT)
-    expect(parsePort('  ')).toBe(DEFAULT_PORT)
+    expect(DEFAULT_PORT).toBe(9001)
+    expect(parsePort(undefined)).toBe(9001)
+    expect(parsePort('  ')).toBe(9001)
   })
 
   it('0 表示由系统分配，1..65535 原样接受', () => {
     expect(parsePort('0')).toBe(0)
-    expect(parsePort(' 3000 ')).toBe(3000)
+    expect(parsePort(' 9001 ')).toBe(9001)
     expect(parsePort('65535')).toBe(65535)
   })
 
@@ -79,7 +80,7 @@ describe('loadServerConfig', () => {
   it('零配置：回环 + 默认端口 + 默认数据目录 + 无鉴权', () => {
     const config = loadServerConfig(base)
     expect(config.host).toBe(DEFAULT_HOST)
-    expect(config.port).toBe(DEFAULT_PORT)
+    expect(config.port).toBe(9001)
     expect(config.dataDir).toBe(path.resolve(defaultDataDir(HOME)))
     expect(config.webDir).toBe(path.resolve(CWD, 'out/web'))
     expect(config.token).toBeNull()

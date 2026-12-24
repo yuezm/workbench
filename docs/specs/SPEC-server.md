@@ -44,7 +44,7 @@ status: active
 | 变量 | 默认 | 约束 |
 | --- | --- | --- |
 | `WORKBENCH_HOST` | `127.0.0.1` | 非回环时必须配 token，否则启动失败（`ConfigError`，退出码 1） |
-| `WORKBENCH_PORT` | `3000` | `0..65535`；`0` 表示系统分配 |
+| `WORKBENCH_PORT` | `9001` | `0..65535`；`0` 表示系统分配 |
 | `WORKBENCH_DATA_DIR` | `~/.workbench` | 相对路径按 `cwd` 解析 |
 | `WORKBENCH_WEB_DIR` | `out/web` | 相对路径按 `cwd` 解析；界面未挂载时不阻断启动 |
 | `WORKBENCH_UI` | `auto` | `auto`/`on`/`off`；非法值抛 `ConfigError`；`off` 或 `auto` 缺 `index.html` 时进纯 API 模式 |

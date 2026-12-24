@@ -29,7 +29,7 @@ const opts = {
   title: null,
   description: null,
   descriptionFile: null,
-  notifyUrl: process.env.WB_NOTIFY_URL ?? 'http://127.0.0.1:3000/api/notify',
+  notifyUrl: process.env.WB_NOTIFY_URL ?? 'http://127.0.0.1:9001/api/notify',
   labels: [],
   allowDirty: false,
   allowUntracked: false,

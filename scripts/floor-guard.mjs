@@ -235,6 +235,10 @@ const FEATURE_REMOVALS = {
     reason:
       '列内快速新建整体下线（M41：新建入口收敛到弹窗），就地建卡的整组用例随入口删除；等价断言迁到 AiWorkflowPage / TaskDialog 的弹窗路径用例与 thread.spec 的 e2e',
   },
+  'tests/tools/skills-sync.test.ts': {
+    sources: ['scripts/check-skills-sync.mjs'],
+    reason: '.claude 已改为指向 .agents 的符号链接，skills 镜像同步门禁整体下线',
+  },
   'tests/renderer/src/apps/ai-workflow/components/ThreadDetailPage.test.tsx': {
     sources: ['packages/client/app-ai-workflow/src/components/ThreadDetailPage.tsx'],
     reason:
@@ -308,6 +312,7 @@ const ASSERTION_MIGRATIONS = {
     'tests/renderer/src/apps/ai-workflow/components/AgentDialog.test.tsx',
 }
 for (const f of deleted) {
+  if (f.startsWith('.agents/skills/') || f.startsWith('.claude/skills/')) continue
   if (!isTest(f)) continue
   if (sourceCandidates(f).some((source) => deletedSet.has(source))) continue
   if (deletedSourceStems.has(stemOf(f))) continue

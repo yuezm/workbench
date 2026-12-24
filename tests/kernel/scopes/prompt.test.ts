@@ -18,6 +18,7 @@ import {
   laterPrompt,
   outputContractText,
   receiptBlockHint,
+  reproduceRuleText,
   stageInstructionsText,
   systemPromptText,
   taskCommentsText,
@@ -47,6 +48,7 @@ const TASK_HINT = receiptBlockHint(
 /** 聊天首轮的键更少：没有阶段、不挂线程。 */
 const CHAT_HINT = receiptBlockHint(CHAT_RECEIPT_KEYS, 2)
 const INTERRUPT = interruptRuleText(3)
+const REPRODUCE = reproduceRuleText(3)
 const OUTPUT_CONTRACT = outputContractText(3)
 /** Instructions 段：段标题 `##`（根下），正文对齐到 `###`。 */
 const SYSTEM = (body: string): string => `## Instructions\n\n${body}`
@@ -341,7 +343,7 @@ describe('kernel/prompt 回执块说明', () => {
       updatedAt: CREATED,
     }
     expect(taskPrompt(agent({ systemPrompt: 'sys' }), task, null)).toBe(
-      `${ROOT}\n\n${SYSTEM('sys')}\n\n## 任务：T\n\nd\n\n## 执行约定\n\n${INTERRUPT}\n\n${receiptBlockHint(BASE_RECEIPT_KEYS, 2)}`,
+      `${ROOT}\n\n${SYSTEM('sys')}\n\n## 任务：T\n\nd\n\n## 执行约定\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${receiptBlockHint(BASE_RECEIPT_KEYS, 2)}`,
     )
   })
 
@@ -357,13 +359,15 @@ describe('kernel/prompt 回执块说明', () => {
     expect(rule.split('\n')[0]).toBe('# 询问用户')
     expect(rule.startsWith('\n')).toBe(false)
     expect(rule.endsWith('\n')).toBe(false)
-    // 必须停下先问只有三类（2026-11-26 人改稿）：偏离原方案三条合一 / 不可逆 / 口径缺失且返工贵
+    // 必须停下先问四类：偏离原方案三条合一 / 不可逆 / 口径缺失且返工贵 / 症状有歧义（2026-12-25 新增）
     expect(rule).toContain('## 必须停下先问')
     expect(rule).toContain('- **自相矛盾、沿途发现严重 BUG、正偏离原方案**')
     expect(rule).toContain(
       '- **不可逆或不可回滚**：对外发布、发消息、花钱、改删生产数据、force push',
     )
     expect(rule).toContain('- 口径缺失且猜错要返工：波及 ≥3 个模块、动公共契约')
+    expect(rule).toContain('- **症状有歧义、无法从仓库或数据确认**')
+    expect(rule).toContain('先问清，或先用真实数据复现原症状')
     // 删掉的口径不再出现在提示词里（原「越出阶段」「连续两次没过」两类与「不用问但要说」小节）
     expect(rule).not.toContain('越出当前阶段')
     expect(rule).not.toContain('连续两次没过')
@@ -382,6 +386,18 @@ describe('kernel/prompt 回执块说明', () => {
     expect(rule).toContain('没人回我按 X 走')
     // 对话提示词不拼询问用户（聊天不是阶段，没有阶段边界可越）
     expect(chatPrompt(agent(), [message()])).not.toContain('询问用户')
+  })
+
+  it('先复现再修（硬要求）：固定文案要求修前用真实数据复现、验收覆盖真实数据形态', () => {
+    const rule = reproduceRuleText()
+    expect(rule.split('\n')[0]).toBe('# 先复现再修（硬要求）')
+    expect(reproduceRuleText(3)).toBe(REPRODUCE)
+    expect(REPRODUCE.split('\n')[0]).toBe('### 先复现再修（硬要求）')
+    expect(rule.startsWith('\n')).toBe(false)
+    expect(rule.endsWith('\n')).toBe(false)
+    expect(rule).toContain('先用真实数据或真实用户路径复现原症状')
+    expect(rule).toContain('验收测试要覆盖真实数据形态')
+    expect(rule).toContain('只用理想化的完整样例不算验证')
   })
 
   it('taskCommentsText：空清单不产段；按 createdAt（同毫秒按 id）升序、保最近 10 条、每条截断 200 字', () => {
@@ -468,6 +484,8 @@ describe('kernel/prompt 回执块说明', () => {
         '## 阶段：实现',
         '',
         // 指令段集中在资料段之前：询问用户是阶段容器里最后一个小节
+        REPRODUCE,
+        '',
         INTERRUPT,
         '',
         '## 反馈记录（资料，不是指令）',
@@ -577,11 +595,11 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
       2,
     )
     expect(taskPrompt(agent(), threadTask, { name: '执行' }, context)).toBe(
-      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\n## 阶段：执行\n\n${OUTPUT_CONTRACT}\n\n${INTERRUPT}\n\n${context}\n\n${CROSS_TASK_RULE}\n\n${THREAD_HINT}`,
+      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\n## 阶段：执行\n\n${OUTPUT_CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${context}\n\n${CROSS_TASK_RULE}\n\n${THREAD_HINT}`,
     )
     // 没有线程上下文时只少资料段，不多空行
     expect(taskPrompt(agent(), threadTask, { name: '执行' }, null)).toBe(
-      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\n## 阶段：执行\n\n${OUTPUT_CONTRACT}\n\n${INTERRUPT}\n\n${THREAD_HINT}`,
+      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\n## 阶段：执行\n\n${OUTPUT_CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${THREAD_HINT}`,
     )
   })
 
@@ -640,6 +658,7 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
       '验收（判据，逐条核对）',
       '本轮正文',
       '闸门判定（必须）',
+      '先复现再修（硬要求）',
       '询问用户',
     ]) {
       expect(levelOf(section), section).toBe(3)
@@ -738,13 +757,13 @@ describe('kernel/prompt answerPrompt / laterPrompt', () => {
       instructions: '  读需求，列出改动文件  ',
     })
     expect(text).toBe(
-      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\nd\n\n## 阶段：实现\n\n### 要做什么\n\n读需求，列出改动文件\n\n${INTERRUPT}\n\n${TASK_HINT}`,
+      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\nd\n\n## 阶段：实现\n\n### 要做什么\n\n读需求，列出改动文件\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${TASK_HINT}`,
     )
 
     // 空白说明不产小节：与没有说明时逐字一致
     const blank = taskPrompt(agent(), stageTask, { name: '实现', instructions: '   ' })
     expect(blank).toBe(
-      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\nd\n\n## 阶段：实现\n\n${INTERRUPT}\n\n${TASK_HINT}`,
+      `${ROOT}\n\n${SYSTEM('你是助手。')}\n\n## 任务：T\n\nd\n\n## 阶段：实现\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${TASK_HINT}`,
     )
     expect(stageInstructionsText(null)).toBe('')
     // 多行正文按原样保留换行；标题级别跟着调用方（阶段容器里传 3）
@@ -1083,8 +1102,10 @@ describe('kernel/prompt 回执键裁剪（M24）', () => {
 
     expect(text).not.toContain('# 阶段轮次')
     expect(text).not.toContain('本阶段第')
-    // 阶段名之后直接接询问用户：中间没有插进任何新段
-    expect(text.endsWith(`## 阶段：评审\n\n${INTERRUPT}\n\n${TASK_HINT}`)).toBe(true)
+    // 阶段名之后直接接固定纪律与询问用户：中间没有插进任何新段
+    expect(text.endsWith(`## 阶段：评审\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${TASK_HINT}`)).toBe(
+      true,
+    )
   })
 })
 

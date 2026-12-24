@@ -195,6 +195,7 @@ ${section('必须停下先问')}
 - **自相矛盾、沿途发现严重 BUG、正偏离原方案**
 - **不可逆或不可回滚**：对外发布、发消息、花钱、改删生产数据、force push。本地能回滚的删除不算
 - 口径缺失且猜错要返工：波及 ≥3 个模块、动公共契约（AppDefinition / preload 桥接 / 事实日志）、要重写已通过的测试、结论要对外
+- **症状有歧义、无法从仓库或数据确认**：例如只说「位置错位」却没给截图或复现步骤；先问清，或先用真实数据复现原症状，不能凭源码猜一种解释就动手
 
 ${section('别问')}
 
@@ -205,6 +206,12 @@ ${section('怎么问')}
 
 一次问完；每题给 2-4 个选项、标推荐、写代价；说清“没人回我按 X 走”。非阻塞的疑问记成清单，交付时一起给`
 }
+
+/** 修缺陷类任务的固定纪律：先复现再改，验收覆盖真实数据形态。 */
+export const reproduceRuleText = (level = 1): string => `${heading(level, '先复现再修（硬要求）')}
+
+- 修 Bug 或行为缺陷前，先用真实数据或真实用户路径复现原症状并留证据（命令输出、截图或失败测试）；复现不了就停下问人，不能凭源码或理想化样例猜着修
+- 验收测试要覆盖真实数据形态（缺项、0 值、时间边界）；只用理想化的完整样例不算验证，真实形态测过才能说修好了`
 
 export interface PromptStage {
   name?: string
@@ -277,6 +284,7 @@ const stageParagraph = (
     acceptanceText(stage, inner),
     task.threadId === null ? '' : outputContractText(inner),
     gateInstructionsText(stage, inner),
+    reproduceRuleText(inner),
     interruptRuleText(inner),
   ].filter(Boolean)
   return `${heading(level, title)}${SECTION_SEPARATOR}${sections.join(SECTION_SEPARATOR)}`

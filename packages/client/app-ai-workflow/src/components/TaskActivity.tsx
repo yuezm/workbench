@@ -67,7 +67,7 @@ function truncate(text: string, max: number): string {
 
 function BodyText({ text, markdown }: { text: string; markdown: boolean }): ReactElement {
   if (markdown) return <Markdown source={text} className="text-muted-foreground" />
-  return <p className="text-sm whitespace-pre-wrap text-muted-foreground">{text}</p>
+  return <p className="text-sm wrap-anywhere whitespace-pre-wrap text-muted-foreground">{text}</p>
 }
 
 function RunEventLine({
@@ -82,11 +82,13 @@ function RunEventLine({
       return <BodyText text={event.text ?? ''} markdown={markdown} />
     case 'thinking':
       return (
-        <p className="text-sm whitespace-pre-wrap text-faint-foreground italic">{event.text}</p>
+        <p className="text-sm wrap-anywhere whitespace-pre-wrap text-faint-foreground italic">
+          {event.text}
+        </p>
       )
     case 'tool_call':
       return (
-        <p className="rounded-md bg-muted px-2 py-1 font-mono text-sm text-muted-foreground">
+        <p className="rounded-md bg-muted px-2 py-1 font-mono text-sm wrap-anywhere text-muted-foreground">
           {['工具调用：' + (event.tool ?? '未知工具'), truncate(event.input ?? '', TOOL_TEXT_MAX)]
             .filter(Boolean)
             .join(' · ')}
@@ -96,7 +98,7 @@ function RunEventLine({
       return (
         <p
           className={cn(
-            'rounded-md bg-muted px-2 py-1 font-mono text-sm text-muted-foreground',
+            'rounded-md bg-muted px-2 py-1 font-mono text-sm wrap-anywhere text-muted-foreground',
             event.isError === true && 'text-destructive',
           )}
         >

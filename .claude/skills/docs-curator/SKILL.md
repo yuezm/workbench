@@ -24,7 +24,7 @@ node scripts/doc-lint.mjs docs --json    # 全量明细
 
 | rule | 手法 |
 | ---- | ---- |
-| `fm-missing` / `fm-field-missing` / `fm-type-invalid` / `fm-status-invalid` | 补或修正 `type` / `status`：`specs/`→`spec`、`architecture/`→`explanation`、`rules/`→`reference`、`decisions/ADR-*`→`adr`、`decisions/DECISIONS.md` 与母索引→`index`、`changes/`→模板里的类型。不写 `owner` / `updated` |
+| `fm-missing` / `fm-field-missing` / `fm-type-invalid` / `fm-status-invalid` | 补或修正 `type` / `status`：`specs/`→`spec`、`architecture/`→`explanation`、`rules/`→`reference`、`decisions/ADR-*`→`adr`、`decisions/DECISIONS.md` 与母索引→`index`。不写 `owner` / `updated` |
 | `link-broken` | 相对路径按当前文件位置重算；目标已删除则先查 `git log` 确认内容去向（如已并入母索引或其它槽位），改指新位置；不要保留"文件已移除"墓碑 |
 | `h1-multi` / `h1-missing` | 多余 H1 降级为 H2；补缺失 H1 |
 | `heading-jump` | 补中间层级，不硬跳 h2→h4 |

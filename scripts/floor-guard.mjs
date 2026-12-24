@@ -451,6 +451,20 @@ const readCurrent = (file) => {
 const DOC_RULES_DOC = 'docs/rules/RULE-docs.md'
 const DOC_LINT_SCRIPT = 'scripts/doc-lint.mjs'
 const DOC_RULES_JSON = 'scripts/doc-rules.json'
+// 随 docs/changes/ 机制整体下线退役的 doc-lint 规则与白名单外不得删除的保护名单对齐，仅限这 9 条。
+const RETIRED_DOC_LINT_RULES = new Set([
+  'delta-target',
+  'delta-section-unknown',
+  'delta-requirement-outside',
+  'delta-requirement-format',
+  'delta-empty',
+  'delta-empty-section',
+  'delta-removal-reason',
+  'change-incomplete',
+  'change-tasks-open',
+])
+// 随 docs/changes/ 机制整体下线退役的 RULE-docs 阈值表行。
+const RETIRED_DOC_THRESHOLD_ROWS = new Set(['变更与 SPEC 结构'])
 
 const docRulesBase = fileAt(mergeBase, DOC_RULES_DOC)
 if (docRulesBase !== null) {
@@ -481,6 +495,7 @@ if (docRulesBase !== null) {
     for (const [key, bText] of beforeRows) {
       const aText = afterRows.get(key)
       if (!aText) {
+        if (RETIRED_DOC_THRESHOLD_ROWS.has(key)) continue
         flag('rule-removed', DOC_RULES_DOC, `体检阈值行被删：${key}`)
         continue
       }
@@ -511,7 +526,7 @@ if (lintBase !== null) {
     }
     const curIds = errorIds(curText)
     for (const id of errorIds(lintBase)) {
-      if (!curIds.has(id))
+      if (!curIds.has(id) && !RETIRED_DOC_LINT_RULES.has(id))
         flag('rule-removed', DOC_LINT_SCRIPT, `error 规则 ${id} 被删除或降为 warn`)
     }
     const budgetOf = (text) => {

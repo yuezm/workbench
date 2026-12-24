@@ -73,7 +73,6 @@ const META_TALK = [
 ]
 const VAGUE = ['适当', '尽量', '尽可能', '视情况', '酌情', '必要时应', '等等等']
 const REQUIRED_FM = ['type', 'status']
-const CHANGE_TYPES = new Set(['proposal', 'design', 'tasks', 'delta'])
 const TYPES = new Set([
   'tutorial',
   'how-to',
@@ -85,7 +84,6 @@ const TYPES = new Set([
   'review',
   'history',
   'index',
-  ...CHANGE_TYPES,
 ])
 const STATUS = new Set(['draft', 'active', 'deprecated', 'archived'])
 
@@ -318,7 +316,7 @@ for (const abs of files) {
 const TEMPLATE_DIRS = (RULES.templateDirs ?? []).map((d) => new RegExp(`(^|/)${escapeRe(d)}/`))
 const inTemplateDir = (rel) => TEMPLATE_DIRS.some((re) => re.test(rel))
 
-const duplicateScope = (f) => !inTemplateDir(f) && !f.startsWith('changes/')
+const duplicateScope = (f) => inTemplateDir(f) === false
 
 for (const [title, owners] of h2Owners) {
   const uniq = [...new Set(owners)].filter(duplicateScope)
@@ -373,7 +371,7 @@ for (const [base, owners] of partOwners) {
     )
 }
 
-// ---------- SDD：活体需求的稳定编号与验收场景；change delta 的结构 ----------
+// ---------- 活体 SPEC：## Requirements 的稳定编号与 GWT 场景 ----------
 const REQ_HEADING = /^###\s+(R-(?:[A-Z][A-Z0-9]*-)+\d{3})\s+\S/
 const readFrontmatter = (raw) => {
   const out = {}
@@ -434,75 +432,10 @@ const checkUniqueIds = (ids, rel, rule) => {
   const sddRel = (abs) => relative(ROOT, abs).replaceAll('\\', '/')
   for (const abs of files) {
     const rel = sddRel(abs)
-    if (inTemplateDir(rel) || /^changes\/archive\//.test(rel)) continue
+    if (inTemplateDir(rel)) continue
     const raw = readFileSync(abs, 'utf8')
     const fm = readFrontmatter(raw)
     const body = scanBody(raw)
-    if (fm.type === 'delta') {
-      const target = fm.target ?? ''
-      if (!/^docs\/specs\/[^/]+\.md$/.test(target) || !existsSync(join(ROOT, target.slice(5)))) {
-        add('error', 'delta-target', rel, 1, 'delta 需要 target: docs/specs/<文件>.md，且目标存在')
-      }
-      const ops = []
-      let current = null
-      body.forEach((x) => {
-        if (/^##\s/.test(x.text)) {
-          const m = /^##\s+(ADDED|MODIFIED|REMOVED)\s+Requirements\s*$/.exec(x.text)
-          if (!m) {
-            add('error', 'delta-section-unknown', rel, x.line, `未知的 delta 小节：${x.text}`)
-            current = null
-            return
-          }
-          current = { op: m[1], line: x.line, reqs: [], open: null }
-          ops.push(current)
-          return
-        }
-        if (/^###\s/.test(x.text)) {
-          if (current === null) {
-            add(
-              'error',
-              'delta-requirement-outside',
-              rel,
-              x.line,
-              '需求必须位于 ADDED/MODIFIED/REMOVED 小节内',
-            )
-            return
-          }
-          const m = REQ_HEADING.exec(x.text)
-          if (!m) {
-            add(
-              'error',
-              'delta-requirement-format',
-              rel,
-              x.line,
-              '需求标题写成 ### R-<CAPABILITY>-NNN <标题>',
-            )
-            current.open = null
-            return
-          }
-          current.open = { id: m[1], line: x.line, body: [] }
-          current.reqs.push(current.open)
-          return
-        }
-        if (current?.open) current.open.body.push(x)
-      })
-      if (ops.length === 0)
-        add('error', 'delta-empty', rel, 1, 'delta 至少有一个 ADDED/MODIFIED/REMOVED 小节')
-      const ids = []
-      for (const op of ops) {
-        if (op.reqs.length === 0)
-          add('error', 'delta-empty-section', rel, op.line, `${op.op} Requirements 小节没有需求`)
-        for (const req of op.reqs) {
-          ids.push(req)
-          if (op.op === 'REMOVED') {
-            if (!req.body.some((x) => /\*\*Reason\*\*/.test(x.text)))
-              add('error', 'delta-removal-reason', rel, req.line, `${req.id} 删除时需要 **Reason**`)
-          } else checkScenario(req.id, req.body, rel, req.line, 'requirement-scenario')
-        }
-      }
-      checkUniqueIds(ids, rel, 'requirement-id-duplicate')
-      continue
-    }
     if (fm.type === 'spec' && rel.startsWith('specs/')) {
       const start = body.findIndex((x) => /^##\s+Requirements\s*$/.test(x.text))
       if (start < 0) continue
@@ -529,24 +462,6 @@ const checkUniqueIds = (ids, rel, rule) => {
         checkScenario(m[1], req.body, rel, req.line, 'requirement-scenario')
       }
       checkUniqueIds(ids, rel, 'requirement-id-duplicate')
-    }
-  }
-  const changesDir = join(ROOT, 'changes')
-  if (existsSync(changesDir)) {
-    for (const entry of readdirSync(changesDir, { withFileTypes: true })) {
-      if (!entry.isDirectory() || entry.name === 'archive') continue
-      for (const name of ['proposal.md', 'tasks.md']) {
-        if (!existsSync(join(changesDir, entry.name, name)))
-          add('error', 'change-incomplete', `changes/${entry.name}/`, 0, `在途变更缺少 ${name}`)
-      }
-    }
-  }
-  for (const abs of files) {
-    const rel = sddRel(abs)
-    if (!/^changes\/archive\/.*\/tasks\.md$/.test(rel)) continue
-    for (const x of scanBody(readFileSync(abs, 'utf8'))) {
-      if (/^\s*-\s*\[\s\]\s+/.test(x.text))
-        add('error', 'change-tasks-open', rel, x.line, '归档变更仍有未勾选任务')
     }
   }
 }

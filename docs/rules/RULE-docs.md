@@ -51,14 +51,11 @@ status: active
 | 任务 | 文档动作 |
 |---|---|
 | 单行修复、文案、无外部行为变化的内部重构 | 零文档；验收放任务条目、提交说明或测试名 |
-| 意图清楚的常规行为变化 | 直接改对应 SPEC 与测试；只有评审需要时才写一行 delta |
-| 有歧义、跨模块、跨会话或高风险 | 按需建 `docs/changes/<id>/`（proposal、delta，可选 design、tasks） |
+| 常规行为变化 | 直接改对应 SPEC 与测试 |
+| 跨模块、跨会话或高风险变更 | 过程稿与待办放 `.scratch/<feature-slug>/`，交付前把有效契约并入对应 SPEC 并清理过程稿 |
 | 新项目、多团队、长期外部契约 | 才值得维护多篇 `SPEC-*.md` 与能力地图 |
 
-- `docs/changes/` 按需创建、不是每个任务的必经地：在途变更目录须有 `proposal.md` 与 `tasks.md`（doc-lint 机检）。
-- 变更说明控制在一页：当前行为锚点、新行为、可观察验收、不变量、非目标。
-- `design.md` 只写内部方案、取舍、迁移或回滚；代码里已能读出的实现步骤不抄。
-- `tasks.md` 只记任务与进度。交付后把有效契约并入 SPEC，清理过程稿或移入 `changes/archive/`（归档任务须全部勾选）。
+- 不建 `docs/changes/`、游离 spec 或 `proposal` / `delta` / `design` / `tasks` 过程文档；取舍理由写进 ADR 或提交说明。
 
 ## 编辑与写法约束
 
@@ -108,6 +105,6 @@ status: active
 | 节级指针 | `某文件.md §N` 有编号 `N.` 节（源码注释同查）；或链接后 `「节名」` 在目标存在 |
 | 槽位路由 | `docs/AGENTS.md` 的写槽位表与 `docs/` 实有一级目录双向一致（含空目录） |
 | SPEC 登记 | 分册被最长前缀母索引链接；顶层 SPEC 被 `CAPABILITY-MAP.md` 直接链接（error） |
-| 变更与 SPEC 结构 | delta 的 target 在 `docs/specs/`；SPEC 写了 `## Requirements` 才查 `R-` 与 GWT 场景 |
+| SPEC 结构 | SPEC 写了 `## Requirements` 才查 `R-` 与 GWT 场景（均 error） |
 
 - 不得以 `doc-lint` 已覆盖为由放宽人工判据；脚本未覆盖的部分由评审照守。

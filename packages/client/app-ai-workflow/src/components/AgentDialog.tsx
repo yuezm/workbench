@@ -493,7 +493,11 @@ export function AgentDialog({
                   </Select>
                 </Field>
 
-                <Field label="工作目录" className="col-span-2" hint="留空 = 工作区文件夹或默认目录">
+                <Field
+                  label="工作目录"
+                  className="col-span-2"
+                  hint="仅用于无工作区（默认目录）的任务；留空用默认目录"
+                >
                   {/* 路径手输 + 选择器同占一行：手输留着给粘贴，选择器负责不猜错目录 */}
                   <div className="flex items-center gap-2">
                     <Input

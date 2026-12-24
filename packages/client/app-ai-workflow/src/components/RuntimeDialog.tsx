@@ -214,7 +214,7 @@ export function RuntimeDialog({
           </div>
 
           <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
-            模型、并发、权限、目录与环境变量在「智能体」里配；一条连接可被多个智能体复用。
+            一条连接可被多个智能体复用。
           </p>
 
           {editing && (

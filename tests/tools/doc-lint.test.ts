@@ -292,3 +292,51 @@ describe('scripts/doc-lint.mjs 跨文件链接与 SPEC 可达性', () => {
     ).toBe(true)
   })
 })
+
+describe('doc-lint 反引号 docs/ 路径与根文件清单', () => {
+  it('反引号里的不存在 docs/ 路径报 path-broken，合法/占位/代码块/模板豁免', async () => {
+    const dir = makeSandbox()
+    writeDoc(
+      dir,
+      'rules/RULE-extra-check.md',
+      fm('reference') +
+        [
+          '# extra',
+          '',
+          '- 坏路径：`docs/specs/SPEC-not-exist.md` 和 `docs/gone-dir/`',
+          '- 好路径：`docs/specs/`',
+          '- 占位与通配符：`docs/SPEC-<主题>.md`、`docs/specs/*`',
+          '- 非 docs 路径：`packages/not-exist`',
+          '```',
+          '`docs/in-fence-not-exist/`',
+          '```',
+        ].join('\n') +
+        '\n',
+    )
+    writeDoc(
+      dir,
+      'templates/skip-tick.md',
+      fm('reference') + '# tpl\n\n`docs/template-not-exist/`\n',
+    )
+    const res = await runLint(dir)
+    const hits = res.findings.filter((f) => f.rule === 'path-broken')
+    expect(hits.map((h) => h.msg).sort()).toEqual([
+      'docs/ 路径不存在: docs/gone-dir/',
+      'docs/ 路径不存在: docs/specs/SPEC-not-exist.md',
+    ])
+    expect(res.code).toBe(1)
+  })
+
+  it('根 CODING_STANDARDS.md 链接进 rootDocFiles 死链检查', async () => {
+    const dir = makeSandbox()
+    cpSync(join(ROOT, 'CODING_STANDARDS.md'), join(dir, 'CODING_STANDARDS.md'))
+    writeFileSync(
+      join(dir, 'CODING_STANDARDS.md'),
+      readFileSync(join(dir, 'CODING_STANDARDS.md'), 'utf8') + '\n[坏](docs/no-such-file.md)\n',
+    )
+    const res = await runLint(dir)
+    expect(
+      res.findings.some((f) => f.rule === 'link-broken' && f.file === 'CODING_STANDARDS.md'),
+    ).toBe(true)
+  })
+})

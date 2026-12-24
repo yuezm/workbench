@@ -307,6 +307,30 @@ for (const abs of files) {
     }
   }
 
+  // 反引号里的 docs/ 字面路径（非占位/通配符）：目录退役后只剩文字引用，Markdown 链接检查抓不到。
+  if (
+    !inArchiveDir &&
+    !HISTORY_FILES.has(repoRelOf(abs)) &&
+    !(RULES.templateDirs ?? []).includes(firstDir)
+  ) {
+    const linesForTicks = raw.split('\n')
+    let inFence = false
+    linesForTicks.forEach((line, idx) => {
+      if (/^\s*(```|~~~)/.test(line)) {
+        inFence = !inFence
+        return
+      }
+      if (inFence) return
+      for (const tm of line.matchAll(/`([^`\n]+)`/g)) {
+        const p = tm[1].trim()
+        if (!/^docs\/[^\s`<>{}*:|#?()[\]，。；、「」]+\/?$/.test(p)) continue
+        if (!existsSync(join(dirname(ROOT), p))) {
+          add('error', 'path-broken', rel, idx + 1, `docs/ 路径不存在: ${p}`)
+        }
+      }
+    })
+  }
+
   if (fm?.status === 'active' && inArchiveDir) {
     add('error', 'archive-mismatch', rel, 1, '在 archive/ 下但 status=active')
   }
@@ -828,9 +852,9 @@ const scanCrossRefs = (abs, fileLabel) => {
   })
 }
 for (const abs of activeDocs) scanCrossRefs(abs, relOf(abs))
-const ROOT_DOC_FILES = (RULES.rootDocFiles ?? ['README.md', 'AGENTS.md', 'CONSTRAINTS.md']).map(
-  (f) => join(REPO_ROOT, f),
-)
+const ROOT_DOC_FILES = (
+  RULES.rootDocFiles ?? ['README.md', 'AGENTS.md', 'CONSTRAINTS.md', 'CODING_STANDARDS.md']
+).map((f) => join(REPO_ROOT, f))
 for (const abs of ROOT_DOC_FILES) {
   if (!existsSync(abs)) continue
   scanCrossRefs(abs, relative(REPO_ROOT, abs).replaceAll('\\', '/'))

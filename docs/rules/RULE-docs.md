@@ -55,7 +55,7 @@ status: active
 | 跨模块、跨会话或高风险变更 | 过程稿与待办放 `.scratch/<feature-slug>/`，交付前把有效契约并入对应 SPEC 并清理过程稿 |
 | 新项目、多团队、长期外部契约 | 才值得维护多篇 `SPEC-*.md` 与能力地图 |
 
-- 不建 `docs/changes/`、游离 spec 或 `proposal` / `delta` / `design` / `tasks` 过程文档；取舍理由写进 ADR 或提交说明。
+- 不建变更过程目录（已退役的 changes 目录）、游离 spec 或 `proposal` / `delta` / `design` / `tasks` 过程文档；取舍理由写进 ADR 或提交说明。
 
 ## 编辑与写法约束
 
@@ -92,7 +92,8 @@ status: active
 | 表格 | 单元格 ≤80 字符（error）；≤6 列（warn） |
 | 标题 | 恰好一个 H1（error），不跳级（跳级 warn） |
 | 元话语与模糊词 | 0 命中（error；`type: index`、代码块与归档件豁免） |
-| 相对链接 | 0 死链（error；含根 `README.md`、`AGENTS.md`、`CONSTRAINTS.md` 的链接） |
+| 相对链接 | 0 死链（error；含 `rootDocFiles` 登记根文件的链接） |
+| 反引号路径 | 反引号内 `docs/` 字面路径 0 死链（error；占位符、代码块、模板、归档与历史台账不计） |
 | 锚点与节名 | 0 失效 `#锚点`；链接后 `「节名」` 在目标存在（均 error） |
 | 索引自身 | `type: index` 时 ≤120 行（error） |
 | 规则门禁保护 | `floor-guard` 守 `CONSTRAINTS.md` 与本表、`doc-lint` BUDGET、`doc-rules.json` 防删除/放松 |

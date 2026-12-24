@@ -24,7 +24,6 @@ import { StoreError } from '@workbench/host-store/errors'
 import { reviewDocFileName, reviewMarkdown } from '@workbench/kernel/scopes/review'
 import { writeProjectDoc } from './artifacts'
 import type { ProjectAgentsInit } from './project-agents'
-import type { ReviewReport } from '@workbench/protocol/review'
 import { isDeclaredAppEvent } from '@workbench/app-events'
 
 export interface ExecutorDefaults {
@@ -362,16 +361,18 @@ export function createCommandRouter(deps: CommandRouterDeps): CommandRouter {
     command: Extract<Command, { type: 'review.export' }>,
   ): IpcDispatchResult<unknown> => {
     const facts = deps.dispatch(command).facts
-    const reports: ReviewReport[] = store.query('reviews.byTask', { taskId: command.taskId })
-    const report =
-      command.reportId === undefined
-        ? reports[reports.length - 1]
-        : reports.find((item) => item.id === command.reportId)
-    if (report === undefined) {
-      throw new StoreError('not_found', '报告不存在: ' + (command.reportId ?? '（最新）'))
-    }
     const task = taskById(command.taskId)
     if (task === null) throw new StoreError('not_found', '任务不存在: ' + command.taskId)
+    // 与内核校验共用 findReportForExport，不另取数组末项（避免内核验 A、宿主导 B）。
+    const report = store.findExportReport(command.taskId, command.reportId)
+    if (report === undefined) {
+      throw new StoreError(
+        'conflict',
+        command.reportId === undefined
+          ? '这个任务还没有评审报告可导出'
+          : '报告不存在: ' + command.reportId,
+      )
+    }
     const project =
       task.projectId === null
         ? null

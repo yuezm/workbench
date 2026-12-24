@@ -16,7 +16,8 @@ status: active
 - `Runtime`：连接字段 `name`、`executorKey`、`command`、`profile`、`argsTemplate`、`enabled`、`lastProbe`（`RuntimeProbe | null`）；
   字段约束与 `argsTemplate` 占位符白名单见 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)「运行时模型」。执行配置不在运行时上。
 - `RuntimeProbe`：`state`（`ready` / `unavailable`）、`path`、`cliVersion`、`protocolVersion`、`pluginVersion`、`error`、
-  `output`（尾部 ≤4000 字符）、`elapsedMs`、`checkedAt`。
+  `output`、`elapsedMs`、`checkedAt`。协议校验对 `output` 的上限为 ≤40000 字符（`COMMAND_LIMITS.probeOutput = 40_000`）；
+  内置 dsh / claude / hermes 执行器探针通常只回传输出尾部 ≤4000 字符（插件内部 `OUTPUT_TAIL_LIMIT`），4000 不是协议上限。
 - `DetectedRuntime`：`command`、`label`、`path`、`executorKey`（无插件认领为 `''`）、`supported`。仅供表单预填。
 - `RuntimeExecutorChoice`：`{ key, label, command, profile }`，顺序同注册表执行器顺序。
 
@@ -24,7 +25,8 @@ status: active
 
 - `Agent`：`name`、`description`、`runtimeId`、`systemPrompt`、`model`（`provider/model` 或 `null`）、
   `reasoningEffort`（`null` = 模型默认）、`maxConcurrent`（1–8，默认 1）、`permissionMode`（`read-only` / `workspace-write` /
-  `danger-full-access`）、`workdir`（`null` = 项目目录或默认目录）、`env`（键值对象）。
+  `danger-full-access`，与 `run.access` / `mandate.scope.access` 的映射与上限见 [SPEC-authority.md](./SPEC-authority.md)）、
+  `workdir`（`null` = 项目目录或默认目录）、`env`（键值对象）。
 - `Project`（界面称「工作区」）：`name`、`path`（本地文件夹绝对路径）、`description`；名称与路径在集合内唯一。
 
 ### 工作流与阶段
@@ -56,9 +58,9 @@ status: active
   `options`、`key`、`version`、`status`（`open` / `answered` / `resolved`）、`delivery`（`pending` / `delivered` /
   `failed`，至少一个通道确认即为 `delivered`）、`optionIndex`、`answeredBy`、`answeredAt`。
 
-### 会话与线程
+### 对话与线程
 
-- `Conversation`：`title`、`agentId`、`projectId`、`threadId`、`sessionId`、`archivedAt`；`Message`：`conversationId`、
+- `Conversation`（对话实体）：`title`、`agentId`、`projectId`、`threadId`、`sessionId`、`archivedAt`；`Message`：`conversationId`、
   `role`（`user` / `assistant`）、`content`、`error`。本模块界面不渲染聊天，契约保留供内核与线程上下文使用。
 
 ## 三动词映射
@@ -78,7 +80,7 @@ status: active
 - `runs.byTask`（`taskId`）/ `runs.active-by-task`（`taskId`）：任务运行记录；`run.byId`（`runId`）：单条运行；
   `runs.waiting`（无参）：等待中的运行。
 - `run.events` / `run.last-event-seq`（`runId`）：运行事件流与最大 `seq`。
-- `run.approvals`（`runId`）：宿主只读：会话日志里的沙箱提权记录。
+- `run.approvals`（`runId`）：宿主只读：dsh 会话日志里的执行提权记录（审计用，详见运行时册「智能体执行配置」）。
 - `cards.open`（无参）/ `cards.byRun`（`runId`）：未关闭卡片查询。
 - `comments.byTask` / `reviews.byTask`（`taskId`）：任务反馈与评审报告。
 - `thread.byId`（`threadId`）/ `threads.open`（无参）：线程查询。
@@ -96,7 +98,8 @@ status: active
 - 运行时：`runtime.create`（宿主先按 `executorKey` manifest 补齐 `command`/`profile` 等缺省并探测，失败不落库）、`runtime.update`（保存后重探测并更新
   `lastProbe`，探测失败不拒绝保存）、`runtime.remove`、`runtime.probe`（产 `runtime.probed`）。不支持探测的执行器返回可读错误。
 - 智能体与工作区：`agent.create` / `agent.update` / `agent.remove`，`project.create` / `project.update` / `project.remove`。
-  `agent.remove` 被阶段或会话引用时拒绝；`project.remove` 有活跃任务时拒绝。
+  `agent.remove` 被工作流阶段或对话（含已归档对话）引用时拒绝；`project.remove` 在该工作区下存在未结束的阶段运行任务
+  （内核 `activeTaskIds`：存在 `purpose='stage'` 且状态为 `queued` / `running` / `waiting` 的 run 的任务）时拒绝。
 - 工作流：`workflow.create` / `workflow.update` / `workflow.remove`；删除工作流产 `stage.deleted` / `task.removed` /
   `run.removed`，不依赖 SQL 级联保证重建等价。
 - 任务：`task.create`（`input` 含 `title` / `workflowId`，`projectId` 省略或 `null` = 默认目录且非空时须存在，可选 `stageId` 起始阶段、

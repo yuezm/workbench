@@ -5,7 +5,8 @@ status: active
 
 # ADR：传输只有一处——api-http 三动词 + SSE
 
-> 决策日期 2026-11-04。契约见 [SPEC-host](../specs/SPEC-host.md)，架构总纲见 [ARCHITECTURE](../architecture/ARCHITECTURE.md)。
+> 决策日期 2026-11-04。契约见 [SPEC-host](../specs/SPEC-host.md) 与 [SPEC-server](../specs/SPEC-server.md)；
+> 架构总纲见 [ARCHITECTURE](../architecture/ARCHITECTURE.md)。
 
 ## 背景
 
@@ -15,9 +16,11 @@ status: active
 
 ## 决策
 
-- 传输只有一处：`@workbench/api-http` 的三个动词（`dispatch` / `query` / `subscribe`）+ SSE 事件流。
+- 传输只有一处：浏览器经 `@workbench/client-bridge` 三动词（`dispatch` / `query` / `subscribe`）访问；
+  `@workbench/api-http` 承载 HTTP 的 `dispatch`/`query` 端点与 SSE 事件流。
 - 浏览器只经 `@workbench/client-bridge` 访问，app 不发 `/api` 请求，也不 import 服务端包或 Node 内置。
-- 命令与视图必须在协议里登记：内核分派 48 个 `case`、视图 `viewSpec` 48 个分支，与调用点一一对应。
+- 命令与输入必须在协议登记并在内核分派表（`HANDLERS`）与 `viewSpec` 分支中一一对应
+  （初版为 48 个 `switch case`，现为表驱动，测试核对 `COMMAND_NAMES`/`INPUT_NAMES` 而非固定数字）。
 
 ## 替代方案
 
@@ -37,4 +40,5 @@ status: active
 
 - `tests/architecture.test.ts`：renderer 不碰 electron/node、命令与分派一一对应、输入与视图切片一一对应。
 - `tests/protocol/views.test.ts` 与 `tests/renderer/src/shared/bridge.test.ts`：视图契约与桥接形状。
-- `AGENTS.md` 禁止事项：不得在 `packages/client/**` 与 `apps/web/**` 直接 import 服务端包或自己发 `/api`。
+- `tests/architecture.test.ts` 客户端分层检查与 `eslint.config.mjs` 客户端段 `no-restricted-imports`：
+  拦截前端直接 import 服务端包、Electron/Node 内置。

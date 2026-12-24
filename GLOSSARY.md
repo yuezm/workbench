@@ -15,7 +15,8 @@ _Avoid_: 事件（指外部信号时）、日志行
 _Avoid_: 缓存、快照库
 
 **视图（View）**:
-内核决策或界面查询读取的**投影**切片，按 `viewSpec` 声明所需范围。
+内核决策或界面查询读取的**投影**切片，按 `viewSpec` 声明所需范围。`viewSpec(input)` 是内核按输入声明所需投影表切片的端口函数
+（见 [SPEC-kernel-契约与输入.md](./docs/specs/SPEC-kernel-契约与输入.md)「类型契约」）。
 _Avoid_: 全表快照、缓存副本
 
 **命令（Command）**:
@@ -37,7 +38,8 @@ _Avoid_: 策略、触发器
 _Avoid_: 流程模板、管道
 
 **阶段（Stage）**:
-**工作流**中的一步位置，决定进入这里的**任务**由谁执行或等待。
+**工作流**中的一步位置，决定进入这里的**任务**由谁执行或等待。阶段入口执行模式在协议字段为 `entryMode`（部分契约/存储语境写作
+`entry_mode`，见 [SPEC-ai-workflow-柔性工作流.md](./docs/specs/SPEC-ai-workflow-柔性工作流.md)）。
 _Avoid_: 节点（Node）、环节、列
 
 **出口（Exits）**:
@@ -57,12 +59,13 @@ _Avoid_: 子单、孙任务（指非直接下级时）
 _Avoid_: 主单
 
 **线程（Thread）**:
-承载同一需求或同一外部来源上下文全生命周期的容器，可装多张跨**工作流**的**任务**与笔记，并约束组内并发。
-_Avoid_: 话题（Topic）、主题、会话（Session）
+承载同一需求或同一外部来源上下文全生命周期的容器，可装多张跨**工作流**的**任务**与笔记，并约束组内并发。部分 SPEC 标题与界面文案称
+「话题」，同指 Thread（见 [SPEC-thread-topics.md](./docs/specs/SPEC-thread-topics.md)）。
+_Avoid_: Topic（英文同义词）、主题、会话（Session）
 
 **项目（Project）**:
-一个本地工作目录及其名称，是**任务**的归属容器与工作目录来源。
-_Avoid_: 仓库、工作区（Workspace）
+一个本地工作目录及其名称，是**任务**的归属容器与工作目录来源；界面文案亦称「工作区」。
+_Avoid_: 仓库、工作区（Workspace，作术语时）
 
 ### 派生与协作
 
@@ -79,12 +82,22 @@ _Avoid_: 汇总合并、收拢
 _Avoid_: 交接（作跨工作流派单时）、转派、子任务
 
 **拍板（Ask）**:
-把需要人回答或做决定的事项挂起当前**运行**，等人作答后再续接的通用机制，以拍板卡承载。
-_Avoid_: 审批（作统称时）、提问
+把需要人回答或做决定的事项挂起当前**运行**，等人作答后再续接的通用机制，以拍板卡承载。SPEC 分节标题称这套挂起机制为「审批（挂起零消耗）」
+（见 [SPEC-kernel-安全与重建.md](./docs/specs/SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」），**卡片（Card）**即其界面与投递载体；
+术语叙述用「拍板」，引用 SPEC 节名或 UI 标签时可用「审批」。
+_Avoid_: 把权限放行称作审批、提问
 
 **跳数（Hops）**:
-事件被**智能体**回执再次派生的层数，超过上限（默认 8）只记丢弃审计、不再派活。
+事件/回执派生链的跳数计数 `hops`，事件被**智能体**回执再次派生时递增，超过上限（默认 8）只记丢弃审计、不再派活。它与父子派生深度
+（`maxSpawnDepth`）和跨工作流派单链深（`HANDOFF_MAX_DEPTH`）是三个独立计数的限制，虽然缺省值/上限均为 8
+（见 [SPEC-task-fanout.md](./docs/specs/SPEC-task-fanout.md) 与
+[SPEC-ai-workflow-柔性工作流.md](./docs/specs/SPEC-ai-workflow-柔性工作流.md)）。
 _Avoid_: 重试次数、递归深度
+
+**档位（Tier）**:
+任务流转强度档位 `tier`（`quick` / `standard` / `full`），决定按阶段 `minTier` 过滤跳过哪些非内置阶段；新建任务缺省落 `quick`
+（详见 [SPEC-ai-workflow-柔性工作流.md](./docs/specs/SPEC-ai-workflow-柔性工作流.md)「档位」）。
+_Avoid_: 级别、难度档、模型推理档位
 
 ### 执行与运行
 
@@ -117,11 +130,11 @@ _Avoid_: 一圈、一轮运行
 _Avoid_: 线程（Thread）、对话（Conversation）
 
 **卡片（Card）**:
-一次待拍板或通知事项，状态为 `open → answered/resolved`，由**拍板**机制挂在**运行**或任务上。
+一次待拍板或通知事项，状态为 `open → answered/resolved`，由**拍板**机制挂在**运行**或任务上；SPEC「审批（挂起零消耗）」节的界面与投递载体。
 _Avoid_: 弹窗、审批单（作统称时）
 
 **对话（Conversation）**:
-独立的聊天对话实体，不属于任何**线程**或**任务**。
+独立的聊天对话实体，不属于任何**线程**或**任务**（契约见 [SPEC-ai-workflow-数据与接口.md](./docs/specs/SPEC-ai-workflow-数据与接口.md)）。
 _Avoid_: 会话（Session）、线程
 
 **回执（Receipt）**:
@@ -133,6 +146,22 @@ _Avoid_: 最终答复、输出文本
 _Avoid_: 锁、令牌（Token）
 
 ### 插件与接入
+
+**三动词（Bridge 三动词）**:
+`dispatch`（提交命令/输入）、`query`（查询视图）、`subscribe`（订阅视图/事实增量）三个客户端访问动词；HTTP 侧对应 dispatch/query 两个
+POST 端点加 SSE 事件流端点（契约见 [SPEC-server.md](./docs/specs/SPEC-server.md)「HTTP 契约」）。
+_Avoid_: 把 SSE 路由名叫 subscribe
+
+**决策与投影（decide / project）**:
+内核纯函数入口，`decide(view, input, now, env)` 按输入与当前视图产出新事实或拒绝，`project(fact)` 把单条事实折叠为投影变更
+（见 [SPEC-kernel-契约与输入.md](./docs/specs/SPEC-kernel-契约与输入.md)）。
+_Avoid_: 业务服务层
+
+**因果引用（`cause`）**:
+事实 envelope 上可选的前序事实序号（`Seq`，指向导致本事实产生的前序事实的 `seq`），追溯查询 `timeline`（追溯 `why`）沿 `cause` 链回溯；
+迁移导入根 `snapshot.imported` 无 `cause`（见 [SPEC-kernel-事实目录.md](./docs/specs/SPEC-kernel-事实目录.md) 与
+[SPEC-kernel-安全与重建.md](./docs/specs/SPEC-kernel-安全与重建.md)「追溯（why）」）。
+_Avoid_: 业务原因文本
 
 **插件（Plugin）**:
 工作台的四类扩展点统称：来源插件、执行器插件、通道插件、应用插件；能力以声明为准。
@@ -157,15 +186,20 @@ _Avoid_: 前端页面、微前端
 _Avoid_: 鉴权、登录认证、闸门
 
 **研判（Assessment）**:
-准入处理推断候选时，用一次独立运行对候选事件做语义分类并给出依据的子步骤；研判本身不产生业务派活副作用。
+为准入候选设计的语义分类子步骤（类型与 `purpose='assess'` 预留）；**当前运行链路未接入，不派发研判运行、不产生研判业务副作用**
+（现状见 [SPEC-authority.md](./docs/specs/SPEC-authority.md)「研判边界」）。
 _Avoid_: 审批、智能准入
 
 **授权（Mandate）**:
-**任务**获准执行的持续凭证，规定可执行的范围与依据，可撤销、可重校验，也是运行期权限的上限。
+**任务**获准执行的持续凭证，规定可执行的范围与依据，可撤销、可重校验，也是运行期权限的上限；`scope.access` 上限取值为 `read` / `edit` / `full`
+（见 [SPEC-authority.md](./docs/specs/SPEC-authority.md)）。
 _Avoid_: 委任、authorization、令牌
 
 **提权请求（Approval）**:
-**运行**中某个动作超出当前**授权**范围时向人发起的放行申请；放行或拒绝只针对该次请求。
+**运行**中动作超出当前沙箱/权限范围时的权限放行记录；现行 stdio 执行不做人工提权往返（Claude 以 `--permission-prompts none` 关闭交互、
+dsh 以 `DSH_PERMISSION_MODE` 配置权限策略），dsh 会话日志中的权限放行记录只读汇总在运行视图 `run.approvals` 供审计
+（见 [SPEC-ai-workflow-运行时.md](./docs/specs/SPEC-ai-workflow-运行时.md) 与
+[SPEC-authority.md](./docs/specs/SPEC-authority.md)）。
 _Avoid_: 审批（作统称时）、授权（与 Mandate 混称）
 
 ### 验收、评审与闭环

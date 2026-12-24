@@ -14,8 +14,9 @@ How the engineering skills should consume this repo's domain documentation when 
   Start from `docs/decisions/DECISIONS.md`, which lists every ADR.
 
 If any of these files don't exist, proceed silently. Don't flag their absence; don't suggest creating them upfront.
-The `/domain-modeling` skill (reached via `/grill-with-docs` and `/improve-codebase-architecture`) creates them
-lazily when terms or decisions actually get resolved.
+The `/domain-modeling` skill (a user-global skill, reached via `/grill-with-docs` or `/improve-codebase-architecture`
+when installed) creates them lazily when terms or decisions actually get resolved; otherwise edit them directly
+following `docs/rules/RULE-docs.md`.
 
 ## File structure
 

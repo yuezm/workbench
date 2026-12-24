@@ -82,6 +82,7 @@ hub 用 `chat.create` + `chat.send` 落地，幂等键 `channel:<通道>:<平台
 
 - app 注册在 shell 的 `appPlugins` 注册表；只经 `kernelStore` / `window.workbench` 读视图、发命令，不自建订阅、不轮询、不直接发 `/api`。
 - `events` 声明只是类型白名单子集：发事件走 `app.event` 命令，宿主按共享的 `APP_EVENTS` 白名单校验 `appId + eventType`，不在白名单一律拒绝。
-  载荷 `{ appId, eventType, subject, summary?, detail?, link?, dedupeKey? }` 产一条 `event.received`（`source='app'`、
-  `hops=1`）并走规则匹配建任务（同规则同入口键去重）。
+  载荷 `{ appId, eventType, subject, summary?, detail?, link?, dedupeKey? }` 接受 `detail?` 字段（仅做字符串类型校验），但内核
+  `receiveAppEvent` 落 `event.received` 时硬编码 `detailRef: null`、不把 `detail` 写入事实或资料文件（产出的 `event.received` 为
+  `source='app'`、`hops=1`），随后走规则匹配建任务（同规则同入口键去重）。
 - 当前内置 app 只有 `ai-workflow`（`events: []`）。

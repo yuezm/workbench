@@ -16,16 +16,34 @@ authority 回答两件事：事件该不该进入规则匹配（准入）、任�
 - **来源身份（identity）**：`{ kind: 'human'|'bot'|'system', id: string, addressed: boolean }`。
   `id` 是来源内稳定标识；`addressed` 表示直接点名，手工与系统事件恒为 `true`。
 - **强度（strength）**：`explicit`（明确请求）或 `inferred`（推断候选）。
-- **依据（basis）**：`addressed`（名单内点名）、`followup`（名单内未点名）、`table`（准入表判定）、`bot`（机器人名单）、`manual`（人工/系统）。
+- **依据（basis）**：协议枚举 `addressed` / `followup` / `table` / `bot` / `manual`；当前准入判定 `admit` 实际只产出其中四种
+  （`addressed` 名单内点名、`table` 名单内未点名或名单外点名、`bot` 机器人按 `botAddressed` 格判定、`manual` 兼容模式或系统身份）。
+  `followup` 只是协议与重校验保留的依据类型，当前 `admit` 不产出 `followup`。
 - **接受模式（mode）**：`off` 只接 `explicit`；`observe` 与 `auto` 都允许 `inferred` 准入并按普通事件建任务。
   `observe` 当前只影响 `inferred` 准入放行口径，不启用「仅观察不建任务」的隔离语义（`Assessment.wouldAccept` 仅用于研判类型，运行链路未使用）。
 - **准入表单元格**：`explicit` / `inferred` / `ignore`。
 - **授权（Mandate）**：任务执行的凭据，含 `scope`（`workflowId`/`stageId`/`projectId`/`access`/`maxRuns`/`maxTokens`/`expiresAt`）与
   `strength`、`basis`、`policyVersion`、`ruleIds`、`by`、`grantedAt`、`revokedAt`、`revokedReason`、`legacy`。
-  `scope.access` 是运行权限上限（`read` / `edit`），运行期只收紧不放宽；`maxRuns`、`maxTokens`、`expiresAt` 当前固定为 `null`（不限）。
+  `scope.access` 是该任务授权的运行权限上限（枚举 `read` / `edit` / `full`），领活派单时只收紧不放宽（`narrowAccess`）；
+  `maxRuns`、`maxTokens`、`expiresAt` 当前固定为 `null`（不限）。
+
+权限上限折算映射（`runAccessOf` 与 `ACCESS_BY_PERMISSION`）：
+
+<!-- prettier-ignore -->
+| `permissionMode` | 非闸门阶段折算 `access` | 说明 |
+| --- | --- | --- |
+| `read-only` | `read` | 只读 |
+| `workspace-write` | `edit` | 工作区可写 |
+| `danger-full-access` | `full` | 完全访问 |
+
+- 带验收闸门（`judge` 非空）的阶段折算时直接取 `'full'`（跑验收命令所需）；无绑定智能体时授权 `access` 取 `'read'`。
+- 授权 `access` 不是另起一套权限：运行入队时 `run.access` 取阶段与智能体配置折算值和 `mandate.scope.access` 的较严值。
+- **提权请求（Approval）**：区别于 `Mandate`（任务级授权凭据），`Approval` 指执行器运行期的工具权限请求；工作台 stdio 链路
+  不做人工提权交互往返（Claude 传 `--permission-prompts none`，dsh 用 `DSH_PERMISSION_MODE` 配置策略），不产内核事实、不建审批卡；
+  dsh 会话日志中的提权记录可通过宿主视图 `run.approvals` 只读复核（见「提权与注意力边界」）。
 - **研判（Assessment）类型与投影表**：协议定义了 `Assessment` 行形状（`id`、`eventId`、`policyVersion`、`ruleIds`、
   `decision`（`accept` / `ignore`）、`verdicts`（`ruleId`/`match`/`evidence`）、`wouldAccept`、`via`）与 `assessments` 投影表，
-  且 `Authority` 接受 `assessorAgentId` / `assessBatch` / `assessWindowMs` 配置；但运行链路尚未接入研判（见「研判边界」）。
+  且 `Authority` 接受 `assessorAgentId` / `assessBatch` / `assessWindowMs` 配置；该类型为预留定义，当前链路不执行模型研判（见「研判边界」）。
 
 ## 命名纪律
 
@@ -54,7 +72,7 @@ authority 回答两件事：事件该不该进入规则匹配（准入）、任�
 - `event.received`：外部来源（`webhook` / `github` / `feishu`）的 `identity` 必填；`manual` / `app` / 回执派生省略时归一为
   `{ kind:'system', id:'unknown', addressed:true }`。形状非法按 `invalid_input` 拒收。
 - `rules.replace`：`authority` 省略表示保持当前配置；传 `null` 表示清除并回到兼容模式；传对象按协议规则归一。
-- `task.stop`：停止任务运行，并撤销该任务的授权（`reason='stop'`）。
+- `task.stop`：停止任务运行，并撤销该任务未撤销的授权（`reason='stop'`），不区分授予来源（不特指人工授权）。
 - `run.claim`：领取前对候选 run 所属任务的授权做重校验（见「恢复前重校验」）。
 
 ## 事实
@@ -64,7 +82,7 @@ payload 字段以协议事实类型为准：
 <!-- prettier-ignore -->
 | 事实 | payload 关键字段 | 投影与效果 |
 | --- | --- | --- |
-| `event.received`（扩） | 原字段 + `identity`（来源身份） | 事件记录携带 `identity` |
+| `event.received`（扩） | 原字段 + `identity`（来源身份，payload 字段） | `identity` 仅随事实传递供准入；`events` 投影表不落 `identity` |
 | `event.admitted` | `eventId, ruleId, strength, basis, mode, policyVersion` | 仅审计；建任务仍由 `task.created` 表达 |
 | `event.denied` | `eventId, ruleId, reason, policyVersion` | 仅审计；与规则停用的 `event.skipped` 区分 |
 | `mandate.granted` | `mandate`（整行） | 该任务最新一条授权 |
@@ -101,11 +119,14 @@ payload 字段以协议事实类型为准：
 
 判定顺序固定为：兼容模式 → 身份是否为 system → 来源是否有策略 → 机器人名单 → 是否点名与 `receiveAll` → 选单元格。
 
-- 作用域按来源配置：`webhook`、`github`、`feishu` 各自按 `sources` 里的 `id` 匹配 `event.source`；`manual` / `app` 或
-  `identity.kind='system'` 一律 `explicit / manual` 放行。
+- 作用域按来源配置：各来源按 `sources` 里的 `id` 匹配 `event.source`；兼容模式或 `identity.kind='system'`（含 `manual` / `app` / 回执派生归一后的身份）
+  一律按 `explicit`、basis `manual` 放行。
 - 非兼容模式下，来源未列入 `sources` 即拒绝（`not-listed`）。
 - 未点名事件（`addressed=false`）：只有 `receiveAll=true` 才看 `listedUnaddressed` / `unlistedUnaddressed` 格，
   否则一律拒绝（`not-listed`）。
+- 机器人按 `bots` 名单先过滤（不在名单拒 `bot-not-listed`），在名单则看 `botAddressed` 格、basis 为 `bot`。
+- 名单内点名看 `listedAddressed` 格、basis 为 `addressed`；名单内未点名、名单外点名分别看
+  `listedUnaddressed` / `unlistedAddressed` 格，basis 均为 `table`。
 - 单元格折算：`ignore` → `not-listed`；`explicit` → `explicit`；`inferred` → `off` 模式下拒绝（`mode-off`），其余模式放行 `inferred`。
 
 ## 模式矩阵
@@ -135,10 +156,13 @@ payload 字段以协议事实类型为准：
 
 ### 授予
 
-- 只在非兼容模式下、外部事件建出新任务（`task.created`）的同一批事实里授予；复用已有任务、派生或交接任务不自动补发。
-- `scope` 取任务当前 `workflowId` / `currentStageId` / `projectId`；`access` 取阶段判定与智能体 `permissionMode` 交集上限（无智能体时为
-  `read`）。
-- `policyVersion` 记当前规则集版本，`ruleIds` 记命中的规则。
+- 外部事件入口授予：非兼容模式下，事件准入通过并建出新任务（`task.created`）的同一批事实里授予；`by` 为 `{ kind:'identity', source, identity }`，
+  `strength` / `basis` 取准入结果。复用已有任务、回执派生事件建出的任务、派生或交接任务不自动补发。
+- 定时与手动规则触发授予：启用 `authority`（非 `null`）时，cron 定时触发与 `rule.trigger` 手动触发（`implicitThreadTaskFacts`）
+  新建任务也会授予 mandate；其 `strength='explicit'`、`basis='manual'`、`by={ kind:'manual', via:'ui' }`，重校验恒通过。
+- `scope` 取任务当前 `workflowId` / `currentStageId` / `projectId`；`access` 按阶段 `judge` 与智能体 `permissionMode` 折算
+  （无智能体时为 `read`，见「概念」折算表）。
+- `policyVersion` 记当前规则集版本，`ruleIds` 记任务的 `ruleId`（无 `ruleId` 时为空数组）。
 
 ### 撤下
 
@@ -158,20 +182,20 @@ payload 字段以协议事实类型为准：
 
 - 当 `mandate.by.kind === 'manual'`、`basis === 'manual'`、兼容模式（`authority === null`）或 `legacy` 授权时，重校验恒通过。
 
-### 暂停/停用规则
+### 重校验与规则启停
 
-规则启用状态通过 `table` 依据的重校验与事件匹配体现；`bot` 依据还要求当前 `mode='auto'`。
-
-`basis` → 重校验条件（按来源仍存在于 `sources` 为前提，来源被移除即失败）：
+`revalidateMandate` 只根据 `mandate` 自身字段与当前 `authority` 配置重校验，不读取规则列表，不因规则 `enabled` 启停而重校验或撤销 mandate。
+规则启停只影响后续事件匹配建任务（停用时产 `event.skipped`）。前置条件：`legacy`、`by.kind === 'manual'`、
+`authority === null` 或 `basis === 'manual'` 恒通过；
+其余分支先要求 `by.source` 仍存在于 `sources`（来源被移除即失败），再按 `basis` 判定：
 
 <!-- prettier-ignore -->
 | basis | 重校验要求 |
 | --- | --- |
 | `addressed` | 该身份仍在 `allowed` |
-| `followup` | 该身份仍在 `allowed`，或来源准入表 `unlistedAddressed === 'explicit'` |
+| `followup` | 在 `allowed`，或 `unlistedAddressed === 'explicit'`（协议保留分支，`admit` 不产出） |
 | `table` | 按当前 `admit` 重新判定仍放行，且强度不低于原强度（`explicit > inferred`） |
 | `bot` | 该身份仍在 `bots` 名单，且 `mode === 'auto'` |
-| `manual` | 恒过 |
 
 ## 研判边界
 
@@ -182,5 +206,8 @@ payload 字段以协议事实类型为准：
 
 ## 提权与注意力边界
 
-- 提权范围判定与注意力面板尚未提供独立内核命令；执行器权限拦截、审批挂起与卡片回答按
-  [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」执行。
+- 提权请求（Approval）按现行执行器参数处理：stdio 无人工提权确认往返（Claude 传 `--permission-prompts none`、dsh 用 `DSH_PERMISSION_MODE`），
+  工作台桥接层不代替人回答提权、不产事实、不落投影表；dsh 会话日志中的 `approval/asked` / `approval/decided` 记录由视图 `run.approvals`
+  只读解析供审计（最多 50 条，`reason` 截断至 500 字符，`outcome` 为日志记录值如 `allowed-once` / `rejected` 或未落定 `null`），读取失败降级为空数组。
+- 执行器 `ask` 挂起与卡片回答（区别于上述提权请求）按
+  [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」执行；注意力面板不消费独立的内核提权命令。

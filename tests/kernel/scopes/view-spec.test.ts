@@ -326,7 +326,7 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
   'thread.close': ['threads'],
   'thread.bind': ['threads'],
   'thread.remove': ['threads', 'tasks', 'runs'],
-  'review.export': ['tasks', 'projects', 'review_reports'],
+  'review.export': ['tasks', 'projects', 'review_reports', 'workflow_stages'],
   'card.delivered': ['cards'],
   'card.delivery_failed': ['cards'],
 }

@@ -11,18 +11,23 @@ status: active
 
 ## 组件与代码锚点
 
-- **协议层**：`packages/core/protocol/src/inputs.ts::SpawnTask` 与 `Receipt.spawn` 定义输入；`validate.ts::checkReceipt` 调
-  `checkSpawnTask` 做白名单校验；`entities.ts::Task` 与 `WorkflowStage` 携带子任务与汇聚配置字段；
-  `facts.ts::TaskChildrenSettledPayload` 定义审计事实负载；`views.ts` 登记 `tasks.byParent`。
+- **协议层**：`packages/core/protocol/src/inputs.ts::SpawnTask` 与 `Receipt.spawn` 定义输入；
+  `packages/core/protocol/src/validate.ts` 中 `checkReceipt` 调内部函数 `checkSpawnTask` 做白名单校验；
+  `packages/core/protocol/src/entities.ts` 的 `Task` 与 `WorkflowStage` 携带子任务与汇聚配置字段；
+  `packages/core/protocol/src/facts.ts` 的 `TaskChildrenSettledPayload` 定义审计事实负载；
+  `packages/core/protocol/src/views.ts` 登记 `tasks.byParent`。
 - **回执解析**：`packages/plugins/kit/src/receipt-fields.ts::parseSpawnList` 从 Markdown 回执块解析 `spawn` 字段；解析期非法条目在这里
   降级为回执 issues，与协议期整组拒绝是两条不同的入口（对应 SPEC「对外契约」的两种入口语义）。
 - **内核决策**：`packages/core/kernel/src/scopes/spawn.ts` 导出纯函数 `spawnFacts`（派生）、`childrenSettledFacts`（汇聚）与
   `resolveRollupAction`（动作推断）。
-  触发挂在 `scopes/commands/run.ts`（结算 `run.receipt` 时先派生，再对同批完成事实循环触发汇聚并叠加 `batchTaskPhases` 覆盖）
-  与 `scopes/commands/task.ts`（任务进终态阶段或删除时触发汇聚）。子任务建单复用 `task.created` 与公共 `entryRunFacts`，不走规则引擎。
-- **宿主与投影**：`packages/host/store/src/views.ts::readTasksByParent` 按 `parent_task_id` 过滤排序；`schema.ts` 持久化派生列。
-- **客户端**：`KanbanBoard.tsx` 聚合进度给 `TaskCard.tsx`；`TaskDetailPage.tsx` 读 `tasks.byParent`；`ThreadDetailPage.tsx` 按
-  `parentTaskId` 缩进任务树；`WorkflowEditor.tsx::hasRelayDetail` 只对智能体阶段露出三项配置。
+  触发挂在 `packages/core/kernel/src/scopes/commands/run.ts`（结算 `run.receipt` 时先派生，再对同批完成事实循环触发汇聚并叠加
+  `batchTaskPhases` 覆盖）与 `packages/core/kernel/src/scopes/commands/task.ts`（任务进终态阶段或删除时触发汇聚）。
+  子任务建单复用 `task.created` 与公共 `entryRunFacts`（`packages/core/kernel/src/scopes/task-effects.ts`），不走规则引擎。
+- **宿主与投影**：`packages/host/store/src/views.ts` 内 `readTasksByParent` 按 `parent_task_id` 过滤排序；
+  `packages/host/store/src/schema.ts` 持久化派生列。
+- **客户端**（以下组件均位于 `packages/client/app-ai-workflow/src/components/`）：`KanbanBoard.tsx` 聚合进度给 `TaskCard.tsx`；
+  `TaskDetailPage.tsx` 读 `tasks.byParent`；`ThreadDetailPage.tsx` 按 `parentTaskId` 缩进任务树；
+  `WorkflowEditor.tsx` 内 `hasRelayDetail` 只对智能体阶段露出子任务与汇聚配置。
 
 ## 数据落点
 

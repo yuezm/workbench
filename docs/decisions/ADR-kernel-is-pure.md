@@ -6,6 +6,9 @@ status: active
 # ADR：内核不读时钟、随机数、文件与网络
 
 > 决策日期 2026-11-04。总纲见 [ARCHITECTURE](../architecture/ARCHITECTURE.md)，行为规格见 [SPEC-kernel](../specs/SPEC-kernel.md)。
+> 后续演进（2026-12）：`decide(view, input, now, env)` 的当前时刻 `now` 由宿主在边界作参数直接传入（回放时取事实时间戳），
+> 不要求每次先落一条 `clock.tick` 事实（`clock.tick` 只用于触发到期检查）；`input` 含尚未落库的命令与宿主输入，
+> 决策产出的变更才落成事实。现行契约见 [SPEC-kernel-契约与输入.md](../specs/SPEC-kernel-契约与输入.md)。
 
 ## 背景
 
@@ -38,4 +41,5 @@ status: active
 
 - `tests/architecture.test.ts`：kernel 零第三方 import、命令与分派一一对应、输入与视图切片一一对应。
 - `scripts/check-kernel-budget.mjs`：内核行数预算进 `check:fast`，超预算即红。
-- `AGENTS.md` 禁止事项：不得在 `packages/core/kernel/src/**` 引入 Electron/Node IO、读取时钟或随机数、发起网络请求。
+- `eslint.config.mjs` 内核段 import 与语法限制：禁 Node/Electron IO、`Date.now()`、`Math.random()`；
+  `tests/kernel/purity.test.ts` 源码扫描同禁项。

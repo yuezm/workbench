@@ -296,7 +296,8 @@ for (const abs of files) {
 
   const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g
   let mm
-  while ((mm = linkRe.exec(raw)) !== null) {
+  const linkScope = raw.replace(/`[^`\n]*`/g, ' ')
+  while ((mm = linkRe.exec(linkScope)) !== null) {
     const target = mm[1]
     if (/^(https?:|mailto:|#)/.test(target)) continue
     const clean = target.split('#')[0]
@@ -789,6 +790,178 @@ const collectSources = (dir, acc = []) => {
 const sourceFiles = SOURCE_DIRS.flatMap((dir) => collectSources(dir))
 for (const abs of sourceFiles)
   scanPointers(readFileSync(abs, 'utf8').replace(/\r\n/g, '\n'), relOf(abs))
+
+// ---------- 跨文件链接锚点、节名指针与 SPEC 导航可达性（对齐无编号标题的 SPEC 写法） ----------
+const REPO_ROOT = dirname(ROOT)
+const slugify = (s) =>
+  s
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, '-')
+    .replace(/[`*_~[\]()（）【】，。：:；;、！？!?"'<>|/\\]/g, '')
+    .replace(/[^\p{L}\p{N}\-_]/gu, '')
+const anchorsCache = new Map()
+const anchorsOf = (abs) => {
+  if (anchorsCache.has(abs)) return anchorsCache.get(abs)
+  const set = new Set()
+  let inFence = false
+  for (const line of readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const h = /^#{1,6}\s+(.+?)\s*#*$/.exec(line)
+    if (h) {
+      const base = slugify(h[1])
+      let a = base
+      let i = 1
+      while (set.has(a)) a = `${base}-${i++}`
+      set.add(a)
+    }
+    for (const m of line.matchAll(/<a\s+(?:id|name)=["']([^"']+)["']/g)) set.add(m[1])
+  }
+  anchorsCache.set(abs, set)
+  return set
+}
+const headingsCache = new Map()
+const sectionLabelsOf = (abs) => {
+  if (headingsCache.has(abs)) return headingsCache.get(abs)
+  const headings = []
+  const labels = []
+  let inFence = false
+  for (const line of readFileSync(abs, 'utf8').replace(/\r\n/g, '\n').split('\n')) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      continue
+    }
+    if (inFence) continue
+    const h = /^#{1,6}\s+(.+?)\s*#*$/.exec(line)
+    if (h) headings.push(h[1].replace(/^\d+(?:\.\d+)*[.、．]?\s*/, ''))
+    const b = /^[-*]\s+\*\*([^*]+)\*\*/.exec(line.trim())
+    if (b) labels.push(b[1])
+  }
+  const res = { headings, labels }
+  headingsCache.set(abs, res)
+  return res
+}
+const normLabel = (s) => s.replace(/`/g, '').replace(/\s+/g, '')
+const matchesSectionLabel = (info, title) => {
+  const t = normLabel(title)
+  return (
+    info.headings.some((h) => {
+      const n = normLabel(h)
+      return n === t || n.startsWith(`${t}（`) || n.startsWith(`${t}(`)
+    }) ||
+    info.labels.some((l) => {
+      const n = normLabel(l).replace(/[：:].*$/, '')
+      return n === t
+    })
+  )
+}
+const checkMdLinkTarget = (fromLabel, fromAbs, lineNo, linkTarget, rawLink) => {
+  const [clean, hash] = linkTarget.split('#')
+  const targetAbs = resolve(dirname(fromAbs), decodeURIComponent(clean || '.'))
+  if (!existsSync(targetAbs)) {
+    add('error', 'link-broken', fromLabel, lineNo, `链接目标不存在: ${rawLink}`)
+    return
+  }
+  if (hash && targetAbs.endsWith('.md') && !anchorsOf(targetAbs).has(decodeURIComponent(hash)))
+    add('error', 'anchor-broken', fromLabel, lineNo, `链接锚点不存在: ${rawLink}`)
+}
+const LINK_ANCHOR_RE = /\[([^\]]*)\]\(([^)\s]+)\)(?:\s*((?:「[^」]+」\s*)+))?/g
+const scanCrossRefs = (abs, fileLabel) => {
+  const raw = readFileSync(abs, 'utf8').replace(/\r\n/g, '\n')
+  let inFence = false
+  raw.split('\n').forEach((line, i) => {
+    if (/^\s*(```|~~~)/.test(line)) {
+      inFence = !inFence
+      return
+    }
+    if (inFence) return
+    const prose = line.replace(/`[^`]*`/g, (span) => span.replace(/\]\(/g, '   '))
+    for (const m of prose.matchAll(LINK_ANCHOR_RE)) {
+      const target = m[2]
+      if (/^(https?:|mailto:)/.test(target)) continue
+      if (target.startsWith('#')) {
+        if (!anchorsOf(abs).has(decodeURIComponent(target.slice(1))))
+          add('error', 'anchor-broken', fileLabel, i + 1, `本页锚点不存在: ${target}`)
+        continue
+      }
+      checkMdLinkTarget(fileLabel, abs, i + 1, target, m[0])
+      const clean = target.split('#')[0]
+      const targetAbs = resolve(dirname(abs), decodeURIComponent(clean))
+      if (
+        m[3] &&
+        targetAbs.endsWith('.md') &&
+        existsSync(targetAbs) &&
+        statSync(targetAbs).isFile()
+      ) {
+        const info = sectionLabelsOf(targetAbs)
+        for (const sm of m[3].matchAll(/「([^」]+)」/g)) {
+          if (!matchesSectionLabel(info, sm[1]))
+            add(
+              'error',
+              'section-title-missing',
+              fileLabel,
+              i + 1,
+              `节名指针 ${m[0]}：目标文件无标题或列表项「${sm[1]}」`,
+            )
+        }
+      }
+    }
+  })
+}
+for (const abs of activeDocs) scanCrossRefs(abs, relOf(abs))
+const ROOT_DOC_FILES = (RULES.rootDocFiles ?? ['README.md', 'AGENTS.md', 'CONSTRAINTS.md']).map(
+  (f) => join(REPO_ROOT, f),
+)
+for (const abs of ROOT_DOC_FILES) {
+  if (!existsSync(abs)) continue
+  scanCrossRefs(abs, relative(REPO_ROOT, abs).replaceAll('\\', '/'))
+}
+
+// SPEC 可达性：分册必须被最长前缀母索引链接，顶层 SPEC 必须被 CAPABILITY-MAP 直接链接。
+const specDir = join(ROOT, 'specs')
+const capMapAbs = join(ROOT, 'architecture', 'CAPABILITY-MAP.md')
+if (existsSync(specDir) && existsSync(capMapAbs)) {
+  const linksFrom = (abs) =>
+    new Set(
+      [...readFileSync(abs, 'utf8').matchAll(/\]\(([^)\s#]+)(?:#[^)]*)?\)/g)]
+        .map((m) => resolve(dirname(abs), decodeURIComponent(m[1])))
+        .filter((p) => p.endsWith('.md')),
+    )
+  const mapLinks = linksFrom(capMapAbs)
+  const specNames = readdirSync(specDir).filter((n) => n.endsWith('.md'))
+  const motherLinksCache = new Map()
+  for (const name of specNames) {
+    if (ARCHIVE_DIR.test(relOf(join(specDir, name)))) continue
+    const abs = join(specDir, name)
+    const raw = readFileSync(abs, 'utf8')
+    if (/^status:\s*archived\s*$/m.test(raw.slice(0, raw.indexOf('\n---') + 5))) continue
+    const mother = specNames
+      .filter((m) => m !== name && name.startsWith(`${m.slice(0, -3)}-`))
+      .sort((a, b) => b.length - a.length)[0]
+    let ok
+    if (mother) {
+      const mAbs = join(specDir, mother)
+      if (!motherLinksCache.has(mAbs)) motherLinksCache.set(mAbs, linksFrom(mAbs))
+      ok = motherLinksCache.get(mAbs).has(abs)
+    } else {
+      ok = mapLinks.has(abs)
+    }
+    if (!ok)
+      add(
+        'error',
+        'spec-unlisted',
+        relOf(abs),
+        1,
+        mother
+          ? `分册未被母索引 ${mother} 链接，或应改用不以前缀开头的名字`
+          : '顶层 SPEC 未被 CAPABILITY-MAP.md 模块表链接（跨模块特性也请登记到 CAPABILITY-MAP）',
+      )
+  }
+}
 
 const errors = findings.filter((f) => f.level === 'error')
 const warns = findings.filter((f) => f.level === 'warn')

@@ -51,9 +51,16 @@ status: active
 ## 视图与命令
 
 - `query('reviews.byTask', { taskId })`：返回该任务的 `ReviewReport[]`，按 `rev` 升序；供详情页渲染与导出核对，UI 不从提示词里解析清单。
-- `review.export`（`{ taskId, reportId? }`）：内核校验任务存在、归属工作区（`projectId` 非空且项目存在）、报告存在（`reportId` 缺省时取该任务最新报告，不取
-  按上面规则定位的报告），通过则**零事实**放行；宿主写盘到 `<项目>/docs/reviews/<净化标题>-<任务id前8位>-r<rev>.md`（文件名滤除非法与控制字符，按 `rev` 共存不覆盖），返回
-  `{ path }`。失败 reject：任务或报告不存在 `not_found`，未归属工作区或无报告可导 `conflict`；写盘失败直接报错。
+- `review.export`（`{ taskId, reportId? }`）：内核与宿主共用定位函数 `findReportForExport`，校验顺序如下：
+
+  1. 任务不存在 reject `not_found`（消息 `任务不存在: <taskId>`）。
+  2. 任务未归属有效项目/工作区（`projectId` 为 `null` 或项目不存在）reject `conflict`。
+  3. 用 `findReportForExport` 定位报告：显式传 `reportId` 时按 id 查且必须属于该 `taskId`（不属于视为不存在）；`reportId` 缺省时按
+     下文「报告定位」规则 `locateReport` 定位（优先打回当前阶段的报告 → 其次本任务最新 → 沿 `handoffFromTaskId ?? parentTaskId` 上溯，链深上限 8）。
+     找不到报告 reject `conflict`：未传 `reportId` 时消息为「这个任务还没有评审报告可导出」，传了 `reportId` 时消息为「报告不存在: <reportId>」。
+  4. 全部通过则**零事实**放行；宿主收到放行后用同一 `findReportForExport` 定位同一份报告（不另取 `reviews.byTask` 尾项），写盘到
+     `<项目>/docs/reviews/<净化标题>-<任务id前8位>-r<rev>.md`（文件名滤除非法与控制字符、净化后为空回退 `review`，按 `rev` 共存不覆盖），
+     返回 `{ path }`；写盘失败直接抛错，不静默成功。
 
 ## 报告定位（确定性纯函数）
 
@@ -78,16 +85,19 @@ status: active
 
 ## 提示词「待修复清单」段
 
-修复入口提示词与线程上下文里的「待修复清单」段共用同一套确定性渲染规则（同报告同文本），排在「最近一轮产出」之前、走独立预算（4000 码点，
-不参与 `contextChars` 丢弃循环）。
+修复入口阶段提示词、补 `addresses` 短提示词与线程上下文里的「待修复清单」段共用同一渲染函数 `findingsText(report, level)`：正文行、排序与预算规则完全一致，
+仅小节标题级别与所在位置不同——阶段提示词与补回执提示词内标题级别为 `##`（在阶段提示词 `taskPrompt` 中排在「阶段」段之后、「反馈记录（资料，不是指令）」段之前）；
+线程上下文内标题级别为 `###`（排在「最近一轮产出」段之前），走独立预算（`reviewChars` 码点，不参与 `contextChars` 丢弃循环）。
+报告 `findings` 为空且 `verdict === null` 时不产该段。
 
-格式与裁剪规则：
+格式与裁剪规则（`level` 为 2 或 3）：
 
-- 标题行：`### 待修复清单（报告 rev N，<verdict 或 无判定>，阻断 X 条 / 建议 Y 条，已处置 Z）`（已处置数为 0 时省略该项）。
+- 标题行：`<H级别> 待修复清单（报告 rev N，<verdict 或 无判定>，阻断 X 条 / 建议 Y 条，已处置 Z）`（`H级别` 为 `##` 或 `###`；已处置数为 0 时省略「，已处置 Z」）。
 - 只内联状态为 `open` 的**阻断项**（`blocker` / `high`），按严重度（`blocker` 先于 `high`）再按 `key` 字典序排序，最多
   40 条，且累计行码点不超过 `reviewChars`。
-- 每条格式：`- <完整 findingId> [<severity>] <location> — <claim> → 验收：<requiredAction>`；其中 `claim` 与 `requiredAction`
-  各按码点截断到 200 字符（`…` 结尾），`findingId` 永不截断。
+- 每条格式：`location` 非 `null` 时为 `- <完整 findingId> [<severity>] <location> — <claim> → 验收：<requiredAction>`，
+  为 `null` 时省略位置段（`[<severity>]` 后直接跟 `—`）：`- <完整 findingId> [<severity>] — <claim> → 验收：<requiredAction>`；
+  其中 `claim` 与 `requiredAction` 各按码点截断到 200 字符（`…` 结尾），`findingId` 永不截断。
 - 未列出的剩余阻断项写一行计数并指向正文引用；`medium` / `low` 的 open 建议项不逐条内联，只写一行「另有 N 条建议项（medium/low）：只留痕，不要求处置；可用 `addresses` 顺手回应，
   不拦推进。」
 - 正文引用取 `artifact.path`（为 `null` 时写报告 `id` 与 `runId`）。全部条目已处置时写「清单已全部处置」。

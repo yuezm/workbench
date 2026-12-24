@@ -47,7 +47,9 @@ function makeSandbox(): string {
     cpSync(join(ROOT, 'scripts', f), join(dir, 'scripts', f))
   }
   cpSync(join(ROOT, 'docs'), join(dir, 'docs'), { recursive: true })
-  cpSync(join(ROOT, 'CONSTRAINTS.md'), join(dir, 'CONSTRAINTS.md'))
+  for (const f of ['CONSTRAINTS.md', 'GLOSSARY.md', 'README.md', 'AGENTS.md']) {
+    cpSync(join(ROOT, f), join(dir, f))
+  }
   return dir
 }
 
@@ -222,5 +224,71 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
     const hits = res.findings.filter((f) => f.rule === 'arch-copies-value')
     expect(hits).toHaveLength(1)
     expect(hits[0].msg).toContain('架构文档抄录')
+  })
+})
+
+describe('scripts/doc-lint.mjs 跨文件链接与 SPEC 可达性', () => {
+  it('根 README.md 的坏链接被 link-broken 拦截', async () => {
+    const dir = makeSandbox()
+    writeFileSync(join(dir, 'README.md'), '# readme\n\n[x](docs/specs/SPEC-not-exist.md)\n')
+    const res = await runLint(dir)
+    expect(res.findings.some((f) => f.rule === 'link-broken' && f.file === 'README.md')).toBe(true)
+    expect(res.code).toBe(1)
+  })
+
+  it('指向存在文件的失效 #锚点被 anchor-broken 拦截', async () => {
+    const dir = makeSandbox()
+    editDoc(
+      dir,
+      'architecture/CAPABILITY-MAP.md',
+      (t) => t + '\n[坏锚](../rules/RULE-coding.md#不存在的锚点)\n',
+    )
+    const res = await runLint(dir)
+    expect(res.findings.some((f) => f.rule === 'anchor-broken')).toBe(true)
+    expect(res.code).toBe(1)
+  })
+
+  it('有效 #锚点与忽略编号前缀的「节名」指针通过，不存在的「节名」报错', async () => {
+    const dir = makeSandbox()
+    editDoc(
+      dir,
+      'rules/RULE-coding.md',
+      (t) =>
+        t +
+        '\n[有节](../specs/SPEC-artifacts.md)「目录与格式」\n[坏节](../specs/SPEC-artifacts.md)「没有这一节」\n',
+    )
+    editDoc(
+      dir,
+      'architecture/ARCHITECTURE.md',
+      (t) =>
+        t +
+        '\n[带锚](../rules/RULE-coding.md#%E4%BE%9D%E8%B5%96%E6%96%B9%E5%90%91%E4%B8%8E%E5%89%AF%E4%BD%9C%E7%94%A8%E5%BD%92%E5%B1%9E)\n',
+    )
+    const res = await runLint(dir)
+    const secHits = res.findings.filter((f) => f.rule === 'section-title-missing')
+    expect(secHits).toHaveLength(1)
+    expect(secHits[0].msg).toContain('没有这一节')
+    expect(res.findings.some((f) => f.rule === 'anchor-broken')).toBe(false)
+  })
+
+  it('未登记到 CAPABILITY-MAP 的顶层 SPEC 报 spec-unlisted', async () => {
+    const dir = makeSandbox()
+    writeDoc(dir, 'specs/SPEC-orphan.md', fm('spec') + '# orphan\n\n正文。\n')
+    const res = await runLint(dir)
+    expect(
+      res.findings.some((f) => f.rule === 'spec-unlisted' && f.file === 'specs/SPEC-orphan.md'),
+    ).toBe(true)
+    expect(res.code).toBe(1)
+  })
+
+  it('分册未登记到对应母索引时报 spec-unlisted', async () => {
+    const dir = makeSandbox()
+    writeDoc(dir, 'specs/SPEC-kernel-孤儿.md', fm('spec') + '# orphan part\n\n正文。\n')
+    const res = await runLint(dir)
+    expect(
+      res.findings.some(
+        (f) => f.rule === 'spec-unlisted' && f.file === 'specs/SPEC-kernel-孤儿.md',
+      ),
+    ).toBe(true)
   })
 })

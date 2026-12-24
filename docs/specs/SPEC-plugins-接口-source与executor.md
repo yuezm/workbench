@@ -17,8 +17,12 @@ status: active
 - `emit(event: RawEvent): void`：唯一事件入口，宿主转成 `event.received`（`hops` 缺省 1、`originRunId=null`）后交内核准入与规则匹配。
 
 `RawEvent` 字段：`source`（来源标识）、`type`（事件类型，如 `issues.opened`）、`subject`（事项标识，用于合并）、
-`summary?`（≤200 字）、`detail?`（全文，由宿主落资料文件）、`link?`、`dedupeKey?`。
-不得携带 `cwd` / `agent` / `runtime` / `access` / `prompt`。
+`summary?`（≤200 字）、`detail?`（可选长文本，类型校验通过）、`link?`、`dedupeKey?`、`identity?`（发起者身份）。
+当前宿主透传与内核入账均**不落资料文件、不自动生成 `detailRef`**：`receiveExternalEvent` 重组事件字段时不读取 `detail`，
+`detailRef` 只取输入外层显式传入值（来源 `ctx.emit` 路径未传则为 `null`），安全约束见
+[SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「指令数据分离」。
+`cwd` / `agent` / `runtime` / `access` / `prompt` 等派活字段不在 `RawEvent` 契约内，携带不会生效（见
+[SPEC-plugins-内置与扩展.md](./SPEC-plugins-内置与扩展.md)「插件安全与权限不变量」）。
 
 内置 `webhook` 来源经 `sdk.net.listen` 只绑 `127.0.0.1`，要求 POST + 配置路径 + 时间戳窗口 + HMAC-SHA256 验签，通过后 `ctx.emit`；
 验签失败返回 4xx 且零事件；未配置 secret 或端口时不监听（返回空操作 dispose 并记日志）。manual 与 app 来源分别走 `rule.trigger` 与 `app.event` 命令，不是独立进程。

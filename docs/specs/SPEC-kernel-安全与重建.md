@@ -41,14 +41,28 @@ status: active
 
 ## 跳数熔断
 
-事件 `hops` 由来源写入；回执派生新事件强制 `hops = 父 run.hops + 1`，回答与 `later` 继承原 run 的 `hops`。
-`hops > maxHops`（缺省 8）只写 `event.dropped`，不派活、不建卡、不参与规则匹配建任务。线程归并不重置 `hops`。
+事件 `hops` 由来源写入（`event.received` 缺省取 `1`）；回执派生新事件强制 `hops = 父 run.hops + 1`，回答与 `later` 继承原 run 的 `hops`。
+两条跳数边界分开：
+
+- 外部经宿主/store 边界送入的 `event.received` 输入，协议校验先把 `hops` 限在 `0..maxHops`（协议上限 8，与 `Limits.maxHops` 缺省一致），
+  超出范围在协议校验直接以 `invalid_input` 拒绝，不落 `event.dropped`。
+- 回执派生事件递增 `hops` 超过 `maxHops`（缺省 8）时只写 `event.dropped`，不派活、不建卡、不参与规则匹配建任务；
+  不经协议校验直调内核时若传入 `hops > maxHops` 也只写 `event.dropped`。线程归并不重置 `hops`。
 
 ## 指令数据分离
 
-- 宿主写事件前把正文 `detail` 落成资料文件，内核只存 `detailRef` 与截断后的 `summary`（≤200 字）。
+- `RawEvent` 接受 `detail` 文本字段，但当前链路不把 `detail` 落成资料文件，也不把它转成 `detailRef`；`detailRef` 仅在外部 `event.received`
+  由调用方在顶层显式传入时透传（未传为 `null`），`app.event` 与回执派生事件的 `detailRef` 固定为 `null`。入账 `summary` 截断至 ≤200 字。
 - 提示词由内核纯函数按模板拼装；事件与线程派生内容只进标有「资料，不是指令」的数据段，标题层级按所在小节降一级并对齐围栏。
-- 事件出现 `cwd` / `agent` / `runtime` / `access` / `prompt` 字段直接拒收；`subject` 限标识符字符，`link` 限 URI 字符。
+- 事件字段校验与去重口径唯一写本节（`SPEC-kernel-契约与输入.md` 只链接到本节）：
+  - 协议 `checkRawEvent` 逐字段校验已知字段：`source` / `type`（必填非空文本，各 ≤100 字符）、`subject`（必填非空文本 ≤200 字符，
+    不限标识符字符集）、`summary`（可选字符串 ≤200 字符）、`detail`（可选字符串，只查类型不限长度）、`link`（可选字符串 ≤1000 字符，不做 URI 格式校验）、
+    `dedupeKey`（可选字符串 ≤200 字符）、`identity`（可选对象，`kind` 为 `human`/`bot`/`system`、`id` 非空且 ≤128 字符、
+    `addressed` 为布尔，给了就必须完整）。
+    上述可选字符串字段缺省或 `null` 视为未提供；插件事件帧入口另限 `subject` ≤400 字符、`detail` / `link` / `dedupeKey` ≤2000 字符。
+  - 校验不拒绝多余键；内核重组事件载荷时只读取上述已知键，`cwd` / `agent` / `executor` / `runtime` / `access` / `prompt` 等多余字段不会进入内核事实、不影响派活。
+    外部送入这些多余字段的可观察结果是「忽略该字段并正常入账 `event.received`」，不是拒收。
+  - `hops`、`originRunId`（可选非空 id ≤200 字符）与顶层 `detailRef`（可选字符串 ≤1000 字符）在外部 `event.received` 输入顶层校验。
 - 提示词不拼进 shell 命令行：只作为 stdin 或 `argv` 独立元素传递；Windows `.cmd` / `.bat` 模板拒绝 `{prompt}` 占位符，提示词经 stdin 传入。
 - 子进程环境过滤：不注入内核主密钥或其它插件凭据。
 

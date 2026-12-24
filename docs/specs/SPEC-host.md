@@ -68,12 +68,14 @@ status: active
 `stream`（流式帧，带 `runId`、可空 `conversationId` 与帧 `event`）、`stream-end`（流结束，带 `runId` 与可空 `conversationId`）；
 `notice` 不经 `subscribe` 推送，只走 `onNotice`。
 
-- 业务读写只走 `dispatch` / `query` / `subscribe`（外加知会、目录浏览、服务信息、飞书连接管理与轻提示），不再扩张具名 RPC 方法；app 自定义命令命名
-  `app.<id>.<action>`。
+- 客户端三动词为 `dispatch`（提交命令）、`query`（读视图）、`subscribe`（订阅事件流）；业务读写只走这三者（外加知会、目录浏览、服务信息、飞书连接管理与轻提示），
+  不再扩张具名 RPC 方法；HTTP 映射见 [SPEC-server.md](./SPEC-server.md)「HTTP 契约」；app 自定义命令命名 `app.<id>.<action>`。
 - 每个命令在服务端入口经 `protocol/validate` 校验；`commandId` 幂等与 `reject` 不缓存契约见
   [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」。
-- 宿主只读视图（`runtimes.executors`、`runtimes.detected`、`runtimes.models`、`runtimes.workloads`、
-  `runtimes.default-workdir`、`system.dependencies` 等）与 DB 视图共用 `query` 动词，不写库、不发失效。
+- 宿主只读视图共 7 项，完整清单以协议 `HOST_VIEW_IDS`（`packages/core/protocol/src/views.ts`）为准：`runtimes.executors`、
+  `runtimes.detected`、`runtimes.models`、`plugins.all`、`run.approvals`、`runtimes.default-workdir`、`system.dependencies`；
+  由装配根注入只读函数，与 DB 视图共用 `query` 动词，不读投影表、不写库、不发失效。`runtimes.workloads` 不属于宿主视图，是由 DB 投影 `runs` 现算的 DB 视图（见
+  [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)）。
 - `system.dependencies`：现场探测 Node.js、Git、GitHub CLI，返回名称、用途、状态（`ok` / `missing` / `needs_login`）、版本、路径与修复指引；绝不回传
   token。
   `gh` 凭据按 `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token` 判定。

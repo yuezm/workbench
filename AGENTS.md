@@ -20,6 +20,7 @@
 ## 文档路由与纪律
 
 - 读什么 / 写到哪个槽位的唯一入口：`docs/AGENTS.md`；要不要写、写多深与体检阈值：`docs/rules/RULE-docs.md`（先过准入四问）
+- 领域术语口径唯一来源：`GLOSSARY.md`（术语定义与 Avoid 禁用同义词；模块归属与契约入口见 `docs/architecture/CAPABILITY-MAP.md`）
 - 编码、注释与 UI 开发纪律：`docs/rules/`（代码纪律见 `RULE-coding.md`，UI 见 `RULE-ui.md`）
 - 改架构边界 / 模块归属 / 新 app 或插件：先读 `docs/architecture/CAPABILITY-MAP.md` 与 `docs/architecture/ARCHITECTURE.md`；外部行为承诺以 `docs/specs/` 为准
 - 完整命令表（构建 / 检查 / 工具 / 其他）：`README.md`「命令」与 `docs/testing/TESTING-分层与命令.md`
@@ -38,7 +39,7 @@
 
 ### Issue tracker
 
-Issues live as markdown files under `.scratch/<feature-slug>/` in this repo. See `docs/agents/issue-tracker.md`.
+Issues live as markdown files under `.scratch/<feature-slug>/` in this repo (untracked; not shared across worktrees). See `docs/agents/issue-tracker.md`. Cross-session deliverables still follow `RULE-docs.md` (`docs/changes/` or SPEC).
 
 ### Domain docs
 

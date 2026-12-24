@@ -402,6 +402,8 @@ const REWRITTEN_RULES = {
   '路径列的 src/** 是登记当时的命名（当时代码在 src/ 下）；现在对应 packages/** 与 \u0007pps/**，EX-018 起登记的直接写 packages/**。':
     '例外索引行已下线（2026-11-26）：EX-001…EX-020 只在 CONSTRAINTS-HISTORY 的明细里出现；路径列当时写 src/**，2026-11-19 包拆分后对应 packages/** 与 apps/**。',
   打包验收: '服务冒烟',
+  '规则行从本文件迁到详情页时，`floor-guard` 认「同一行文本在详情页逐字出现」为等价迁移；迁走即消失（详情页里也没有）照样判 `rule-removed`。':
+    '规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/floor-guard.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。',
 }
 const removedRules = removed.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)
 const addedRules = added.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)

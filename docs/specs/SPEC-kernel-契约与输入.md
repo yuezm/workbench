@@ -9,7 +9,8 @@ status: active
 
 ## Kernel Objective
 
-固定「输入 → `decide` → 事实 → `project` → 投影」链路，让阶段流转、调度、审批挂起、失败重试、跳数熔断与准入授权只在内核定义一次。
+固定「输入 → `decide` → 事实 → `project` → 投影」链路，让阶段流转、调度、审批挂起、失败重试、跳数熔断与
+[准入授权](./SPEC-authority.md)「概念」只在内核定义一次。
 开库、重建执行、spawn、通知、UI 与 HTTP 都在宿主或插件。
 
 ## 派活单位：智能体
@@ -50,7 +51,8 @@ status: active
 - `task.update`：只认 `description`（标题不可改），且任务停在 `todo` 内置阶段；去空白后与现值相同则零事实。
 - `task.archive`：无活跃 run；只写 `archivedAt`（`archived:false` 清除）；业务完成看阶段类别，不看归档时间。
 - `task.tier`：改任务档位并产 `task.tier_changed`。
-- `task.stop`：任务存在；对活跃 run 产 `run.cancel_requested`（`by='owner'`）并撤销该任务未撤销的授权；终态由宿主落 `run.cancelled`。
+- `task.stop`：任务存在；对活跃 run 产 `run.cancel_requested`（`by='owner'`）并撤销该任务所有未撤销的授权
+  （`reason='stop'`，不分人工或规则授予，见 [SPEC-authority.md](./SPEC-authority.md)「撤下」）；终态由宿主落 `run.cancelled`。
 - `task.remove`：删除任务、执行记录与相关投影；顺带按线程剩余任务决定线程关闭或 `thread.removed`（见 review / task 详情分册）。
 - `task.comment`：正文去空白非空、≤2000 字；`rerun=true` 且停在派活阶段且无活跃 run 时再排一轮。
 - `task.rerun`：任务未结束、无活跃 run、当前阶段为 `agent`/`script` 且目标与运行时有效；否则 reject。
@@ -66,12 +68,15 @@ status: active
 - `plugins.replace`：整批校验非密钥插件设置，非法整批拒；secret 不在命令内。`plugin.set` 由宿主编排，`decide` 直接返回 `unsupported`。
 - `app.event`：`appId + eventType` 在白名单内、摘要 ≤200 字；产 `event.received`（`source='app'`）并走规则匹配。
 - `chat.create` / `send` / `remove` / `cancel` / `archive`：同一对话同时只跑一轮；`projectId` 可省；本模块界面不提供入口。
-- `review.export`：导出评审报告，由宿主编排落文件（内核只校验归属并零事实放行）。
+- `review.export`：导出评审报告，由宿主编排落文件（内核校验任务存在、归属项目且定位得到对应报告后零事实放行，
+  宿主按同一报告定位口径落文件）。
 
 宿主内部输入（`actor` 限宿主或内核）：
 
-- `event.received`：字段白名单、不带 `cwd`/`agent`/`runtime`/`access`/`prompt`；先跳数检查（超限只 `event.dropped`），再入账、准入与规则匹配。
-- `run.claim`：运行时已配置且启用、`capacity` 1–8；领取前做授权重校验，再按窗口放行产 `run.claimed`。
+- `event.received`：字段格式与多余字段处理见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「指令数据分离」，
+  准入判定见 [SPEC-authority.md](./SPEC-authority.md)「准入表」；先按「跳数熔断」查跳数，再入账、准入与规则匹配。
+- `run.claim`：运行时已配置且启用、`capacity` 1–8；领取前做授权重校验（见 [SPEC-authority.md](./SPEC-authority.md)「恢复前重校验」），
+  再按窗口放行产 `run.claimed`。
 - `run.heartbeat`：`leaseId` 匹配当前租约 → `run.lease_extended`（只延 `leaseUntil`）。
 - `run.receipt`：run 匹配、`leaseId` 与 `turn` 对应当前轮 → 终态事实 + 回执字段效果 + 阶段流转；不匹配产 `run.receipt_rejected`（不重复推进）。
 - `run.frames`：批量协议帧入账（超单批 500 上限分包，不丢弃）。`run.cancel`：run 为 `queued`/`running`/`waiting` → `run.cancel_requested`。

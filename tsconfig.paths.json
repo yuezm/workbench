@@ -2,9 +2,6 @@
 {
   "compilerOptions": {
     "paths": {
-      "@renderer/*": [
-        "./src/renderer/src/*"
-      ],
       "@workbench/api-http/*": [
         "./packages/api/http/src/*"
       ],

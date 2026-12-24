@@ -750,3 +750,37 @@ describe('TaskActivity 智能体正文 Markdown 渲染', () => {
     expect(screen.queryByText(/undefined/)).toBeNull()
   })
 })
+
+describe('TaskActivity 超长连续内容换行', () => {
+  const longFilename = `${'a'.repeat(160)}.ts`
+
+  it('思考过程里的超长文件名可任意断行，保留换行与斜体样式', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [
+      { seq: 1, type: 'thinking', text: `检查文件 ${longFilename} 的内容` },
+    ])
+    render(<TaskActivity runs={[makeRun()]} comments={[]} stages={stages} />)
+
+    fireEvent.click(await screen.findByText(/过程 · 1 条/))
+    const thinking = screen.getByText(`检查文件 ${longFilename} 的内容`)
+    expect(thinking).toHaveClass('wrap-anywhere')
+    expect(thinking).toHaveClass('whitespace-pre-wrap')
+    expect(thinking).toHaveClass('italic')
+  })
+
+  it('工具调用 / 工具结果与纯文本正文里的超长路径同样可断行', async () => {
+    kernel.setView('run.events', { runId: 'run1' }, [
+      { seq: 1, type: 'text', text: `读取 ${longFilename}` },
+      { seq: 2, type: 'tool_call', tool: 'read', input: longFilename },
+      { seq: 3, type: 'tool_result', tool: 'read', output: longFilename },
+    ])
+    render(
+      <TaskActivity runs={[makeRun({ agentId: null })]} comments={[]} stages={stages} />,
+    )
+
+    expect(await screen.findByText(`读取 ${longFilename}`)).toHaveClass('wrap-anywhere')
+    fireEvent.click(screen.getByRole('button', { name: /展开全部/ }))
+    fireEvent.click(screen.getByText(/过程 · 2 条/))
+    expect(screen.getByText(/^工具调用：read · a{100,}…$/)).toHaveClass('wrap-anywhere')
+    expect(screen.getByText(/^工具结果：read · a{100,}…$/)).toHaveClass('wrap-anywhere')
+  })
+})

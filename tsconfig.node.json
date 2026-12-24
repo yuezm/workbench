@@ -30,7 +30,6 @@
     "tests/plugins/**/*",
     "tests/support/**/*",
     "tests/tools/**/*",
-    "src/server/**/*",
     "packages/host/*/src/**/*",
     "packages/core/protocol/src/**/*",
     "packages/core/kernel/src/**/*",

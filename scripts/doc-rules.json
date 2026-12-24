@@ -13,5 +13,6 @@
     "agents": "^[a-z0-9-]+\\.md$",
     "templates": "^[a-z-]+\\.md$"
   },
-  "historyFiles": ["docs/testing/CONSTRAINTS-HISTORY.md"]
+  "historyFiles": ["docs/testing/CONSTRAINTS-HISTORY.md"],
+  "rootDocFiles": ["README.md", "AGENTS.md", "CONSTRAINTS.md", "CODING_STANDARDS.md"]
 }

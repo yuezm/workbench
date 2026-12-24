@@ -843,7 +843,7 @@ describe('AgentDialog', () => {
         'C:/Users/me/.workbench',
       ),
     )
-    expect(screen.getByText('留空 = 工作区文件夹或默认目录')).toBeInTheDocument()
+    expect(screen.getByText('仅用于无工作区（默认目录）的任务；留空用默认目录')).toBeInTheDocument()
   })
 
   it('默认工作目录读取失败：占位回落到「留空用默认目录」，不留错误条', async () => {

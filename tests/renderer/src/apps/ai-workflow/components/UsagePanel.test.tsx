@@ -152,4 +152,43 @@ describe('UsagePanel（M36-E）', () => {
     expect(await screen.findByRole('img', { name: '每日 tokens 柱状图' })).toBeInTheDocument()
     expect(screen.getByText('1 轮')).toBeInTheDocument()
   })
+
+  it('柱状图：柱高按绘图区（不含日期标签）为基准，最大值 100%', async () => {
+    kernel.setViewAnyParams('usage.daily', [
+      daily({
+        date: '2026-11-13',
+        inputTokens: 1000,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+      daily({
+        date: '2026-11-14',
+        rounds: 1,
+        inputTokens: 500,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    ])
+    kernel.setViewAnyParams('usage.byAgent', [agentRow()])
+
+    render(<UsagePanel now={() => AT} />)
+
+    const chart = await screen.findByRole('img', { name: '每日 tokens 柱状图' })
+    const columns = Array.from(chart.children)
+    expect(columns).toHaveLength(2)
+    for (const column of columns) {
+      const plot = column.querySelector('[data-slot="usage-bar-plot"]')
+      const bar = column.querySelector('[data-slot="usage-bar"]')
+      const label = column.querySelector('span')
+      expect(plot).not.toBeNull()
+      expect(bar).not.toBeNull()
+      expect(label).not.toBeNull()
+      expect(plot?.contains(label as Node)).toBe(false)
+    }
+    const bars = chart.querySelectorAll<HTMLElement>('[data-slot="usage-bar"]')
+    expect(bars[0]?.style.height).toBe('100%')
+    expect(bars[1]?.style.height).toBe('50%')
+  })
 })

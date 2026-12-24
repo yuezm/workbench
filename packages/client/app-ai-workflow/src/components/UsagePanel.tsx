@@ -86,22 +86,25 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
                 {daily.map((row) => (
                   <div
                     key={row.date}
-                    className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
+                    className="flex h-full min-w-0 flex-1 flex-col items-center gap-1"
                   >
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <div
-                          className="w-full max-w-10 rounded-t-md bg-primary/70"
-                          style={{
-                            height: `${shareOf(tokenTotal(row), maxDayTokens)}%`,
-                          }}
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent>
-                        {row.date} · {numberFormat.format(tokenTotal(row))} tokens
-                      </TooltipContent>
-                    </Tooltip>
-                    <span className="text-xs text-faint-foreground tabular-nums">
+                    <div className="relative min-h-0 w-full flex-1" data-slot="usage-bar-plot">
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <div
+                            className="absolute inset-x-0 bottom-0 mx-auto w-full max-w-10 rounded-t-md bg-primary/70"
+                            data-slot="usage-bar"
+                            style={{
+                              height: `${shareOf(tokenTotal(row), maxDayTokens)}%`,
+                            }}
+                          />
+                        </TooltipTrigger>
+                        <TooltipContent>
+                          {row.date} · {numberFormat.format(tokenTotal(row))} tokens
+                        </TooltipContent>
+                      </Tooltip>
+                    </div>
+                    <span className="shrink-0 text-xs text-faint-foreground tabular-nums">
                       {row.date.slice(5)}
                     </span>
                   </div>

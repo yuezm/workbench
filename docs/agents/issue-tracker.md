@@ -17,8 +17,8 @@ Issues and specs for this repo live as markdown files in `.scratch/`.
 - Comments and conversation history append to the bottom of the file under a `## Comments` heading
 
 Note: `.scratch/` is git-ignored and lives per worktree. Tickets there are not shared across worktrees
-(`node scripts/git/wt.mjs new <topic>` creates a separate directory). For cross-session or cross-worktree
-work, put proposals/deltas in `docs/changes/<id>/` as required by `docs/rules/RULE-docs.md`.
+(`node scripts/git/wt.mjs new <topic>` creates a separate directory). Durable contracts belong in
+`docs/specs/`; cross-session scratch notes can be referenced by path or summarized in commit messages.
 The skills named on this page (`/wayfinder`, etc.) are user-global skills, not files inside this repo.
 
 ## When a skill says "publish to the issue tracker"

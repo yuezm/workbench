@@ -123,6 +123,49 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
     expect(res.output).toContain('禁止通过命令行 --max-*')
   })
 
+  it('docs/changes 退役白名单只放行登记的规则与阈值行，其余规则仍拦截', () => {
+    const dir = makeRepo()
+    // 先把含变更机制的基线条目与一条未登记条目一起提交为基线，再在当前工作树删除
+    edit(dir, 'scripts/doc-lint.mjs', (s) => s + "\nadd('error', 'delta-target', 'a', 1, 'x')\n")
+    edit(dir, 'docs/rules/RULE-docs.md', (s) =>
+      s.replace(
+        '\n- 不得以 `doc-lint`',
+        '\n| 变更与 SPEC 结构 | delta（error） |\n| 未登记行 | 1（error） |\n\n- 不得以 `doc-lint`',
+      ),
+    )
+    git(dir, ['add', '.'])
+    git(dir, ['commit', '-q', '-m', 'baseline with legacy change rules'])
+    const legacyBase = execFileSync('git', ['rev-parse', 'HEAD'], {
+      cwd: dir,
+      encoding: 'utf8',
+      env: cleanEnv(),
+    }).trim()
+
+    // 保持 HEAD 在基线提交上，只改工作树，直接删白名单内的规则与阈值行：放行
+    edit(dir, 'docs/rules/RULE-docs.md', (s) =>
+      s.replace('\n| 变更与 SPEC 结构 | delta（error） |', ''),
+    )
+    expect(runGuard(dir, ['--base', legacyBase]).code).toBe(0)
+
+    // 再删白名单外的规则 id、阈值行以及白名单阈值行本身：后两者一个放行、其余拦截
+    edit(dir, 'docs/rules/RULE-docs.md', (s) =>
+      s
+        .replace('\n| 变更与 SPEC 结构 | delta（error） |', '')
+        .replace('\n| 未登记行 | 1（error） |', ''),
+    )
+    edit(dir, 'scripts/doc-lint.mjs', (s) =>
+      s
+        .replaceAll("add('error', 'delta-target'", "add('warn', 'delta-target'")
+        .replaceAll("add('error', 'link-broken'", "add('warn', 'link-broken'"),
+    )
+    const blocked = runGuard(dir, ['--base', legacyBase])
+    expect(blocked.code).toBe(1)
+    expect(blocked.output).toContain('error 规则 link-broken 被删除或降为 warn')
+    expect(blocked.output).toContain('体检阈值行被删：未登记行')
+    expect(blocked.output).not.toContain('delta-target')
+    expect(blocked.output).not.toContain('体检阈值行被删：变更与 SPEC 结构')
+  })
+
   it('拦截 doc-rules.json 删槽位命名规则或扩充 historyFiles 白名单，保护 CONSTRAINTS.md', () => {
     const dir = makeRepo()
     edit(dir, 'scripts/doc-rules.json', (s) => {

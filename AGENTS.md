@@ -39,7 +39,7 @@
 
 ### Issue tracker
 
-Issues live as markdown files under `.scratch/<feature-slug>/` in this repo (untracked; not shared across worktrees). See `docs/agents/issue-tracker.md`. Cross-session deliverables still follow `RULE-docs.md` (`docs/changes/` or SPEC).
+Issues live as markdown files under `.scratch/<feature-slug>/` in this repo (untracked; not shared across worktrees). See `docs/agents/issue-tracker.md`. Cross-session deliverables update `docs/specs/` per `RULE-docs.md`; drafts stay in `.scratch/`.
 
 ### Domain docs
 

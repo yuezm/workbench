@@ -5,7 +5,8 @@ status: active
 
 # ADR：事实日志只追加，投影表可重建
 
-> 决策日期 2026-11-04。行为规格见 [SPEC-kernel](../specs/SPEC-kernel.md) 的「事实目录」与「阶段语义」。
+> 决策日期 2026-11-04。行为规格见 [SPEC-kernel-事实目录.md](../specs/SPEC-kernel-事实目录.md) 与
+> [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)。
 
 ## 背景
 
@@ -37,4 +38,5 @@ status: active
 ## 强制手段
 
 - `tests/architecture.test.ts`：事实只由 `host/store` 追加、投影表只由 `host/store` 写、两张 `PROJECTION_TABLES` 一致、每个事实类型有投影与时间线分支。
-- `CONSTRAINTS.md` 与 [CONSTRAINTS-HISTORY](../testing/CONSTRAINTS-HISTORY.md)：迁出规则必须逐字落到详情页，`floor-guard` 按行比对。
+- `CONSTRAINTS.md` 与 `scripts/floor-guard.mjs`：规则行删除会被 `floor-guard` 判为 `rule-removed`；
+  已登记的规则改写需在 `REWRITTEN_RULES` 白名单登记对应关系（历史台账 [CONSTRAINTS-HISTORY](../testing/CONSTRAINTS-HISTORY.md) 只存档，不给迁移豁免）。

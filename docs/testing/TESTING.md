@@ -5,7 +5,7 @@ status: active
 
 # 测试策略（TESTING）
 
-> 门禁命令与数值阈值见 [CONSTRAINTS.md](../../CONSTRAINTS.md)；命令分区与全量命令表见 `README.md`「命令」。
+> 门禁命令与数值阈值见 [CONSTRAINTS.md](../../CONSTRAINTS.md)；命令分区与全量命令表见 [README.md](../../README.md)「命令」。
 
 <!-- prettier-ignore -->
 | 特性 | 分册 | 覆盖 |

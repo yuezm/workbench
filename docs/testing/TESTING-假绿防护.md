@@ -17,7 +17,7 @@ status: active
 
 ## 性质测试怎么写
 
-- 与示例用例**同文件**（如 `tests/kernel/cron.test.ts`），用 `fc.assert(fc.property(...))`；失败时照抄收缩后的最小反例做回归。
+- 与示例用例**同文件**（如 `tests/kernel/core/cron.test.ts`），用 `fc.assert(fc.property(...))`；失败时照抄收缩后的最小反例做回归。
 - **固定种子**（`FC_SEED` 环境变量可覆盖），保证门禁可复现；`numRuns` 取 50–300，单文件预算 < 1s，靠生成器质量而非次数。
 - 只挑**内核纯函数不变量**（钳制、幂等、单调、解析↔执行往返），不把实现重写一遍当性质。
 - **预言机走独立路径**：例如「下一次触发时刻」用逐分钟穷举核对内核的按天→按时→按分扫描。
@@ -44,7 +44,7 @@ status: active
 | `scripts/check-mutation-scope.mjs` | 核对配置与清单一致、清单路径存在、`ignoreStatic` 开启 |
 
 - 只变异 `packages/core/kernel/src` 与 `packages/core/protocol/src` 减去排除名单：host / server / client 的 IO 变异大多被 mock 吸收。
-- 排除纯类型、纯常量、纯路由与纯查表文件（如 `kernel/src/decide.ts` 只做命令路由），否则只产变异噪音。
+- 排除纯类型、纯常量、纯路由与纯查表文件（如 `packages/core/kernel/src/decide.ts` 只做命令路由），否则只产变异噪音。
 - **路径必须写全仓相对路径**（`packages/core/...`）：写 `src/...` 旧路径会让排除过滤静默失效，纯类型文件照样被变异。
 - `ignoreStatic: true` 的理由：静态变异体（模块级常量）每个都要重跑全量用例，却只占变异体小头、占耗时大头；
   关掉后常量改用**字面量边界断言**钉住，代价是改错常量不再由变异测试兜底。
@@ -53,8 +53,8 @@ status: active
 ### 怎么跑
 
 - `pnpm check:mutation`：只变异本次改动碰过的模块（按 git diff 圈定，未碰内核则跳过）。
-- `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts -- --incremental`：定点复核单文件并复用增量缓存。
-- `pnpm check:mutation -- --scan -- --dry-run`：先打印全量扫描范围再决定是否真跑（全量成本为数十分钟级）。
+- `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts --incremental`：定点复核单文件并复用增量缓存。
+- `pnpm check:mutation -- --scan --dry-run`：先打印全量扫描范围再决定是否真跑（全量成本为数十分钟级）。
 
 ### CI 基准解析顺序（`scripts/mutation-scope.mjs`）
 
@@ -74,10 +74,14 @@ status: active
 
 Stryker 驱动的是 vitest 单测，驱动不了 Playwright 真实服务 + Chromium，因此 E2E 的假绿靠：
 
-1. **断言强度 lint**（`pnpm check:lint`，eslint 的 playwright / vitest 规则段）：抓空断言、漏 `await`、`force: true`、
-   跳过用例、无断言用例、`isVisible()` 取布尔再断言。其中 `expect-expect` 提为 error 并识别包装断言；
-   `vitest/valid-expect` 放开 `maxArgs: 2` 以支持 `expect(value, message)` 备注；`vitest/no-conditional-expect` 降为 warn。
-2. **`protocol/validate` 负向性质**（随单测进快链）：对不可信输入的不抛错与必拒保证兜底。
+1. **E2E 断言强度 lint**（`pnpm check:lint`，`eslint.config.mjs` 中 `tests/e2e/**/*.spec.ts` 段）：启用
+   `playwright.configs['flat/recommended']`（抓 `force: true` 强点、跳过用例、漏 `await` 的异步断言、条件断言等），
+   并加 `playwright/expect-expect: error` 拦无断言用例；该段未配专门禁止 `isVisible()` 的规则。
+2. **单测断言强度 lint**（`tests/**/*.test.{ts,tsx}` 段，与单测一起生效）：启用 `vitest.configs.recommended`，
+   另配 `vitest/valid-expect`（`maxArgs: 2`、`minArgs: 1`，支持 `expect(value, message)` 备注）、
+   `vitest/no-conditional-expect: warn`（性质与表驱动用例按生成物分支断言，空转仍由 `expect-expect` 拦截），
+   以及 `vitest/expect-expect: error`（除 `expect` 外识别包装断言 `expectDispatched` 与类型级 `expectTypeOf`）。
+3. **`protocol/validate` 负向性质**（随单测进快链）：对不可信输入的不抛错与必拒保证兜底。
 
 ## 等价变异体（不要重复排查）
 

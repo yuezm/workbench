@@ -99,7 +99,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 架构边界（ARCHITECTURE「边界守则」/ SPEC-host「目录」）：host 是宿主层，允许依赖
+  // 架构边界（CAPABILITY-MAP「边界决定」/ SPEC-host「宿主职责」）：host 是宿主层，允许依赖
   // protocol / kernel 类型 / sdk（能力面）与 plugins/registry（只经注册表取插件）；
   // 具体插件实现（executors/sources/channels/apps）由装配根 server 组装，host 不得直接 import。
   // 窗口/HTTP 同样在 server，host 不反向 import（host 本来就与传输无关）。
@@ -131,7 +131,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 架构边界（ARCHITECTURE「边界守则」/ SPEC-plugins「目录与注册」）：插件只依赖 sdk 与 protocol，
+  // 架构边界（CAPABILITY-MAP「边界决定」/ SPEC-plugins-模型与注册「目录与注册」）：插件只依赖 sdk 与 protocol，
   // 副作用一律经 sdk 注入；不得碰 Node 内置、宿主内部实现、装配层、渲染层与派生契约类型。
   // 插件之间禁止互相 import 用相对路径表达不了（specifier 里没有 plugins 段），由
   // tests/plugins/boundary.test.ts 的源码扫描兜住；tests/ 与 src/ 同构，强度一致。
@@ -255,7 +255,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 架构边界（ARCHITECTURE「边界守则」）：sdk 是插件能力面，只依赖 protocol 的契约类型；
+  // 架构边界（CAPABILITY-MAP「边界决定」/ ARCHITECTURE-内核与分层「分层」）：sdk 是插件能力面，只依赖 protocol 的契约类型；
   // 能力原件（子进程、可执行文件解析、时钟）由宿主注入，所以 sdk 不直接碰 Node。
   // 与 kernel 段不同，这里不限制 Date.now：sdk 的时钟本来就是宿主注入的。
   {
@@ -303,7 +303,7 @@ export default tseslint.config(
       ],
     },
   },
-  // 架构边界（ARCHITECTURE「边界守则 1」）：kernel 是纯模块，只依赖 @workbench/protocol（类型、常量与纯函数）；
+  // 架构边界（CAPABILITY-MAP「边界决定」第 2 条）：kernel 是纯模块，只依赖 @workbench/protocol（类型、常量与纯函数）；
   // 时间、ID、随机数由宿主在边界传入，所以连 Date.now / Math.random 也禁。
   {
     files: ['packages/core/kernel/src/**/*.{ts,tsx}'],

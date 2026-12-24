@@ -12,9 +12,12 @@ status: active
 四类插件统一目录与 manifest：
 
 - **`source`**：把外部世界变成事件（manual、app 事件、Webhook、文件变化等）。接口 `start(ctx) → stop`。
-- **`executor`**：协议适配，负责怎么调起并读回一轮，无状态、不是派活目标。内置 `dsh`、`claude`、`hermes`、`command`。
-  接口 `probe` / `models` / `detect(ctx)` / `run(ctx, turn, io)`。
-- **`channel`**：把卡片送到人面前并接回答案。内置应用内卡片（默认）、桌面通知、Webhook（单向出站）、飞书（经本机 `lark-cli`，只推需要拍板的卡）。
+- **`executor`**：协议适配，负责怎么调起并读回一轮，无状态、不是派活目标。内置 `dsh`、`claude`、`hermes`、`command`、`remote`
+  （唯一清单与各执行器能力声明见 [SPEC-plugins-内置与扩展.md](../specs/SPEC-plugins-内置与扩展.md)「内置插件清单」）。
+  `ExecutorPlugin` 接口中 `run(ctx, turn, io)` 为必填，`probe` / `models` / `detect` 为可选能力方法
+  （签名与契约见 [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「executor」）。
+- **`channel`**：把卡片送到人面前并接回答案。内置应用内卡片（内置通道）、桌面通知、Webhook（单向出站）、飞书（经本机 `lark-cli`，
+  只推需要拍板的卡）。
 - **`app`**：界面插件，内置 `ai-workflow`，契约 `AppPlugin`（见
   [SPEC-plugins-接口-channel与app.md](../specs/SPEC-plugins-接口-channel与app.md)「app」）。
 
@@ -23,8 +26,9 @@ status: active
 - 定时（cron）不单独做 source 插件：规则里的 cron 由内核 `clock.tick` 派生事实；交付流水线是规则 + 智能体 + 项目配置的组合，不是新插件类型。
 - 依赖边界（插件不互引、副作用只经 `@workbench/capabilities`）作为编码纪律维护，见 [RULE-coding.md](../rules/RULE-coding.md)。
 - 注册表（`@workbench/plugins-registry`）是唯一静态注册点，数组顺序即 UI 下拉与 `detect` 顺序。宿主 `executor-registry` 只按
-  `runtime.executorKey` 查注入清单，不 import 具体插件；未知 key 的兜底行为见 [SPEC-host.md](../specs/SPEC-host.md)
-  （落 `failed` 终态、`runtime_missing`）。
+  `runtime.executorKey` 查注入清单，不 import 具体插件；未知 key 由宿主调度器兜底落 `failed` 终态，错误码取 `runtime_missing`
+  （与 `remote` 未注入传输时的失败收口共用同一错误码，细则见 [SPEC-host.md](../specs/SPEC-host.md)「宿主职责」与
+  [SPEC-plugins-内置与扩展.md](../specs/SPEC-plugins-内置与扩展.md)「内置插件清单」）。
 - 内置插件编译期注册；用户目录外部插件（`source` / `channel`）以独立子进程 + JSONL 帧运行，宿主按能力授权下发 config / secret 并过滤环境变量。
 
 ### 对象分层
@@ -42,42 +46,56 @@ status: active
 ## 宿主与客户端
 
 - **host**：唯一有副作用的层——开库、重建、装配插件、对账租约、单定时器、spawn 子进程、发通知。`server` 只做装配、传输、鉴权与进程生命周期。
-- **传输**：三个动词 `dispatch` / `query` / `subscribe`（`protocol/http.ts` 的 `API_PATHS`），走同源 HTTP + SSE；浏览器唯一传输实现是
-  `@workbench/client-bridge`（信封与错误形状见 `SPEC-server`）。
-- **客户端**：`kernelStore` 先订阅后快照、按 `seq` 续传并失效重取（启动握手顺序见 `SPEC-host`）；只持有交互态（草稿、计时器、拖拽），不计算「执行中」。
-- **运行帧**：执行器帧实时旁路给界面显示，同时按批写 `run.frames` 事实，`run_events` 可重建（分批上限见 `SPEC-kernel` 与 `SPEC-host`）。
-- **Windows `.cmd` / `.bat` 两条 spawn 路径**（外部承诺见 channel 接口与 source/executor 接口 SPEC）：
+- **传输**：客户端桥接口（`window.workbench` / `@workbench/client-bridge`）提供 `dispatch`、`query`、`subscribe` 三个方法；
+  映射到 HTTP 时，`packages/core/protocol/src/http.ts` 的 `API_PATHS` 定义的是 `dispatch`（POST）、`query`（POST）两个动词路由
+  与 SSE 事件流 GET 路由 `events`（`/api/events`），另有 `health`、`session`、`lark`、`notify`、`dirs` 等具名路由。
+  `subscribe` 是客户端桥接方法而非 HTTP 路由（信封、鉴权与具名路由契约见 [SPEC-server.md](../specs/SPEC-server.md)「HTTP 契约」）。
+- **客户端**：`kernelStore` 先订阅后快照、按 `seq` 续传并失效重取（启动握手顺序见 [SPEC-host.md](../specs/SPEC-host.md)
+  「订阅与状态缓存（kernelStore）」）；只持有交互态（草稿、计时器、拖拽），不计算「执行中」。
+- **运行帧**：执行器帧实时旁路给界面显示，同时按批写 `run.frames` 事实，`run_events` 可重建（分批上限见
+  [SPEC-kernel-事实目录.md](../specs/SPEC-kernel-事实目录.md)「运行与卡片」与 [SPEC-host.md](../specs/SPEC-host.md)「宿主职责」）。
+- **Windows `.cmd` / `.bat` 两条 spawn 路径**（外部承诺见
+  [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「接口」与
+  [SPEC-plugins-接口-channel与app.md](../specs/SPEC-plugins-接口-channel与app.md)「接口」）：
   - 宿主通用 spawn（`packages/host/host/src/process.ts`）：垫片文本解析出引号包裹的 JS 脚本绝对路径时，折回 `node` + 脚本路径 + 原 args
     并以 `shell: false` 启动（不经 `cmd.exe`）；解析失败退回 `shell: true`。
-  - `command` 执行器（`packages/plugins/executor-command/src/run.ts`）：不走 `shell: true`；含 `{prompt}` 的 `.cmd`/`.bat` 直接判失败；
-    其余用 `cmd.exe /c` + 独立 argv（`shell: false`）启动。
+  - `command` 执行器（`packages/plugins/executor-command/src/run.ts`）：不走 `shell: true`；参数模板 `argsTemplate` 展开后含 `{prompt}`
+    的 `.cmd`/`.bat` 直接判失败（批处理会被 `cmd.exe` 二次解析参数）；其余用 `cmd.exe /c` + 独立 argv（`shell: false`）启动，
+    提示词缺省经 stdin 传给第一步（细则见
+    [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「回执块解析与工具通道」，
+    参数展开见 [SPEC-ai-workflow-运行时.md](../specs/SPEC-ai-workflow-运行时.md)「运行时模型」）。
 
 ## 一次运行的完整链路
 
+内核只处理输入（`Input = Command | HostInput`）并返回事实草稿；宿主负责把事实与投影同事务落库、提交 `run.claim` / `run.receipt`
+等 HostInput，以及调用执行器和把卡片交给通道。下图区分了输入名与事实名：
+
 ```mermaid
 sequenceDiagram
-  participant S as source / UI
-  participant H as host
-  participant K as kernel
-  participant E as executor 插件
-  participant C as channel 插件
-  S->>H: 事件（或用户命令）
-  H->>K: decide(view, input, now, env)
-  K-->>H: facts（含 run.queued）
-  H->>K: commit（事实 + 投影同一事务）
-  H->>E: afterCommit：有新活
-  E->>K: run.claim（领租约）
-  E->>E: spawn / 调 CLI / 读回执
-  E->>H: run.receipt（含 ask/events/usage）
-  H->>K: decide → facts
+  participant S as Source / UI
+  participant H as Host 与装配根
+  participant K as Kernel decide
+  participant E as Executor 插件
+  participant C as Channel 插件
+
+  S->>H: 外部事件 或 用户命令 dispatch
+  H->>K: decide(view, Input, now, env)
+  K-->>H: facts（如 event.received / task.created / run.queued）
+  H->>H: store 同事务落 facts 与投影
+  H->>E: afterCommit 后按窗口提交 run.claim 并调 run
+  E-->>H: 返回 Receipt（内核入口为 HostInput run.receipt）
+  H->>K: decide(view, run.receipt, now, env)
+  K-->>H: facts（如 run.succeeded / card.opened）
   alt 需要拍板
-    K-->>C: card.opened
-    C->>H: card.answer
-    H->>K: decide → card.answered + run.queued(resume)
+    H->>C: 投递已落库事实对应的 open 卡
+    C-->>S: 人作答后 UI 调桥接口 dispatch
+    S->>H: dispatch(card.answer)（Command）
+    H->>K: decide(view, card.answer, now, env)
+    K-->>H: facts（card.answered + run.queued 等）
   else 跑完
-    K-->>H: run.succeeded → 阶段流转事实
+    H->>H: 落 run.succeeded 与阶段流转事实
   end
-  H-->>S: subscribe 推送事实增量
+  H-->>S: SSE 事件流推送事实与视图失效通知
 ```
 
 ## 数据
@@ -93,7 +111,7 @@ sequenceDiagram
 
 ## 装配与启停顺序
 
-外部行为承诺见 [SPEC-host.md](../specs/SPEC-host.md)「启动、关闭与生效时机」与 [SPEC-server.md](../specs/SPEC-server.md)。
+外部行为承诺见 [SPEC-host.md](../specs/SPEC-host.md)「启动、关闭与生效时机」与 [SPEC-server.md](../specs/SPEC-server.md)「装配与退出顺序」。
 代码锚点：
 
 - `apps/server/src/lifecycle.ts`：进程入口、实例锁、HTTP 生命周期与总超时。
@@ -115,10 +133,12 @@ sequenceDiagram
 
 ### 退出顺序（SIGINT / SIGTERM，幂等）
 
-`runServerEntry.stop` 用 `STOP_DEADLINE_MS = 10_000`（10 s）包裹 `server.stop()`；超时或清理异常不中止清理本身，只记录后继续走向出口 `process.exit(0)`：
+`runServerEntry.stop` 用宿主常量 `STOP_DEADLINE_MS` 限定停机总 deadline 包裹 `server.stop()`（外部承诺的关闭总上限见
+[SPEC-server.md](../specs/SPEC-server.md)「装配与退出顺序」与 [SPEC-host.md](../specs/SPEC-host.md)「启动、关闭与生效时机」）；
+超时或清理异常不中止清理本身，只记录后继续走向出口 `process.exit(0)`：
 
-1. `server.stop()`：并行发起 `web.close()`（`closeServer` 停收新连接、周期清扫空闲连接，3 s `CLOSE_GRACE_MS` 后强制断开所有连接）
-   与 `events.close()`（显式关闭全部 SSE，否则 `server.close()` 等长连接会死锁），再 `await` HTTP 关闭完成。
+1. `server.stop()`：并行发起 `web.close()`（`closeServer` 停收新连接、周期清扫空闲连接，由常量 `CLOSE_GRACE_MS` 控制宽限期，
+   到期强制断开所有连接）与 `events.close()`（显式关闭全部 SSE，否则 `server.close()` 等长连接会死锁），再 `await` HTTP 关闭完成。
 2. `workbench.shutdown()`（`bundle/base`）：先 `scheduler.cancelAll()`（杀进程树写取消终态）与 `clock.stop()`，
    再依次 `sources.stopAll()` → `channels.stopAll()` → `feed.stop()` → `db.close()`。
 3. `finally` 释放实例锁 `lock.release()`；外层到点或完成后显式 `process.exit(0)`，防插件残留句柄吊住进程。

@@ -57,7 +57,8 @@ status: active
 
 ## 事件、规则、授权与评审
 
-- `event.received`：事件白名单字段（eventId, source, subject, summary, hops, identity 等）
+- `event.received`：字段含 `source/type/subject/summary/detailRef/link/hops/originRunId/dedupeKey/identity` 与 `eventId`；
+  `identity` 仅供准入，事件投影表（`events`）不落 `identity`
 - `event.dropped`：`eventId, hops, reason`（`hops > maxHops`）（仅审计，不改业务视图）
 - `event.admitted` / `event.denied`：见 [SPEC-authority.md](./SPEC-authority.md)「事实」（仅审计，不改业务视图）
 - `event.merged`：`run: RunRow, eventId`（并入 queued run）
@@ -83,8 +84,10 @@ status: active
 - `message.appended`：`conversationId, messageId, role, content, runId?, error?`
 - `snapshot.imported`：`table, rows[], importedFrom`（按表分批导入）
 
-派生事件：回执 `events[]` 每条写一条 `event.received`（`hops = 父 run.hops + 1`、正文落资料文件、`originRunId` 指向父 run），
-同一批内继续做准入与规则匹配；派生任务的线程与父任务由内核按 `originRunId` 推导，不取 Agent 自报。
+派生事件：回执 `events[]` 每条写一条 `event.received`（`hops = 父 run.hops + 1`、`detailRef` 恒为 `null`（正文不落资料文件）、
+`originRunId` 指向父 run，不携带 `identity`）；同一批内只对派生事件做线程归并与规则匹配（`eventThreadFacts`），
+不再走准入判定（不产 `event.admitted` / `event.denied`、不据此授予 `mandate`）；准入只在外部 `event.received` 与 `app.event`
+共用的入账入口进行（见 [SPEC-authority.md](./SPEC-authority.md)「准入表」）；派生事件的线程与派生任务的父任务由内核按 `originRunId` 推导，不取 Agent 自报。
 
 `timeline` 对无 `cause` 的 `snapshot.imported` 返回「迁移导入」，不伪造决策因果链。旧 `runtime.*` 缺 `executorKey` 时由读取侧归一补齐，
 实时写入与重建折出同一行，不保留废弃字段。

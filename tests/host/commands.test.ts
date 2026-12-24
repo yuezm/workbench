@@ -1381,20 +1381,88 @@ describe('createCommandRouter：review.export 的宿主侧判空（内核已先�
     ...over,
   })
 
-  it('报告不存在：不给 id 报「（最新）」，给了 id 报该 id', async () => {
+  it('报告不存在：不给 id 报无报告可导，给了 id 报该 id（code 为 conflict）', async () => {
     const h = setup()
+    const workflow = await h.router.dispatch(workflowCommand('hw-none'))
+    const created = await h.router.dispatch({
+      commandId: 'ht-none',
+      type: 'task.create',
+      input: { title: '无报告任务', workflowId: (workflow.value as { id: string }).id },
+    })
+    const id = (created.value as { id: string }).id
     const router = hostOnlyRouter(h.store)
     await expect(
-      router.dispatch({ commandId: 'hx1', type: 'review.export', taskId: 't-1' }),
-    ).rejects.toThrow('报告不存在: （最新）')
+      router.dispatch({ commandId: 'hx1', type: 'review.export', taskId: id }),
+    ).rejects.toMatchObject({ code: 'conflict' })
+    await expect(
+      router.dispatch({ commandId: 'hx2', type: 'review.export', taskId: id, reportId: 'run-r:9' }),
+    ).rejects.toMatchObject({ code: 'conflict' })
+    await expect(
+      router.dispatch({ commandId: 'hx3b', type: 'review.export', taskId: id }),
+    ).rejects.toThrow('还没有评审报告可导出')
     await expect(
       router.dispatch({
-        commandId: 'hx2',
+        commandId: 'hx4b',
         type: 'review.export',
-        taskId: 't-1',
+        taskId: id,
         reportId: 'run-r:9',
       }),
     ).rejects.toThrow('报告不存在: run-r:9')
+  })
+
+  it('reportId 缺省时宿主导出与内核一致选 locateReport（打回报告优先于高 rev 其它报告）', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'wb-export-'))
+    const h = setup()
+    const project = await h.router.dispatch({
+      commandId: 'ps1',
+      type: 'project.create',
+      input: { name: 'P', path: root },
+    })
+    const workflow = await h.router.dispatch(workflowCommand('ws1'))
+    const workflowId = (workflow.value as { id: string }).id
+    const created = await h.router.dispatch({
+      commandId: 'ts1',
+      type: 'task.create',
+      input: {
+        title: '任务',
+        workflowId,
+        projectId: (project.value as { id: string }).id,
+      },
+    })
+    const taskId = (created.value as { id: string }).id
+    const currentStageId = (
+      h.db.prepare('SELECT current_stage_id FROM tasks WHERE id = ?').get(taskId) as unknown as {
+        current_stage_id: string
+      }
+    ).current_stage_id
+    const reviewStageId = (
+      h.db
+        .prepare('SELECT id FROM workflow_stages WHERE workflow_id = ? AND id != ?')
+        .get(workflowId, currentStageId) as unknown as { id: string }
+    ).id
+    // 让验收阶段 failed goto 到当前阶段（构成「打回当前阶段报告」），另一条报告 rev 更大
+    h.db
+      .prepare('UPDATE workflow_stages SET exits_json = ? WHERE id = ?')
+      .run(JSON.stringify({ failed: { do: 'goto', stageId: currentStageId } }), reviewStageId)
+    const base = reportRowFor(taskId)
+    createProjectionWriter(h.db).apply(
+      {
+        table: 'review_reports',
+        key: 'run-r:1',
+        row: { ...base, id: 'run-r:1', rev: 1, stageId: reviewStageId },
+      },
+      NOW,
+    )
+    createProjectionWriter(h.db).apply(
+      {
+        table: 'review_reports',
+        key: 'run-r:2',
+        row: { ...base, id: 'run-r:2', rev: 2, stageId: currentStageId },
+      },
+      NOW,
+    )
+    const result = await h.router.dispatch({ commandId: 'es1', type: 'review.export', taskId })
+    expect((result.value as { path: string }).path).toContain('-r1.md')
   })
 
   it('报告在但任务行已不存在：报「任务不存在」（脏投影下的二次判空）', async () => {

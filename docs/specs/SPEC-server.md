@@ -10,7 +10,7 @@ status: active
 
 ## 服务端定位
 
-一个 Node 进程装好内核、宿主与插件，提供同源 HTTP（三动词 + SSE）并托管 Web 产物；浏览器是唯一界面，进程管理器负责常驻与自启。
+一个 Node 进程装好内核、宿主与插件，提供同源 HTTP 接口（承载客户端三动词）与 SSE 事件流，并可托管 Web 产物；浏览器是唯一界面，进程管理器负责常驻与自启。
 
 **做**：单进程跑完事件、规则、派活、执行、通道、审批、用量与历史聊天数据；看板/详情/时间线与配置界面；单用户共享口令；可在容器里跑。
 **不做**：多租户与角色权限、用户注册登录、集群或多实例共享数据目录、桌面窗口/托盘/安装包。
@@ -19,7 +19,9 @@ status: active
 
 启动命令形如 `node --disable-warning=ExperimentalWarning out/server/index.js`（`--disable-warning` 用于屏蔽 `node:sqlite`
 的实验警告）。
-启动成功打印一行 `workbench listening on http://HOST:PORT`（`pnpm start` / `pnpm dev` 已内置参数；e2e 与运维脚本解析该行取地址）。
+启动成功打印一行 `workbench listening on http://HOST:PORT<后缀>`，`<后缀>` 按界面模式为
+` (ui: <webDir>)`（挂了界面）或 ` (api only; <原因>)`（纯 API 模式），URL 后带空格与括号，
+`pnpm start` / `pnpm dev` 已内置参数；e2e 与运维脚本按 URL 前缀解析该行取地址。
 
 数据目录（默认 `~/.workbench`，启动时 `mkdir -p`）：
 
@@ -44,16 +46,25 @@ status: active
 | `WORKBENCH_HOST` | `127.0.0.1` | 非回环时必须配 token，否则启动失败（`ConfigError`，退出码 1） |
 | `WORKBENCH_PORT` | `3000` | `0..65535`；`0` 表示系统分配 |
 | `WORKBENCH_DATA_DIR` | `~/.workbench` | 相对路径按 `cwd` 解析 |
-| `WORKBENCH_WEB_DIR` | `out/web` | 不存在只 warn，API 仍可用 |
+| `WORKBENCH_WEB_DIR` | `out/web` | 相对路径按 `cwd` 解析；界面未挂载时不阻断启动 |
+| `WORKBENCH_UI` | `auto` | `auto`/`on`/`off`；非法值抛 `ConfigError`；`off` 或 `auto` 缺 `index.html` 时进纯 API 模式 |
 | `WORKBENCH_TOKEN` | 无 | ≥16 字符；优先级高于 `<dataDir>/token` |
-| `WORKBENCH_WORKDIR` | `~/.workbench` | 运行时与智能体 workdir 留空时的默认执行目录（与数据目录相互独立） |
+| `WORKBENCH_WORKDIR` | `~/.workbench` | 默认执行目录，优先级：显式 workdir > 本变量 > `~/.workbench`（详见下方说明） |
 | `WORKBENCH_RECEIPT_TOOL` | 开 | `=0` 关闭回执工具通道 |
+
+`WORKBENCH_WORKDIR` 由装配根 `resolveWorkdir`（`packages/bundle/base/src/workdir.ts`）解析，支持 `~` 前缀，相对值按 `cwd`
+解析并 `mkdirSync` 创建，创建失败记日志退回 `cwd`；它不作 `Runtime` 实体字段（`Runtime` 无 `workdir`），只作智能体
+`Agent.workdir` / 脚本 `cwd` 与运行时表单留空时的默认执行目录。
 
 启动日志说明口令来源（环境变量或口令文件），绝不打印口令本身。
 
 ## HTTP 契约
 
-路由路径常量与请求/应答类型集中在协议包 HTTP 契约中维护。所有 `/api` 应答统一信封：
+路由路径常量 `API_PATHS` 与请求/应答类型集中在 `packages/core/protocol/src/http.ts`。客户端 bridge 的三动词是
+`dispatch` / `query` / `subscribe`（见 [SPEC-host.md](./SPEC-host.md)「客户端接口（`window.workbench`）」）：HTTP 侧
+`dispatch` 与 `query` 分别是 `POST /api/dispatch` 与 `POST /api/query`，`subscribe` 对应 `GET /api/events`（SSE 事件流），
+HTTP 路由名不叫 `subscribe`。具名辅助路由（`health` / `session` / `info` / `lark` / `notify` / `fs/dirs`）如下表所列，全部集中在
+`packages/api/http/src/http.ts` 注册。所有 `/api` 非 SSE 应答统一信封：
 
 ```json
 { "ok": true, "value": {} }
@@ -64,7 +75,7 @@ status: active
 | 方法 | 路径 | 鉴权 | 说明 |
 | --- | --- | --- | --- |
 | GET | `/api/health` | 否 | 存活探测：`{status:'ok', clients}` |
-| POST | `/api/session` | 口令 | `{token}` → `Set-Cookie: wb_session=…`；错口令 401 |
+| POST | `/api/session` | 口令 | `{token}` → `Set-Cookie: wb_session=…`；错口令或未配 token 时 401 |
 | GET | `/api/info` | 是 | 版本、内核版本、数据目录、默认工作目录、在线客户端数、pid |
 | POST | `/api/dispatch` | 是 | `{command}` → 本次事实摘要与实体值 |
 | POST | `/api/query` | 是 | `{view, params?}` → 视图切片 |
@@ -72,7 +83,7 @@ status: active
 | POST | `/api/notify` | 是 | `{title, body?}` → 向所有在线页面广播 `notice` |
 | GET | `/api/fs/dirs?path=` | 是 | 列本机目录：`{path, parent, roots, entries}`；`roots` 为盘符 |
 | GET | `/api/events` | 是 | SSE：facts / stream / stream-end / notice |
-| GET | 其它路径 | — | 静态产物，无扩展名路径回落 `index.html` |
+| GET/HEAD | `/` 或其它非 `/api/` 路径 | — | 静态产物（规则见下）；纯 API 模式下仅 `/` 返回 200 说明，其余 404 |
 
 错误码与 HTTP 状态：
 
@@ -93,7 +104,7 @@ status: active
 - 共享 token 比较先做 SHA-256 再 `timingSafeEqual`；支持 `x-workbench-token` 头、`Authorization: Bearer <token>` 与 `wb_session`
   cookie。
 - 浏览器用 `POST /api/session` 换 cookie（`HttpOnly; SameSite=Strict; Path=/; Max-Age=30d`），此后同源 `fetch` 与 `EventSource`
-  自动携带；
+  自动携带；未配置 token（回环免鉴权模式）时业务接口免鉴权，`POST /api/session` 因无口令可校验恒返回 401，客户端无需换取 cookie。
   浏览器不使用 localStorage / sessionStorage 存 token，token 也不进 URL 或日志。
 - 写请求带 `Origin` 时必须与 `Host` 同源（`403 forbidden_origin`）。
 
@@ -103,8 +114,13 @@ status: active
   `X-Accel-Buffering: no`（反向代理须关缓冲）。
 - `notice` 消息形状 `{kind:'notice', title, body, target?}`：页面弹轻提示，`target` 非空时跳转。
 - 断线由浏览器 `EventSource` 自动重连；服务端只踢掉写失败的连接，不影响其它客户端与写路径。
-- 静态托管只许 GET/HEAD；规范化路径并拒绝越界（`..`、`%2e%2e`、NUL 一律 404）；`index.html` 不缓存、带指纹资源长缓存；
-  固定 `X-Content-Type-Options: nosniff`。
+- 静态托管只许 GET/HEAD（非 `/api/` 路径收到其它方法返回 405）；纯 API 模式（`WORKBENCH_UI=off` 或缺 `index.html` 使 `dir=null`）下
+  `GET /` 返回 200 `text/plain` 纯 API 说明，其它非 `/api/` 路径不回落 `index.html`、返回 404 JSON 信封。
+- 挂了界面时按 `resolveStaticFile` 解析：先 `decodeURIComponent`，畸形编码路径无扩展名时回落 `index.html`、有扩展名时返回 404；
+  解码后含 NUL 或解析后越出 `webDir`（如 `..`）返回 404 JSON `not_found`；解码后无扩展名（SPA 深链）回落 `index.html`；
+  带扩展名的文件不存在或不是普通文件时返回 404（不回退 `index.html`）。
+- 静态缓存按扩展名判定（`cacheControlOf`）：`.html` 为 `no-cache`，其余所有静态文件一律 `public, max-age=31536000, immutable`；
+  静态响应固定 `X-Content-Type-Options: nosniff`。
 
 ## 插件 secret
 

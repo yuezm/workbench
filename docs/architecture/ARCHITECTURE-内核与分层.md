@@ -23,7 +23,7 @@ status: active
 flowchart TB
   subgraph 浏览器["浏览器（Web 客户端）"]
     shell["shell：顶部栏 + 插件槽 + kernelStore"]
-    appA["app 插件：ai-workflow 看板/设置"]
+    appA["app 插件：ai-workflow 看板/工作区切换/设置"]
     bridge["bridge：dispatch / query / subscribe（HTTP + SSE）"]
   end
   subgraph 服务进程["服务进程（node out/server/index.js）"]
@@ -49,21 +49,27 @@ flowchart TB
 ```
 @workbench/kernel       ──▶ @workbench/protocol；不 import node:* / 时钟 / 随机数 / 网络
 @workbench/capabilities ──▶ @workbench/protocol
-@workbench/plugins-*    ──▶ @workbench/protocol + capabilities + plugins-kit；不 import host / 其它插件
-@workbench/host         ──▶ kernel + protocol + capabilities + plugins-registry；不 import server / 前端
+@workbench/executor-* / source-* / channel-*
+                        ──▶ @workbench/protocol + capabilities + plugins-kit（部分插件用 kit）；不 import host / 其它具体插件
+@workbench/plugins-registry
+                        ──▶ 全部内置具体插件 + capabilities + plugins-kit + protocol（「插件不互引」的唯一静态装配例外）
+@workbench/host         ──▶ kernel + protocol + capabilities + host-store + plugins-registry + app-events；不 import server / 前端
 @workbench/host-store   ──▶ kernel + protocol（唯一写库点）
-@workbench/api-http     ──▶ host + protocol + host-frontend-static
+@workbench/api-http     ──▶ host + host-store + protocol + host-frontend-static
 @workbench/bundle-*     ──▶ 服务端全域（装配层）；闭包里不得出现前端包
 apps/server             ──▶ bundle-base + bundle-web + api-http
-@workbench/client-*     ──▶ protocol（仅类型）+ contract + client 内部；不 import 服务端 / Node 内置
-apps/web                ──▶ client-* + protocol + contract
+@workbench/client-*     ──▶ protocol + contract-api + app-events（按包所需）+ client 内部；不 import 服务端 / Node 内置
+apps/web                ──▶ client-app-ai-workflow + client-shell
 ```
 
-插件唯一的跨插件复用例外：`@workbench/plugins-kit` 只放纯函数（协议帧解析、参数转 argv）。
+插件跨插件复用的例外是 `@workbench/plugins-kit`：集中放纯函数辅助逻辑（协议帧解析、argv 展开、回执块解析与执行器进程骨架等），
+不声明 `@workbench/capabilities` 包依赖（`executor-kit.ts` 仅经 tsconfig paths 引用其类型，不引入运行时副作用）。
+`host` 虽在 `package.json` 中声明 `@workbench/plugins-registry`，但具体执行器/通道实例与适配仍由装配根构造后注入 `host`。
 
 ## 内核
 
-> 内核对外承诺的命令、事实、状态迁移与缺省数值以 [SPEC-kernel.md](../specs/SPEC-kernel.md) 四分册为准；
+> 内核对外承诺的命令、事实、状态迁移与缺省数值以 [SPEC-kernel.md](../specs/SPEC-kernel.md) 四分册为准，
+> 以及 [SPEC-authority.md](../specs/SPEC-authority.md) 与 [SPEC-task-fanout.md](../specs/SPEC-task-fanout.md) 中的内核域契约；
 > 本节只解释内部职责切分与机制形态，不另立数值口径。
 
 ### 四件事
@@ -71,7 +77,8 @@ apps/web                ──▶ client-* + protocol + contract
 - **收事件**：把外部触发（定时、Webhook、app 事件、用户动作）规范化为 `event.received`；内核自己不抓取、不轮询、不发请求。
 - **分活**：按规则或阶段决定交给哪个执行目标（智能体或脚本）。运行时只提供连接（怎么起 CLI），执行配置（模型、思考强度、访问权限、环境变量 / 脚本步骤与超时）在执行目标上。
   内核只透传 `executorKey`，不认识具体产品名。
-- **派活**：生成 `run.queued` 并按执行目标的并发窗口发租约 `run.claimed`（并发窗口口径见 SPEC-kernel「流程与调度」）。内核不 spawn 进程。
+- **派活**：生成 `run.queued` 并按执行目标的并发窗口发租约 `run.claimed`（并发窗口口径见
+  [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「领取与并发隔离」）。内核不 spawn 进程。
 - **记账**：追加事实、更新投影、给出 `why` 时间线；不做 UI、通知或手写迁移。
 
 ### 任务来源与阶段链
@@ -91,13 +98,17 @@ apps/web                ──▶ client-* + protocol + contract
 ### 分活不是模型判断
 
 「按规则分活」是确定性匹配：按 `source` 与 `types`（精确 / `*` / `x.*`）匹配规则，cron 规则由 `clock.tick` 到点触发；
-多条命中各自建任务、不排序（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)）。
-语义分类由分类执行器产新事件类型回规则；内核当前不派发语义研判（见 SPEC-authority「研判边界」）。Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
+多条命中各自建任务、不排序（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「规则」）。
+研判类型虽已预留，但运行链路未接入语义研判，不存在「分类执行器产新事件类型回规则」的环节
+（边界见 [SPEC-authority.md](../specs/SPEC-authority.md)「研判边界」）。
+Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。
 
 ### Thread（线程）
 
 线程把同一入口的多轮事件归并到同一上下文中，避免每轮新建孤立工单；上下文每轮由内核从事实现算而非持久化副本（字段预算与丢弃顺序见
-[SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「Thread」）。线程串行执行、跨线程并行，会话按 `(thread, agent)` 维度续接；
+[SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「Thread」）。线程内并发受 `thread.concurrency` 约束
+（取值与缺省口径见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「Thread」），跨线程并行；
+会话按 `(task, agent)` 维度续接（`taskSessions` 是唯一续接来源，换任务或智能体即开新会话，`threadSessions` 仅供展示）；
 手工任务通过隐式线程走同一模型，派生任务继承线程。
 
 ### 机制不变量
@@ -105,7 +116,9 @@ apps/web                ──▶ client-* + protocol + contract
 - **挂起零消耗**：等待人拍板时不占进程与租约，回答后按会话续接重开一轮（状态序列见 [SPEC-kernel-安全与重建.md](../specs/SPEC-kernel-安全与重建.md)）。
 - **事件溯源**：唯一权威是只追加的 `facts`；`project(fact)` 是纯函数，投影可按 `projection_meta.format` 重建；`why` 可还原因果链。
 - **指令数据分离**：外部文字只进资料文件与 `summary` 数据段；目标、目录与权限只来自本机规则与配置。
-- **跳数熔断**：回执派生事件继承并递增 `hops`，超过上限只记审计不派活（上限缺省见 SPEC-kernel「契约与输入」）。
+- **跳数熔断**：回执派生事件继承并递增 `hops`，超过上限只记审计不派活（上限口径见
+  [SPEC-kernel-安全与重建.md](../specs/SPEC-kernel-安全与重建.md)「跳数熔断」与
+  [SPEC-kernel-契约与输入.md](../specs/SPEC-kernel-契约与输入.md)「类型契约」）。
 - **确定性边界**：`decide(view, input, now, env)` 不读时钟、随机数、文件或网络；时间、ID、规则版本与密钥全由宿主在边界传入。同 `(view, input, now, env)` 必得同样
   `facts`。
 
@@ -115,7 +128,8 @@ apps/web                ──▶ client-* + protocol + contract
 
 - 准入：来源身份 × 准入表 × 接受模式 → 准入通过或拒绝事实。
 - 授权：建任务同批授予授权（mandate），任务停止或领取前重校验失败时撤销。
-- 研判：`assessments` 投影表与 `assess.decided` 类型已预留，但当前运行链路不派发 `purpose='assess'` 运行、不产出研判事实。
+- 研判：`assessments` 投影表与 `assess.decided` 类型已预留，但当前运行链路不派发 `purpose='assess'` 运行、不产出研判事实
+  （见 [SPEC-authority.md](../specs/SPEC-authority.md)「研判边界」）。
 
 `Authority` 随 `rule_sets` 一起版本化，不另立配置表；`acceptance` / `judge` 只判产出，与准入授权不共用事实。
 

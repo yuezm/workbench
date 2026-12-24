@@ -111,7 +111,7 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
     const dir = makeRepo()
     edit(dir, 'scripts/doc-lint.mjs', (s) =>
       s
-        .replace("add('error', 'link-broken'", "add('warn', 'link-broken'")
+        .replaceAll("add('error', 'link-broken'", "add('warn', 'link-broken'")
         .replace('maxLine: 120', 'maxLine: 500')
         .replace('maxCell: 80', "Number(flags.get('max-cell') ?? 80)"),
     )

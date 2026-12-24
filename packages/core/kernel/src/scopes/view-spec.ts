@@ -273,8 +273,8 @@ export function viewSpec(input: Input): ProjectionTable[] {
         'task_comments',
       ]
     case 'review.export':
-      // 归属校验（任务 / 项目）与报告定位都只看投影
-      return ['tasks', 'projects', 'review_reports']
+      // 归属校验（任务 / 项目）与报告定位（含 reportTargetsStage 查出口）都只看投影
+      return ['tasks', 'projects', 'review_reports', 'workflow_stages']
     case 'thread.open':
       // 建话题要按入口键判唯一（`findThreadByKey` 只读线程行）
       return ['threads']

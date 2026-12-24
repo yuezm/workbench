@@ -83,6 +83,8 @@ status: active
 
 - 调用未声明的 `sdk` 能力访问属性时即抛 `capability_not_declared`；外部插件未全量授权或未启用时不启动（状态 `unauthorized`）。
 - 外部插件不能读取其它插件的 secret；内核加密密钥与子进程环境白名单外的 `process.env` 变量不进入外部插件子进程。
-- 外部 source 插件只能经 `event` 帧产出 `event.received`；事件携带的 `cwd` / `executor` / `access` 不改变派活目标与权限。
+- 外部 source 插件只能经 `event` 帧产出 `event.received`；外部事件携带 `cwd`、`agent` / `executor`、`runtime`、`access`、
+  `prompt` 等派活字段不会生效：多余字段被静默忽略、事件本身正常入账（不拒收），内核按白名单字段重组事件，派活目标与权限只来自本机规则与配置
+  （见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「指令数据分离」）。
 - 外部 channel 插件不能改卡片内容或决定派给谁；打开卡片链接不等于回答卡片，回答只经 `answer` 入口且仅对 `open` 卡生效。
 - 执行器不自行挑活、只在宿主调用 `run` 时执行一轮；单个插件抛错、超时或子进程崩溃不导致宿主或内核不可用。

@@ -16,6 +16,8 @@ import type {
   Seq,
 } from '@workbench/kernel/core/types'
 import { validateInput } from '@workbench/protocol/validate'
+import type { ReviewReport } from '@workbench/protocol/review'
+import { findReportForExport } from '@workbench/kernel/scopes/review'
 import { withTx } from './schema'
 import { lastSeq, appendFacts, factsBetween, factsCount, factsSince } from './facts'
 import { createProjectionWriter, type ProjectionWrite } from './projection-apply'
@@ -58,6 +60,7 @@ export interface EnsureProjectionResult {
 export interface Store {
   dispatch(input: unknown): DispatchResult
   query<T extends ViewId>(view: T, params?: ViewParams<T>): ViewResult<T>
+  findExportReport(taskId: Id, reportId?: string): ReviewReport | undefined
   ensureProjection(): EnsureProjectionResult
   ensureBuiltinStages(): BuiltinBackfillResult
   rebuild(): void
@@ -193,6 +196,16 @@ export function createStore(options: StoreOptions): Store {
   return {
     dispatch,
     query,
+    findExportReport: (taskId, reportId) =>
+      findReportForExport(
+        loadView(
+          db,
+          kernel.viewSpec({ type: 'review.export', commandId: '', taskId }),
+          artifactsRoot,
+        ),
+        taskId,
+        reportId,
+      ),
     ensureProjection: () => ensureProjection(db, kernel),
     ensureBuiltinStages: () => backfillBuiltinStages(db, kernel, newId, now),
     rebuild: () => rebuildProjection(db, kernel),

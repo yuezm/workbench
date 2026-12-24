@@ -67,4 +67,4 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 - 改本文件的**规则行**时，保留原行、另起一行补充，不要就地改写措辞：`floor-guard` 按行文本匹配规则，措辞改写会被判成 `rule-removed`（收紧也会误报）。
 - 表格的**首列宽度不能变**：`floor-guard` 用表格首格当规则键，Prettier 对齐表格时会改分隔行的破折号——首列一变宽，分隔行首格就变 → 判 `rule-removed`。改本文件表格时保持首列文字宽度不变（新增行可以加长后面的列）。
 - 新的复核记录、例外理由、基线演进一律追加到 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md)，不再写进本文件：本文件是每次交付前必读的规则页，只放「有命令、可判定」的条目。
-- 规则行从本文件迁到详情页时，`floor-guard` 认「同一行文本在详情页逐字出现」为等价迁移；迁走即消失（详情页里也没有）照样判 `rule-removed`。
+- 规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/floor-guard.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。

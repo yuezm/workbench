@@ -3,7 +3,7 @@
 常驻服务形态的个人 Agent 工作台：一个 Node 进程收事件、按规则派活、记账，Web 界面用来观察执行情况和改配置。
 
 - **服务**：`node --disable-warning=ExperimentalWarning out/server/index.js`，同源托管 Web 产物并提供 HTTP 三动词 + SSE 推送。
-- **界面**：浏览器打开 `http://127.0.0.1:3000`（默认只监听回环）。看板、任务详情、聊天、设置、插件、运行时、规则都在这里。
+- **界面**：浏览器打开 `http://127.0.0.1:3000`（默认只监听回环）。顶部标签为「看板」，项目与工作流切换、任务详情、设置（运行时、智能体、工作流、插件、规则、依赖等）都在其中；不提供聊天界面。
 - **执行**：内核只决定「派给谁」，具体跑什么由执行器插件（dsh 等本机 CLI）负责；进程与目录都由服务端管理。
 - **数据**：默认 `~/.workbench`（库、产物、插件、密钥、会话），可用 `WORKBENCH_DATA_DIR` 改。
 
@@ -22,15 +22,18 @@ pnpm build        # 服务端产物 out/server + Web 产物 out/web（不含类�
 pnpm start        # 前台运行，日志里会打印 workbench listening on http://127.0.0.1:3000
 ```
 
-开发态（服务端 watch 构建 + `node --watch` + Web HMR，`/api` 代理到服务端）：
+开发态（服务端 `vite build --watch` 后轮询产物重启进程，不用 `node --watch`；前端走 Vite dev server HMR）：
 
 ```bash
 pnpm dev          # 数据目录默认 .scratch/dev-data，不碰 ~/.workbench
 ```
 
+浏览器打开 **`http://127.0.0.1:5173`**（Vite dev server，`/api` 代理到 `127.0.0.1:3000`）。`pnpm dev` 不产出 `out/web`，
+访问 3000 端口看不到 HMR 页面。`pnpm dev` 的具体实现见 `scripts/dev.mjs`。
+
 ## 配置
 
-全部走环境变量（systemd / docker / pm2 都是同一套写法）：
+全部走环境变量（systemd / docker / pm2 都是同一套写法；行为契约唯一来源是 [SPEC-server](docs/specs/SPEC-server.md)「配置」）：
 
 | 变量                     | 默认           | 说明                                           |
 | ------------------------ | -------------- | ---------------------------------------------- |
@@ -39,11 +42,12 @@ pnpm dev          # 数据目录默认 .scratch/dev-data，不碰 ~/.workbench
 | `WORKBENCH_DATA_DIR`     | `~/.workbench` | 库、产物、插件、密钥、会话                     |
 | `WORKBENCH_WEB_DIR`      | `out/web`      | Web 产物目录                                   |
 | `WORKBENCH_TOKEN`        | 无             | 共享口令（≥16 字符）。也可放 `<dataDir>/token` |
-| `WORKBENCH_WORKDIR`      | `~/.workbench` | 运行时 workdir 留空时的默认工作目录            |
+| `WORKBENCH_WORKDIR`      | `~/.workbench` | 任务默认工作目录（显式 workdir 优先）          |
+| `WORKBENCH_UI`           | `auto`         | Web 界面开关：`auto` / `on` / `off`            |
 | `WORKBENCH_RECEIPT_TOOL` | 开             | `=0` 关闭回执工具通道（排查协议问题时用）      |
 
-鉴权：`POST /api/session` 用口令换 HttpOnly + SameSite=Strict 的 cookie；脚本可用
-`x-workbench-token` 头或 `Authorization: Bearer <token>`。
+鉴权：配置 token 时 `POST /api/session` 用口令换 HttpOnly + SameSite=Strict 的 cookie；脚本可用
+`x-workbench-token` 头或 `Authorization: Bearer <token>`。未配置 token（回环）时接口免鉴权，`/api/session` 恒返回 401。
 
 ## 部署
 
@@ -146,14 +150,11 @@ workbench/
 
 ## 文档
 
-- [架构总纲：内核 + 插件](docs/architecture/ARCHITECTURE.md)
-- [服务器形态规格](docs/specs/SPEC-server.md) · [宿主规格](docs/specs/SPEC-host.md) · [外壳规格](docs/specs/SPEC-shell.md)
-- [能力地图 / 模块索引](docs/architecture/CAPABILITY-MAP.md)
-- [测试策略](docs/testing/TESTING.md)
-- [文档规则](docs/rules/RULE-docs.md) · [编码规则](docs/rules/RULE-coding.md) · [文档路由](docs/AGENTS.md)
+- 任务读哪份 / 内容写到哪个槽位：[文档路由](docs/AGENTS.md)；模块归属与现行 SPEC 索引：[能力地图](docs/architecture/CAPABILITY-MAP.md)。
+- 术语口径：[GLOSSARY](GLOSSARY.md)；文档写法与体检阈值：[RULE-docs](docs/rules/RULE-docs.md)。
 
 ## 约定
 
 - 用简体中文写文档与注释；命名：组件 PascalCase、函数/变量 camelCase、常量 UPPER_SNAKE_CASE。
-- UI 基座与组件编码纪律见 [RULE-ui](docs/rules/RULE-ui.md)（Tailwind + shadcn/ui v4 基座）；主题 token 与覆盖层契约见 [SPEC-ui](docs/specs/SPEC-ui.md)。
+- UI 基座与组件编码纪律见 [RULE-ui](docs/rules/RULE-ui.md)（Tailwind + shadcn/ui v4 基座）；主题偏好行为见 [SPEC-shell](docs/specs/SPEC-shell.md)「主题偏好」，视觉 token 以 `packages/client/` 样式源码为准。
 - 一次性运行日志、临时产物、临时脚本放 `.scratch/`（不进仓库）。

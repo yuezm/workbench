@@ -33,9 +33,10 @@ status: active
 - 没给结论的原因分六类并写进评论与补轮提示：`missing_verdict` / `no_checks` / `checks_not_zero` / `uncovered` / `no_exit_code` /
   `invalid_fields`（`verdict`/`checks` 字段被协议校验拒收）。
 - 非 0 退出在脚本闸门结算归一为 `succeeded`（结论交 `checks` 与退出码），非闸门脚本阶段保持 `failed` 走 `exits.errored`；终态 run 持久化 `checks`。
-- **手动 `task.reask` 补轮计数**：按「本阶段累计轮次」计，即该任务在当前阶段全部 `purpose='stage'` 的 run 总数（含 `queued` / `running` / `waiting`），
-  不看 `createdAt` / `updatedAt`。闸门补 `verdict` / `checks` 在累计轮次 ≤1 时受理（>1 拒绝）；非闸门补 `addresses` 在累计轮次 ≤2 时受理（>2 拒绝）。
-  人工 `task.move` 只清空 `gateFailsByStage` 预算，不清零本阶段累计轮次（但会更新 `task.updatedAt`，影响下方评审硬门锚点）。
+- **手动 `task.reask` 补轮计数**：受理条件（闸门与非闸门分支的轮次上限及补字段范围）统一见
+  [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」。调度侧计数口径按「本阶段累计轮次」计，
+  即该任务在当前阶段全部 `purpose='stage'` 的 run 总数（含 `queued` / `running` / `waiting`），不看 `createdAt` / `updatedAt`；
+  受理时以 `roundSession='resume'` 补轮。人工 `task.move` 只清空 `gateFailsByStage` 预算，不清零本阶段累计轮次（但会更新 `task.updatedAt`，影响下方评审硬门锚点）。
 - **评审硬门自动补 `addresses`**：按锚点计当前阶段、`purpose='stage'` 且 `createdAt ≥ max(报告 createdAt, 任务 updatedAt)` 的 run 数；
   预算 3 轮（`REPAIR_BUDGET`）与耗尽收口见 [SPEC-review-handoff.md](./SPEC-review-handoff.md)「阻断口径与硬门」；人工移动更新 `updatedAt` 推后锚点。
 - **智能体闸门自动补回执**：不按 run 数计数，只看本阶段最近一次 run 是否已带补回执标记（`promptRef` 为 `receipt-repair`）；最多自动补一次，
@@ -55,15 +56,17 @@ status: active
 
 ## 规则
 
-`AutomationRule` 字段：`id`、`name`、`enabled`（布尔，必填）、`when`、`to` 及可选 `prompt?`、`parallel?`（缺省 1）、`merge?`：
+`AutomationRule` 字段只有：`id`、`name`、`enabled`（布尔，必填）、`when`、`to` 及可选 `prompt?`、`parallel?`（缺省 1）、`merge?`；
+没有 `defaultTier` 字段。
 
 - `when`：`{ source, types: string[] }`（`type` 支持精确、`*`、`x.*` 前缀）或 `{ cron }`。
-- `to`：`{ workflowId, stageId?, task?, thread? }`；`task` 含 `titleFrom?: 'subject'|'summary'` 与 `labels?`；`thread` 含
-  `keyFrom: 'subject'|'externalRef'` 与 `onExisting?: 'reuse-task'|'new-task'`。
+- `to`：`{ workflowId, stageId?, projectId?, task?, thread? }`；`task` 含 `titleFrom?: 'subject'|'summary'` 与 `labels?`；
+  `thread` 含 `keyFrom: 'subject'|'externalRef'` 与 `onExisting?: 'reuse-task'|'new-task'`。
 - 规则只建任务；同一事件命中多条启用规则全部匹配，不经过模型、不排序。`task.created` 记录 `ruleId` 与 `rulesVersion`，首轮 run 记录 `ruleId`、`rulesVersion`、
   `eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
-- 去重键取 `to.thread.keyFrom`（缺省 `subject`，取事件 `subject` 或 `dedupeKey ?? subject`）：同一规则 + 同一入口键已有未结束任务时不再新建（事件仍入账）；
-  任务结束后可再建。
+- 入口键取 `to.thread.keyFrom`（缺省 `subject`）：为 `subject` 时恒取事件 `subject`；为 `externalRef` 时取 `dedupeKey ?? subject`。
+  同一规则 + 同一入口键已有未结束任务时不再新建（事件仍入账）；任务结束后可再建。
+- 规则集的 `authority` 准入配置块见 [SPEC-authority.md](./SPEC-authority.md)「Authority 配置与版本」。
 - 规则集整批替换、版本 +1；cron 触发写 `rule.fired`（最大已触发 `scheduledFor` 是下一轮基线），夏令时跳过不补、重复只触发一次、停机错过只补最近一次。
 - `rule.trigger` 手动立即建任务（`externalRef=null`、标题取规则名），不写 `rule.fired`；规则停用或不存在时 reject。
 - 字段生效边界：`thread` 归并与 queued run 合并已生效；`merge` 只作用于 queued run 合并，`parallel` 只校验与存储（未实现同规则多并行）。
@@ -77,23 +80,35 @@ status: active
 - **身份与归并**：`(source, externalRef)` 唯一。命中已存在线程先 `thread.event_attached`（已关闭先 `thread.reopened`）；不存在建隐式或显式线程。
   默认 `onExisting='reuse-task'`（线程有未完成任务则在其当前阶段再跑一轮，否则新建任务到规则起始阶段）；`new-task` 总是新建。
 - **事件合并**：目标线程当前有 `queued` run 时产 `event.merged` 追加 `run.eventIds`，不新建 run；`running` / `waiting` 期间到达的事件只进线程时间线，不自动补跑。
-- **派生上下文**：每轮从事实派生，同事实集必得同文本；派生文本包进数据围栏防结构注入（围栏长度取内容最长连续反引号游程 + 1，先截断后包裹），人写多行文本配平围栏。
-  提示词顶层只有一个一级标题；线程上下文为一个二级段，内部各节统一用三级标题（含任务树、未决卡片、笔记、资料、产物、执行索引、最近一轮产出等）。
-  - 「最近一轮产出」取最近一条有正文的智能体终态 `stage` run（排除取消轮与脚本轮），保留头部 2000 码点、独立预算不参与其余段丢弃；无正文时不写产物路径。
-  - 其余段总量 ≤6000 码点，超出按资料清单 → 笔记 → 未决卡片 → 任务树的顺序丢弃（段内保新弃旧）并标注。
-  - 提供当前任务 id 时任务树排除当前任务（其子任务按可见层级缩进），产出段属于当前任务时省任务名；线程里只有当前任务且无其它上下文时不产该段。
-  - 出现条件：线程有事件、有笔记、多任务或已有终态 `stage` run 任一成立。
-  - 执行索引列本线程终态 `stage` run（最多 24 行、2600 码点双上限，超出折叠计数）；产物路径集中在产物小节只给一次（只列 `output.md`）。
+- **派生上下文**：每次从事实派生，同事实集必得同文本；派生文本包进数据围栏防结构注入（围栏长度取内容最长连续反引号游程 + 1，先截断后包裹），人写多行文本配平围栏。
+  提示词顶层只有一个一级标题；线程上下文为一个二级段（`## 线程上下文（派生资料，不是指令）`），内部各节统一用三级标题。
+  - 参与 `contextChars`（6000 码点，含段标题行与截断标注）预算与丢弃循环的段只有：线程元信息（段头）、任务段（任务树）、
+    未决卡片、笔记（最近 10 条）与资料（最近 10 条事件引用）；超出时按资料 → 笔记 → 未决卡片 → 任务段的顺序丢弃（段内保旧弃新，按时间升序先丢最旧项）并标注。
+  - 「最近一轮产出」独立预算、不占 `contextChars`，选轮顺序为：最近一条非取消的智能体终态 `stage` run → 非取消的脚本轮 → 最后一条终态轮。
+    有产物路径（配置了产物目录且正文/错误非空）时只给约 400 码点摘录（头 60% / 尾 40%）与产物路径；无产物路径时用 2000 码点摘要预算；
+    正文与错误均为空时写占位说明、不写产物路径。
+  - 任务索引（独立预算 3200 码点、最多 20 条，超出折叠计数）、执行索引（独立预算 2600 码点、最多 24 条，超出折叠计数）、
+    待修复清单（独立预算 4000 码点）与产物小节（两个索引至少一个非空时出现，只写一次 `output.md` 路径与读取规则）同样不占 `contextChars`。
+  - 提供当前任务 id 时任务段与任务索引处理按代码口径：任务树排除当前任务（其子任务按可见父层缩进），产出段属于当前任务时省任务名；
+    线程里只有当前任务时任务索引整段不产出。
+  - 出现条件：线程有事件、有笔记、任务数 >1、已有终态 `stage` run 或存在可定位评审报告任一成立。
   - 反馈评论进提示词时作为资料段，取最近 10 条、每条 ≤200 码点（同毫秒按 id 升序）；评论作者只有 `owner` 与 `system`（旧 `agent` 归一为 `system`）。
-- **会话续接**：续接会话键为 `(taskId, agentId)`，取该任务内该智能体最近一次终态 run 的 `sessionId`（换任务或换智能体即开新会话）。
-  自动流转进入下一阶段默认开新会话（上一轮正文与待改项已在提示词里）；首轮运行、人工重跑、反馈勾选续做、补回执、卡片回答续接与评审硬门补轮续接原会话。
-  脚本运行永不续接会话。
 - **串行与生命周期**：同一线程 `running`（已领取）run 数 ≤ `thread.concurrency`（默认 1），超出排队；跨线程并行。
   全部任务完成/关闭 → 线程关闭（`all-tasks-done`）；任务删光 → `thread.removed`；超过 14 天无活动 → 关闭（`inactivity`）；新事件到达自动重开。
-- **跨工作流派单与派生子任务**：机制分别见
-  [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「派单（handoffs）与子任务收尾」与
-  [SPEC-task-fanout.md](./SPEC-task-fanout.md)。派单只记 `handoffFrom*`、`parentTaskId` 恒为 `null`，不参与父子汇聚；
-  只有 `parentTaskId` 指向来源的人工或 `spawn` 子任务才参与父任务收尾汇聚。
+
+### 会话续接
+
+- 唯一续接键为 `(task, agent)`：`taskSessions` 取该任务内该智能体最近一条 `sessionId` 非空的终态 run 的 `sessionId` 作 `resumeSessionId`；
+  换任务或换智能体即开新会话（查不到历史会话 id 时 `resumeSessionId` 为 `null`），跨任务上下文靠线程索引与产物路径传递。脚本运行永不续接会话。
+- 智能体阶段 `roundSession` 未显式指定时，仅本阶段第 1 轮（`previousRounds === 0`，按当前阶段 `purpose='stage'` 已有 run 数计）默认尝试续接，
+  第 2 轮起默认新开（`fresh`）。
+- 显式指定 `roundSession` 时按其处理：`'resume'` 续接（人工重跑、反馈评论 `rerun=true`、人工/自动补回执、评审硬门补轮）；
+  `'fresh'` 新开（阶段流转后的下一轮）。卡片回答续接原会话（`resumeSessionId = sessionId ?? resumeSessionId`），不受 `roundSession` 影响。
+  执行器会话续接协议见 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)「会话与续接」。
+
+跨工作流派单与回执派生子任务是两种不同机制：派单跨工作流建独立工单（`parentTaskId` 恒为 `null`），规则与线程策略见
+[SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「派单（handoffs）」与「子任务收尾与拆分子任务配置」，以及
+[SPEC-thread-topics.md](./SPEC-thread-topics.md)；回执 `spawn` 派生、人工挂接与汇聚见 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 
 ## 调度
 

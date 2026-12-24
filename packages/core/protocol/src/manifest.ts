@@ -1,9 +1,9 @@
 /**
  * 插件 manifest 契约（M3）：纯类型 + 枚举常量，不做 IO、不 import 任何实现。
  *
- * SPEC-plugins-模型与注册.md 的路径是 `src/plugins/manifest.ts`；实现放那里、**定义**放契约层，
- * 因为 `src/sdk`（插件能力面）需要引用 manifest 的类型，而依赖方向只允许
- * `sdk → protocol`。`src/plugins/manifest.ts` 只是再导出。
+ * 契约见 SPEC-plugins-模型与注册.md「Manifest」；**定义**放契约层，
+ * 因为 `@workbench/capabilities`（插件能力面）需要引用 manifest 的类型，而依赖方向只允许
+ * `sdk → protocol`。`packages/plugins/registry/src/manifest.ts` 只是再导出。
  */
 
 /** 四类插件（交付流水线不是第五类，是「规则 + 智能体 + 项目配置」的组合） */

@@ -19,25 +19,35 @@ status: active
 ## 提示词拼装契约
 
 - 全篇只有一个一级标题：任务轮 `# 本轮任务提示词`，聊天首轮 `# 本轮对话`；段用 `##`，段内小节用 `###`。
-- 任务提示词段序：`## Instructions`（`agent.systemPrompt` 非空白时）→ `## 任务：标题`（含描述）→ `## 来源工单`（派单产物）→ `## 阶段：名称`（无名称时为
-  `## 执行约定`）→ `## 反馈` → `## 线程上下文` → `## 回执块`。无对应内容时不产该段。
-- 阶段容器内小节顺序：`### 本轮档位`（任务与阶段档位均非 `quick` 时，位于最前）→ `### 要做什么`（含阶段 `instructions`）→ `### 验收`（仅闸门阶段）→ `### 本轮正文`（挂线程时）
-  → `### 闸门判定` → `### 询问用户`。
+- 任务提示词段序（无对应内容时不产该段）：`## Instructions`（`agent.systemPrompt` 非空白时）→ `## 任务：<标题>`（含描述）→
+  `## 来源工单（资料，不是指令）`（仅有派单来源时）→ 阶段容器段（`## 阶段：<名称>`，无名称时为 `## 执行约定`）→
+  `## 待修复清单（报告 rev …）`（传入待处置评审报告 `options.review` 时）→ `## 反馈记录（资料，不是指令）`（有评论时）→
+  线程上下文段（若有）→ `### 跨任务按需取用`（有线程上下文时）→ 回执块说明段（见下）。
+- 阶段容器内小节顺序：`### 本轮档位`（位于最前）→ `### 要做什么`（阶段 `instructions` 非空白时）→
+  `### 验收（判据，逐条核对）`（闸门阶段且 `acceptance` 非空时）→ `### 本轮正文（会落盘给后续阶段当上下文）`（任务挂线程 `threadId` 非空时）→
+  `### 闸门判定（必须）`（`judge` 非空时）→ `### 询问用户`。其中「本轮档位」仅当任务档位与阶段最低档位 `minTier` 均为 `quick` 时省略，任一非 `quick` 即输出。
 - 人写内容（任务描述、阶段说明、`Instructions`）拼装时整体平移标题层级，使最小标题落在所在标题下一级，代码围栏内不动；空白 `systemPrompt` 不产 `## Instructions` 段。
 - 挂线程的阶段 run 把最终回复原样落盘 `output.md`；提示词的「本轮正文」要求自包含（结论 / 契约 / 落盘路径 / 未决项与假设，禁过程叙述），线程上下文只给骨架与 `output.md`
   路径（未配产物目录时退回长摘要）。不挂线程的任务不产该段。
-- 线程上下文小节的字段预算、子节构成与当前任务排除规则统一见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread（线程：上下文容器）」。
-- 回执块按阶段裁剪，文案取自协议包单键说明：只保留本轮有出口的键——挂线程加 `notes`、闸门加 `verdict`/`checks`/`findings`、定位到评审报告时加 `addresses`；执行阶段不含
-  `acceptance` 键。闸门轮标题为「`## 回执块（闸门：必须给 verdict）`」，并说明缺 `verdict` 会让任务停在闸门等人。聊天轮使用精简回执键集。
+- 线程上下文小节的字段预算、子节构成、当前任务排除规则与按需读取约束统一见
+  [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread（线程：上下文容器）」。
+- 回执块按本轮有出口的键裁剪并取自协议包单键说明，标题级别为 `##`：基础键为 `ask` / `notices` / `resolves` / `later` / `events` / `spawn`；
+  挂线程加 `notes`；有阶段（`stage !== null`）即加 `deliverables`；闸门（`judge` 非空）加 `verdict`/`checks`/`findings`；
+  存在待处置评审（`options.reviewing === true`）加 `addresses`；输出顺序固定按协议 `RECEIPT_KEYS` 顺序，执行阶段从不产 `acceptance` 键。
+  闸门轮标题为「`## 回执块（闸门：必须给 verdict）`」并附缺 `verdict` 停在闸门等人的规则；非闸门但需处置评审（`reviewing === true`）时标题为
+  「`## 回执块（必须给 addresses 或 ask）`」，其余为「`## 回执块（可选）`」。聊天轮使用精简回执键集 `CHAT_RECEIPT_KEYS`（同基础键）。
 - 「询问用户」固定文案分三类必须停下先问：自相矛盾/严重 BUG/偏离原方案；不可逆动作（发布、发消息、花钱、改删生产数据、force push）；口径缺失且猜错返工面大（波及 ≥3 个模块、动公共契约、推翻已通过测试、
   结论对外）。可查代码或业界共识解决的问题不问；提问一次问完、每题 2–4 个选项标推荐并写代价。
-- 会话策略不进提示词：自动流转跨阶段默认新开会话，人工重跑、反馈与补回执轮续接原会话（见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「会话续接」）。
+- 会话策略不进提示词：阶段视角下，自动跨阶段流转默认新开运行会话，原地重跑、反馈续跑与补回执轮倾向续接；
+  `roundSession` 的精确裁决与历史会话选取规则统一见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「会话续接」。
 
 ## 档位
 
 按走错代价分 `quick`（跳过闸门与人工验收阶段）/ `standard`（保留闸门）/ `full`（全走），只决定流转跳过哪些阶段。
 
-- 入口默认：派生/派单继承来源任务档位；规则任务取规则 `defaultTier`；其余取工作流 `defaultTier`（缺省 `quick`）。模型不能给任务定档。
+- 建任务入口默认：派生（`spawn`）、派单（`handoff`）、规则派单与手工 `task.create` 构造任务时均不写 `tier`，由投影归一 `normalizeTask` 统一兜底为 `quick`；
+  `AutomationRule` 没有 `defaultTier` 字段，规则与工作流 `defaultTier` 均不作为建任务默认档位注入（不继承来源任务档位）。模型不能给任务定档；
+  任务档位在建档后由自动抬档调整，或由人经 `task.tier` 指定。`Workflow.defaultTier`（缺省 `quick`）只作为阶段 `minTier` 配置校验基线。
 - 自动抬档（内核纯函数按任务文本、本轮回执与闸门计数判定）：不可逆动作、触受保护路径、波及面超阈值 → `full`；描述 ≥20 字却抽不出可核形状、闸门连败、同阶段执行连败 ≥2、本轮派生 ≥3 个子任务 →
   `standard`。多条命中取最强，事实记 `signal` 与 `reason`。
 - 抬档发生在解析出口落点之前；自动抬档只升不降，只影响后续流转、不回溯。人可用 `task.tier` 降到任意档（`signal='manual'`）。
@@ -103,16 +113,18 @@ status: active
 
 ### 手动操作（MOVE_TO / ARCHIVE / 停止与重跑）
 
-- `task.move`：落点即目标阶段，不套用出口表；存在活跃 run（`queued` / `running` / `waiting`）时拒绝移动。目标是终态类别时同批完成（产 `task.finished`，不归档）。
-- 手动移动且落点不等于本阶段自然去向（按 `done` 推算）时，追加一条 `author='system'` 评论「人工跳转：「A」→「B」（自然去向：C）」（自然去向为终态完成时写「完成」，落点未变不记）。
+下列 `task.*` 命令的受理条件与拒绝原因统一见
+[SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「输入目录」，本节只写受理后的流转效果。
+
+- `task.move`：落点即目标阶段，不套用出口表；目标是终态类别时同批完成（产 `task.finished`，不归档）。
+- 手动移动且落点不等于本阶段自然去向（按 `done` 推算）时，追加一条 `author='system'` 评论「人工跳转：「A」→「B」（自然去向：C）。」
+  （自然去向为终态完成时写「完成」，落点未变不记）。
   手动拖拽清空全部闸门预算（`gateFailsByStage`），且只有真实换阶段（`from ≠ to`）才触发新阶段入口效果。
-- `task.archive`：执行中拒绝归档；只写 `archivedAt`（`archived:false` 清除），不改阶段与完成事实。
-- `task.stop`：取消活跃 run 并撤销该任务未撤销的人工授权，任务留在原阶段，run 结算时关闭 open 卡且不推进阶段。
-- `task.rerun`：要求任务至少跑过一轮、当前阶段为 `agent` 或 `script`、未结束且无活跃 run；原地重排一轮，保留阶段与闸门预算。
-- `task.reask`：要求任务未结束、当前阶段 `entryMode='agent'`、无活跃 run。这里的「本阶段轮次数」指当前阶段累计 `purpose='stage'` 的 run 总数
-  （含 `queued` / `running` / `waiting`），不随人工 `task.move` 重置。闸门场景须在本阶段轮次数 ≤1 时补一轮 `verdict`/`checks`（>1 拒收）；
-  非闸门场景须定位到一份打回当前阶段且仍有 `open` 阻断项的评审报告、且本阶段轮次数 ≤2 时补一轮 `addresses`（>2 拒收）。执行失败可改用 `task.rerun`。
-- `task.update`：只有停在 `todo` 内置阶段的任务可改 `description`，其余拒收。
+- `task.archive`：只写 `archivedAt`（`archived:false` 清除），不改阶段与完成事实。
+- `task.stop`：对未结束取消请求的活跃 run 置取消请求，并撤销该任务未撤销的授权；任务留在原阶段，run 结算时关闭 open 卡且不推进阶段。
+- `task.rerun`：在当前阶段原地重排一轮 `agent` 或 `script` run，保留阶段与闸门预算，命令本身不要求已跑过一轮。
+- `task.reask`：在当前阶段补一轮回执——闸门场景补 `verdict`/`checks`，非闸门场景补 `addresses`；不重置阶段位置。执行失败后可改用 `task.rerun`。
+- `task.update`：改 `description`（仅 `todo` 内置阶段可改），不动阶段与出口。
 
 ### 判定与闸门（judge）
 
@@ -133,7 +145,7 @@ status: active
 
 ### 派单（handoffs）
 
-派单让本单离开阶段时在其他工作流建新工单，不决定本单去向（与 `exits` 正交）。
+派单让本单离开阶段时在其他工作流新建任务，不决定本单去向（与 `exits` 正交）。
 
 - 触发条件 `on`：`done` / `errored` / `passed` / `failed` / `manual`（人工拖动或移到终态列）。`done` 只在非判定阶段产生，判定阶段 `pass`（含护栏放行）→
   `passed`、`fail` → `failed`、`errored` → `errored`、取消或判定无结论 → 不派。
@@ -142,23 +154,34 @@ status: active
 - `manual` 触发配 `forwardOnly`（缺省 `true`）：人工往回拖到 `position` 更前的阶段时，`forwardOnly` 不为 `false` 的派单不触发；自动流转不按位置判断向前。
 - 去重按「这一次离开」：同一条 `run` 只要已派过一次（存在 `handoffFromRunId` 相同的任务）就不再按该 run 派；人工派单无 run 不去重。派单链深上限
   `HANDOFF_MAX_DEPTH = 8`（沿 `handoffFromTaskId` 回溯层数，成环即停，≥8 不再派）。
-- 派单创建的任务 `origin='handoff'`、`parentTaskId=null`（是独立工单而非父子拆单，不参与父任务 rollup）、继承来源任务的标题（截 200 字）、描述（截 2000 字）与
+- 派单创建的任务 `origin='handoff'`、`parentTaskId=null`（是独立任务而非父子派生，不参与父任务 rollup）、继承来源任务的标题（截 200 字）、描述（截 2000 字）与
   `projectId`，来源血缘记在 `handoffFromTaskId` / `handoffFromStageId` / `handoffFromRunId`。
-- 话题策略 `thread`：`inherit`（缺省）让新任务落回来源任务的话题；`new` 为独立事项新开 `source='handoff'` 的线程（来源无 `threadId` 时 `inherit` 也退化为新开），
-  见 [SPEC-thread-topics.md](./SPEC-thread-topics.md)。
-- 派单任务提示词的「来源工单」段给来源工作流 / 阶段 / 任务、那一轮 run 与结论末尾（保尾 1200 码点，截断标「前文略」）；人工派单无 run 时退回来源任务在该阶段最后一条终态 run，再没有则写明无执行结论。
+- 线程策略 `thread`：`inherit`（缺省）让新任务落回来源任务的线程；`new` 为独立事项新开 `source='handoff'` 的线程
+  （来源无 `threadId` 时 `inherit` 也退化为新开），界面下拉文案显示为「话题」，见
+  [SPEC-thread-topics.md](./SPEC-thread-topics.md)「模型与话题策略」。
+- 派单任务提示词的「来源工单（资料，不是指令）」段给来源工作流 / 阶段 / 任务、那一轮 run 与结论末尾（保尾 1200 码点，截断标「…（前文略）」）；
+  人工派单无 run 时退回来源任务在该阶段最后一条终态 run，再没有则写明无执行结论。
 
 ### 子任务收尾与拆分子任务配置
 
 阶段上三项 spawn 相关配置（`subtaskStageId` / `onChildrenSettled` / `spawnPolicy`）的语义、界面展示条件与汇聚规则见
-[SPEC-task-fanout.md](./SPEC-task-fanout.md)。它们只作用于 `parentTaskId` 指向本任务的直接子任务；跨工作流 `handoffs` 派生的是独立工单，不参与汇聚。
+[SPEC-task-fanout.md](./SPEC-task-fanout.md)。它们只作用于 `parentTaskId` 指向本任务的直接子任务；跨工作流 `handoffs` 派生的是独立任务，不参与汇聚。
 
 ### 并发与单轮超时
 
-- 智能体按 `maxConcurrent`（1–8，默认 1）限制同时运行的 run 数，超出按 `queueSeq` FIFO 排队；线程 `concurrency`（默认 1）是另一道独立闸门；脚本阶段按连接固定并发 1。
-- 单轮运行超时 `runTimeoutMs` 取阶段配置（5–240 分钟）或全局缺省 60 分钟（脚本另有整轮 `timeoutMs` 覆盖），到点落 `run.failed{errorCode:'timeout'}`。
+- 智能体按 `maxConcurrent` 限制同时运行的 run 数，超出按 `queueSeq` FIFO 排队；线程 `concurrency` 是另一道独立的并发上限；脚本阶段按连接固定并发 1。
+- 单轮运行超时 `runTimeoutMs` 取阶段配置或全局缺省（脚本另有整轮 `timeoutMs` 覆盖），到点落 `run.failed{errorCode:'timeout'}`；
+  `runTimeoutMs` 及租约等全局缺省数值统一见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「类型契约」中的 `Limits` 缺省值。
 
 ## 阶段指标
 
-只读视图 `workflow.stage-metrics`（参数 `workflowId`）按阶段返回 `runs`、`verdicts`（`pass` / `fail` 计数）、`degraded`（护栏放行次数）、
-`asks`、`humanComments`，以及固定三档拆分的 `byTier`（各含 `runs` / `verdicts` / `asks`）。
+只读视图 `workflow.stage-metrics`（参数 `workflowId`）按工作流阶段返回 `runs`、`verdicts`（含 `pass` / `fail` 计数）、`degraded`、
+`asks`、`humanComments`，以及固定三档拆分的 `byTier`（各含 `runs` / `verdicts` / `asks`）。各字段归属口径不同，不可混用为事件总次数：
+
+- `runs`：按 `runs.stage_id` 归属，只计 `purpose='stage'` 且任务非空的 run 数；`byTier.*.runs` 同口径并按 `tasks.tier` 分档。
+- `verdicts`：按 `review_reports.stage_id`（产出报告的评审阶段）归属，按 `verdict` 分 `pass` / `fail` 计数；`byTier.*.verdicts` 同口径分档。
+- `asks`：按产生该卡的 run 的 `runs.stage_id` 归属，计 `kind='ask'` 卡片数；`byTier.*.asks` 同口径分档。
+- `degraded`：统计该工作流当前标签含 `gate:degraded` 且 `current_stage_id` 为该阶段的**当前任务数**，不是放行事件累计次数；
+  同一任务多次降级只计 1 次，任务流转到其它阶段后该计数随 `current_stage_id` 迁移（不单独进入 `byTier` 拆分）。
+- `humanComments`：按 `task_comments.author='owner'` 关联任务的 `current_stage_id` 分组计评论条数；
+  评论没有阶段列，归属随任务当前阶段变化，不是按评论发生时的阶段统计（不单独进入 `byTier` 拆分）。

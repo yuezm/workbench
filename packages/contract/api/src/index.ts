@@ -1,14 +1,12 @@
 /**
  * shell 提供给所有 app 的 Web API 契约（三动词 + 知会 + 目录浏览）。
  *
- * 浏览器里由 `src/renderer/src/shared/bridge.ts` 实现（HTTP + SSE），挂到 `window.workbench`；
+ * 浏览器里由 `packages/client/bridge/src/index.ts` 实现（HTTP + SSE），经 shell 提供访问；
  * app 用 `window.workbench` 或 `getWorkbench()` 拿它，禁止直接 `fetch('/api/...')`。
  *
- * 类型全部从 `src/protocol` 派生：命令、视图、推送事件只在这里收口一次。
+ * 类型全部从 `@workbench/protocol` 派生：命令、视图、推送事件只在这里收口一次。
  * 与旧 Electron 版的差别只有三处，都是「没有桌面就没有的东西」：
- * - `onOpenTarget`（系统通知被点击）→ `onNotice`（服务端推来的知会，页面自己弹出并落点）；
- * - `pickFolder`（原生对话框）→ `listDirs`（服务端列目录，页面画选择器）；
- * - 新增 `info`（设置页「服务」一栏要显示数据目录 / 版本 / 在线页面数）。
+ * 知会经 `onNotice` 投递、目录浏览经 `listDirs` 由服务端列目录、服务信息经 `info` 返回数据目录 / 版本 / 在线页面数。
  */
 import type { Command } from '@workbench/protocol/commands'
 import type {

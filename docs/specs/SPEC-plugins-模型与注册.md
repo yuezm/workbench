@@ -26,7 +26,8 @@ CI/CD 不是第五类插件，而是自动化规则 + 智能体 + 项目配置�
   不通过动态路径扫描装载内置插件；清单由装配根注入宿主与命令路由。
 - **顺序即契约**：`executors` 顺序决定运行时表单下拉、`runtimes.executors` 返回与 `detect` 汇总顺序；`channels` 顺序决定投递与补投顺序。
 - 插件目录含清单模块 `manifest.ts` 与入口模块 `index.ts`；注册纪律与跨插件 import 边界见
-  [RULE-coding.md](../rules/RULE-coding.md)「依赖方向与副作用归属」。
+  [RULE-coding.md](../rules/RULE-coding.md)「依赖方向与副作用归属」。具体插件包之间互不 import（跨插件复用走 `@workbench/plugins-kit`）；
+  装配清单包 `plugins/registry`（`@workbench/plugins-registry`）作为装配入口例外地 import 各具体插件包（`scripts/check-packages.mjs` 放行）。
 
 ## SDK 与能力门控
 

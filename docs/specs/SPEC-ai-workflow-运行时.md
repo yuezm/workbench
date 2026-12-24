@@ -11,14 +11,14 @@ status: active
 
 运行时是一条连接：执行器插件（`executorKey`）+ 启动方式 + 健康结论。执行配置归智能体，运行时不再携带。
 
-| 字段           | 契约                                                                       |
-| -------------- | -------------------------------------------------------------------------- |
-| `executorKey`  | 已注册执行器键；未指定取注册表首项，未知 key 由宿主入口拒绝                |
-| `command`      | 启动命令名或绝对路径；缺省取执行器 manifest                                |
-| `profile`      | 启动 profile（如 `dsh` 选 `--stdio` / `--probe`）；缺省取 manifest，可空串 |
-| `argsTemplate` | `command` 参数模板（JSON 数组文本，≤20 项、单项 ≤500 字，空串=无参数）     |
-| `enabled`      | `false` 时不再派发执行                                                     |
-| `lastProbe`    | 最近一次探测结论 `RuntimeProbe`，从未探测为 `null`                         |
+| 字段           | 契约                                                                           |
+| -------------- | ------------------------------------------------------------------------------ |
+| `executorKey`  | 已注册执行器键；未指定取注册表首项，未知 key 由宿主入口拒绝                    |
+| `command`      | 启动命令名或绝对路径；缺省取执行器 manifest                                    |
+| `profile`      | 传给执行器的启动 profile（如 `dsh` 默认 `'multica'`）；缺省取 manifest，可空串 |
+| `argsTemplate` | `command` 参数模板（JSON 数组文本，≤20 项、单项 ≤500 字，空串=无参数）         |
+| `enabled`      | `false` 时不再派发执行                                                         |
+| `lastProbe`    | 最近一次探测结论 `RuntimeProbe`，从未探测为 `null`                             |
 
 - `RuntimeInput` 除 `name` 必填外均可省略，缺省 `argsTemplate=''`、`enabled=true`；内核不写产品名默认值，由宿主按执行器 manifest 补齐。
 - 命令解析：命令名扫 PATH 与常见全局目录；带路径分隔符按路径处理，找不到即失败（不模糊回退）。Windows 下 `.cmd` / `.bat` 经 `cmd.exe /c` 固定包装且 `shell:false`。
@@ -28,8 +28,14 @@ status: active
 
 ## 智能体执行配置
 
-- `permissionMode`：`read-only` / `workspace-write` / `danger-full-access`（默认 `workspace-write`），派活映射为
-  `run.access`（闸门阶段至少 `full`）。沙箱只管文件写入；stdio 传输无人工审批往返，提权请求由桥接层自动回 `allowed-once`，记录可从视图 `run.approvals` 事后复核。
+- `permissionMode`：`read-only` / `workspace-write` / `danger-full-access`（默认 `workspace-write`），映射为 `run.access`
+  （`read` / `edit` / `full`，映射与 `mandate.scope.access` 上限规则见 [SPEC-authority.md](./SPEC-authority.md)「命名纪律」与
+  「授予」）；闸门阶段 `run.access` 至少为 `full`。沙箱只管文件写入，stdio 传输不做人工提权交互往返：
+  Claude 执行器固定传 `--permission-prompts none` 关闭交互权限询问，dsh 通过环境变量 `DSH_PERMISSION_MODE` 把权限模式传给子进程。
+- 视图 `run.approvals` 是宿主从 dsh 会话日志只读解析的执行审批日志（仅作审计/运行记录展示，读取或解析失败降级为空数组），
+  字段含 `at` / `tool` / `callId` / `reason` 与结果 `outcome`
+  （`allowed-once` / `rejected` / `cancelled` / `unavailable` 等，未落定为 `null`，类型见协议 `RunApproval`），
+  不是触发人工卡片审批的链路。
 - `model`（`provider/model`，`null` = CLI 默认；格式不合法按失败归 `run_failed`）、`reasoningEffort`（`null` = 模型默认）、
   `workdir`（`null` 时取项目 `path` → 智能体 `workdir` → 默认目录 `WORKBENCH_WORKDIR` 或 `~/.workbench`）。
 - `maxConcurrent`：1–8，默认 1。
@@ -62,9 +68,11 @@ status: active
 `ExecutorIO` / `Receipt`。
 
 - stdin 帧：
-  - `execute` 必填字段：`v:1`、`type:'execute'`、`request_id`、`cwd`、`prompt`、`mcp_servers`（固定 `[]`）。
-  - `execute` 可选字段：`model`、`reasoning_effort`、`resume_session_id`。
-    其中 `model` 为 `{ provider, id }`，`mcp_servers` 固定 `[]`。
+  - `execute` 必填字段：`v:1`、`type:'execute'`、`request_id`、`prompt`、`mcp_servers`。
+    `mcp_servers` 在回执工具可用时携带回执工具 MCP server（单元素数组，元素为 `{ transport: 'stdio', name, command, args, env }` 对象），
+    仅当回执工具未配置或注入不可用时为 `[]`（默认 `WORKBENCH_RECEIPT_TOOL` 开启）；工具通道契约见
+    [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「回执块解析与工具通道」。
+  - `execute` 可选字段：`cwd`（非 `undefined` 时才写入）、`model`（`{ provider, id }`）、`reasoning_effort`、`resume_session_id`。
   - `cancel`：`{ v:1, type:'cancel', request_id }`。
 - stdout 帧处理：
 
@@ -118,17 +126,17 @@ status: active
 
 ## 会话与续接
 
-- 会话键为 `(taskId, agentId)`：续接时取同任务同智能体最近一轮终态 run 的 `sessionId` 作 `resumeSessionId`。自动流转进入下一阶段时显式开新会话（`fresh`）；
+- 会话键为 `(taskId, agentId)`：续接时取同任务同智能体最近一条非空 `sessionId` 的终态 run 作 `resumeSessionId`。自动流转进入下一阶段时显式开新会话（`fresh`）；
   人触发的 `task.rerun`、反馈续跑、答卡续接与补回执轮续接同会话（`resume`）；未显式指定时本阶段第 1 轮尝试续接、第 2 轮起默认新开，
-  且首轮或查不到历史会话时 `resumeSessionId` 为 `null`（新开会话），只有存在历史会话 id 才续接（显式 `fresh` 除外）。
-  跨任务上下文靠线程产物与「来源工单」段传递，不共享对话历史。
+  查不到历史会话 id 时 `resumeSessionId` 为 `null`（新开会话）。完整 `roundSession` 规则见
+  [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「会话续接」。跨任务上下文靠线程产物与「来源工单（资料，不是指令）」段传递，不共享对话历史。
 - 会话内续接只发增量内容；若 `result` 带 `resume_rejected=true`，清掉本地 `sessionId` 并用完整上下文重试一次，再失败按失败落库。
 
 ## 调度
 
 - 领取按 `notBefore` / `queueSeq` 排序，单泵上限 `claimsPerPump`（缺省等于 `claimCapacity` = 8）；实际放行受智能体 `maxConcurrent` 与线程
   `concurrency` 约束。
-- 闸门（`judge` 非空）的 `run.access` 至少为 `full`，保证 `checks` 命令无需交互审批即可执行；任务详情展示 `run.access`（实际生效值）而非仅展示智能体
+- 闸门（`judge` 非空）的 `run.access` 至少为 `full`，保证 `checks` 命令无需交互权限确认即可执行；任务详情展示 `run.access`（实际生效值）而非仅展示智能体
   `permissionMode`。闸门产出只用于给 `verdict` / `checks`，不作为下游交付物。
 - 宿主调度器负责领取、调执行器端口、批量回写帧事件、把回执转交内核与取消收尾；租约（默认 10 分钟）、心跳（30s）、重试退避（15s–60s，`maxAttempts` 3）与 `runTimeoutMs` 由内核
   `DEFAULT_LIMITS` 给契约值、宿主时钟统一驱动。

@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import ts from 'typescript'
 // check-diff-coverage.mjs — 改动行覆盖率门禁（默认 ≥100%，可用 MIN_DIFF_COVERAGE 覆盖）。
 // --staged 只判暂存区；部分暂存时 index 与工作区不同，pre-commit 必须用它。
 import { execFileSync } from 'node:child_process'
@@ -104,7 +105,25 @@ for (const f of untracked.split('\n').filter(Boolean)) {
 const isSource = (f) =>
   /^(apps|packages)\/[^/]+\/(?:[^/]+\/)?src\/.*\.(ts|tsx)$/.test(f) && !/\.(test|spec)\./.test(f)
 // 纯类型文件没有可执行语句，不做覆盖率要求。
-const isTypeOnly = (f) => /(^|\/)(types\.ts|.*\.d\.ts)$/.test(f)
+// 类型导出/重导出与纯类型声明也视为纯类型文件（如 packages/contract/api/src/index.ts 的 WorkbenchApi 契约）。
+const isTypeOnly = (f) => {
+  if (/(^|\/)(types\.ts|.*\.d\.ts)$/.test(f)) return true
+  let text = ''
+  try {
+    text = readFileSync(f, 'utf8')
+  } catch {
+    return false
+  }
+  const sf = ts.createSourceFile(f, text, ts.ScriptTarget.Latest, true)
+  const hasExportModifier = (node) =>
+    (ts.getModifiers(node) ?? []).some((m) => m.kind === ts.SyntaxKind.ExportKeyword)
+  return sf.statements.every((st) => {
+    if (ts.isImportDeclaration(st)) return st.importClause?.isTypeOnly === true
+    if (ts.isExportDeclaration(st)) return st.isTypeOnly === true
+    if (ts.isTypeAliasDeclaration(st) || ts.isInterfaceDeclaration(st)) return hasExportModifier(st)
+    return false
+  })
+}
 
 let total = 0
 let covered = 0

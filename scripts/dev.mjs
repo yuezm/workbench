@@ -9,7 +9,7 @@ const require = createRequire(import.meta.url)
 // vite 8 起 exports 只暴露包根，`vite/bin/vite.js` 不再可 resolve：从包根拼 bin 路径
 const viteBin = join(dirname(require.resolve('vite/package.json')), 'bin/vite.js')
 
-const PORT = process.env.WORKBENCH_PORT ?? '3000'
+const PORT = process.env.WORKBENCH_PORT ?? '9001'
 const DATA_DIR = process.env.WORKBENCH_DATA_DIR ?? '.scratch/dev-data'
 const API = process.env.WORKBENCH_DEV_API ?? `http://127.0.0.1:${PORT}`
 

@@ -3,7 +3,7 @@
  * Workbench 验证驱动器（verify harness CLI）。
  *
  * 一个 run = 一次独立启动：临时数据目录 + 系统分配端口（`WORKBENCH_PORT=0`），
- * 驱动完 `stop` 掉——绝不碰本机常驻实例（`~/.workbench`，默认 3000）。
+ * 驱动完 `stop` 掉——绝不碰本机常驻实例（`~/.workbench`，默认 9001）。
  *
  *   node .agents/skills/verify/scripts/verify.mjs launch  [--run NAME] [--empty]
  *   node .agents/skills/verify/scripts/verify.mjs doctor  [--run NAME]

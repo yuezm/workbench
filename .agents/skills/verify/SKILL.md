@@ -6,7 +6,7 @@ description: 驱动 Workbench（Node 常驻服务 + 浏览器界面）走真实�
 # verify（Workbench 验证驱动器）
 
 一个 run = 一次性数据目录 + 系统分配端口 + 一个脱离本会话的服务进程。**只驱动自己起的实例**，
-不碰本机常驻的 `~/.workbench`（默认 3000）。
+不碰本机常驻的 `~/.workbench`（默认 9001）。
 
 ## Launch
 

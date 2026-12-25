@@ -76,13 +76,17 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
             />
           </div>
 
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+          <div className="flex flex-col gap-4">
             <section
               aria-label="每日 tokens"
               className="flex flex-col gap-3 rounded-xl border border-border p-3"
             >
               <h4 className="text-sm font-medium text-foreground">每日 tokens</h4>
-              <div className="flex h-36 items-end gap-2" role="img" aria-label="每日 tokens 柱状图">
+              <div
+                className="mx-auto flex h-48 w-full max-w-3xl items-end gap-2"
+                role="img"
+                aria-label="每日 tokens 柱状图"
+              >
                 {daily.map((row) => (
                   <div
                     key={row.date}

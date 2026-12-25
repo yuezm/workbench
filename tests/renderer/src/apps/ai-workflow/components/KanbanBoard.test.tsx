@@ -585,3 +585,18 @@ describe('KanbanBoard 列头文字', () => {
     }
   })
 })
+
+describe('KanbanBoard 列内滚动', () => {
+  it('列头留在滚动区外，卡片区独立纵向滚动并固定预留滚动条槽', () => {
+    setup([task])
+    const column = screen.getByRole('group', { name: '阶段：审核' })
+    const header = column.firstElementChild
+    const scrollArea = column.lastElementChild
+    const card = screen.getByRole('button', { name: '任务：卡片任务' })
+    expect(header).toHaveTextContent('审核')
+    expect(header).not.toContainElement(card)
+    expect(scrollArea).toContainElement(card)
+    expect(scrollArea).toHaveClass('overflow-y-auto', '[scrollbar-gutter:stable]')
+    expect(column.parentElement).toHaveClass('overflow-x-auto', 'overflow-y-hidden')
+  })
+})

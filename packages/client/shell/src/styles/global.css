@@ -223,17 +223,28 @@
     color: var(--foreground);
   }
 
-  /* 细滚动条 */
+  /* 滚动条：透明轨道 + 槽内浮动滑块（8px 槽缩成 4px 细条，悬停变粗加深，亮暗统一走主题 token） */
   ::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
+  ::-webkit-scrollbar-track,
+  ::-webkit-scrollbar-corner {
+    background: transparent;
+  }
   ::-webkit-scrollbar-thumb {
-    background: var(--accent);
+    background: var(--input);
+    background-clip: content-box;
+    border: 2px solid transparent;
     border-radius: var(--radius-sm);
   }
   ::-webkit-scrollbar-thumb:hover {
-    background: var(--input);
+    background: var(--faint-foreground);
+    border-width: 1px;
+  }
+  ::-webkit-scrollbar-thumb:active {
+    background: var(--muted-foreground);
+    border-width: 1px;
   }
 
   /* 数字输入框去掉原生加减箭头 */

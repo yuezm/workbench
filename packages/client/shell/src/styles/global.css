@@ -146,18 +146,18 @@
 @theme {
   /*
    * 字阶：沿用 Tailwind 原生档位名（xs/sm/base/lg），但取项目自己的紧凑值
-   * （macOS 密度：正文 13px、辅助 11px）。
+   * （偶数刻度：正文 14px、辅助 12px）。
    * 用原生档位名而不是自定义 text-body/text-meta，是为了让上游 shadcn 组件
    * 里的 text-sm / text-xs 与本项目正文同号，不会出现同一界面两种字号体系。
    */
-  --text-xs: 0.6875rem; /* 11px — 辅助信息、时间戳、计数 */
+  --text-xs: 0.75rem; /* 12px — 辅助信息、时间戳、计数 */
   --text-xs--line-height: 1rem; /* 16px */
-  --text-sm: 0.8125rem; /* 13px — 正文、输入、按钮 */
-  --text-sm--line-height: 1.1875rem; /* 19px */
-  --text-base: 0.875rem; /* 14px — 标题 */
-  --text-base--line-height: 1.25rem; /* 20px */
-  --text-lg: 0.9375rem; /* 15px — 页面标题 */
-  --text-lg--line-height: 1.375rem; /* 22px */
+  --text-sm: 0.875rem; /* 14px — 正文、输入、按钮 */
+  --text-sm--line-height: 1.25rem; /* 20px */
+  --text-base: 1rem; /* 16px — 标题 */
+  --text-base--line-height: 1.375rem; /* 22px */
+  --text-lg: 1.125rem; /* 18px — 页面标题 */
+  --text-lg--line-height: 1.625rem; /* 26px */
 
   /* 项目动效：面板与弹层入场 */
   --animate-rise: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;

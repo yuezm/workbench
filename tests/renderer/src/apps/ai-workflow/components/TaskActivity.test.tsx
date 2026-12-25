@@ -82,7 +82,7 @@ describe('TaskActivity', () => {
     expect(list).not.toHaveTextContent('等待')
   })
 
-  it('完成态 run 展示阶段徽标、轮次、中文状态/时间/耗时/退出码/用量；事件为空回落 output', async () => {
+  it('完成态 run 标题行按轮次/阶段名/状态排列，只留时间与耗时用量，诊断信息收进详情', async () => {
     const run = makeRun({
       output: '最终输出',
       durationMs: 1500,
@@ -97,15 +97,34 @@ describe('TaskActivity', () => {
     expect(list).toHaveTextContent('成功')
     expect(list).toHaveTextContent('执行')
     expect(list).toHaveTextContent('第 1 轮')
+    // 标题行阅读顺序：先轮次，再阶段名，最后状态
+    const card = within(list).getByRole('listitem')
+    expect(card.textContent).toMatch(/第 1 轮\s*执行\s*成功/)
     // 时间按本机时区渲染（口径见 client-ui-kit/time）：具体时刻随机器时区变，
     // 但不能再出现 ISO 原文——那正是「比真实时间早 8 小时」的根源
     expect(list).toHaveTextContent(formatLocalDateTime(run.startedAt ?? run.createdAt))
     expect(list).not.toHaveTextContent('2026-11-03T00:00:00Z')
-    expect(list).toHaveTextContent('执行 1.5s')
-    expect(list).toHaveTextContent('退出码 0')
+    expect(list).toHaveTextContent('耗时 1.5s')
     expect(list).toHaveTextContent('输入 12 / 输出 34 tokens')
+    // 权限、退出码、墙钟/等待差额默认收起，不挤在标题行
+    expect(list).not.toHaveTextContent('权限')
+    expect(list).not.toHaveTextContent('退出码')
+    expect(list).not.toHaveTextContent('墙钟')
+
+    const detail = within(list).getByRole('button', { name: '详情' })
+    expect(detail).toHaveAttribute('aria-expanded', 'false')
+    expect(detail).not.toHaveAttribute('aria-controls')
+    fireEvent.click(detail)
+    const collapse = within(list).getByRole('button', { name: '收起' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    const panel = within(list).getByLabelText('本轮详情')
+    expect(collapse).toHaveAttribute('aria-controls', panel.id)
     // 本轮实际权限（闸门阶段被内核抬到 full，所以展示的是 run.access 而不是智能体配置）
-    expect(list).toHaveTextContent('权限 可写')
+    expect(panel).toHaveTextContent(/权限\s*可写/)
+    expect(panel).toHaveTextContent(/执行\s*1\.5s/)
+    expect(panel).toHaveTextContent(/墙钟\s*60\.0s/)
+    expect(panel).toHaveTextContent(/等待\/重排\s*58\.5s/)
+    expect(panel).toHaveTextContent(/退出码\s*0/)
     expect(screen.queryByText(/事件流加载失败/)).not.toBeInTheDocument()
   })
 
@@ -166,7 +185,7 @@ describe('TaskActivity', () => {
     expect(list).toHaveTextContent('未知阶段')
   })
 
-  it('失败 run 展示 errorCode 中文文案、失败原因与毫秒耗时', async () => {
+  it('失败 run 标题行只显示失败状态与毫秒耗时，原因用 alert、退出码收进详情', async () => {
     const run = makeRun({
       status: 'failed',
       errorCode: 'exit_nonzero',
@@ -180,20 +199,31 @@ describe('TaskActivity', () => {
 
     const list = screen.getByRole('list', { name: '上下文' })
     expect(await within(list).findByText('失败')).toBeInTheDocument()
-    expect(list).toHaveTextContent('非零退出')
+    // 标题行不再重复错误码与退出码（失败原因本身仍可含「非零退出」字样）
+    expect(screen.queryByText('非零退出')).not.toBeInTheDocument()
+    expect(list).not.toHaveTextContent('退出码')
     // 失败原因是要人读的，用可播报的 alert 而不是又一段灰字
     expect(within(list).getByRole('alert')).toHaveTextContent('进程非零退出')
-    expect(list).toHaveTextContent('执行 350ms')
-    expect(list).toHaveTextContent('退出码 3')
+    expect(list).toHaveTextContent('耗时 350ms')
+    fireEvent.click(within(list).getByRole('button', { name: '详情' }))
+    expect(within(list).getByLabelText('本轮详情')).toHaveTextContent(/退出码\s*3/)
     expect(list).not.toHaveTextContent('tokens')
     expect(list).not.toHaveTextContent('成功')
   })
 
-  it('协议 result 帧失败归类为「执行失败」', async () => {
-    const run = makeRun({ id: 'run2', status: 'failed', errorCode: 'run_failed' })
+  it('协议 result 帧失败也只显示「失败」状态，不在标题行展示内部错误码', async () => {
+    const run = makeRun({
+      id: 'run2',
+      status: 'failed',
+      errorCode: 'run_failed',
+      error: '执行失败',
+      exitCode: null,
+    })
     kernel.setView('run.events', { runId: run.id }, [])
     render(<TaskActivity runs={[run]} comments={[]} stages={stages} />)
-    expect(await screen.findByText('执行失败')).toBeInTheDocument()
+    const list = screen.getByRole('list', { name: '上下文' })
+    expect(await within(list).findByText('失败')).toBeInTheDocument()
+    expect(within(list).getByRole('alert')).toHaveTextContent('执行失败')
   })
 
   it('事件流：正文缩略展示，展开后看全文，过程折叠仍可用', async () => {
@@ -773,9 +803,7 @@ describe('TaskActivity 超长连续内容换行', () => {
       { seq: 2, type: 'tool_call', tool: 'read', input: longFilename },
       { seq: 3, type: 'tool_result', tool: 'read', output: longFilename },
     ])
-    render(
-      <TaskActivity runs={[makeRun({ agentId: null })]} comments={[]} stages={stages} />,
-    )
+    render(<TaskActivity runs={[makeRun({ agentId: null })]} comments={[]} stages={stages} />)
 
     expect(await screen.findByText(`读取 ${longFilename}`)).toHaveClass('wrap-anywhere')
     fireEvent.click(screen.getByRole('button', { name: /展开全部/ }))

@@ -1,13 +1,6 @@
 import { useId, useState, type ReactElement } from 'react'
 import { ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
-import type {
-  GateCheck,
-  Run,
-  RunErrorCode,
-  RunEvent,
-  RunStatus,
-  RunUsage,
-} from '@workbench/protocol/entities'
+import type { GateCheck, Run, RunEvent, RunStatus, RunUsage } from '@workbench/protocol/entities'
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -42,19 +35,6 @@ export const STATUS_TONE: Record<RunStatus, string> = {
   succeeded: 'text-success',
   failed: 'text-destructive',
   cancelled: 'text-faint-foreground',
-}
-
-const ERROR_CODE_LABEL: Record<RunErrorCode, string> = {
-  spawn_failed: '命令启动失败',
-  exit_nonzero: '非零退出',
-  timeout: '超时',
-  cancelled: '已取消',
-  protocol_error: '协议错误',
-  no_result: '没有终态结果',
-  runtime_missing: '运行时不存在',
-  runtime_disabled: '运行时已停用',
-  executor_lost: '执行器失联',
-  run_failed: '执行失败',
 }
 
 function formatDuration(ms: number): string {
@@ -357,41 +337,70 @@ function RunBlock({
   turn: number
   stages: ReadonlyArray<StageRef>
 }): ReactElement {
+  const [detailsOpen, setDetailsOpen] = useState(false)
+  const detailsId = useId()
   /** 墙钟含排队与重排；durationMs 只是最后一轮自报耗时，两者不能互推 */
   const wallMs = run.endedAt === null ? null : Date.parse(run.endedAt) - Date.parse(run.createdAt)
   const idleMs =
     wallMs !== null && run.durationMs !== null ? Math.max(0, wallMs - run.durationMs) : null
+  const details: Array<[string, string]> = [
+    ['权限', PERMISSION_LABEL[permissionModeOfAccess(run.access)]],
+    ...(wallMs !== null ? [['墙钟', formatDuration(wallMs)] as [string, string]] : []),
+    ...(run.durationMs !== null
+      ? [['执行', formatDuration(run.durationMs)] as [string, string]]
+      : []),
+    ...(idleMs !== null && idleMs >= 1_000
+      ? [['等待/重排', formatDuration(idleMs)] as [string, string]]
+      : []),
+    ...(run.exitCode !== null ? [['退出码', String(run.exitCode)] as [string, string]] : []),
+  ]
   return (
     <div className="rounded-xl border border-border bg-card px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-        <span className="rounded-sm border border-border px-1.5 py-0.5 text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="text-xs text-faint-foreground tabular-nums">第 {turn} 轮</span>
+        <span className="text-base font-medium text-foreground">
           {stageLabelOf(stages, run.stageId)}
         </span>
-        <span className="text-faint-foreground tabular-nums">第 {turn} 轮</span>
-        <span className={cn('rounded-sm px-2 py-0.5', STATUS_TONE[run.status])}>
+        <span className={cn('text-xs font-medium', STATUS_TONE[run.status])}>
           {STATUS_LABEL[run.status]}
         </span>
         {/* 内核存 ISO（UTC），这里给人看本机时刻：直接渲染原文会让界面比真实时间早 8 小时 */}
-        <span className="tabular-nums">{formatLocalDateTime(run.startedAt ?? run.createdAt)}</span>
-        {/* 展示本轮实际权限：闸门阶段会被内核抬到完整访问，与配置值可能不同 */}
-        <span className="tabular-nums">
-          权限 {PERMISSION_LABEL[permissionModeOfAccess(run.access)]}
+        <span className="ml-auto text-xs text-faint-foreground tabular-nums">
+          {formatLocalDateTime(run.startedAt ?? run.createdAt)}
         </span>
-        {wallMs !== null && <span className="tabular-nums">墙钟 {formatDuration(wallMs)}</span>}
-        {run.durationMs !== null && (
-          <span className="tabular-nums">执行 {formatDuration(run.durationMs)}</span>
-        )}
-        {idleMs !== null && idleMs >= 1_000 && (
-          <span className="text-faint-foreground tabular-nums">
-            等待/重排 {formatDuration(idleMs)}
-          </span>
-        )}
-        {run.exitCode !== null && <span className="tabular-nums">退出码 {run.exitCode}</span>}
-        {run.errorCode !== null && (
-          <span className="text-destructive">{ERROR_CODE_LABEL[run.errorCode]}</span>
-        )}
-        {run.usage !== null && <UsageLine usage={run.usage} />}
       </div>
+      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
+        {run.durationMs !== null && (
+          <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
+        )}
+        {run.durationMs !== null && run.usage !== null && <span aria-hidden="true">·</span>}
+        {run.usage !== null && <UsageLine usage={run.usage} />}
+        <Button
+          type="button"
+          variant="quiet"
+          size="xs"
+          className="ml-auto"
+          aria-expanded={detailsOpen}
+          aria-controls={detailsOpen ? detailsId : undefined}
+          onClick={() => setDetailsOpen((value) => !value)}
+        >
+          {detailsOpen ? '收起' : '详情'}
+        </Button>
+      </div>
+      {detailsOpen && (
+        <dl
+          id={detailsId}
+          aria-label="本轮详情"
+          className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+        >
+          {details.map(([label, value]) => (
+            <div key={label} className="flex items-center gap-1">
+              <dt className="text-faint-foreground">{label}</dt>
+              <dd className="tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
 
       <FormError message={run.error} className="mt-2" />
 

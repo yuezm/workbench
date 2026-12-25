@@ -1102,6 +1102,10 @@ describe('TaskDetailPage 评审结论（M14）', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(within(await screen.findByLabelText('评审结论')).getByText('执行')).toBeTruthy()
+    // 评审结论不再占左列顶部：排在执行记录与反馈之后
+    const context = await screen.findByRole('region', { name: '上下文' })
+    const review = screen.getByLabelText('评审结论')
+    expect(context.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
     await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))

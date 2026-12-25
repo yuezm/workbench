@@ -381,13 +381,6 @@ export function TaskDetailPage({
                 <FormError message={cardsState.error} />
                 <ApprovalCards cards={cards} focusCardId={focusCardId} />
 
-                <FormError message={reviewsState.error} />
-                <ReviewPanel
-                  reports={reviews}
-                  stages={workflow?.stages ?? []}
-                  onExport={exportReview}
-                />
-
                 {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
                 <FormError message={childrenState.error} />
                 {children.length > 0 && (
@@ -453,6 +446,13 @@ export function TaskDetailPage({
                     onSubmit={submit}
                   />
                 </section>
+
+                <FormError message={reviewsState.error} />
+                <ReviewPanel
+                  reports={reviews}
+                  stages={workflow?.stages ?? []}
+                  onExport={exportReview}
+                />
 
                 <div
                   role="group"

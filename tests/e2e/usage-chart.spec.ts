@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { launchApp, type LaunchedApp } from './helpers/launch'
+import { mockUsageViews, openUsagePage, USAGE_DAILY } from './helpers/usage'
 
 let launched: LaunchedApp | undefined
 
@@ -8,40 +9,11 @@ test.afterEach(async () => {
   launched = undefined
 })
 
-const DAILY = [
-  ['2026-11-08', 1200],
-  ['2026-11-09', 4800],
-  ['2026-11-10', 200],
-  ['2026-11-11', 8000],
-  ['2026-11-12', 3200],
-  ['2026-11-13', 600],
-  ['2026-11-14', 4000],
-].map(([date, tokens]) => ({
-  date,
-  rounds: 1,
-  inputTokens: tokens,
-  outputTokens: 0,
-  cacheReadTokens: 0,
-  cacheWriteTokens: 0,
-  missingTokens: 0,
-}))
-
 test('用量柱状图：柱高按最大值等比且不被日期标签挤压', async () => {
   launched = await launchApp()
   const { page } = launched
-  await page.route('**/api/query', async (route) => {
-    const body = route.request().postDataJSON() as { view?: string }
-    if (body.view === 'usage.daily') {
-      await route.fulfill({ json: { ok: true, value: DAILY } })
-      return
-    }
-    if (body.view === 'usage.byAgent') {
-      await route.fulfill({ json: { ok: true, value: [] } })
-      return
-    }
-    await route.continue()
-  })
-  await page.goto(new URL('/settings/usage', page.url()).toString())
+  await mockUsageViews(page)
+  await openUsagePage(page)
 
   const chart = page.getByRole('img', { name: '每日 tokens 柱状图' })
   await expect(chart).toBeVisible()
@@ -59,7 +31,7 @@ test('用量柱状图：柱高按最大值等比且不被日期标签挤压', as
       }
     }),
   )
-  expect(boxes).toHaveLength(DAILY.length)
+  expect(boxes).toHaveLength(USAGE_DAILY.length)
   const maxBar = Math.max(...boxes.map((box) => box.height))
   expect(maxBar).toBeGreaterThan(0)
   for (const box of boxes) {

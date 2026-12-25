@@ -1,6 +1,11 @@
 import { useId, useState, type ReactElement } from 'react'
 import { ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
-import type { ReviewFinding, ReviewReport } from '@workbench/protocol/review'
+import type { WorkflowStage } from '@workbench/protocol/entities'
+import {
+  isBlockingSeverity,
+  type ReviewFinding,
+  type ReviewReport,
+} from '@workbench/protocol/review'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
@@ -24,6 +29,8 @@ const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(
 
 export interface ReviewPanelProps {
   reports: ReviewReport[]
+  /** 所属工作流的阶段表：用来在标题行标出报告来自哪个阶段 */
+  stages?: readonly WorkflowStage[]
   onExport: (reportId: string) => Promise<string>
 }
 
@@ -33,8 +40,9 @@ export interface ReviewPanelProps {
  * 只读投影：判定、判定证据、待改清单与逐条状态都在这里。清单正文在 `<userData>/artifacts`
  * （应用数据，不进仓库），需要进仓库时人点「提升为文档」→ 宿主写到 `<项目>/docs/reviews/`。
  * 最新一版默认折叠，展开后显示判定证据与待改清单；历史版本只给一行计数。
+ * 「待处理」只统计 open 的阻断项（blocker/high）；medium/low 归「建议」，只留痕不拦推进。
  */
-export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactElement {
+export function ReviewPanel({ reports, stages = [], onExport }: ReviewPanelProps): ReactElement {
   const latest = reports[reports.length - 1]
   if (latest === undefined) {
     return (
@@ -46,10 +54,12 @@ export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactEleme
       </section>
     )
   }
+  const stageName = stages.find((stage) => stage.id === latest.stageId)?.name
   return (
     <ReviewPanelContent
       key={latest.id}
       latest={latest}
+      stageName={stageName}
       historyCount={reports.length - 1}
       onExport={onExport}
     />
@@ -58,10 +68,12 @@ export function ReviewPanel({ reports, onExport }: ReviewPanelProps): ReactEleme
 
 function ReviewPanelContent({
   latest,
+  stageName,
   historyCount,
   onExport,
 }: {
   latest: ReviewReport
+  stageName: string | undefined
   historyCount: number
   onExport: (reportId: string) => Promise<string>
 }): ReactElement {
@@ -70,7 +82,12 @@ function ReviewPanelContent({
   const [error, setError] = useState<string | null>(null)
   const [expanded, setExpanded] = useState(false)
   const contentId = useId()
-  const open = latest.findings.filter((finding) => finding.status === 'open').length
+  const blockingOpen = latest.findings.filter(
+    (finding) => finding.status === 'open' && isBlockingSeverity(finding.severity),
+  ).length
+  const advisoryOpen = latest.findings.filter(
+    (finding) => finding.status === 'open' && !isBlockingSeverity(finding.severity),
+  ).length
   const toggleLabel = expanded ? '收起评审结论' : '展开评审结论'
   const verdictCls =
     latest.verdict === 'fail'
@@ -93,11 +110,15 @@ function ReviewPanelContent({
     <section aria-label="评审结论" className="flex flex-col gap-3">
       <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
         评审结论
+        {stageName !== undefined && <span className={badgeCls}>{stageName}</span>}
         <span className={badgeCls}>rev {latest.rev}</span>
         <span className={`rounded-sm px-1.5 py-0.5 text-xs ${verdictCls}`}>
           {latest.verdict === null ? '无判定' : latest.verdict}
         </span>
-        {open > 0 && <span className={badgeCls}>待处理 {open}</span>}
+        {blockingOpen > 0 && <span className={badgeCls}>待处理 {blockingOpen}</span>}
+        {advisoryOpen > 0 && (
+          <span className="text-xs text-faint-foreground">建议 {advisoryOpen}</span>
+        )}
         {historyCount > 0 && (
           <span className="text-xs text-faint-foreground">另有 {historyCount} 个历史版本</span>
         )}

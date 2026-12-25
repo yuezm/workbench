@@ -1,6 +1,6 @@
 ---
 name: verify
-description: 驱动 Workbench（Node 常驻服务 + 浏览器界面）走真实用户路径并取证：起一个隔离实例、点界面 / 调三动词接口、截图 + 查 SQLite。当需要证明看板、任务、项目、设置、工作流某处改动在真实应用里生效，复现界面缺陷，或给行为留可复查证据时用它。
+description: 驱动 Workbench（Node 常驻服务 + 浏览器界面）走真实用户路径并取证：起一个隔离实例、点界面 / 调三动词接口、截图 + 查 SQLite，并交付 Markdown + HTML 验证报告。当需要证明看板、任务、项目、设置、工作流某处改动在真实应用里生效，复现界面缺陷，或给行为留可复查证据时用它。
 ---
 
 # verify（Workbench 验证驱动器）
@@ -72,6 +72,18 @@ node .agents/skills/verify/scripts/verify.mjs sql "SELECT title, current_stage_i
 界面证据建议同时存一份 ARIA 快照：`await page.locator('body').ariaSnapshot()` 写进 `artifacts/*.aria.txt`。
 对照功能地图的每个入口都走一遍，只走一个入口不算验完。
 
+## Report
+
+每次验证（手动调用或工作流派发）收尾必须交付一对同源报告：
+
+- `.scratch/verify/<run>/report.md`：唯一手写内容源，按 [references/report-template.md](./references/report-template.md)
+  写，判定口径与信息层级见 [references/reporting.md](./references/reporting.md)。
+- `.scratch/verify/<run>/report.html`：写完 Markdown 后运行
+  `node .agents/skills/verify/scripts/report-html.mjs .scratch/verify/<run>/report.md` 生成，不手改 HTML。
+
+证据截图 / ARIA 用相对路径（`./artifacts/...`）嵌入报告。聊天最终回复只给结论短版与两份报告的绝对路径
+（格式见 `references/reporting.md`「聊天短版」），不重述全文。没写报告或只留截图 / 摘要，不算完成交付。
+
 ## Cleanup
 
 ```bash
@@ -85,6 +97,8 @@ node .agents/skills/verify/scripts/verify.mjs stop --purge    # 再删 data/（�
 ## Helpers
 
 - `scripts/verify.mjs` — 上表全部子命令（`launch` / `doctor` / `status` / `query` / `sql` / `drive` / `stop`）。
+- `scripts/report-html.mjs` — 把 `report.md` 确定性渲染成 `report.html`（`node scripts/report-html.mjs <report.md|run目录>`）。
+- `references/reporting.md` / `references/report-template.md` — 报告判定口径与骨架。
 - `scripts/example-drive.mjs` — 可直接跑的示例 journey。
 - `scripts/journeys/*.mjs` — 功能地图五个功能的逐条 journey（`kanban` / `new-task` / `projects` /
   `settings` / `settings-panels` / `workflow-editor`），一次一个功能；每条都按 `<feature>.md` 的

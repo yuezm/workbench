@@ -382,7 +382,11 @@ export function TaskDetailPage({
                 <ApprovalCards cards={cards} focusCardId={focusCardId} />
 
                 <FormError message={reviewsState.error} />
-                <ReviewPanel reports={reviews} onExport={exportReview} />
+                <ReviewPanel
+                  reports={reviews}
+                  stages={workflow?.stages ?? []}
+                  onExport={exportReview}
+                />
 
                 {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
                 <FormError message={childrenState.error} />

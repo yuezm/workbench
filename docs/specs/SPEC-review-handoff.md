@@ -50,7 +50,8 @@ status: active
 
 ## 视图与命令
 
-- `query('reviews.byTask', { taskId })`：返回该任务的 `ReviewReport[]`，按 `rev` 升序；供详情页渲染与导出核对，UI 不从提示词里解析清单。
+- `query('reviews.byTask', { taskId })`：返回该任务的 `ReviewReport[]`，按 `createdAt` 升序（同时间按 `rev`、`id`）；
+  供详情页渲染与导出核对，UI 不从提示词里解析清单。
 - `review.export`（`{ taskId, reportId? }`）：内核与宿主共用定位函数 `findReportForExport`，校验顺序如下：
 
   1. 任务不存在 reject `not_found`（消息 `任务不存在: <taskId>`）。
@@ -67,12 +68,12 @@ status: active
 报告定位按以下顺序取第一份命中，返回 `ReviewReport | undefined`：
 
 1. **打回当前阶段的报告**：在 `task` 名下筛满足「打回当前阶段判定」（报告所属阶段的 `exits.failed` 或 `exits.errored` 为 `goto` 到
-   `task.currentStageId`）的报告，取 `rev` 最大（同 `rev` 比 `createdAt`、再比 `id`）。
-2. **本任务最新报告**：第 1 步未命中时取该任务所有报告中的最大者。
+   `task.currentStageId`）的报告，取最新：`createdAt` 大者优先，同时间 `rev` 大、再比 `id`。
+2. **本任务最新报告**：第 1 步未命中时取该任务所有报告中的最新者（同一口径：`createdAt` → `rev` → `id`）。
 3. **跨线程回溯**：该任务无报告时沿 `handoffFromTaskId ?? parentTaskId` 上溯一层重跑 1、2，链深上限 8（含本层 `depth < 8`），命中即停；成环或无父任务停止。
 4. 全程不读 `runs.output`、不扫目录、不读时钟；仍无则返回 `undefined`。
 
-线程维度展示报告：对线程内各任务分别按上述规则定位，优先选仍有 `open` 阻断项的报告，其余在同类里取最新（`rev` → `createdAt` → `id`）。
+线程维度展示报告：对线程内各任务分别按上述规则定位，优先选仍有 `open` 阻断项的报告，其余在同类里取最新（`createdAt` → `rev` → `id`）。
 打回轮派下一轮时优先使用**本批刚建的报告**（而非批前视图里的旧 `rev`）。
 
 ## 文件落盘

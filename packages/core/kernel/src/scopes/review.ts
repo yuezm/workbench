@@ -75,11 +75,11 @@ export function latestRev(view: View, taskId: Id, stageId: Id): number {
   return rev
 }
 
-/** 报告排序：`rev` 大者优先，其次 `createdAt` 新，最后 id 大（确定性取最大）。 */
+/** 报告排序：`createdAt` 新者优先，其次 `rev` 大，最后 id 大（确定性取最大）。 */
 const newerReport = (a: ReviewReport | undefined, b: ReviewReport): ReviewReport => {
   if (a === undefined) return b
-  if (b.rev !== a.rev) return b.rev > a.rev ? b : a
   if (b.createdAt !== a.createdAt) return b.createdAt > a.createdAt ? b : a
+  if (b.rev !== a.rev) return b.rev > a.rev ? b : a
   return b.id > a.id ? b : a
 }
 

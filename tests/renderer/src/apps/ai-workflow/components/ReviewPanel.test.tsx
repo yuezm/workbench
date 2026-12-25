@@ -246,4 +246,51 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(within(evidence).getByText('0')).toHaveClass('text-success')
     expect(within(evidence).getByText('1')).toHaveClass('text-warning')
   })
+
+  it('标题行标出报告所属阶段，非阻断项单列为「建议」', () => {
+    render(
+      <ReviewPanel
+        reports={[
+          report({
+            stageId: 'st-verify',
+            verdict: 'pass',
+            findings: [
+              finding({ severity: 'blocker' }),
+              finding({ id: 'run-1:1#R2', key: 'R2', severity: 'low', claim: '可选优化' }),
+            ],
+          }),
+        ]}
+        stages={[
+          {
+            id: 'st-verify',
+            workflowId: 'w-1',
+            name: '跑验收',
+            position: 1,
+            entryMode: 'agent',
+            agentId: null,
+            exits: {},
+            judge: null,
+            handoffs: [],
+          },
+        ]}
+        onExport={async () => ''}
+      />,
+    )
+    const panel = screen.getByLabelText('评审结论')
+    expect(within(panel).getByText('跑验收')).toBeTruthy()
+    expect(within(panel).getByText('待处理 1')).toBeTruthy()
+    expect(within(panel).getByText('建议 1')).toBeTruthy()
+  })
+
+  it('只有 medium/low 的建议项时不显示「待处理」', () => {
+    render(
+      <ReviewPanel
+        reports={[report({ findings: [finding({ severity: 'low' })] })]}
+        onExport={async () => ''}
+      />,
+    )
+    const panel = screen.getByLabelText('评审结论')
+    expect(within(panel).queryByText(/待处理 \d/)).toBeNull()
+    expect(within(panel).getByText('建议 1')).toBeTruthy()
+  })
 })

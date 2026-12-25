@@ -263,6 +263,58 @@ describe('kernel/review 定位（按阶段图，不按时间序）', () => {
     expect(locateReport(seeded, task())?.id).toBe('report-c')
   })
 
+  it('createdAt 相同：按 rev 大取最大（与插入顺序无关）', () => {
+    const rev1 = report({ id: 'report-r1', rev: 1, createdAt: CREATED })
+    const rev2 = report({ id: 'report-r2', rev: 2, createdAt: CREATED })
+    const stages = new Map([
+      ['st-review', stage()],
+      ['st-fix', stage({ id: 'st-fix' })],
+    ])
+    const forward = view({
+      stages,
+      reviewReports: new Map([
+        [rev1.id, rev1],
+        [rev2.id, rev2],
+      ]),
+    })
+    const backward = view({
+      stages,
+      reviewReports: new Map([
+        [rev2.id, rev2],
+        [rev1.id, rev1],
+      ]),
+    })
+    expect(locateReport(forward, task())?.id).toBe('report-r2')
+    expect(locateReport(backward, task())?.id).toBe('report-r2')
+  })
+
+  it('跨阶段比较最新：createdAt 晚者优先于 rev 更大但更早创建的报告', () => {
+    const reviewEarly = report({
+      id: 'report-review-r2',
+      stageId: 'st-review',
+      rev: 2,
+      createdAt: CREATED,
+    })
+    const verifyLate = report({
+      id: 'report-verify-r1',
+      stageId: 'st-verify',
+      rev: 1,
+      createdAt: NOW,
+    })
+    const seeded = view({
+      stages: new Map([
+        ['st-review', stage()],
+        ['st-verify', stage({ id: 'st-verify', name: '验收' })],
+        ['st-fix', stage({ id: 'st-fix' })],
+      ]),
+      reviewReports: new Map([
+        [reviewEarly.id, reviewEarly],
+        [verifyLate.id, verifyLate],
+      ]),
+    })
+    expect(locateReport(seeded, task())?.id).toBe('report-verify-r1')
+  })
+
   it('本任务没有报告：沿 handoffFromTaskId / parentTaskId 上溯一层', () => {
     const parent = task({ id: 'task-parent', threadId: 'th-2', currentStageId: 'st-review' })
     const child = task({ id: 'task-child', handoffFromTaskId: 'task-parent' })

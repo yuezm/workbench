@@ -1057,7 +1057,12 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'reviews.byTask':
       return readReviewReports(db)
         .filter((report) => report.taskId === readStringParam(params, 'taskId'))
-        .sort((left, right) => left.rev - right.rev || left.id.localeCompare(right.id))
+        .sort(
+          (left, right) =>
+            left.createdAt.localeCompare(right.createdAt) ||
+            left.rev - right.rev ||
+            left.id.localeCompare(right.id),
+        )
     case 'runs.active-by-task':
       return readActiveRuns(db, readStringParam(params, 'taskId'))
     case 'conversations.all':

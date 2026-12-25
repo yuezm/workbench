@@ -1717,7 +1717,7 @@ describe('queryView：闸门缺省去向', () => {
   })
 })
 describe('queryView：reviews.byTask（M14）', () => {
-  it('按任务过滤、按 rev 升序返回整行（含 JSON 列还原）；别的任务不混进来', () => {
+  it('按任务过滤、按 createdAt 升序返回整行（同时间按 rev）；别的任务不混进来', () => {
     const db = memory()
     seed(db)
     const writer = createProjectionWriter(db)
@@ -1793,6 +1793,73 @@ describe('queryView：reviews.byTask（M14）', () => {
         (row) => row.id,
       ),
     ).toEqual(['run-a:1', 'run-z:1'])
+  })
+
+  it('跨阶段同 rev：按 createdAt 升序，较晚创建的报告排在末尾', () => {
+    const db = memory()
+    seed(db)
+    const writer = createProjectionWriter(db)
+    const task = sample.task({ id: 'tk-cross-stage' })
+    writer.apply({ table: 'tasks', key: task.id, row: task }, SAMPLE_AT)
+    const base = {
+      taskId: task.id,
+      threadId: null,
+      verdict: 'pass' as const,
+      checks: [],
+      findings: [],
+      artifact: null,
+      rev: 1,
+      updatedAt: SAMPLE_AT,
+    }
+    // 审代码更早创建但 rev 更大（另一阶段），不能越过之后创建的跑验收报告
+    writer.apply(
+      {
+        table: 'review_reports',
+        key: 'run-review:2',
+        row: {
+          ...base,
+          id: 'run-review:2',
+          runId: 'run-review',
+          stageId: 'st-review',
+          rev: 2,
+          createdAt: '2026-12-24T06:00:00.000Z',
+        },
+      },
+      SAMPLE_AT,
+    )
+    writer.apply(
+      {
+        table: 'review_reports',
+        key: 'run-review:1',
+        row: {
+          ...base,
+          id: 'run-review:1',
+          runId: 'run-review',
+          stageId: 'st-review',
+          createdAt: '2026-12-24T07:38:00.000Z',
+        },
+      },
+      SAMPLE_AT,
+    )
+    writer.apply(
+      {
+        table: 'review_reports',
+        key: 'run-verify:1',
+        row: {
+          ...base,
+          id: 'run-verify:1',
+          runId: 'run-verify',
+          stageId: 'st-verify',
+          createdAt: '2026-12-24T14:10:00.000Z',
+        },
+      },
+      SAMPLE_AT,
+    )
+    expect(
+      (queryView(db, 'reviews.byTask', { taskId: task.id }) as Array<{ id: string }>).map(
+        (row) => row.id,
+      ),
+    ).toEqual(['run-review:2', 'run-review:1', 'run-verify:1'])
   })
 })
 

@@ -85,7 +85,7 @@ describe('TaskActivity', () => {
     expect(list).not.toHaveTextContent('等待')
   })
 
-  it('完成态 run 标题行按轮次/阶段名/状态排列，只留时间与耗时用量，诊断信息收进详情', async () => {
+  it('完成态 run 标题行按轮次/阶段名/状态排列，耗时用量下常驻显示本轮详情', async () => {
     const run = makeRun({
       output: '最终输出',
       durationMs: 1500,
@@ -109,19 +109,14 @@ describe('TaskActivity', () => {
     expect(list).not.toHaveTextContent('2026-11-03T00:00:00Z')
     expect(list).toHaveTextContent('耗时 1.5 秒')
     expect(list).toHaveTextContent('输入 12 / 输出 34 tokens')
-    // 权限、退出码、墙钟/等待差额默认收起，不挤在标题行
-    expect(list).not.toHaveTextContent('权限')
-    expect(list).not.toHaveTextContent('退出码')
-    expect(list).not.toHaveTextContent('墙钟')
-
-    const detail = within(list).getByRole('button', { name: '详情' })
-    expect(detail).toHaveAttribute('aria-expanded', 'false')
-    expect(detail).not.toHaveAttribute('aria-controls')
-    fireEvent.click(detail)
-    const collapse = within(list).getByRole('button', { name: '收起详情' })
-    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    // 权限、退出码、墙钟/等待差额常驻在卡片内，没有折叠入口
+    expect(within(list).queryByRole('button', { name: '详情' })).toBeNull()
+    expect(within(list).queryByRole('button', { name: '收起详情' })).toBeNull()
+    expect(list).toHaveTextContent('权限')
+    expect(list).toHaveTextContent('退出码')
+    expect(list).toHaveTextContent('墙钟')
     const panel = within(list).getByLabelText('本轮详情')
-    expect(collapse).toHaveAttribute('aria-controls', panel.id)
+    expect(panel).toBeVisible()
     // 本轮实际权限（闸门阶段被内核抬到 full，所以展示的是 run.access 而不是智能体配置）
     expect(panel).toHaveTextContent(/权限\s*可写/)
     expect(panel).toHaveTextContent(/执行\s*1\.5 秒/)
@@ -193,7 +188,7 @@ describe('TaskActivity', () => {
     expect(list).toHaveTextContent('未知阶段')
   })
 
-  it('失败 run 标题行只显示失败状态与毫秒耗时，原因用 alert、退出码收进详情', async () => {
+  it('失败 run 标题行只显示失败状态与毫秒耗时，原因用 alert、退出码常驻详情', async () => {
     const run = makeRun({
       status: 'failed',
       errorCode: 'exit_nonzero',
@@ -209,12 +204,13 @@ describe('TaskActivity', () => {
     expect(await within(list).findByText('失败')).toBeInTheDocument()
     // 标题行不再重复错误码与退出码（失败原因本身仍可含「非零退出」字样）
     expect(screen.queryByText('非零退出')).not.toBeInTheDocument()
-    expect(list).not.toHaveTextContent('退出码')
     // 失败原因是要人读的，用可播报的 alert 而不是又一段灰字
     expect(within(list).getByRole('alert')).toHaveTextContent('进程非零退出')
     expect(list).toHaveTextContent('耗时 350 毫秒')
-    fireEvent.click(within(list).getByRole('button', { name: '详情' }))
-    expect(within(list).getByLabelText('本轮详情')).toHaveTextContent(/退出码\s*3/)
+    const panel = within(list).getByLabelText('本轮详情')
+    expect(panel).toBeVisible()
+    expect(panel).toHaveTextContent(/权限/)
+    expect(panel).toHaveTextContent(/退出码\s*3/)
     expect(list).not.toHaveTextContent('tokens')
     expect(list).not.toHaveTextContent('成功')
   })
@@ -710,13 +706,14 @@ describe('TaskActivity', () => {
     expect(items[2]).toHaveTextContent('第 2 轮')
   })
 
-  it('执行记录左侧不再放图标 / 头像列，详情收成行内图标按钮', async () => {
+  it('执行记录左侧不再放图标 / 头像列，本轮详情常驻显示', async () => {
     kernel.setView('run.events', { runId: 'run1' }, [])
     render(<TaskActivity runs={[makeRun()]} comments={[makeComment()]} stages={stages} />)
 
     const list = screen.getByRole('list', { name: '上下文' })
     await within(list).findByText('第 1 轮')
-    expect(within(list).getByRole('button', { name: '详情' }).querySelector('svg')).not.toBeNull()
+    expect(within(list).queryByRole('button', { name: '详情' })).toBeNull()
+    expect(within(list).getByLabelText('本轮详情')).toBeInTheDocument()
     expect(within(list).getAllByRole('listitem')[0].firstElementChild?.className).toContain(
       'rounded-xl',
     )

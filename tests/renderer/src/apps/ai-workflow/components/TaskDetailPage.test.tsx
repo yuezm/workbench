@@ -1393,6 +1393,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(aside.className).toContain('xl:sticky')
     expect(aside.className).toContain('xl:row-span-4')
     const grid = aside.parentElement as HTMLElement
+    expect(grid).toHaveClass('xl:grid-cols-[minmax(0,1fr)_20rem]')
     const children = Array.from(grid.children)
     const asideIndex = children.indexOf(aside)
     const reviewIndex = children.findIndex(

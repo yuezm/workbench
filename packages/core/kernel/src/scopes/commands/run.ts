@@ -107,7 +107,8 @@ function gateFailDigest(value: string, max: number): string {
       selected.add(next)
     }
   }
-  const picked = [...selected].sort((a, b) => a - b).map((index) => lines[index].trimEnd())
+  // 每行去掉缩进：终端里测试行带层级空格，原样拼进评论会显得排版错位
+  const picked = [...selected].sort((a, b) => a - b).map((index) => lines[index].trim())
   return tailText(picked.length === 0 ? plain : picked.join('\n'), max)
 }
 

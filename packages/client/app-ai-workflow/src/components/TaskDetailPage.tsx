@@ -401,7 +401,7 @@ export function TaskDetailPage({
               窄视口按 DOM 顺序单列：审批卡 → 任务说明与信息 → 执行记录 → 评审与子任务 → 页面动作。
               右栏 row-span-4 与左列四块一一对应，增删左列块时同步改。
             */}
-            <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="flex min-w-0 flex-col gap-5">
                 {/* 卡片视图读失败时卡片会「凭空少一块」，run 却停在 waiting：把原因就地写出来 */}
                 <FormError message={cardsState.error} />

@@ -75,36 +75,36 @@
 .dark {
   color-scheme: dark;
 
-  /* 底色层次：画布 → 侧栏 → 卡片面板 → 悬浮层 */
-  --background: #08090a;
+  /* 底色层次：画布 → 侧栏 → 卡片面板 → 悬浮层（暗色下拉大层级差，避免卡片与画布糊成一片） */
+  --background: #08090b;
   --foreground: #f7f8f8;
-  --sidebar: #0b0c0e;
-  --card: #101113;
+  --sidebar: #0d0f12;
+  --card: #171b21;
   --card-foreground: #f7f8f8;
-  --popover: #15161a;
+  --popover: #20242c;
   --popover-foreground: #f7f8f8;
   --primary: #5e6ad2;
   --primary-foreground: #ffffff;
-  --secondary: #18191c;
+  --secondary: #1c2027;
   --secondary-foreground: #e8e9ec;
-  --muted: #131417;
-  --muted-foreground: #b4b9c5;
-  --accent: #1d1e22;
+  --muted: #14171c;
+  --muted-foreground: #b8bdc9;
+  --accent: #222631;
   --accent-foreground: #f7f8f8;
   --destructive: #f87171;
   --destructive-foreground: #ffffff;
 
   /* 线与描边 */
-  --border: rgb(255 255 255 / 8%);
-  --input: rgb(255 255 255 / 14%);
+  --border: rgb(255 255 255 / 11%);
+  --input: rgb(255 255 255 / 18%);
   --ring: #7170ff;
 
   /* 项目扩展：顶部微高光（渐变/内高光用，不直接当底色） */
   --highlight: #ffffff;
   /* 项目扩展：第三级前景（占位符、时间戳、计数） */
-  --faint-foreground: #8e93a0;
+  --faint-foreground: #9399a6;
   /* 项目扩展：靛蓝亮色，暗底上的强调文字与图标 */
-  --brand: #828fff;
+  --brand: #8f9aff;
   /* 项目扩展：状态色 */
   --success: #34d399;
   --success-deep: #10b981;

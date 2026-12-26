@@ -9,8 +9,8 @@ import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-const cardCls =
-  'flex flex-col gap-2 rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3'
+/** 嵌在详情右栏的单张背景卡里：自身不再加边框，分节交给容器分隔线 */
+const cardCls = 'flex flex-col gap-2'
 
 export interface TaskBriefProps {
   task: Task
@@ -116,8 +116,8 @@ function BriefEditor({
 /** 任务说明独立成卡，先看要求再看过程；是否可改写由上层按阶段决定 */
 export function TaskBrief({ task, onSave }: TaskBriefProps): ReactElement {
   return (
-    <section aria-label="任务说明" className="flex flex-col gap-2">
-      <h3 className="text-base font-semibold text-foreground">任务说明</h3>
+    <section aria-label="任务说明" className="flex flex-col gap-2 px-4 py-3">
+      <h3 className="text-sm font-semibold text-foreground">任务说明</h3>
       {onSave === undefined ? (
         <div className={cardCls}>
           <BriefText text={task.description} />

@@ -407,7 +407,8 @@ export function TaskDetailPage({
                 <ApprovalCards cards={cards} focusCardId={focusCardId} />
               </div>
 
-              <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-2 xl:z-10 xl:row-span-4 xl:self-start">
+              {/* 右栏只留一张外框卡片，任务说明 / 信息 / 执行 / 授权用内部分隔线分节 */}
+              <aside className="flex min-w-0 flex-col divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent xl:sticky xl:top-2 xl:z-10 xl:row-span-4 xl:self-start">
                 <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
                 <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
                 <TaskExecutionPanel runs={runs} />

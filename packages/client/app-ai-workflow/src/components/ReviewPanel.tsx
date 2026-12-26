@@ -170,10 +170,7 @@ function ReviewPanelContent({
           ) : (
             <ul aria-label="待改清单" className="flex flex-col gap-1.5">
               {latest.findings.map((finding) => (
-                <li
-                  key={finding.id}
-                  className="flex flex-col gap-1 rounded-xl border border-border bg-accent px-3 py-2"
-                >
+                <li key={finding.id} className="flex flex-col gap-1 rounded-lg bg-accent px-3 py-2">
                   <div className="flex items-center gap-2 text-sm text-foreground">
                     <span className="shrink-0 font-medium">{finding.key}</span>
                     <span

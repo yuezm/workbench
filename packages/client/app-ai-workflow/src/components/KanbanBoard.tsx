@@ -323,7 +323,7 @@ export function KanbanBoard({
                       'animate-rise transition-[background-color,border-color,box-shadow] duration-200',
                       isOver
                         ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/20'
-                        : 'border-border/60 bg-muted/40',
+                        : 'border-border/70 bg-muted/60',
                     )}
                     style={{ animationDelay: `${index * 60}ms` }}
                   >

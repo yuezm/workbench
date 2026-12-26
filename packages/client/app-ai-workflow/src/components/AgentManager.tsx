@@ -86,8 +86,9 @@ export function AgentManager(): ReactElement {
         onDismiss={actionError === null ? undefined : () => setActionError(null)}
       />
 
-      <Panel className="flex animate-rise flex-col gap-3 p-5">
-        <div className="flex items-center gap-2">
+      {/* 单层卡片：智能体行用内部分隔线，行本身不再套第二层描边 */}
+      <Panel className="flex animate-rise flex-col overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3.5">
           <AgentIcon className="size-3.5 text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已配置智能体</h3>
           <span className={cn(badgeCls)}>{agents.length}</span>
@@ -114,9 +115,9 @@ export function AgentManager(): ReactElement {
           </Button>
         </div>
 
-        <ul className="flex flex-col gap-2">
+        <ul className="flex flex-col divide-y divide-border/70 border-t border-border/70">
           {agents.length === 0 && (
-            <li className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
+            <li className="grid place-items-center px-5 py-6 text-sm text-faint-foreground">
               暂无智能体
             </li>
           )}
@@ -129,7 +130,7 @@ export function AgentManager(): ReactElement {
                 {...drag.rowProps(a.id)}
                 className={cn(
                   // 拖拽中不显示 hover 底：半透明的源行再变色会看不出被拖走的是哪一行
-                  'flex items-center gap-2 rounded-xl border border-border bg-card px-3 py-2.5 transition-colors select-none',
+                  'flex items-center gap-2 px-4 py-2.5 transition-colors select-none',
                   drag.draggingId === a.id ? 'opacity-40' : 'hover:bg-accent',
                   // 落点只换底色不加边框：拖动过程中行高不能变，否则整份清单会跳
                   drag.overId === a.id && 'bg-primary/[0.08]',

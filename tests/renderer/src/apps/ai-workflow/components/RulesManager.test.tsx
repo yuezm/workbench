@@ -77,26 +77,61 @@ async function choose(
   await user.click(await screen.findByRole('option', { name: option }))
 }
 
+/** 「新建规则」菜单里选题：空白或模板 */
+async function pickNew(user: ReturnType<typeof userEvent.setup>, item: string): Promise<void> {
+  await user.click(screen.getByRole('button', { name: '新建规则' }))
+  await user.click(await screen.findByRole('menuitem', { name: item }))
+}
+
+/** 展开规则页默认收起的准入面板 */
+async function expandAuthority(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(await screen.findByRole('button', { name: '展开' }))
+}
+
 describe('RulesManager', () => {
-  it('空清单显示空态；没有工作流时模板禁用并提示先建工作流', async () => {
+  it('空清单显示空态与主动作；没有工作流时模板在新建菜单里禁用并提示先建工作流', async () => {
     kernel.setView('rules.all', undefined, { version: 0, rules: [] })
     kernel.setView('workflows.all', undefined, [])
+    const user = userEvent.setup()
     render(<RulesManager />)
 
     expect(await screen.findByText('暂无规则')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Issue 进研发' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: '每日早报' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '创建第一条规则' })).toBeEnabled()
     expect(screen.getByText('先建工作流')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '新建规则' })).toBeEnabled()
+
+    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    expect(screen.getByRole('menuitem', { name: '从空白创建规则' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+    const issue = screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })
+    expect(issue).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: '使用模板 每日早报' })).toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.getAllByText('先建工作流后可用')).toHaveLength(2)
+    // 禁用模板点了不打开弹窗
+    await user.click(issue)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('空态主按钮「创建第一条规则」打开空白草稿', async () => {
+    seed([])
+    const user = userEvent.setup()
+    render(<RulesManager />)
+    await screen.findByText('暂无规则')
+
+    await user.click(screen.getByRole('button', { name: '创建第一条规则' }))
+    expect(await screen.findByLabelText('规则名称')).toHaveValue('')
   })
 
   it('列表展示名称、条件摘要、目标工作流/阶段与版本', async () => {
     seed([issueRule, dailyRule], 3)
     render(<RulesManager />)
 
-    // 模板按钮与规则行同名：等规则行自己的摘要出现后再数，避免把尚未订阅到的视图当成已渲染。
+    // 等规则行自己的摘要出现后再断言，避免把尚未订阅到的视图当成已渲染。
     expect(await screen.findByText('事件 · github · issues.opened')).toBeInTheDocument()
-    expect(screen.getAllByText('Issue 进研发').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Issue 进研发')).toBeInTheDocument()
     expect(screen.getByText('定时 · 0 9 * * *')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 / 待办')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 · 含提示词')).toBeInTheDocument()
@@ -216,7 +251,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    await pickNew(user, '从空白创建规则')
     await user.type(await screen.findByLabelText('规则名称'), '新规则')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -266,7 +301,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: 'Issue 进研发' }))
+    await pickNew(user, '使用模板 Issue 进研发')
     expect(await screen.findByLabelText('规则名称')).toHaveValue('Issue 进研发')
     expect(screen.getByLabelText('规则事件来源')).toHaveValue('github')
     expect(screen.getByLabelText('规则事件类型')).toHaveValue('issues.opened')
@@ -293,7 +328,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: '每日早报' }))
+    await pickNew(user, '使用模板 每日早报')
     expect(await screen.findByLabelText('规则名称')).toHaveValue('每日早报')
     expect(screen.getByRole('combobox', { name: '规则触发方式' })).toHaveTextContent('定时')
     expect(screen.getByLabelText('cron 表达式')).toHaveValue('0 9 * * *')
@@ -327,7 +362,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    await pickNew(user, '从空白创建规则')
     await user.type(await screen.findByLabelText('规则名称'), 'x')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -362,7 +397,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    await pickNew(user, '从空白创建规则')
     await screen.findByLabelText('规则名称')
     await user.click(screen.getByRole('button', { name: '取消' }))
 
@@ -404,7 +439,7 @@ describe('RulesManager', () => {
     await screen.findByText('暂无规则')
 
     vi.stubGlobal('crypto', {})
-    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    await pickNew(user, '从空白创建规则')
     vi.unstubAllGlobals()
     await user.type(await screen.findByLabelText('规则名称'), '回退 id')
     await choose(user, '规则目标工作流', '研发')
@@ -463,6 +498,10 @@ describe('RulesManager：准入配置保存（A1）', () => {
     const user = userEvent.setup()
     render(<RulesManager />)
 
+    // 准入策略默认收起，展开后才显示模式开关与保存按钮；等视图到达后再展开，避免视图换 key 重置收起
+    expect(screen.queryByRole('tab', { name: '只观察' })).not.toBeInTheDocument()
+    await screen.findByText('策略 v4')
+    await expandAuthority(user)
     await screen.findByRole('tab', { name: '只观察' })
     await user.click(screen.getByRole('tab', { name: '关闭推断' }))
     await user.click(screen.getByRole('button', { name: '保存准入' }))
@@ -484,6 +523,8 @@ describe('RulesManager：准入配置保存（A1）', () => {
     const user = userEvent.setup()
     render(<RulesManager />)
 
+    await screen.findByText('策略 v4')
+    await expandAuthority(user)
     await screen.findByRole('tab', { name: '只观察' })
     await user.click(screen.getByRole('tab', { name: '自动接单' }))
     await user.click(screen.getByRole('button', { name: '保存准入' }))

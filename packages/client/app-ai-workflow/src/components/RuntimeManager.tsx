@@ -357,7 +357,8 @@ export function RuntimeManager(): ReactElement {
                       </TooltipTrigger>
                       {probe?.path && <TooltipContent>{probe.path}</TooltipContent>}
                     </Tooltip>
-                    <span className="tabular-nums">运行中 {running}</span>
+                    {/* 0 在跑不占一行字：没有排队/运行时，这行本来就够空 */}
+                    {running > 0 && <span className="tabular-nums">运行中 {running}</span>}
                     {queued > 0 && <span className="text-warning tabular-nums">排队 {queued}</span>}
                   </span>
 

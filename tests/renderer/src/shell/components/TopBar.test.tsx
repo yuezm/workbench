@@ -39,7 +39,7 @@ describe('TopBar', () => {
     expect(onSelect).toHaveBeenCalledWith(appPlugins[0]!.id)
   })
 
-  it('右侧显示服务端版本号；取到之前不显示（不编一个假版本）', () => {
+  it('顶栏不显示服务端版本号（版本只在「服务」页展示）', () => {
     render(<TopBar apps={appPlugins} activeId={appPlugins[0]!.id} onSelect={() => {}} />)
     expect(screen.queryByText(/^v/u)).toBeNull()
 
@@ -55,7 +55,7 @@ describe('TopBar', () => {
         pid: 1,
       })
     })
-    expect(screen.getByText('v2.0.0')).toBeInTheDocument()
+    expect(screen.queryByText('v2.0.0')).toBeNull()
   })
 
   it('右侧有主题切换器：全局入口，任何 app 都能切主题', async () => {

@@ -48,6 +48,7 @@ describe('AuthorityPanel', () => {
     expect(screen.getByRole('tab', { name: '兼容', selected: true })).toBeTruthy()
     expect(screen.getByText('策略 v3')).toBeTruthy()
     expect(screen.getByRole('button', { name: '保存准入' })).toHaveProperty('disabled', true)
+    expect(screen.getByText('没有未保存的改动')).toBeInTheDocument()
   })
 
   it('切到「关闭推断」：给出来源空态说明，保存发 authority 对象', async () => {
@@ -174,6 +175,46 @@ describe('AuthorityPanel：保存失败与未就绪', () => {
     await user.click(screen.getByRole('tab', { name: '关闭推断' }))
     await user.click(screen.getByRole('button', { name: '保存准入' }))
     expect((await screen.findByRole('alert')).textContent).toContain('字符串故障')
+  })
+})
+
+describe('AuthorityPanel：折叠与保存禁用原因', () => {
+  it('defaultOpen=false 时默认收起，仍显示模式徽标与版本；展开/收起切换内容', async () => {
+    const user = userEvent.setup()
+    render(<AuthorityPanel view={configured} busy={false} defaultOpen={false} onSave={vi.fn()} />)
+
+    expect(screen.getByText('策略 v7')).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '保存准入' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: '展开' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+
+    await user.click(toggle)
+    expect(toggle).toHaveTextContent('收起')
+    expect(toggle).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.getByRole('tab', { name: '只观察', selected: true })).toBeTruthy()
+    expect(screen.getByText('没有未保存的改动')).toBeInTheDocument()
+
+    await user.click(toggle)
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+  })
+
+  it('整批写入进行中：保存禁用并写明稍后再试', () => {
+    render(<AuthorityPanel view={configured} busy onSave={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '保存准入' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '添加来源' })).toBeDisabled()
+    expect(screen.getByText('正在写入规则，稍后再保存')).toBeInTheDocument()
+  })
+
+  it('保存中：按钮显示保存中并禁用，同时给出可见原因', async () => {
+    const onSave = vi.fn(() => new Promise<void>(() => {}))
+    const user = userEvent.setup()
+    render(<AuthorityPanel view={configured} busy={false} onSave={onSave} />)
+
+    await user.click(screen.getByRole('tab', { name: '关闭推断' }))
+    await user.click(screen.getByRole('button', { name: '保存准入' }))
+    expect(await screen.findByRole('button', { name: '保存中…' })).toBeDisabled()
+    expect(screen.getByText('正在保存…')).toBeInTheDocument()
   })
 })
 

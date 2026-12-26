@@ -30,6 +30,7 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await page.getByRole('button', { name: '规则', exact: true }).click()
   await page.getByRole('button', { name: '新建规则' }).click()
+  await page.getByRole('menuitem', { name: '从空白创建规则' }).click()
 
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByLabel('规则名称').fill('e2e 入口规则')

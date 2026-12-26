@@ -1,4 +1,5 @@
 import { describe, expect, it, beforeEach } from 'vitest'
+import { act, renderHook } from '@testing-library/react'
 import {
   getServerInfo,
   resetServerInfoForTest,
@@ -40,5 +41,23 @@ describe('shell/server-info', () => {
     setServerInfo(info)
     resetServerInfoForTest()
     expect(getServerInfo()).toBeNull()
+  })
+
+  it('useServerInfo 订阅写入更新，卸载后停止通知', () => {
+    const { result, unmount } = renderHook(() => useServerInfo())
+    expect(result.current).toBeNull()
+    act(() => {
+      setServerInfo(info)
+    })
+    expect(result.current).toEqual(info)
+    act(() => {
+      setServerInfo({ ...info, version: '2.0.1' })
+    })
+    expect(result.current?.version).toBe('2.0.1')
+    unmount()
+    act(() => {
+      setServerInfo({ ...info, version: '2.0.2' })
+    })
+    expect(getServerInfo()?.version).toBe('2.0.2')
   })
 })

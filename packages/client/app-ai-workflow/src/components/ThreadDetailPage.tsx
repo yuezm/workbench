@@ -19,6 +19,7 @@ import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { sourceLabel } from '../model/display'
 import { phaseOfTask } from '../model/task-phase'
 import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
 import { DetailHeader } from './DetailHeader'
@@ -191,7 +192,17 @@ function NotesSection({
       <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
         笔记
         <span className={badgeCls}>{thread.notes.length}</span>
-        <span className="text-xs font-normal text-faint-foreground">仅资料</span>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span
+              tabIndex={0}
+              className="cursor-help rounded-sm text-xs font-normal text-faint-foreground underline decoration-dotted underline-offset-2"
+            >
+              仅资料
+            </span>
+          </TooltipTrigger>
+          <TooltipContent>笔记只作资料留存，不进入提示词，也不触发任务</TooltipContent>
+        </Tooltip>
       </h3>
       {thread.notes.length === 0 ? (
         <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
@@ -490,7 +501,7 @@ export function ThreadDetailPage({
   const hint =
     detail === undefined || detail === null
       ? '读取线程中'
-      : `${detail.thread.source} · ${detail.thread.taskIds.length} 个任务`
+      : `${sourceLabel(detail.thread.source)} · ${detail.thread.taskIds.length} 个任务`
 
   return (
     <section aria-label="线程详情" className="flex min-h-0 flex-1 flex-col overflow-hidden">

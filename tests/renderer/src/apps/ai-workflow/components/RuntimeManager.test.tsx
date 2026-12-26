@@ -134,7 +134,7 @@ describe('RuntimeManager', () => {
 
     expect(await screen.findByText('ds')).toBeInTheDocument()
     expect(await screen.findByText('DeepSeek Harness')).toBeInTheDocument()
-    expect(screen.getByText('可用 · 12ms')).toBeInTheDocument()
+    expect(screen.getByText('可用 · 12 毫秒')).toBeInTheDocument()
     expect(screen.getByText('CLI v1.2.3')).toBeInTheDocument()
     expect(screen.getByText('dsh --profile multica')).toBeInTheDocument()
     expect(screen.getByText('C:/tools/dsh.exe')).toBeInTheDocument()
@@ -199,17 +199,18 @@ describe('RuntimeManager', () => {
     expect(screen.getByText('未检测')).toBeInTheDocument()
     expect(screen.getByText('未找到可执行文件')).toBeInTheDocument()
     expect(screen.getByText('已停用')).toBeInTheDocument()
-    expect(screen.getByText('不可用 · 8ms')).toBeInTheDocument()
-    // 两个运行时都 0 在跑：连接行的负载只报在跑数
-    expect(screen.getAllByText('运行中 0')).toHaveLength(2)
+    expect(screen.getByText('不可用 · 8 毫秒')).toBeInTheDocument()
+    // 0 在跑时不写「运行中 0」：连接行只报真正在跑的数
+    expect(screen.queryByText(/运行中/)).toBeNull()
     expect(screen.getByText('排队 2')).toBeInTheDocument()
   })
 
-  it('statuses 缺该运行时：按 0 在跑展示，不猜并发上限', async () => {
+  it('statuses 缺该运行时：按 0 在跑处理，不显示运行中，也不猜并发上限', async () => {
     setup({ runtimes: [makeRuntime()], statuses: [] })
 
     render(<RuntimeManager />)
-    expect(await screen.findByText('运行中 0')).toBeInTheDocument()
+    expect(await screen.findByText('ds')).toBeInTheDocument()
+    expect(screen.queryByText(/运行中/)).toBeNull()
     expect(screen.queryByText(/负载/)).not.toBeInTheDocument()
   })
 
@@ -545,7 +546,7 @@ describe('RuntimeManager', () => {
     await act(async () => {
       slow.resolve(makeProbe({ elapsedMs: 42 }))
     })
-    expect(await screen.findByText('可用 · 42ms')).toBeInTheDocument()
+    expect(await screen.findByText('可用 · 42 毫秒')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '测试运行时 ds' })).toBeEnabled()
     expect(screen.getByText('未检测')).toBeInTheDocument()
   })
@@ -570,9 +571,9 @@ describe('RuntimeManager', () => {
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
-    const badge = await screen.findByText('不可用 · 8ms')
+    const badge = await screen.findByText('不可用 · 8 毫秒')
     expect(badge.tagName).toBe('SPAN')
-    expect(screen.queryByRole('button', { name: '不可用 · 8ms' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '不可用 · 8 毫秒' })).toBeNull()
     const details = await screen.findByRole('button', { name: '探测详情：ds' })
     expect(details).toHaveAttribute('aria-expanded', 'false')
     expect(details).not.toHaveAttribute('aria-controls')

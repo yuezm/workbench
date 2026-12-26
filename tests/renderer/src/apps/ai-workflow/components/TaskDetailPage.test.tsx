@@ -1257,7 +1257,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(summary).toHaveTextContent('最近一轮')
     expect(summary).toHaveTextContent('第 2 轮')
     expect(summary).toHaveTextContent('失败')
-    expect(summary).toHaveTextContent('执行 1.5s')
+    expect(summary).toHaveTextContent('执行 1.5 秒')
     expect(summary).toHaveTextContent('评审结论')
     expect(summary).toHaveTextContent('未通过')
     // 只统计 open 的阻断项（high）：low 是建议，addressed 不算待处理

@@ -13,6 +13,7 @@ import {
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Menu } from '@workbench/client-ui-kit/menu'
 import { SortHandle } from '@workbench/client-ui-kit/sort-handle'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useRowDrag } from '@workbench/client-ui-kit/use-row-drag'
 import { getKernelStore } from '@workbench/client-kernel-store'
@@ -25,13 +26,38 @@ import { EditIcon, WorkflowIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-const TIER_SHORT: Record<WorkflowTier, string> = { quick: '快', standard: '标', full: '全' }
+/** 档位用完整名称：指标表是给人看的，「快 / 标 / 全」像内部代号 */
+const TIER_LABEL: Record<WorkflowTier, string> = { quick: '快速', standard: '标准', full: '完整' }
 
 function tierLine(stage: StageMetric): string {
   return stage.byTier
     .filter((entry) => entry.runs > 0)
-    .map((entry) => `${TIER_SHORT[entry.tier]} ${entry.runs}`)
+    .map((entry) => `${TIER_LABEL[entry.tier]} ${entry.runs}`)
     .join(' · ')
+}
+
+/** 指标表头：术语带一句解释，手机/读屏也能通过聚焦打开 Tooltip */
+function MetricHead({
+  label,
+  hint,
+  className,
+}: {
+  label: string
+  hint: string
+  className: string
+}): ReactElement {
+  return (
+    <th className={cn('py-1.5 font-normal whitespace-nowrap', className)}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span tabIndex={0} className="cursor-help underline decoration-dotted underline-offset-2">
+            {label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent>{hint}</TooltipContent>
+      </Tooltip>
+    </th>
+  )
 }
 
 function StageChain({ workflow }: { workflow: WorkflowWithStages }): ReactElement {
@@ -251,26 +277,44 @@ export function WorkflowManager(): ReactElement {
           <table className="w-full text-xs">
             <thead>
               <tr className="text-left text-faint-foreground">
-                <th className="px-4 py-1.5 font-normal">阶段</th>
-                <th className="px-2 py-1.5 text-right font-normal">轮次</th>
-                <th className="px-2 py-1.5 text-right font-normal">结论</th>
-                <th className="px-2 py-1.5 text-right font-normal">降级</th>
-                <th className="px-2 py-1.5 text-right font-normal">问人</th>
-                <th className="px-4 py-1.5 text-right font-normal">人评</th>
+                <th className="px-4 py-1.5 font-normal whitespace-nowrap">阶段</th>
+                <MetricHead
+                  label="轮次"
+                  hint="每个阶段跑过的轮次；小字是按档位（快速 / 标准 / 完整）拆分的数量"
+                  className="px-2 text-right"
+                />
+                <MetricHead
+                  label="结论"
+                  hint="验收通过 / 未通过的轮次数量"
+                  className="px-2 text-right"
+                />
+                <MetricHead
+                  label="降级放行"
+                  hint="重试到上限后仍放行并留痕的次数"
+                  className="px-2 text-right"
+                />
+                <MetricHead label="提问" hint="执行中向你提问的次数" className="px-2 text-right" />
+                <MetricHead
+                  label="评审意见"
+                  hint="你在评审里写下意见的条数"
+                  className="px-4 text-right"
+                />
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
               {measured.map((stage) => (
                 <tr key={stage.stageId} className="text-foreground">
-                  <td className="px-4 py-1.5">{stage.stageName}</td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">
+                  <td className="px-4 py-1.5 whitespace-nowrap">{stage.stageName}</td>
+                  <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                     {stage.runs}
                     {/* 按档拆行：样本分布能看出档位过滤是否设错 */}
                     {tierLine(stage) !== '' && (
-                      <span className="block text-faint-foreground">{tierLine(stage)}</span>
+                      <span className="block font-normal whitespace-nowrap text-faint-foreground">
+                        {tierLine(stage)}
+                      </span>
                     )}
                   </td>
-                  <td className="px-2 py-1.5 text-right tabular-nums">
+                  <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                     {stage.verdicts.pass + stage.verdicts.fail === 0
                       ? '无结论'
                       : `通过 ${stage.verdicts.pass} · 未通过 ${stage.verdicts.fail}`}
@@ -293,8 +337,8 @@ export function WorkflowManager(): ReactElement {
             setEditing(undefined)
           }}
         >
-          {/* 宽度必须带 sm: 前缀并压过基座默认值，窄屏保留 max-w，内容高由弹窗滚动 */}
-          <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-3xl">
+          {/* 弹窗固定高度：标题与编辑器页脚固定，字段区自己滚动（与 AgentDialog 同构） */}
+          <DialogContent className="flex max-h-[85vh] flex-col gap-4 overflow-hidden sm:max-w-3xl">
             {/* 标题由编辑器自己画（图标 + 「工作流定义」），这里只补一个无障碍名称 */}
             <DialogHeader>
               <DialogTitle className="sr-only">工作流定义</DialogTitle>

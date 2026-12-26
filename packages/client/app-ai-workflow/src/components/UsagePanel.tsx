@@ -1,4 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react'
+import { ChartColumnIcon } from 'lucide-react'
 import type { UsageAgentRow, UsageDailyRow } from '@workbench/protocol/views'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { Panel } from '@workbench/client-ui-kit/panel'
@@ -62,7 +63,15 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
       {loading && <p className="text-sm text-muted-foreground">读取中…</p>}
 
       {!dailyState.loading && dailyState.error === null && rounds === 0 && (
-        <p className="text-sm text-muted-foreground">还没有已结束的轮次。</p>
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-border px-4 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-accent text-muted-foreground">
+            <ChartColumnIcon className="size-5" aria-hidden="true" />
+          </span>
+          <p className="text-sm font-medium text-foreground">还没有已结束的轮次。</p>
+          <p className="text-xs text-faint-foreground">
+            有任务运行结束后，这里会按天显示轮次与 tokens 用量。
+          </p>
+        </div>
       )}
 
       {!dailyState.loading && dailyState.error === null && rounds > 0 && (

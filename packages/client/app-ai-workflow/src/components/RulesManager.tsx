@@ -8,6 +8,7 @@ import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
 import { FormError } from '@workbench/client-ui-kit/form-error'
+import { Menu } from '@workbench/client-ui-kit/menu'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { formatLocalShort } from '@workbench/client-ui-kit/time'
@@ -21,49 +22,6 @@ import { EditIcon, RuleIcon } from './icons'
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 const EMPTY_RULES: AutomationRule[] = []
-
-function WorkflowTemplateButton({
-  label,
-  disabled,
-  hint,
-  onClick,
-}: {
-  label: string
-  disabled: boolean
-  hint: string | undefined
-  onClick: () => void
-}): ReactElement {
-  if (hint === undefined) {
-    return (
-      <Button type="button" variant="secondary" size="sm" disabled={disabled} onClick={onClick}>
-        {label}
-      </Button>
-    )
-  }
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <span
-          tabIndex={0}
-          aria-label={hint}
-          className="inline-flex rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
-        >
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled
-            tabIndex={-1}
-            onClick={onClick}
-          >
-            {label}
-          </Button>
-        </span>
-      </TooltipTrigger>
-      <TooltipContent>{hint}</TooltipContent>
-    </Tooltip>
-  )
-}
 
 /** 规则 id 由 renderer 生成（内核只校验唯一）；无 WebCrypto 时退化为时间戳 + 计数。 */
 let fallbackRuleId = 0
@@ -232,40 +190,56 @@ export function RulesManager(): ReactElement {
         onDismiss={actionError === null ? undefined : () => setActionError(null)}
       />
 
-      <div className="flex flex-wrap items-center justify-end gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <WorkflowTemplateButton
-            label="Issue 进研发"
-            disabled={noWorkflows || busy}
-            hint={noWorkflows ? '先建工作流' : undefined}
-            onClick={() => open(TEMPLATES.issue(), true)}
-          />
-          <WorkflowTemplateButton
-            label="每日早报"
-            disabled={noWorkflows || busy}
-            hint={noWorkflows ? '先建工作流' : undefined}
-            onClick={() => open(TEMPLATES.daily(), true)}
-          />
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            aria-expanded={previewOpen}
-            onClick={() => setPreviewOpen((value) => !value)}
-          >
-            {previewOpen ? '收起试跑' : '试跑事件'}
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            size="icon-sm"
-            disabled={busy}
-            aria-label="新建规则"
-            onClick={() => open(blankRule(), true)}
-          >
-            <PlusIcon className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          aria-expanded={previewOpen}
+          onClick={() => setPreviewOpen((value) => !value)}
+        >
+          {previewOpen ? '收起试跑' : '试跑事件'}
+        </Button>
+        <Menu
+          label="新建规则"
+          icon={<PlusIcon className="size-4" aria-hidden="true" />}
+          variant="default"
+          disabled={busy}
+          sections={[
+            {
+              items: [
+                {
+                  id: 'blank',
+                  label: '从空白创建',
+                  description: '自己填触发条件与目标工作流',
+                  ariaLabel: '从空白创建规则',
+                  onSelect: () => open(blankRule(), true),
+                },
+              ],
+            },
+            {
+              title: 'SOP 模板',
+              items: [
+                {
+                  id: 'issue',
+                  label: 'Issue 进研发',
+                  description: noWorkflows ? '先建工作流后可用' : 'GitHub Issue 打开时建任务',
+                  ariaLabel: '使用模板 Issue 进研发',
+                  disabled: noWorkflows,
+                  onSelect: () => open(TEMPLATES.issue(), true),
+                },
+                {
+                  id: 'daily',
+                  label: '每日早报',
+                  description: noWorkflows ? '先建工作流后可用' : '每天 9:00 汇总进展',
+                  ariaLabel: '使用模板 每日早报',
+                  disabled: noWorkflows,
+                  onSelect: () => open(TEMPLATES.daily(), true),
+                },
+              ],
+            },
+          ]}
+        />
       </div>
 
       {previewOpen && <RulePreviewPanel />}
@@ -274,6 +248,7 @@ export function RulesManager(): ReactElement {
         key={authorityState.data?.policyVersion ?? -1}
         view={authorityState.data ?? null}
         busy={busy}
+        defaultOpen={false}
         onSave={saveAuthority}
       />
 
@@ -286,9 +261,26 @@ export function RulesManager(): ReactElement {
       </div>
 
       {rules.length === 0 ? (
-        <p className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
-          暂无规则
-        </p>
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-accent text-muted-foreground">
+            <RuleIcon className="size-5" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-foreground">暂无规则</p>
+            <p className="text-xs text-faint-foreground">
+              规则决定什么事件或定时触发哪个工作流；先建一条，命中后会自动创建任务。
+            </p>
+          </div>
+          <Button
+            type="button"
+            variant="default"
+            size="sm"
+            disabled={busy}
+            onClick={() => open(blankRule(), true)}
+          >
+            创建第一条规则
+          </Button>
+        </div>
       ) : (
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
           {rules.map((rule) => {

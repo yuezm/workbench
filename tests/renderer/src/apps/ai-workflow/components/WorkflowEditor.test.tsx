@@ -277,6 +277,32 @@ describe('WorkflowEditor', () => {
     })
   }, 30_000)
 
+  it('阶段详情按谁来做 / 出口 / 验收 / 派单 / 子任务分组，自建阶段不显示「进行中」徽标', async () => {
+    const user = userEvent.setup()
+    render(
+      <WorkflowEditor
+        workflow={workflowWith([
+          { name: '开发', instructions: '写代码' },
+          { name: '评审', judge: { maxFails: 3 }, acceptance: ['测试通过'] },
+        ])}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    for (const heading of ['谁来做', '出口', '派单', '子任务']) {
+      expect(screen.getByText(heading)).toBeInTheDocument()
+    }
+    // 自建阶段一律属于 active：这个徽标在编辑器里会被误读为「正在运行」，不再显示
+    expect(screen.queryByText('进行中')).not.toBeInTheDocument()
+
+    // 闸门阶段才有验收（待办 → 开发 → 评审，评审是第 3 个阶段）
+    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    expect(screen.getByRole('textbox', { name: '阶段3名称' })).toHaveValue('评审')
+    expect(screen.getByText('验收')).toBeInTheDocument()
+    expect(screen.queryByText('进行中')).not.toBeInTheDocument()
+  })
+
   it('编辑已有工作流：把出口表里的阶段 id 还原成下标', async () => {
     const existing = workflowOf([
       { name: '待办', builtin: 'todo', exits: { done: { goto: '进行中' } } },

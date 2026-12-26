@@ -3,7 +3,8 @@ import { UserRoundCheckIcon } from 'lucide-react'
 import type { Run } from '@workbench/protocol/entities'
 import { isBlockingSeverity, type ReviewReport } from '@workbench/protocol/review'
 import { cn } from '@workbench/client-ui-kit/cn'
-import { formatDuration, STATUS_LABEL, STATUS_TONE, sortRuns } from './TaskActivity'
+import { formatDuration } from '../model/display'
+import { STATUS_LABEL, STATUS_TONE, sortRuns } from './TaskActivity'
 
 export interface TaskSummaryProps {
   runs: Run[]

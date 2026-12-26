@@ -2,15 +2,9 @@ import type { ReactElement } from 'react'
 import { CalendarDaysIcon, FingerprintIcon, HandIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
+import { sourceLabel } from '../model/display'
 import { InfoMetaRow } from './InfoMetaRow'
 import { ThreadIcon } from './icons'
-
-const ORIGIN_LABEL: Record<Task['origin'], string> = {
-  manual: '手工创建',
-  rule: '规则创建',
-  handoff: '跨工作流交接',
-  spawn: 'Agent 派生',
-}
 
 export interface TaskInfoPanelProps {
   task: Task
@@ -29,7 +23,7 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
         <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}
           label="来源"
-          value={ORIGIN_LABEL[task.origin]}
+          value={sourceLabel(task.origin)}
         />
         <InfoMetaRow
           icon={<CalendarDaysIcon className="size-3" aria-hidden="true" />}

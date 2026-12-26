@@ -1,10 +1,5 @@
 import { useId, useState, type ReactElement } from 'react'
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  ChevronsDownIcon,
-  ChevronsUpIcon,
-} from 'lucide-react'
+import { ChevronDownIcon, ChevronUpIcon, ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -22,6 +17,7 @@ import { cn } from '@workbench/client-ui-kit/cn'
 import { Markdown } from '@workbench/client-ui-kit/markdown'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { formatDuration } from '../model/display'
 import { PERMISSION_LABEL } from './AgentDialog'
 
 const TOOL_TEXT_MAX = 120
@@ -60,10 +56,6 @@ const ERROR_CODE_LABEL: Record<RunErrorCode, string> = {
   runtime_disabled: '运行时已停用',
   executor_lost: '执行器失联',
   run_failed: '执行失败',
-}
-
-export function formatDuration(ms: number): string {
-  return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
 }
 
 function truncate(text: string, max: number): string {
@@ -411,9 +403,7 @@ function RunBlock({
                 {run.durationMs !== null && (
                   <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
                 )}
-                {run.durationMs !== null && run.usage !== null && (
-                  <span aria-hidden="true">·</span>
-                )}
+                {run.durationMs !== null && run.usage !== null && <span aria-hidden="true">·</span>}
                 {run.usage !== null && <UsageLine usage={run.usage} />}
                 <Button
                   type="button"

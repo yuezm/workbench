@@ -650,7 +650,7 @@ describe('reconcile：停机补时', () => {
     expect(runRow(runId)).toMatchObject({ status: 'queued', attempts: 1 })
   })
 
-  it('bootDowntimeMs：无事实或负差值归零，正常差值原样返回', () => {
+  it('bootDowntimeMs：无事实或负差值归零，正常差值原样返回，超 24 小时封顶', () => {
     const source = (at: string | null) => ({
       factsCount: () => (at === null ? 0 : 1),
       factsSince: () => (at === null ? [] : [{ at }]),
@@ -659,6 +659,9 @@ describe('reconcile：停机补时', () => {
     expect(bootDowntimeMs(source('2026-01-01T00:01:00.000Z'), '2026-01-01T00:00:00.000Z')).toBe(0)
     expect(bootDowntimeMs(source('2026-01-01T00:00:00.000Z'), '2026-01-01T00:01:00.000Z')).toBe(
       60_000,
+    )
+    expect(bootDowntimeMs(source('2026-01-01T00:00:00.000Z'), '2026-01-10T00:00:00.000Z')).toBe(
+      86_400_000,
     )
   })
 })

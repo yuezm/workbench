@@ -1,5 +1,6 @@
 /** 启动对账必须在 scheduler.wake 前运行：此刻本机没有在跑的 run，登记行只可能是崩溃残留。 */
 import type { RunStatus } from '@workbench/protocol/entities'
+import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { killPidTree } from './process'
 import type { ProcessRegistry } from './process-registry'
 import type { DispatchResult } from '@workbench/host-store/index'
@@ -93,7 +94,7 @@ export function reconcile(deps: ReconcileDeps): ReconcileSummary {
   return { killed, cleared, settledChats, settledWaitings, facts }
 }
 
-/** 停机补时的时长：最后一条事实到启动之间整机没有活着（负值或非法归零）。 */
+/** 停机补时的时长：最后一条事实到启动之间整机没有活着（负值或非法归零，封顶 `clock.tick` 入参上限）。 */
 export function bootDowntimeMs(
   source: { factsCount(): number; factsSince(seq: number): ReadonlyArray<{ at: string }> },
   startedAt: string,
@@ -101,5 +102,6 @@ export function bootDowntimeMs(
   const count = source.factsCount()
   if (count === 0) return 0
   const value = Date.parse(startedAt) - Date.parse(source.factsSince(count - 1)[0].at)
-  return Number.isFinite(value) && value > 0 ? value : 0
+  if (!Number.isFinite(value) || value <= 0) return 0
+  return Math.min(value, COMMAND_LIMITS.elapsedMs)
 }

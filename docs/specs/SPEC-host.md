@@ -24,8 +24,8 @@ status: active
 - **executor-registry**：只按 `runtime.executorKey` 查注入清单；未知 key 返回 `null`，调度器不 spawn，直接 `run.host_settled` 落
   `failed`（`runtime_missing`，文案带 key）。
 - **线程上下文**：由内核纯函数派生（见 [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread」）；宿主只供 `viewSpec` 与 `artifactsRoot`。
-- **reconcile**：启动先把空窗作为 `clock.tick{downtimeMs}` 补时，再做启动与定时对账：`claimed` 超租约先杀残留进程再 `run.abandoned`；`waiting` 有
-  open 卡保留、无 open 卡补 `run.host_settled{cancelled}`；中断聊天轮次落错误消息。
+- **reconcile**：启动先把空窗（封顶 86400000ms）作为 `clock.tick{downtimeMs}` 补时，再做启动与定时对账：`claimed` 超租约先杀残留进程再
+  `run.abandoned`；`waiting` 有 open 卡保留、无 open 卡补 `run.host_settled{cancelled}`；中断聊天轮次落错误消息。
 - **进程登记归属**：`process_registry` 行带 `owner`（数据目录真路径），对账只杀 owner 一致的本实例残留进程；其它数据目录的行不动；无 `owner` 的行只清登记不杀 pid。
 - **artifacts**：写事件资料与运行归档（见 [SPEC-artifacts.md](./SPEC-artifacts.md)）。
 - **plugins**：用户目录发现与 manifest 校验、能力授权与启停（`plugins.settings`）、secret 用主密钥加密存 `plugin_secrets`、外部插件子进程 JSONL

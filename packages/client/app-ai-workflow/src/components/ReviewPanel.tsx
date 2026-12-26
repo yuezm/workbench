@@ -25,6 +25,11 @@ const STATUS_LABEL: Record<ReviewFinding['status'], string> = {
   deferred: '延后',
 }
 
+const VERDICT_LABEL: Record<'pass' | 'fail', string> = {
+  pass: '通过',
+  fail: '未通过',
+}
+
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 export interface ReviewPanelProps {
@@ -38,7 +43,7 @@ export interface ReviewPanelProps {
  * 评审结论面板（M14 的 S5）：任务详情里把「这份任务被评过什么」摆出来。
  *
  * 只读投影：判定、判定证据、待改清单与逐条状态都在这里。清单正文在 `<userData>/artifacts`
- * （应用数据，不进仓库），需要进仓库时人点「提升为文档」→ 宿主写到 `<项目>/docs/reviews/`。
+ * （应用数据，不进仓库），需要进仓库时人点「写入项目文档」→ 宿主写到 `<项目>/docs/reviews/`。
  * 最新一版默认折叠，展开后显示判定证据与待改清单；历史版本只给一行计数。
  * 「待处理」只统计 open 的阻断项（blocker/high）；medium/low 归「建议」，只留痕不拦推进。
  */
@@ -89,12 +94,14 @@ function ReviewPanelContent({
     (finding) => finding.status === 'open' && !isBlockingSeverity(finding.severity),
   ).length
   const toggleLabel = expanded ? '收起评审结论' : '展开评审结论'
+  const verdictText = latest.verdict === null ? '无判定' : VERDICT_LABEL[latest.verdict]
   const verdictCls =
     latest.verdict === 'fail'
       ? 'text-warning'
       : latest.verdict === 'pass'
         ? 'text-success'
         : 'text-muted-foreground'
+  const exportHint = `将${stageName === undefined ? '' : `「${stageName}」`}第 ${latest.rev} 版评审结论（${verdictText}）写入所属项目的 docs/reviews/，不会自动提交 Git。`
 
   const exportDoc = (): void => {
     setBusy(true)
@@ -111,10 +118,8 @@ function ReviewPanelContent({
       <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
         评审结论
         {stageName !== undefined && <span className={badgeCls}>{stageName}</span>}
-        <span className={badgeCls}>rev {latest.rev}</span>
-        <span className={`rounded-sm px-1.5 py-0.5 text-xs ${verdictCls}`}>
-          {latest.verdict === null ? '无判定' : latest.verdict}
-        </span>
+        <span className={badgeCls}>第 {latest.rev} 版</span>
+        <span className={`rounded-sm px-1.5 py-0.5 text-xs ${verdictCls}`}>{verdictText}</span>
         {blockingOpen > 0 && <span className={badgeCls}>待处理 {blockingOpen}</span>}
         {advisoryOpen > 0 && (
           <span className="text-xs text-faint-foreground">建议 {advisoryOpen}</span>
@@ -209,19 +214,19 @@ function ReviewPanelContent({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={exportDoc}>
-              {busy ? '正在写文件…' : '提升为文档'}
-            </Button>
-          </TooltipTrigger>
-          <TooltipContent>写入 docs/reviews/</TooltipContent>
-        </Tooltip>
+      <div className="flex flex-col gap-2 border-t border-border/70 pt-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={exportDoc}>
+            {busy ? '正在写入…' : '写入项目文档'}
+          </Button>
+          <p className="min-w-0 flex-1 text-xs text-muted-foreground">{exportHint}</p>
+        </div>
         {path !== null && (
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="min-w-0 truncate text-xs text-muted-foreground">已写入 {path}</span>
+              <span className="min-w-0 self-start truncate text-xs text-muted-foreground">
+                已写入 {path}
+              </span>
             </TooltipTrigger>
             <TooltipContent>{path}</TooltipContent>
           </Tooltip>

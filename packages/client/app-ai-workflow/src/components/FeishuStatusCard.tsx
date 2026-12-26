@@ -1,7 +1,6 @@
 import type { ReactElement } from 'react'
 import type { LarkStatusView } from '@workbench/protocol/ipc'
 import { Button } from '@workbench/client-ui-primitives/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { statusToneOf } from '../model/feishu-connections'
 
@@ -16,24 +15,15 @@ function Meta({
   label,
   value,
   mono = false,
-  title,
 }: {
   label: string
   value: string
   mono?: boolean
-  title?: string
 }): ReactElement {
   return (
     <div className="flex min-w-0 flex-col gap-0.5">
       <dt className="text-xs text-faint-foreground">{label}</dt>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <dd className={cn('truncate text-xs text-muted-foreground', mono && 'font-mono')}>
-            {value}
-          </dd>
-        </TooltipTrigger>
-        <TooltipContent>{title ?? value}</TooltipContent>
-      </Tooltip>
+      <dd className={cn('truncate text-xs text-muted-foreground', mono && 'font-mono')}>{value}</dd>
     </div>
   )
 }
@@ -88,7 +78,6 @@ export function FeishuStatusCard({
         <Meta
           label="lark-cli"
           value={status === null ? '探测中…' : (status.program ?? '未找到')}
-          title={status?.program ?? ''}
           mono
         />
         <Meta label="工作区" value={status?.workspace ?? '—'} />

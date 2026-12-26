@@ -49,8 +49,8 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
   it('默认折叠：标题行给 rev / 判定 / 待处理与展开图标，证据与清单不渲染', () => {
     render(<ReviewPanel reports={[report()]} onExport={async () => ''} />)
     const panel = screen.getByLabelText('评审结论')
-    expect(within(panel).getByText('rev 1')).toBeTruthy()
-    expect(within(panel).getByText('fail')).toBeTruthy()
+    expect(within(panel).getByText('第 1 版')).toBeTruthy()
+    expect(within(panel).getByText('未通过')).toBeTruthy()
     expect(within(panel).getByText('待处理 1')).toBeTruthy()
     const expand = within(panel).getByRole('button', { name: '展开评审结论' })
     expect(expand).toHaveAttribute('data-variant', 'ghost')
@@ -61,7 +61,10 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(expand.querySelector('svg')).toHaveClass('lucide-chevrons-down')
     expect(within(panel).queryByText('pnpm check')).toBeNull()
     expect(within(panel).queryByText('BOM 文件被判非法 JSON')).toBeNull()
-    expect(within(panel).getByRole('button', { name: '提升为文档' })).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: '写入项目文档' })).toBeTruthy()
+    expect(
+      within(panel).getByText(/第 1 版评审结论（未通过）写入所属项目的 docs\/reviews\//),
+    ).toBeTruthy()
   })
 
   it('展开后显示最新一版：判定证据 / 清单（位置、状态、验收），收起后回到标题行', async () => {
@@ -137,7 +140,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
         onExport={async () => ''}
       />,
     )
-    expect(screen.getByText('rev 2')).toBeTruthy()
+    expect(screen.getByText('第 2 版')).toBeTruthy()
     expect(screen.getByText('另有 1 个历史版本')).toBeTruthy()
   })
 
@@ -167,7 +170,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(within(list).getByText('不改')).toBeTruthy()
     expect(within(list).getByText('说明：这是设计取舍')).toBeTruthy()
     expect(within(list).getByText('延后')).toBeTruthy()
-    expect(screen.getByText('pass')).toBeTruthy()
+    expect(screen.getByText('通过')).toBeTruthy()
     expect(screen.queryByText('（未给出复核命令）')).toBeNull()
   })
 
@@ -183,10 +186,10 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.getByText('没有待改条目。')).toBeTruthy()
   })
 
-  it('提升为文档：点了才调用注入的 onExport（带最新报告 id），成功回显路径', async () => {
+  it('写入项目文档：点了才调用注入的 onExport（带最新报告 id），成功回显路径', async () => {
     const onExport = vi.fn(async (reportId: string) => `/repo/docs/reviews/${reportId}.md`)
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
     expect(onExport).toHaveBeenCalledWith('run-1:1')
     await waitFor(() => expect(screen.getByText(/已写入/)).toBeTruthy())
     expect(screen.getByText(/run-1:1\.md/)).toBeTruthy()
@@ -197,7 +200,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       throw new Error('任务未归属工作区，无法落到 docs/reviews')
     })
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
     await waitFor(() =>
       expect(screen.getByText('任务未归属工作区，无法落到 docs/reviews')).toBeTruthy(),
     )
@@ -211,17 +214,17 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
         release = resolve
       })
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
-    const busy = screen.getByRole('button', { name: '正在写文件…' })
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    const busy = screen.getByRole('button', { name: '正在写入…' })
     expect((busy as HTMLButtonElement).disabled).toBe(true)
     release('/x.md')
-    await waitFor(() => expect(screen.getByRole('button', { name: '提升为文档' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: '写入项目文档' })).toBeTruthy())
   })
 
   it('导出失败为非 Error（宿主抛字符串）：按字符串展示原因', async () => {
     const onExport = vi.fn(() => Promise.reject('docs 目录不可写'))
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
     await waitFor(() => expect(screen.getByText('docs 目录不可写')).toBeTruthy())
     expect(screen.queryByText(/已写入/)).toBeNull()
   })

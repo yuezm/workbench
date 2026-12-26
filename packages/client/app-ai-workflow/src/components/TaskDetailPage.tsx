@@ -6,6 +6,7 @@ import {
   ListChecksIcon,
   RotateCcwIcon,
   SquareIcon,
+  Trash2Icon,
 } from 'lucide-react'
 import type {
   Task,
@@ -197,7 +198,7 @@ export function TaskDetailPage({
   }
 
   /**
-   * 提升为文档（M14）：把某个版本的评审报告写进任务所属项目的 `docs/reviews/`。
+   * 写入项目文档（M14）：把某个版本的评审报告写进任务所属项目的 `docs/reviews/`。
    * 归属校验在内核、落盘在宿主；成功后把路径回显给用户（是否提交由人决定）。
    */
   const exportReview = async (reportId: string): Promise<string> => {
@@ -366,6 +367,18 @@ export function TaskDetailPage({
             {task !== null && task.archivedAt !== null && (
               <span className="text-xs text-faint-foreground">已归档</span>
             )}
+            {task !== null && (
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                size="icon-sm"
+                aria-label="删除任务"
+                disabled={action !== null}
+                onClick={() => setConfirmRemove(true)}
+              >
+                <Trash2Icon className="size-3.5" aria-hidden="true" />
+              </Button>
+            )}
           </div>
         }
       />
@@ -397,9 +410,9 @@ export function TaskDetailPage({
               waitingUser={waitingUser}
             />
             {/*
-              宽视口两栏：左列四块（审批卡 → 执行记录 → 评审+子任务 → 页面动作），右栏跨四行吸附；
-              窄视口按 DOM 顺序单列：审批卡 → 任务说明与信息 → 执行记录 → 评审与子任务 → 页面动作。
-              右栏 row-span-4 与左列四块一一对应，增删左列块时同步改。
+              宽视口两栏：左列三块（审批卡 → 执行记录 → 评审+子任务），右栏跨三行吸附；
+              窄视口按 DOM 顺序单列：审批卡 → 任务说明与信息 → 执行记录 → 评审与子任务。
+              右栏 row-span-3 与左列三块一一对应，增删左列块时同步改。
             */}
             <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="flex min-w-0 flex-col gap-5">
@@ -409,7 +422,7 @@ export function TaskDetailPage({
               </div>
 
               {/* 右栏只留一张外框卡片，任务说明 / 信息 / 执行 / 授权用内部分隔线分节 */}
-              <aside className="flex min-w-0 flex-col divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent xl:sticky xl:top-2 xl:z-10 xl:row-span-4 xl:self-start">
+              <aside className="flex min-w-0 flex-col divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent xl:sticky xl:top-2 xl:z-10 xl:row-span-3 xl:self-start">
                 <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
                 <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
                 <TaskExecutionPanel runs={runs} stages={workflow?.stages ?? []} reports={reviews} />
@@ -498,24 +511,6 @@ export function TaskDetailPage({
                   stages={workflow?.stages ?? []}
                   onExport={exportReview}
                 />
-              </div>
-
-              <div
-                role="group"
-                aria-label="页面动作"
-                className="flex min-w-0 items-center justify-end gap-3 border-t border-border pt-3"
-              >
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    type="button"
-                    variant="quiet-destructive"
-                    size="sm"
-                    disabled={action !== null}
-                    onClick={() => setConfirmRemove(true)}
-                  >
-                    删除任务
-                  </Button>
-                </div>
               </div>
             </div>
           </div>

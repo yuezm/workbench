@@ -12,7 +12,7 @@ export const webhookChannelManifest: PluginManifest = {
   kind: 'channel',
   name: 'Webhook 通道',
   version: '1.0.0',
-  description: '把卡片 POST 到配置的 HTTP 地址（单向：只投递，不回收答案）',
+  description: '把需要你拍板的卡片推送到你配置的 HTTP 地址：只负责推送，答复仍回工作台',
   capabilities: ['net'],
   config: [
     {

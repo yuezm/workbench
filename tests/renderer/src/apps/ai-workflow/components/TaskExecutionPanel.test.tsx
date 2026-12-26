@@ -84,7 +84,7 @@ describe('TaskExecutionPanel', () => {
     installCatalog()
     render(<TaskExecutionPanel runs={[makeRun({ status: 'succeeded', deliverables })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     expect(await within(info).findByText('开发者')).toBeInTheDocument()
     expect(within(info).getByText('本地 DSH')).toBeInTheDocument()
     expect(info).toHaveTextContent('成功')
@@ -122,7 +122,7 @@ describe('TaskExecutionPanel', () => {
     })
     render(<TaskExecutionPanel runs={[latest, older]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     expect(info).toHaveTextContent('排队中')
     expect(within(info).getByText('D:/worktrees/task-panel')).toBeInTheDocument()
     expect(within(info).getByText('feat/task-panel')).toBeInTheDocument()
@@ -137,7 +137,7 @@ describe('TaskExecutionPanel', () => {
     installCatalog()
     const { rerender } = render(<TaskExecutionPanel runs={[makeRun({ cwd: '' })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     expect(await within(info).findByText('C:/Users/me/.workbench')).toBeInTheDocument()
     expect(within(info).queryByText('分支')).toBeNull()
     expect(within(info).queryByText('工作树')).toBeNull()
@@ -172,7 +172,7 @@ describe('TaskExecutionPanel', () => {
     kernel.setView('runtimes.all', undefined, [runtime])
     const { rerender } = render(<TaskExecutionPanel runs={[makeRun({ cwd: '' })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     expect(within(info).getByText('宿主默认目录')).toBeInTheDocument()
     expect(await within(info).findByText('开发者')).toBeInTheDocument()
     expect(within(info).getByText('本地 DSH')).toBeInTheDocument()
@@ -187,7 +187,7 @@ describe('TaskExecutionPanel', () => {
     installCatalog()
     render(<TaskExecutionPanel runs={[makeRun({ agentId: 'a-gone', runtimeId: 'rt-gone' })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     expect(within(info).getByText('a-gone')).toBeInTheDocument()
     expect(within(info).getByText('rt-gone')).toBeInTheDocument()
   })
@@ -199,7 +199,7 @@ describe('TaskExecutionPanel', () => {
     Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     render(<TaskExecutionPanel runs={[makeRun({ deliverables })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     await user.click(within(info).getByRole('button', { name: '复制执行目录' }))
     await user.click(within(info).getByRole('button', { name: '复制分支' }))
     await user.click(within(info).getByRole('button', { name: '复制工作树路径' }))
@@ -210,10 +210,10 @@ describe('TaskExecutionPanel', () => {
     ])
   })
 
-  it('没有运行记录时不渲染执行信息，也不订阅相关视图', () => {
+  it('没有运行记录时不渲染最近一次执行，也不订阅相关视图', () => {
     render(<TaskExecutionPanel runs={[]} />)
 
-    expect(screen.queryByRole('region', { name: '执行信息' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '最近一次执行' })).toBeNull()
     expect(kernel.store.peekState('agents.all', undefined)).toBeUndefined()
     expect(kernel.store.peekState('runtimes.all', undefined)).toBeUndefined()
     expect(kernel.store.peekState('runtimes.default-workdir', undefined)).toBeUndefined()
@@ -223,7 +223,7 @@ describe('TaskExecutionPanel', () => {
     installCatalog()
     render(<TaskExecutionPanel runs={[makeRun({ cwd: 'D:/Codes/app' })]} />)
 
-    const info = screen.getByRole('region', { name: '执行信息' })
+    const info = screen.getByRole('region', { name: '最近一次执行' })
     await within(info).findByText('开发者')
     expect(kernel.store.peekState('runtimes.default-workdir', undefined)).toBeUndefined()
   })

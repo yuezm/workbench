@@ -125,7 +125,7 @@ describe('RulesManager', () => {
     expect(await screen.findByLabelText('规则名称')).toHaveValue('')
   })
 
-  it('列表展示名称、条件摘要、目标工作流/阶段与版本', async () => {
+  it('列表展示名称、条件摘要、目标工作流/阶段与条数', async () => {
     seed([issueRule, dailyRule], 3)
     render(<RulesManager />)
 
@@ -135,8 +135,9 @@ describe('RulesManager', () => {
     expect(screen.getByText('定时 · 0 9 * * *')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 / 待办')).toBeInTheDocument()
     expect(screen.getByText('→ 研发 · 含提示词')).toBeInTheDocument()
-    expect(screen.getByText('v3')).toBeInTheDocument()
     expect(screen.getByText('共 2 条')).toBeInTheDocument()
+    // 版本号不在列表头单独重复
+    expect(screen.queryByText('v3')).toBeNull()
     // 停用标记 + 立即运行禁用
     expect(screen.getByText('已停用')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '立即运行 每日早报' })).toBeDisabled()
@@ -501,6 +502,9 @@ describe('RulesManager：准入配置保存（A1）', () => {
     // 准入策略默认收起，展开后才显示模式开关与保存按钮；等视图到达后再展开，避免视图换 key 重置收起
     expect(screen.queryByRole('tab', { name: '只观察' })).not.toBeInTheDocument()
     await screen.findByText('策略 v4')
+    // 版本号只在准入行出现一次，不在列表头重复
+    expect(screen.getAllByText(/v4/)).toHaveLength(1)
+    expect(screen.getByText('推断候选只记「本来会接」，不接单')).toBeInTheDocument()
     await expandAuthority(user)
     await screen.findByRole('tab', { name: '只观察' })
     await user.click(screen.getByRole('tab', { name: '关闭推断' }))

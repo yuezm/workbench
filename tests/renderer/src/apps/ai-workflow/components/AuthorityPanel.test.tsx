@@ -179,11 +179,13 @@ describe('AuthorityPanel：保存失败与未就绪', () => {
 })
 
 describe('AuthorityPanel：折叠与保存禁用原因', () => {
-  it('defaultOpen=false 时默认收起，仍显示模式徽标与版本；展开/收起切换内容', async () => {
+  it('defaultOpen=false 时默认收起，仍显示模式徽标、版本与模式说明；展开/收起切换内容', async () => {
     const user = userEvent.setup()
     render(<AuthorityPanel view={configured} busy={false} defaultOpen={false} onSave={vi.fn()} />)
 
     expect(screen.getByText('策略 v7')).toBeInTheDocument()
+    // 收起时也能看懂当前模式是什么意思，不用先点开
+    expect(screen.getByText('推断候选只记「本来会接」，不接单')).toBeInTheDocument()
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '保存准入' })).not.toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: '展开' })
@@ -194,9 +196,24 @@ describe('AuthorityPanel：折叠与保存禁用原因', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'true')
     expect(screen.getByRole('tab', { name: '只观察', selected: true })).toBeTruthy()
     expect(screen.getByText('没有未保存的改动')).toBeInTheDocument()
+    // 展开时说明跟着当前选择走（这里先切一下，避免和收起态旧说明混淆）
+    await user.click(screen.getByRole('tab', { name: '关闭推断' }))
+    expect(screen.getByText('只有名单内点名的人能发起')).toBeInTheDocument()
 
     await user.click(toggle)
     expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    // 收起后说明回到已保存的模式，而不是未保存的草稿
+    expect(screen.getByText('推断候选只记「本来会接」，不接单')).toBeInTheDocument()
+  })
+
+  it('defaultOpen=false 且是兼容模式：收起态直接说明不判准入', () => {
+    render(<AuthorityPanel view={compat} busy={false} defaultOpen={false} onSave={vi.fn()} />)
+    expect(screen.getByText('不判准入：命中规则就建任务')).toBeInTheDocument()
+  })
+
+  it('defaultOpen=false 且视图还没读到：按兼容模式给说明，不炸面板', () => {
+    render(<AuthorityPanel view={null} busy={false} defaultOpen={false} onSave={vi.fn()} />)
+    expect(screen.getByText('不判准入：命中规则就建任务')).toBeInTheDocument()
   })
 
   it('整批写入进行中：保存禁用并写明稍后再试', () => {

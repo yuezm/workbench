@@ -40,6 +40,15 @@ export function TaskSummary({
           reports,
         )
   const latestReport = reports.at(-1)
+  /** 闸门轮已按评审结论出徽标时，不再在评审区重复同一个判定 */
+  const verdictRedundant =
+    latestRun !== undefined &&
+    latestOutcome !== null &&
+    latestOutcome.gate &&
+    latestOutcome.verdict !== null &&
+    latestReport !== undefined &&
+    latestReport.runId === latestRun.id &&
+    latestReport.verdict === latestOutcome.verdict
   const blockingOpen =
     latestReport === undefined
       ? 0
@@ -70,27 +79,32 @@ export function TaskSummary({
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span>最近一轮</span>
           <span className="text-faint-foreground tabular-nums">第 {sorted.length} 轮</span>
-          {latestOutcome !== null && <Badge tone={latestOutcome.tone}>{latestOutcome.label}</Badge>}
+          {latestOutcome !== null && (
+            <Badge tone={latestOutcome.tone}>
+              {latestOutcome.gate ? `评审${latestOutcome.label}` : latestOutcome.label}
+            </Badge>
+          )}
           {latestRun.durationMs !== null && (
             <span className="tabular-nums">执行 {formatDuration(latestRun.durationMs)}</span>
           )}
         </span>
       )}
-      {latestReport !== undefined && (
+      {latestReport !== undefined && (!verdictRedundant || blockingOpen > 0) && (
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span>评审结论</span>
-          {latestReport.verdict === null ? (
-            <span className="text-muted-foreground">无判定</span>
-          ) : (
-            <span
-              className={cn(
-                'rounded-sm px-1.5 py-0.5',
-                latestReport.verdict === 'fail' ? 'text-warning' : 'text-success',
-              )}
-            >
-              {VERDICT_LABEL[latestReport.verdict]}
-            </span>
-          )}
+          {!verdictRedundant &&
+            (latestReport.verdict === null ? (
+              <span className="text-muted-foreground">无判定</span>
+            ) : (
+              <span
+                className={cn(
+                  'rounded-sm px-1.5 py-0.5',
+                  latestReport.verdict === 'fail' ? 'text-warning' : 'text-success',
+                )}
+              >
+                {VERDICT_LABEL[latestReport.verdict]}
+              </span>
+            ))}
           {blockingOpen > 0 && (
             <span className="text-warning tabular-nums">待处理 {blockingOpen}</span>
           )}

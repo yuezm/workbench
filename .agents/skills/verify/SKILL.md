@@ -20,7 +20,7 @@ node .agents/skills/verify/scripts/verify.mjs launch --run fix-kanban --empty
   实测 ~0.5s；成功即打印 state JSON（`url` / `pid` / `dataDir` / `dbPath` / `artifactsDir` / `seeded`）。
 - 默认种子（全走公开命令，与界面同一条路径）：工作流 `验证流程`（待办 / 方案 / 实施 + 三个内置阶段）、
   项目 `验证项目`（路径 = `<run>/data/workdir`）、一张卡 `验证首张卡`（在 `方案`）。
-  阶段一律 `entryMode:'none'`，不起任何子进程。`--empty` 不写种子（界面是「尚无工作流」空态）。
+  阶段一律 `entryMode:'none'`，不起任何子进程。`--empty` 不写种子（界面是「还没有工作流」空态）。
 - 启动分两段：先在一个 `PATH` 为空的目录里起一次服务、只写一条 `plugins.replace`（停用飞书通道），
   再正常起。**这一步不能省**：飞书读本机 `~/.lark-cli` 的真实登录态，起来就会用真人身份挂事件流。
 - 运行态在 `.scratch/verify/<run>/`：`state.json`（台账）、`data/`（一次性数据目录）、`artifacts/`（证据）、

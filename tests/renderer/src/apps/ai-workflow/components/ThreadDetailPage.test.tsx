@@ -460,14 +460,16 @@ describe('ThreadDetailPage', () => {
         expect.objectContaining({ type: 'thread.close', threadId: 'th1' }),
       ),
     )
-    expect(await screen.findByText('已归档')).toBeInTheDocument()
+    expect(await within(screen.getByRole('banner')).findByText('已归档')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '归档' })).not.toBeInTheDocument()
-    expect(screen.getByText('线程已归档。')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '页面动作' })).toBeNull()
   })
 
   it('已归档线程直接展示归档态且不提供归档按钮', async () => {
     setup(detailOf({ ...thread, status: 'closed' }))
-    expect(await screen.findByText('已归档')).toBeInTheDocument()
+    await waitFor(() =>
+      expect(within(screen.getByRole('banner')).getByText('已归档')).toBeInTheDocument(),
+    )
     expect(screen.queryByRole('button', { name: '归档' })).not.toBeInTheDocument()
   })
 
@@ -505,17 +507,13 @@ describe('ThreadDetailPage', () => {
     setup(detailOf(thread), onRemoved)
     await screen.findByText('上一轮笔记')
 
-    // 位置与任务详情页一致：内容区底部的「页面动作」组只留右对齐按钮，不写提示文案；页头不留删除
-    const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveClass('justify-end')
-    expect(bar).not.toHaveTextContent('删除不可撤销')
-    expect(
-      within(screen.getByRole('banner')).queryByRole('button', { name: '删除线程' }),
-    ).toBeNull()
-
-    await user.click(within(bar).getByRole('button', { name: '删除线程' }))
+    // 位置与任务详情页一致：归档 / 删除都在页头动作区，内容区底部不再有动作条
+    expect(screen.queryByRole('group', { name: '页面动作' })).toBeNull()
+    const header = screen.getByRole('banner')
+    expect(within(header).getByRole('button', { name: '归档' })).toBeInTheDocument()
+    await user.click(within(header).getByRole('button', { name: '删除线程' }))
     const dialog = await screen.findByRole('dialog')
-    // 弹窗里的数字与说明都来自线程行：3 个任务、执行记录一起删
+    // 弹窗里的数字与说明来自实际还在的任务：3 个任务、执行记录一起删
     expect(dialog).toHaveTextContent('3 个任务')
     expect(dialog).toHaveTextContent('执行记录')
     expect(dialog).toHaveTextContent('跨流程的工单会一起删除')
@@ -550,7 +548,7 @@ describe('ThreadDetailPage', () => {
     expect(onRemoved).not.toHaveBeenCalled()
   })
 
-  it('删除失败：弹窗收起、原因贴在底部动作区，不出栈', async () => {
+  it('删除失败：弹窗收起、原因贴在内容区顶部，不出栈', async () => {
     const onRemoved = vi.fn()
     dispatchWith(<C extends Command>(command: C): Promise<CommandDispatchResult<C>> =>
       command.type === 'thread.remove'
@@ -571,6 +569,22 @@ describe('ThreadDetailPage', () => {
     ).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(onRemoved).not.toHaveBeenCalled()
+  })
+  it('线程行残留已删除任务 ID 时，页头、任务列表与删除确认都按实际还在的任务计数', async () => {
+    const user = userEvent.setup()
+    setup({
+      thread: { ...thread, taskIds: ['p1', 'c1', 'ghost'], rootTaskIds: ['p1'] },
+      tasks: [parentTask, childTask],
+      sessions: {},
+    })
+
+    const list = await screen.findByRole('region', { name: '任务列表' })
+    expect(within(list).getByText('2')).toBeInTheDocument()
+    const header = screen.getByRole('banner')
+    expect(header).toHaveTextContent('GitHub · 2 个任务')
+
+    await user.click(within(header).getByRole('button', { name: '删除线程' }))
+    expect(await screen.findByRole('dialog')).toHaveTextContent('2 个任务')
   })
 })
 

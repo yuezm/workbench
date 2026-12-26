@@ -6,7 +6,7 @@ export const commandManifest: PluginManifest = {
   // 展示名避开「命令」字段：同名会让人误以为执行器下拉选不了命令。
   name: '通用命令',
   version: '1.0.0',
-  description: '通用命令执行：按参数模板调起本机命令，提示词只作为独立 argv 元素或走 stdin',
+  description: '调用本机任意命令执行任务：命令与参数自己配置，适合接入没有专用执行器的工具',
   capabilities: ['spawn'],
   config: [
     {

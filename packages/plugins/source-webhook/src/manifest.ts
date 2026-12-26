@@ -6,7 +6,8 @@ export const webhookManifest: PluginManifest = {
   kind: 'source',
   name: 'Webhook 来源',
   version: '1.0.0',
-  description: '本机回环 HTTP 接收外部事件：POST + HMAC 验签，通过后产 event.received',
+  description:
+    '接收外部系统推来的事件（如 CI、监控告警）：配置一个本机地址和密钥，事件进来后按规则建任务',
   capabilities: ['net'],
   config: [
     {

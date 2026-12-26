@@ -56,8 +56,8 @@ describe('remote manifest 与插件装配', () => {
     // 架构位：不声明能力、没有可填的运行时表单字段
     expect(remoteManifest.capabilities).toEqual([])
     expect(remoteManifest.config).toEqual([])
-    expect(remoteManifest.description).toContain('需宿主注入传输')
-    expect(remoteManifest.description).toContain('M7')
+    expect(remoteManifest.description).toContain('实验能力')
+    expect(remoteManifest.description).toContain('还没有可用的连接方式')
   })
 
   it('插件只实现 run（无 probe/models/detect，UI 不能建该运行时）', () => {

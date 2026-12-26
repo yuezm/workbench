@@ -222,7 +222,7 @@ describe('RuntimeManager', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('boom')
   })
 
-  it('检测清单区分支持/不支持/已添加', async () => {
+  it('检测清单区分可添加/已添加，并单独列出本机不支持项及原因', async () => {
     setup({
       runtimes: [makeRuntime({ command: 'dsh' })],
       detected: [
@@ -244,7 +244,65 @@ describe('RuntimeManager', () => {
     const unsupported = screen.getByText('不支持')
     expect(unsupported.tagName).toBe('SPAN')
     expect(screen.queryByRole('button', { name: '不支持' })).toBeNull()
-    expect(screen.getByText('仅支持 DSH 协议')).toBeInTheDocument()
+    expect(
+      screen.getByText('本机还装了以下 CLI，但当前没有对应的执行器插件，暂不能添加：'),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('仅支持 DSH 协议')).toBeNull()
+  })
+
+  it('检测到的 CLI 全都不支持时：主列表提示暂无可添加项，不支持项仍列出原因', async () => {
+    setup({
+      runtimes: [],
+      detected: [
+        makeDetected({ command: 'codex', label: 'Codex CLI', supported: false }),
+        makeDetected({ command: 'opencode', label: 'OpenCode', supported: false }),
+      ],
+    })
+
+    render(<RuntimeManager />)
+
+    expect(await screen.findByText('暂无可添加的 CLI')).toBeInTheDocument()
+    expect(screen.getByText('Codex CLI')).toBeInTheDocument()
+    expect(screen.getByText('OpenCode')).toBeInTheDocument()
+    expect(screen.getAllByText('不支持')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: '添加' })).toBeNull()
+  })
+
+  it('运行时的执行器角标与名称相同时不重复显示', async () => {
+    setup({
+      runtimes: [
+        makeRuntime({ id: 'r1', name: 'DeepSeek Harness', executorKey: 'dsh' }),
+        makeRuntime({ id: 'r2', name: 'dsh-alt', executorKey: 'dsh' }),
+      ],
+      statuses: [makeStatus('r1'), makeStatus('r2')],
+    })
+
+    render(<RuntimeManager />)
+
+    expect(await screen.findByText('DeepSeek Harness')).toBeInTheDocument()
+    await waitFor(() => expect(screen.getAllByText('DeepSeek Harness')).toHaveLength(2))
+    expect(screen.getByText('dsh-alt')).toBeInTheDocument()
+  })
+
+  it('检测清单与执行器清单返回 undefined 时都按空清单处理', async () => {
+    setup()
+    const executors = deferred<unknown>()
+    const original = kernel.store.query
+    kernel.store.query = <T extends ViewId>(
+      view: T,
+      params?: ViewParams<T>,
+    ): Promise<ViewResult<T>> => {
+      if (view === 'runtimes.detected') return Promise.resolve(undefined as never)
+      if (view === 'runtimes.executors') return executors.promise as Promise<ViewResult<T>>
+      return original(view, params)
+    }
+
+    render(<RuntimeManager />)
+    expect(await screen.findByText('未检测到 CLI')).toBeInTheDocument()
+    await act(async () => {
+      executors.resolve(undefined)
+    })
+    expect(screen.getByText('未检测到 CLI')).toBeInTheDocument()
   })
 
   it('扫描中显示进行态，未检测到 CLI 时给出提示', async () => {

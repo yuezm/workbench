@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react'
-import { ChevronRightIcon, PlusIcon, Trash2Icon } from 'lucide-react'
+import { ChevronRightIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowInput, WorkflowTier, WorkflowWithStages } from '@workbench/protocol/entities'
 import type { StageMetric } from '@workbench/protocol/views'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -168,7 +168,6 @@ export function WorkflowManager(): ReactElement {
       <div className="flex items-center justify-end gap-3">
         <Menu
           label="新建工作流"
-          icon={<PlusIcon className="size-4" aria-hidden="true" />}
           variant="default"
           sections={[
             {
@@ -198,9 +197,20 @@ export function WorkflowManager(): ReactElement {
       </div>
 
       {workflows.length === 0 ? (
-        <p className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
-          暂无工作流
-        </p>
+        <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-border px-4 py-8 text-center">
+          <span className="grid size-10 place-items-center rounded-full bg-accent text-muted-foreground">
+            <WorkflowIcon className="size-5" />
+          </span>
+          <div className="flex flex-col gap-1">
+            <p className="text-sm font-medium text-foreground">还没有工作流</p>
+            <p className="text-xs text-faint-foreground">
+              工作流定义任务要经过哪些阶段；先建一个，才能新建任务和规则。
+            </p>
+          </div>
+          <Button type="button" variant="default" size="sm" onClick={() => openEditor(null)}>
+            创建第一个工作流
+          </Button>
+        </div>
       ) : (
         <ul className="flex flex-col gap-2">
           {workflows.map((w, index) => {
@@ -279,23 +289,27 @@ export function WorkflowManager(): ReactElement {
               <tr className="text-left text-faint-foreground">
                 <th className="px-4 py-1.5 font-normal whitespace-nowrap">阶段</th>
                 <MetricHead
-                  label="轮次"
+                  label="运行轮次"
                   hint="每个阶段跑过的轮次；小字是按档位（快速 / 标准 / 完整）拆分的数量"
                   className="px-2 text-right"
                 />
                 <MetricHead
-                  label="结论"
-                  hint="验收通过 / 未通过的轮次数量"
+                  label="验收结果"
+                  hint="验收通过 / 未通过的轮次数量；没走过验收显示 —"
                   className="px-2 text-right"
                 />
                 <MetricHead
-                  label="降级放行"
+                  label="重试后放行"
                   hint="重试到上限后仍放行并留痕的次数"
                   className="px-2 text-right"
                 />
-                <MetricHead label="提问" hint="执行中向你提问的次数" className="px-2 text-right" />
                 <MetricHead
-                  label="评审意见"
+                  label="向你提问"
+                  hint="执行中向你提问的次数"
+                  className="px-2 text-right"
+                />
+                <MetricHead
+                  label="你的评审意见"
                   hint="你在评审里写下意见的条数"
                   className="px-4 text-right"
                 />
@@ -316,7 +330,7 @@ export function WorkflowManager(): ReactElement {
                   </td>
                   <td className="px-2 py-1.5 text-right whitespace-nowrap tabular-nums">
                     {stage.verdicts.pass + stage.verdicts.fail === 0
-                      ? '无结论'
+                      ? '—'
                       : `通过 ${stage.verdicts.pass} · 未通过 ${stage.verdicts.fail}`}
                   </td>
                   <td className="px-2 py-1.5 text-right tabular-nums">{stage.degraded}</td>

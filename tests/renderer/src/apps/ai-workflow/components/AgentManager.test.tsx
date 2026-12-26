@@ -485,4 +485,29 @@ describe('AgentManager', () => {
     expect(await screen.findByText('update-fail')).toBeInTheDocument()
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
+
+  it('空清单没有运行时：说明智能体作用与前置依赖，不给创建按钮', async () => {
+    setup([], [])
+    render(<AgentManager />)
+
+    expect(await screen.findByText('还没有智能体')).toBeInTheDocument()
+    expect(
+      screen.getByText('智能体是执行任务的角色，需要绑定一个运行时和模型。'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('还没有运行时，先到「设置 → 运行时」添加一个。')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '创建第一个智能体' })).toBeNull()
+    expect(screen.getByRole('button', { name: '新建智能体' })).toHaveTextContent('新建智能体')
+  })
+
+  it('空清单已有运行时：点「创建第一个智能体」打开空白表单', async () => {
+    setup([], [rt])
+    const user = userEvent.setup()
+    render(<AgentManager />)
+
+    expect(await screen.findByText('还没有智能体')).toBeInTheDocument()
+    expect(screen.queryByText(/先到「设置 → 运行时」/)).toBeNull()
+    await user.click(screen.getByRole('button', { name: '创建第一个智能体' }))
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    expect(screen.getByLabelText('智能体名称')).toHaveValue('')
+  })
 })

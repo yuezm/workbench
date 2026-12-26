@@ -108,6 +108,8 @@ export function AuthorityPanel({
   // 视图被整批替换时靠换 key 重挂，不在 effect 里 setState 或合并新旧草稿
 
   const configured = view !== null && view.mode !== 'compat'
+  /** 收起态的说明一律按已保存的模式，不跟着展开后的草稿选择走 */
+  const savedMode: ModeDraft = view !== null && view.mode !== 'compat' ? view.mode : 'compat'
   const dirty = mode !== initial.mode || JSON.stringify(sources) !== JSON.stringify(initial.sources)
 
   const patch = (index: number, next: Partial<SourceDraft>): void => {
@@ -223,6 +225,8 @@ export function AuthorityPanel({
           </Button>
         </div>
       </div>
+
+      {!open && <p className="text-xs text-faint-foreground">{MODE_HINT[savedMode]}</p>}
 
       {open && (
         <>

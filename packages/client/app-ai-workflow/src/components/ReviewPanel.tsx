@@ -43,7 +43,7 @@ export interface ReviewPanelProps {
  * 评审结论面板（M14 的 S5）：任务详情里把「这份任务被评过什么」摆出来。
  *
  * 只读投影：判定、判定证据、待改清单与逐条状态都在这里。清单正文在 `<userData>/artifacts`
- * （应用数据，不进仓库），需要进仓库时人点「写入项目文档」→ 宿主写到 `<项目>/docs/reviews/`。
+ * （应用数据，不进仓库），需要进仓库时人点「写入工作区文档」→ 宿主写到 `<工作区>/docs/reviews/`。
  * 最新一版默认折叠，展开后显示判定证据与待改清单；历史版本只给一行计数。
  * 「待处理」只统计 open 的阻断项（blocker/high）；medium/low 归「建议」，只留痕不拦推进。
  */
@@ -101,7 +101,7 @@ function ReviewPanelContent({
       : latest.verdict === 'pass'
         ? 'text-success'
         : 'text-muted-foreground'
-  const exportHint = `将${stageName === undefined ? '' : `「${stageName}」`}第 ${latest.rev} 版评审结论（${verdictText}）写入所属项目的 docs/reviews/，不会自动提交 Git。`
+  const exportHint = `将${stageName === undefined ? '' : `「${stageName}」`}第 ${latest.rev} 版评审结论（${verdictText}）写入所属工作区的 docs/reviews/，不会自动提交 Git。`
 
   const exportDoc = (): void => {
     setBusy(true)
@@ -125,7 +125,9 @@ function ReviewPanelContent({
           <span className="text-xs text-faint-foreground">建议 {advisoryOpen}</span>
         )}
         {historyCount > 0 && (
-          <span className="text-xs text-faint-foreground">另有 {historyCount} 个历史版本</span>
+          <span className="text-xs text-faint-foreground">
+            仅显示最新版（历史 {historyCount} 版）
+          </span>
         )}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -188,9 +190,14 @@ function ReviewPanelContent({
                       {SEVERITY_LABEL[finding.severity]}
                     </span>
                     {finding.location !== null && (
-                      <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-                        {finding.location}
-                      </code>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <code className="min-w-0 flex-1 truncate text-xs text-muted-foreground">
+                            {finding.location}
+                          </code>
+                        </TooltipTrigger>
+                        <TooltipContent>{finding.location}</TooltipContent>
+                      </Tooltip>
                     )}
                     <span
                       className={
@@ -217,7 +224,7 @@ function ReviewPanelContent({
       <div className="flex flex-col gap-2 border-t border-border/70 pt-3">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={exportDoc}>
-            {busy ? '正在写入…' : '写入项目文档'}
+            {busy ? '正在写入…' : '写入工作区文档'}
           </Button>
           <p className="min-w-0 flex-1 text-xs text-muted-foreground">{exportHint}</p>
         </div>

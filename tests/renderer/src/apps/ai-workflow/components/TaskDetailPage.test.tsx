@@ -187,7 +187,7 @@ describe('TaskDetailPage', () => {
       [],
     )
 
-    const info = await screen.findByRole('region', { name: '执行信息' })
+    const info = await screen.findByRole('region', { name: '最近一次执行' })
     expect(within(info).getByText('D:/Codes/app')).toBeInTheDocument()
     expect(within(info).getByText('feat/task-panel')).toBeInTheDocument()
     expect(within(info).getByText('D:/worktrees/task-panel')).toBeInTheDocument()
@@ -199,11 +199,11 @@ describe('TaskDetailPage', () => {
     ).toBeInTheDocument()
   })
 
-  it('还没有执行记录时不渲染执行信息卡', async () => {
+  it('还没有执行记录时不渲染最近一次执行卡', async () => {
     setup({ ...task, currentStageId: 's0' }, [], [])
 
     expect(await screen.findByRole('heading', { name: '任务A' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: '执行信息' })).toBeNull()
+    expect(screen.queryByRole('region', { name: '最近一次执行' })).toBeNull()
   })
 
   it('本任务的 open 卡：正文与选项在任务详情里，选中后提交才 dispatch card.answer', async () => {
@@ -1095,7 +1095,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     updatedAt: '2026-11-10T00:00:00.000Z',
   }
 
-  it('展示清单，点「写入项目文档」发 review.export 并回显路径', async () => {
+  it('展示清单，点「写入工作区文档」发 review.export 并回显路径', async () => {
     kernel.setView('task.byId', { taskId: 't1' }, task)
     kernel.setView('runs.byTask', { taskId: 't1' }, [])
     kernel.setView('comments.byTask', { taskId: 't1' }, [])
@@ -1120,7 +1120,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     expect(context.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
     const exported = kernel.dispatched.find((command) => command.type === 'review.export')
     expect(exported).toMatchObject({ taskId: 't1', reportId: 'run-r:1' })
     expect(await screen.findByText(/已写入/)).toBeTruthy()
@@ -1135,7 +1135,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(await screen.findByText('暂无评审结论。')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '写入项目文档' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '写入工作区文档' })).toBeNull()
   })
 
   it('导出成功但结果里没有 path（脏结果兜底）：不显示 undefined，也不报错', async () => {
@@ -1151,7 +1151,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
 
     const line = await screen.findByText(/已写入/)
     expect(line.textContent?.trim()).toBe('已写入')
@@ -1267,7 +1267,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(summary).toHaveTextContent('待处理 1')
   })
 
-  it('闸门脚本退出码非 0：摘要、执行信息与执行记录都显示「未通过」并写明退回阶段', async () => {
+  it('闸门脚本退出码非 0：摘要、最近一次执行与执行记录都显示「未通过」并写明退回阶段', async () => {
     const gateWorkflow: WorkflowWithStages = {
       ...workflow,
       stages: [
@@ -1305,7 +1305,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     const summary = await screen.findByRole('region', { name: '任务摘要' })
     expect(summary).toHaveTextContent('未通过')
     expect(summary).not.toHaveTextContent('成功')
-    const execution = await screen.findByRole('region', { name: '执行信息' })
+    const execution = await screen.findByRole('region', { name: '最近一次执行' })
     expect(execution).toHaveTextContent('未通过')
     expect(execution).not.toHaveTextContent('成功')
     const activity = screen.getByRole('list', { name: '上下文' })

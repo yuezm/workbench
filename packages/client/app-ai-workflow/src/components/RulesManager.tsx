@@ -78,7 +78,6 @@ export function RulesManager(): ReactElement {
   const workflows = useKernelView('workflows.all') ?? []
   const projects = useKernelView('projects.all') ?? []
   const rules = rulesState.data?.rules ?? EMPTY_RULES
-  const version = rulesState.data?.version ?? 0
   const [actionError, setActionError] = useState<string | null>(null)
   const [editing, setEditing] = useState<AutomationRule | null>(null)
   const [isNew, setIsNew] = useState(false)
@@ -254,7 +253,6 @@ export function RulesManager(): ReactElement {
 
       <div className="flex flex-wrap items-center gap-2">
         <span className={cn(badgeCls)}>共 {rules.length} 条</span>
-        <span className="text-xs text-faint-foreground">v{version}</span>
         {noWorkflows && <span className="text-sm text-warning">先建工作流</span>}
         {/* 整批写入进行中：整排按钮都会变灰，这里说清原因 */}
         {busy && <span className="text-xs text-faint-foreground">正在写入规则…</span>}

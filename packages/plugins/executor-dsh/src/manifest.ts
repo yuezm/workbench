@@ -6,7 +6,7 @@ export const dshManifest: PluginManifest = {
   kind: 'executor',
   name: 'DeepSeek Harness',
   version: '1.0.0',
-  description: 'dsh --stdio JSONL 协议：探测 / 模型目录 / 执行 / 终止',
+  description: '用 DeepSeek Harness CLI 执行任务：能探测本机安装、列出模型、运行并随时终止',
   // 仅声明 spawn：sdk 没有 fs 面，死声明会被 boundary 门禁拦下。
   capabilities: ['spawn'],
   config: [

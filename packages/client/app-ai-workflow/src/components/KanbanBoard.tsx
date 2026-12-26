@@ -31,6 +31,9 @@ interface KanbanBoardProps {
   onOpenTask?: (task: Task) => void
   pendingCount?: number
   onOpenPending?: () => void
+  /** 当前工作区空板时，提示默认目录里同工作流的未归档任务数 */
+  defaultDirTaskCount?: number
+  onOpenDefaultDir?: () => void
 }
 
 const DONE_TARGET = '__done__'
@@ -51,7 +54,10 @@ export function KanbanBoard({
   onOpenTask,
   pendingCount = 0,
   onOpenPending,
+  defaultDirTaskCount = 0,
+  onOpenDefaultDir,
 }: KanbanBoardProps): ReactElement {
+  const showDefaultDirHint = defaultDirTaskCount > 0 && onOpenDefaultDir !== undefined
   const [dragging, setDragging] = useState<Task | null>(null)
   const [overTarget, setOverTarget] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
@@ -222,14 +228,9 @@ export function KanbanBoard({
             </TooltipTrigger>
             <TooltipContent>{archivedCount === 0 ? '还没有归档任务' : '已归档任务'}</TooltipContent>
           </Tooltip>
-          <Button
-            type="button"
-            variant="default"
-            size="icon-sm"
-            aria-label="新建任务"
-            onClick={onNewTask}
-          >
-            <PlusIcon className="size-4" />
+          <Button type="button" variant="default" size="sm" onClick={onNewTask}>
+            <PlusIcon className="size-4" aria-hidden="true" />
+            新建任务
           </Button>
         </div>
       </div>
@@ -279,14 +280,28 @@ export function KanbanBoard({
 
       {activeTasks.length === 0 && (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-dashed border-border bg-card px-4 py-3">
-          <p className="text-sm text-muted-foreground">
-            {archivedCount > 0
-              ? `看板里没有进行中的任务（${archivedCount} 个已归档）。新建一个任务开始吧。`
-              : '还没有任务。新建一个任务，它会出现在所选的起始阶段列里。'}
-          </p>
-          <Button type="button" variant="quiet" size="sm" className="ml-auto" onClick={onNewTask}>
-            创建第一个任务
-          </Button>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <p className="text-sm text-muted-foreground">
+              {archivedCount > 0
+                ? `看板里没有进行中的任务（${archivedCount} 个已归档）。新建一个任务开始吧。`
+                : '还没有任务。新建一个任务，它会出现在所选的起始阶段列里。'}
+            </p>
+            {showDefaultDirHint && (
+              <p className="text-xs text-faint-foreground">
+                默认目录还有 {defaultDirTaskCount} 个未归档任务。
+              </p>
+            )}
+          </div>
+          <div className="ml-auto flex shrink-0 items-center gap-2">
+            {showDefaultDirHint && (
+              <Button type="button" variant="secondary" size="sm" onClick={onOpenDefaultDir}>
+                查看默认目录
+              </Button>
+            )}
+            <Button type="button" variant="quiet" size="sm" onClick={onNewTask}>
+              创建第一个任务
+            </Button>
+          </div>
         </div>
       )}
 

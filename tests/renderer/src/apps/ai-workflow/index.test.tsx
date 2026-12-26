@@ -28,6 +28,6 @@ describe('ai-workflow 注册入口（index.tsx）', () => {
     const { container } = render(<aiWorkflowApp.component />)
     expect(container.textContent).toContain('工作区')
     expect(container.textContent).not.toContain('AI 工作流')
-    expect(container.textContent).toContain('尚无工作流')
+    expect(container.textContent).toContain('还没有工作流')
   })
 })

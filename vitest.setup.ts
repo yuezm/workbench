@@ -21,6 +21,15 @@ if (hasDom && typeof Element.prototype.scrollIntoView !== 'function') {
   Element.prototype.scrollIntoView = () => {}
 }
 
+if (hasDom && typeof globalThis.DragEvent === 'undefined') {
+  class DragEventPolyfill extends MouseEvent {}
+  Object.defineProperty(globalThis, 'DragEvent', {
+    configurable: true,
+    writable: true,
+    value: DragEventPolyfill,
+  })
+}
+
 // RTL 与 jest-dom 只在 DOM 环境加载，避免占多数的 node 用例每文件冷启动都白装。
 if (hasDom) {
   await import('@testing-library/jest-dom/vitest')

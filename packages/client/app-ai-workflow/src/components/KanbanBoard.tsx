@@ -139,6 +139,13 @@ export function KanbanBoard({
     const onDragOver = (event: DragEvent): void => {
       pointer = { x: event.clientX, y: event.clientY }
     }
+    // 拖出浏览器窗口后不再派发 dragover：离开文档（relatedTarget 为 null）/ 松手 / 结束都要清空坐标，避免按过期坐标一直滚
+    const clearPointer = (): void => {
+      pointer = null
+    }
+    const onDragLeave = (event: DragEvent): void => {
+      if (event.relatedTarget === null) clearPointer()
+    }
     const step = (): void => {
       frame = requestAnimationFrame(step)
       if (pointer === null) return
@@ -146,9 +153,15 @@ export function KanbanBoard({
       if (delta !== 0) scroller.scrollLeft += delta
     }
     window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', clearPointer)
+    window.addEventListener('dragend', clearPointer)
     frame = requestAnimationFrame(step)
     return () => {
       window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', clearPointer)
+      window.removeEventListener('dragend', clearPointer)
       cancelAnimationFrame(frame)
     }
   }, [dragActive])

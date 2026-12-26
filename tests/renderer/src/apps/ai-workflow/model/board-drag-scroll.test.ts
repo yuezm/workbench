@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import { dragScrollDelta } from '@workbench/client-app-ai-workflow/model/board-drag-scroll'
 
@@ -21,9 +22,7 @@ describe('dragScrollDelta', () => {
     expect(dragScrollDelta({ x: 400, y: 451 }, viewport)).toBe(0)
   })
 
-  it('边缘带与步长可配置；窄看板按半宽收窄边缘带避免左右重叠', () => {
-    expect(dragScrollDelta({ x: 150, y: 250 }, viewport, 100, 5)).toBe(-5)
-    expect(dragScrollDelta({ x: 650, y: 250 }, viewport, 100, 5)).toBe(5)
+  it('窄看板按半宽收窄边缘带避免左右重叠', () => {
     const narrow = { left: 100, right: 200, top: 0, bottom: 100 }
     expect(dragScrollDelta({ x: 140, y: 50 }, narrow)).toBe(-18)
     expect(dragScrollDelta({ x: 150, y: 50 }, narrow)).toBe(0)

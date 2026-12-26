@@ -15,16 +15,11 @@ export interface DragScrollPointer {
 }
 
 /** 返回单帧应滚动的像素（负向左、正向右），0 表示不滚；窄看板按半宽收窄边缘带，避免左右重叠。 */
-export function dragScrollDelta(
-  pointer: DragScrollPointer,
-  viewport: DragScrollViewport,
-  edge = DRAG_SCROLL_EDGE,
-  step = DRAG_SCROLL_STEP,
-): number {
+export function dragScrollDelta(pointer: DragScrollPointer, viewport: DragScrollViewport): number {
   const { left, right, top, bottom } = viewport
   if (pointer.x < left || pointer.x > right || pointer.y < top || pointer.y > bottom) return 0
-  const zone = Math.min(edge, (right - left) / 2)
-  if (pointer.x < left + zone) return -step
-  if (pointer.x > right - zone) return step
+  const zone = Math.min(DRAG_SCROLL_EDGE, (right - left) / 2)
+  if (pointer.x < left + zone) return -DRAG_SCROLL_STEP
+  if (pointer.x > right - zone) return DRAG_SCROLL_STEP
   return 0
 }

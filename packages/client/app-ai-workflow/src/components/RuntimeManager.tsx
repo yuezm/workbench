@@ -194,8 +194,9 @@ export function RuntimeManager(): ReactElement {
 
   return (
     <div className="flex flex-col gap-4">
-      <Panel className="flex animate-rise flex-col gap-3 p-5">
-        <div className="flex items-center gap-2">
+      {/* 单层卡片：列表用内部分隔线分行，不再给每段套第二圈边框 */}
+      <Panel className="flex animate-rise flex-col overflow-hidden">
+        <div className="flex items-center gap-2 px-5 py-3.5">
           <ScanIcon className="text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已安装的运行时</h3>
           <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
@@ -215,15 +216,15 @@ export function RuntimeManager(): ReactElement {
         </div>
 
         {detected.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-border px-3 py-4 text-sm text-faint-foreground">
+          <p className="border-t border-border/70 px-5 py-6 text-center text-sm text-faint-foreground">
             {detecting ? '正在扫描…' : '未检测到 CLI'}
           </p>
         ) : (
-          <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+          <ul className="divide-y divide-border/70 border-t border-border/70">
             {detected.map((d) => {
               const added = items.some((r) => r.command === d.command)
               return (
-                <li key={d.command} className="flex items-center gap-3 px-4 py-3">
+                <li key={d.command} className="flex items-center gap-3 px-5 py-3">
                   <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
                     <RuntimeIcon className="size-3.5" />
                   </span>
@@ -265,8 +266,8 @@ export function RuntimeManager(): ReactElement {
       />
       <FormError message={detectError} />
 
-      <Panel className="flex animate-rise flex-col gap-3 p-5 [animation-delay:80ms]">
-        <div className="flex items-center gap-2">
+      <Panel className="flex animate-rise flex-col overflow-hidden [animation-delay:80ms]">
+        <div className="flex items-center gap-2 px-5 py-3.5">
           <ListIcon className="text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已配置运行时</h3>
           <span className={cn(badgeCls)}>{items.length}</span>
@@ -282,9 +283,9 @@ export function RuntimeManager(): ReactElement {
           </Button>
         </div>
 
-        <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+        <ul className="divide-y divide-border/70 border-t border-border/70">
           {items.length === 0 && (
-            <li className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
+            <li className="grid place-items-center px-5 py-6 text-sm text-faint-foreground">
               暂无运行时
             </li>
           )}
@@ -296,7 +297,7 @@ export function RuntimeManager(): ReactElement {
             const probe = r.lastProbe
             const showDetails = expandedProbeId === r.id && probe?.state === 'unavailable'
             return (
-              <li key={r.id} className="flex items-start gap-3 px-4 py-3">
+              <li key={r.id} className="flex items-start gap-3 px-5 py-3">
                 <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
                   <RuntimeIcon className="size-3.5" />
                 </span>

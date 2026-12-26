@@ -381,7 +381,7 @@ function RunBlock({
     ...(run.exitCode !== null ? [['退出码', String(run.exitCode)] as [string, string]] : []),
   ]
   return (
-    <div className="rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3 transition-colors duration-200 hover:border-input">
+    <div className="rounded-xl border border-border/70 bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3 transition-colors duration-200 hover:border-input">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -480,7 +480,7 @@ function RunBlock({
 
 function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
   return (
-    <div className="rounded-xl border border-border bg-muted/60 px-4 py-2.5">
+    <div className="rounded-xl bg-muted/70 px-4 py-2.5">
       <div className="flex items-center gap-2 text-xs text-faint-foreground">
         <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-brand">
           {comment.author === 'owner' ? '我' : '系统'}

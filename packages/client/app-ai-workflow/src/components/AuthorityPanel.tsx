@@ -242,14 +242,14 @@ export function AuthorityPanel({
           )}
 
           {mode !== 'compat' && sources.length === 0 && (
-            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-xs text-faint-foreground">
+            <p className="rounded-lg bg-muted/50 px-3 py-3 text-xs text-faint-foreground">
               还没有来源策略：未列出的来源一律拒绝。
             </p>
           )}
 
           {mode !== 'compat' &&
             sources.map((source, index) => (
-              <div key={index} className="flex flex-col gap-3 rounded-lg border border-border p-3">
+              <div key={index} className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3">
                 <div className="flex items-end gap-2">
                   <Field label="来源 id" required hint="与事件里的 source 相等，如 github">
                     <Input

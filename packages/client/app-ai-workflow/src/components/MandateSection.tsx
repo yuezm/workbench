@@ -2,7 +2,7 @@ import type { ReactElement } from 'react'
 import type { Mandate } from '@workbench/protocol/authority'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
+import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { cn } from '@workbench/client-ui-kit/cn'
 
@@ -55,7 +55,7 @@ export function MandateSection({
   const revoked = mandate !== null && mandate.revokedAt !== null
 
   return (
-    <Panel className="flex flex-col gap-2 p-4">
+    <section aria-label="授权" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-foreground">授权</h3>
         <span
@@ -111,6 +111,6 @@ export function MandateSection({
           </div>
         </dl>
       )}
-    </Panel>
+    </section>
   )
 }

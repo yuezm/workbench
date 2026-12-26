@@ -88,7 +88,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
           <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
             <section
               aria-label="每日 tokens"
-              className="flex flex-col gap-3 rounded-xl border border-border p-3"
+              className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3"
             >
               <h4 className="text-sm font-medium text-foreground">每日 tokens</h4>
               <div
@@ -127,7 +127,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
 
             <section
               aria-label="按智能体"
-              className="flex flex-col gap-3 rounded-xl border border-border p-3"
+              className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3"
             >
               <h4 className="text-sm font-medium text-foreground">按智能体</h4>
               <ul className="flex flex-col gap-3">

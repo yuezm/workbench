@@ -560,7 +560,7 @@ describe('KanbanBoard 列头文字', () => {
     expect(within(review).queryByText('进行中')).not.toBeInTheDocument()
   })
 
-  it('相邻阶段列之间有 1px 竖向分界线，首列前不画，列距保持偶数 CSS 像素', () => {
+  it('列区域已靠描边与底色隔离，列间不再画竖向分界线，靠 16px 间隙保持 272px 步长', () => {
     render(
       <KanbanBoard
         workflow={withBuiltins()}
@@ -571,17 +571,14 @@ describe('KanbanBoard 列头文字', () => {
       />,
     )
 
-    const separators = screen.getAllByRole('separator')
-    expect(separators).toHaveLength(5)
-    expect(separators.map((el) => el.getAttribute('aria-orientation'))).toEqual([
-      'vertical',
-      'vertical',
-      'vertical',
-      'vertical',
-      'vertical',
-    ])
-    for (const separator of separators) {
-      expect(separator).toHaveClass('w-px', 'ml-2', 'mr-1.75')
+    expect(screen.queryAllByRole('separator')).toHaveLength(0)
+    const scroller = document.querySelector('[data-board-scroller]')
+    expect(scroller).toHaveClass('gap-4')
+    const columns = screen.getAllByRole('group', { name: /^阶段：/ })
+    expect(columns).toHaveLength(6)
+    for (const column of columns) {
+      expect(column.parentElement).toBe(scroller)
+      expect(column).toHaveClass('w-64')
     }
   })
 })

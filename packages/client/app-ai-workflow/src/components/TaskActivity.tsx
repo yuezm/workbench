@@ -481,7 +481,7 @@ function RunBlock({
               )}
               <dl
                 aria-label="本轮详情"
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+                className="-mx-2 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
               >
                 {details.map(([label, value]) => (
                   <div key={label} className="flex items-center gap-1">

@@ -3068,7 +3068,7 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({ 'st-2': 1 })
   })
 
-  it('退出码非 0：把脚本失败输出尾部回流成一条任务评论（返工反馈 P1）', () => {
+  it('退出码非 0：把脚本失败输出回流成一条可读的任务评论（返工反馈 P1）', () => {
     const decision = receive(
       scriptView(),
       'run-1',
@@ -3083,7 +3083,8 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     const payload = comment?.payload as { comment: { author: string; text: string } } | undefined
     expect(payload?.comment.author).toBe('system')
     expect(payload?.comment.text).toContain('未通过')
-    expect(payload?.comment.text).toContain('Expected 2, received 3')
+    expect(payload?.comment.text).toContain('失败用例（1 个）：\n- adds')
+    expect(payload?.comment.text).not.toContain('Expected 2, received 3')
   })
 
   it('退出码非 0：退回写代码的下一轮提示词带上本轮闸门评论与执行索引', () => {

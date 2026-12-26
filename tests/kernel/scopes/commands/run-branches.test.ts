@@ -201,7 +201,7 @@ const scriptGateView = (over: Parameters<typeof emptyView>[0] = {}) =>
   })
 
 describe('receiveRun：脚本闸门失败回流', () => {
-  it('失败输出超过上限：截尾回流，评论里带省略标记', () => {
+  it('失败输出很长且不是测试器格式：不贴原文，只提示见运行记录', () => {
     const decision = receive(
       scriptGateView(),
       receipt({
@@ -212,9 +212,10 @@ describe('receiveRun：脚本闸门失败回流', () => {
       }),
     )
     const [text] = commentsOf(decision.facts)
-    expect(text).toContain('闸门「跑门禁」未通过（退出码 7）')
-    expect(text).toContain('…（前文略）')
-    expect(text).toContain('最后一行：断言失败')
+    expect(text).toBe(
+      '闸门「跑门禁」未通过（退出码 7），已退回「修复」返工。\n本轮有失败输出，完整内容见本轮运行记录。',
+    )
+    expect(text).not.toContain('日志行')
     expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(true)
   })
 
@@ -389,7 +390,7 @@ describe('receiveRun：阶段行缺 id（脏投影）', () => {
 })
 
 describe('receiveRun：老 run 行没有 script 列', () => {
-  it('判 fail 且没有退出码：评论里退出码写「未知」，失败输出照样回流', () => {
+  it('判 fail 且没有退出码：评论里退出码写「未知」，失败用例照样列出', () => {
     const decision = receive(
       emptyView({
         workflows: new Map([['wf-1', workflow()]]),
@@ -413,13 +414,13 @@ describe('receiveRun：老 run 行没有 script 列', () => {
     )
     const [text] = commentsOf(decision.facts)
     expect(text).toContain('闸门「跑门禁」未通过（退出码 未知）')
-    expect(text).toContain('失败输出末尾')
-    expect(text).toContain('✕ adds')
+    expect(text).toContain('失败用例（1 个）：\n- adds')
+    expect(text).toContain('完整输出见本轮运行记录。')
   })
 })
 
 describe('receiveRun：闸门失败评论的输出去噪', () => {
-  it('失败评论列出失败步骤、退回目标阶段，以及 vitest 失败文件与汇总行', () => {
+  it('失败评论列失败步骤、退回目标，以及可读的失败用例名（带文件、去耗时）', () => {
     const decision = receive(
       scriptGateView(),
       receipt({
@@ -449,25 +450,34 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
     expect(text).toContain('闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。')
     expect(text).toContain('失败步骤：快速自测（退出码 1）、未命名步骤（退出码 2）')
     expect(text).toContain(
-      [
-        '失败输出末尾：',
-        '❯ tests/a.test.ts (20 tests | 2 failed) 106494ms',
-        '× 事件规则 20272ms',
-        'expected true to be false',
-        'at tests/a.test.ts:1:1',
-        'at tests/a.test.ts:2:2',
-        'Test Files  1 failed | 1 passed (2)',
-        'Tests  1 failed | 2 passed (3)',
-      ].join('\n'),
+      ['失败用例（1 个）：', '- tests/a.test.ts：事件规则', '完整输出见本轮运行记录。'].join('\n'),
     )
-    expect(text).toContain('❯ tests/a.test.ts (20 tests | 2 failed) 106494ms')
-    expect(text).toContain('× 事件规则 20272ms')
-    expect(text).toContain('expected true to be false')
-    expect(text).toContain('Test Files  1 failed | 1 passed (2)')
-    expect(text).toContain('Tests  1 failed | 2 passed (3)')
-    expect(text).not.toMatch(/\n[ \t]/)
-    expect(text).not.toContain('✓ passed')
+    expect(text).not.toContain('expected true to be false')
+    expect(text).not.toContain('at tests/a.test.ts')
+    expect(text).not.toContain('Test Files')
+    expect(text).not.toContain('20272ms')
     expect(text).not.toContain('✓ 高级字段')
+    expect(text).not.toContain('× 事件规则')
+    expect(text).not.toContain('❯ tests/a.test.ts')
+    expect(text).not.toContain('失败输出末尾')
+  })
+
+  it('门禁输出不是测试器格式时只说见运行记录，不贴终端原文', () => {
+    const decision = receive(
+      scriptGateView(),
+      receipt({
+        status: 'failed',
+        errorCode: 'exit_nonzero',
+        exitCode: 1,
+        output: 'something broke\nENOENT: no such file\n',
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toContain(
+      '闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。\n本轮有失败输出，完整内容见本轮运行记录。',
+    )
+    expect(text).not.toContain('something broke')
+    expect(text).not.toContain('ENOENT')
   })
 
   it('失败评论对空输出给出「没有可回流的输出」，原地结束写「退回返工」', () => {
@@ -541,12 +551,10 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
       }),
     )
     const [text] = commentsOf(decision.facts)
-    expect(text).toBe(
-      '闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。\n失败输出末尾：\n执行超时',
-    )
+    expect(text).toBe('闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。\n失败原因：执行超时')
   })
 
-  it('摘要同时截停：空行、相邻通过行、文件行、汇总行与最多 3 行上下文', () => {
+  it('只列 × 失败用例，不带通过行、堆栈与汇总行', () => {
     const decision = receive(
       scriptGateView(),
       receipt({
@@ -568,28 +576,34 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
       }),
     )
     const [text] = commentsOf(decision.facts)
-    expect(text).toContain('× blank follows 1ms')
-    expect(text).toContain('× check follows 1ms')
+    expect(text).toContain(
+      [
+        '失败用例（5 个）：',
+        '- blank follows',
+        '- check follows',
+        '- file follows',
+        '- tests/b.test.ts：summary follows',
+        '- tests/b.test.ts：end of output',
+      ].join('\n'),
+    )
     expect(text).not.toContain('✓ next passes')
-    expect(text).toContain('× file follows 1ms')
-    expect(text).toContain('❯ tests/b.test.ts (1 test | 1 failed) 2ms')
-    expect(text).toContain('× summary follows 1ms')
-    expect(text).toContain('Test Files  1 failed | 1 passed (2)')
-    expect(text).toContain('× end of output 1ms')
+    expect(text).not.toContain('Test Files')
   })
 
-  it('失败行超过 40 条时只取前 40 条', () => {
+  it('失败行超过 10 条时只列前 10 条并报余数', () => {
     const output = Array.from({ length: 45 }, (_, index) => `   × fail ${index + 1}`).join('\n')
     const decision = receive(
       scriptGateView(),
       receipt({ status: 'failed', errorCode: 'exit_nonzero', exitCode: 1, output }),
     )
     const [text] = commentsOf(decision.facts)
-    expect(text).toContain('× fail 40')
-    expect(text).not.toContain('× fail 41')
+    expect(text).toContain('失败用例（45 个）：')
+    expect(text).toContain('- fail 10')
+    expect(text).not.toContain('- fail 11')
+    expect(text).toContain('- …另有 35 个失败用例')
   })
 
-  it('带 ANSI 的输出剥掉转义，只回流 × 失败行，不贴通过清单', () => {
+  it('带 ANSI 的输出剥掉转义，只列 × 失败用例名，不贴通过清单', () => {
     const decision = receive(
       emptyView({
         workflows: new Map([['wf-1', workflow()]]),
@@ -616,7 +630,7 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
       }),
     )
     const [text] = commentsOf(decision.facts)
-    expect(text).toContain('× broken case')
+    expect(text).toContain('失败用例（1 个）：\n- broken case')
     expect(text).not.toContain('\u001b[')
     expect(text).not.toContain('✓ passes')
   })

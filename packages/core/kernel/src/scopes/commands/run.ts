@@ -68,48 +68,39 @@ import {
 } from './common'
 import { revalidateMandate, revokeMandate } from '../mandate'
 
-/** 脚本闸门失败回流到返工轮的输出尾部上限（码点）：够看清失败断言与报错栈尾。 */
-const GATE_FAIL_OUTPUT_TAIL = 2000
-
-function tailText(value: string, max: number): string {
-  const chars = Array.from(value.trim())
-  if (chars.length <= max) return chars.join('')
-  return '…（前文略）\n' + chars.slice(chars.length - max).join('')
-}
+/** 脚本闸门失败评论里最多列出的失败用例数，超出只报数量，不给评论塞长清单。 */
+const GATE_FAIL_CASE_LIMIT = 10
 
 const VITEST_FILE_LINE = /^\s*[❯>]\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)\b/
-const VITEST_SUMMARY_LINE = /^\s*(?:Test Files|Tests)\s+/
+const VITEST_FAIL_LINE = /^\s*[×✕]\s+(\S.*?)\s*$/
+const VITEST_DURATION = /\s+\d+(?:\.\d+)?\s*(?:ms|s|m|h)$/
 
-/** 闸门输出是终端着色文本：先去 ANSI，有 `×` 失败行就贴失败行连同文件与汇总，不带通过清单。 */
-function gateFailDigest(value: string, max: number): string {
+/** 闸门输出是终端着色文本：只提炼人能看懂的失败用例名，原始终端内容留在本轮运行记录。 */
+function gateFailDigest(value: string): string {
   const ansi = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g')
   const plain = value.replace(ansi, '')
-  const lines = plain.split(/\r?\n/)
-  const selected = new Set<number>()
-  for (let index = 0; index < lines.length && selected.size < 40; index += 1) {
-    const line = lines[index]
-    if (VITEST_FILE_LINE.test(line) || VITEST_SUMMARY_LINE.test(line)) {
-      selected.add(index)
+  const failed: string[] = []
+  let currentFile = ''
+  for (const line of plain.split(/\r?\n/)) {
+    const file = VITEST_FILE_LINE.exec(line)
+    if (file !== null) {
+      currentFile = file[1]
       continue
     }
-    if (!/^\s*[×✕]\s/.test(line)) continue
-    selected.add(index)
-    for (let next = index + 1; next <= index + 3 && next < lines.length; next += 1) {
-      const nextLine = lines[next]
-      if (
-        nextLine.trim() === '' ||
-        /^\s*[✓×✕]\s/.test(nextLine) ||
-        VITEST_FILE_LINE.test(nextLine) ||
-        VITEST_SUMMARY_LINE.test(nextLine)
-      ) {
-        break
-      }
-      selected.add(next)
-    }
+    const fail = VITEST_FAIL_LINE.exec(line)
+    if (fail === null) continue
+    const name = fail[1].replace(VITEST_DURATION, '').trim()
+    failed.push(currentFile === '' ? name : `${currentFile}：${name}`)
   }
-  // 每行去掉缩进：终端里测试行带层级空格，原样拼进评论会显得排版错位
-  const picked = [...selected].sort((a, b) => a - b).map((index) => lines[index].trim())
-  return tailText(picked.length === 0 ? plain : picked.join('\n'), max)
+  if (failed.length === 0) return '本轮有失败输出，完整内容见本轮运行记录。'
+  const shown = failed.slice(0, GATE_FAIL_CASE_LIMIT)
+  const rest = failed.length - shown.length
+  return [
+    `失败用例（${failed.length} 个）：`,
+    ...shown.map((name) => `- ${name}`),
+    ...(rest > 0 ? [`- …另有 ${rest} 个失败用例`] : []),
+    '完整输出见本轮运行记录。',
+  ].join('\n')
 }
 
 function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): FactDraft[] {
@@ -298,8 +289,9 @@ function stageTransitionFacts(
   const gateFailFacts = (): FactDraft[] => {
     if (current.judge === null || run.script === null) return []
     if (verdict !== 'fail' || moved.gateExhausted === true) return []
-    const body = run.output.trim() === '' ? (run.error ?? '') : run.output
-    const tail = gateFailDigest(body, GATE_FAIL_OUTPUT_TAIL)
+    const output = run.output.trim()
+    const error = (run.error ?? '').trim()
+    const tail = output !== '' ? gateFailDigest(output) : error === '' ? '' : `失败原因：${error}`
     const failedChecks = (run.checks ?? []).filter((check) => check.exitCode !== 0)
     const stepLine =
       failedChecks.length === 0
@@ -312,9 +304,7 @@ function stageTransitionFacts(
       target !== undefined && target.id !== current.id ? `已退回「${target.name}」返工` : '退回返工'
     const head = `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），${backText}`
     const text =
-      tail === ''
-        ? `${head}${stepLine}；这一轮没有可回流的输出。`
-        : `${head}。${stepLine}\n失败输出末尾：\n${tail}`
+      tail === '' ? `${head}${stepLine}；这一轮没有可回流的输出。` : `${head}。${stepLine}\n${tail}`
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,

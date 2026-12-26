@@ -160,7 +160,8 @@ describe('TaskActivity', () => {
     render(<TaskActivity runs={[orphan, second, first, stale]} comments={[]} stages={stages} />)
 
     const list = screen.getByRole('list', { name: '上下文' })
-    expect(await within(list).findByText('第一轮产出')).toBeInTheDocument()
+    // 等最新一轮（第 4 轮）的事件流挂载完成
+    expect(await within(list).findByText('没有阶段的产出')).toBeInTheDocument()
     const cards = within(list).getAllByRole('listitem')
     expect(cards).toHaveLength(4)
     expect(cards[0]).toHaveTextContent('待办')
@@ -173,6 +174,10 @@ describe('TaskActivity', () => {
     expect(cards[3]).toHaveTextContent('第 4 轮')
     // 阶段名只出现在对应那一轮卡片里
     expect(cards[0]).not.toHaveTextContent('执行')
+    // 更早轮次默认折叠为一行摘要：正文不挂载，点「展开第 N 轮」后才出现
+    expect(within(cards[0]).queryByText('第一轮产出')).toBeNull()
+    fireEvent.click(within(cards[0]).getByRole('button', { name: '展开第 1 轮' }))
+    expect(await within(cards[0]).findByText('第一轮产出')).toBeInTheDocument()
   })
 
   it('阶段表为空时每一轮都显示「未知阶段」', async () => {
@@ -340,7 +345,7 @@ describe('TaskActivity', () => {
     expect(screen.getByText(longText)).toBeVisible()
   })
 
-  it('折叠状态是每个 run 自己的：展开一轮不影响另一轮', async () => {
+  it('最新一轮默认展开、更早轮次默认折叠；每轮事件流折叠状态互不影响', async () => {
     const longText = Array.from({ length: 12 }, (_, i) => `行${i + 1}`).join('\n')
     kernel.setView('run.events', { runId: 'run-a' }, [text(1, longText)])
     kernel.setView('run.events', { runId: 'run-b' }, [text(1, longText)])
@@ -357,15 +362,67 @@ describe('TaskActivity', () => {
 
     const list = screen.getByRole('list', { name: '上下文' })
     const cards = await within(list).findAllByRole('listitem')
-    // 两轮都还是缩略
-    expect(within(cards[0]).getByText(/行1\s+行2\s+行3/)).toBeVisible()
+    // 最新一轮（run-b）默认展开，正文是缩略
     expect(within(cards[1]).getByText(/行1\s+行2\s+行3/)).toBeVisible()
+    expect(within(cards[1]).getByRole('button', { name: /展开全部/ })).toBeInTheDocument()
+    // 更早一轮（run-a）折叠成一行摘要：正文与事件流展开入口都不挂载
+    expect(within(cards[0]).queryByText(/行1/)).toBeNull()
+    expect(within(cards[0]).queryByRole('button', { name: /展开全部/ })).toBeNull()
+
+    // 展开历史轮次后，两轮各自有独立的事件流折叠状态
+    fireEvent.click(within(cards[0]).getByRole('button', { name: '展开第 1 轮' }))
+    expect(await within(cards[0]).findByText(/行1\s+行2\s+行3/)).toBeVisible()
     expect(within(list).getAllByRole('button', { name: /展开全部/ })).toHaveLength(2)
 
     fireEvent.click(within(cards[0]).getByRole('button', { name: /展开全部/ }))
     expect(within(cards[0]).getByRole('button', { name: '收起' })).toBeInTheDocument()
     expect(within(cards[1]).getByRole('button', { name: /展开全部/ })).toBeInTheDocument()
     expect(within(cards[1]).queryByRole('button', { name: '收起' })).not.toBeInTheDocument()
+  })
+
+  it('多轮时可用轮次按钮折叠当前轮与展开历史轮；单轮不出现轮次折叠按钮', async () => {
+    kernel.setView('run.events', { runId: 'run-a' }, [])
+    kernel.setView('run.events', { runId: 'run-b' }, [])
+    const failed = makeRun({
+      id: 'run-a',
+      createdAt: '2026-11-03T00:00:00Z',
+      status: 'failed',
+      errorCode: 'timeout',
+      output: 'A 旧产出',
+    })
+    const latest = makeRun({
+      id: 'run-b',
+      createdAt: '2026-11-03T00:10:00Z',
+      output: 'B 新产出',
+    })
+    const { unmount } = render(
+      <TaskActivity runs={[failed, latest]} comments={[]} stages={stages} />,
+    )
+
+    const list = screen.getByRole('list', { name: '上下文' })
+    const cards = within(list).getAllByRole('listitem')
+    // 折叠的历史失败轮仍给出错误码标签
+    expect(within(cards[0]).getByText('超时')).toBeInTheDocument()
+    expect(within(cards[0]).queryByText('A 旧产出')).toBeNull()
+    expect(within(cards[1]).getByText('B 新产出')).toBeInTheDocument()
+    const collapseLatest = within(cards[1]).getByRole('button', { name: '收起第 2 轮' })
+    expect(collapseLatest).toHaveAttribute('aria-expanded', 'true')
+    fireEvent.click(collapseLatest)
+    expect(within(cards[1]).queryByText('B 新产出')).toBeNull()
+    expect(within(cards[1]).getByRole('button', { name: '展开第 2 轮' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    )
+    fireEvent.click(within(cards[1]).getByRole('button', { name: '展开第 2 轮' }))
+    expect(within(cards[1]).getByText('B 新产出')).toBeInTheDocument()
+    unmount()
+
+    // 只有一轮：没有轮次折叠按钮（事件流仍默认展开）
+    kernel.setView('run.events', { runId: 'run1' }, [])
+    render(<TaskActivity runs={[makeRun({ output: '唯一一轮' })]} comments={[]} stages={stages} />)
+    const single = screen.getByRole('list', { name: '上下文' })
+    expect(within(single).getByText('唯一一轮')).toBeInTheDocument()
+    expect(within(single).queryByRole('button', { name: /第 1 轮/ })).not.toBeInTheDocument()
   })
 
   it('只有正文事件且不超阈值：不渲染「过程」折叠行，也不给「展开全部」', async () => {
@@ -415,12 +472,15 @@ describe('TaskActivity', () => {
     render(<TaskActivity runs={[later, earlier]} comments={[]} stages={stages} />)
 
     const list = screen.getByRole('list', { name: '上下文' })
-    expect(await within(list).findByText('A 的产出')).toBeInTheDocument()
     const cards = within(list).getAllByRole('listitem')
-    expect(cards[0]).toHaveTextContent('A 的产出')
     expect(cards[0]).toHaveTextContent('第 1 轮')
-    expect(cards[1]).toHaveTextContent('B 的产出')
     expect(cards[1]).toHaveTextContent('第 2 轮')
+    // 最新一轮（run-b）默认展开，展示正文
+    expect(await within(cards[1]).findByText('B 的产出')).toBeInTheDocument()
+    // 更早的 run-a 折叠，展开后才挂载正文
+    expect(within(cards[0]).queryByText('A 的产出')).toBeNull()
+    fireEvent.click(within(cards[0]).getByRole('button', { name: '展开第 1 轮' }))
+    expect(await within(cards[0]).findByText('A 的产出')).toBeInTheDocument()
   })
 
   it('只有 status 事件与空 text 事件：没有正文也没有过程，只留卡片头部', async () => {
@@ -745,9 +805,9 @@ describe('TaskActivity 智能体正文 Markdown 渲染', () => {
       />,
     )
 
-    const agentHeading = await screen.findByRole('heading', { level: 2, name: '验收通过' })
-    expect(agentHeading).toBeVisible()
-    expect(agentHeading.parentElement?.parentElement).toHaveClass(
+    const scriptOutput = screen.getByText(/## 脚本原文/).closest('pre')
+    expect(scriptOutput).not.toBeNull()
+    expect(scriptOutput).toHaveClass(
       'mt-2',
       'max-h-40',
       'overflow-auto',
@@ -755,9 +815,12 @@ describe('TaskActivity 智能体正文 Markdown 渲染', () => {
       'bg-muted',
       'p-2.5',
     )
-    const scriptOutput = screen.getByText(/## 脚本原文/).closest('pre')
-    expect(scriptOutput).not.toBeNull()
-    expect(scriptOutput).toHaveClass(
+    // 智能体轮（第 1 轮）早于脚本轮，默认折叠；展开后按 Markdown 渲染
+    expect(screen.queryByRole('heading', { level: 2, name: '验收通过' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: '展开第 1 轮' }))
+    const agentHeading = await screen.findByRole('heading', { level: 2, name: '验收通过' })
+    expect(agentHeading).toBeVisible()
+    expect(agentHeading.parentElement?.parentElement).toHaveClass(
       'mt-2',
       'max-h-40',
       'overflow-auto',

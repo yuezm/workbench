@@ -1,6 +1,18 @@
 import { useId, useState, type ReactElement } from 'react'
-import { ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
-import type { GateCheck, Run, RunEvent, RunStatus, RunUsage } from '@workbench/protocol/entities'
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ChevronsDownIcon,
+  ChevronsUpIcon,
+} from 'lucide-react'
+import type {
+  GateCheck,
+  Run,
+  RunErrorCode,
+  RunEvent,
+  RunStatus,
+  RunUsage,
+} from '@workbench/protocol/entities'
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -37,7 +49,20 @@ export const STATUS_TONE: Record<RunStatus, string> = {
   cancelled: 'text-faint-foreground',
 }
 
-function formatDuration(ms: number): string {
+const ERROR_CODE_LABEL: Record<RunErrorCode, string> = {
+  spawn_failed: '命令启动失败',
+  exit_nonzero: '非零退出',
+  timeout: '超时',
+  cancelled: '已取消',
+  protocol_error: '协议错误',
+  no_result: '没有终态结果',
+  runtime_missing: '运行时不存在',
+  runtime_disabled: '运行时已停用',
+  executor_lost: '执行器失联',
+  run_failed: '执行失败',
+}
+
+export function formatDuration(ms: number): string {
   return ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(1)}s`
 }
 
@@ -331,14 +356,23 @@ function RunBlock({
   run,
   turn,
   stages,
+  defaultOpen,
+  collapsible,
 }: {
   run: Run
   /** 同任务内 run 的序号（1 基，按 createdAt；IPC Run 没有 turn 字段，轮次由活动流算） */
   turn: number
   stages: ReadonlyArray<StageRef>
+  /** 最新一轮默认展开；更早轮次默认折叠为一行摘要，避免历史输出把当前结果顶出首屏 */
+  defaultOpen: boolean
+  /** 只有一轮时不给收起入口，保持活动流安静 */
+  collapsible: boolean
 }): ReactElement {
   const [detailsOpen, setDetailsOpen] = useState(false)
   const detailsId = useId()
+  const [open, setOpen] = useState(defaultOpen)
+  const bodyId = useId()
+  const showBody = !collapsible || open
   /** 墙钟含排队与重排；durationMs 只是最后一轮自报耗时，两者不能互推 */
   const wallMs = run.endedAt === null ? null : Date.parse(run.endedAt) - Date.parse(run.createdAt)
   const idleMs =
@@ -356,59 +390,100 @@ function RunBlock({
   ]
   return (
     <div className="rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3 transition-colors duration-200 hover:border-input">
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        <span className="text-xs text-faint-foreground tabular-nums">第 {turn} 轮</span>
-        <span className="text-base font-semibold text-foreground">
-          {stageLabelOf(stages, run.stageId)}
-        </span>
-        <span className={cn('text-xs font-medium', STATUS_TONE[run.status])}>
-          {STATUS_LABEL[run.status]}
-        </span>
-        {/* 内核存 ISO（UTC），这里给人看本机时刻：直接渲染原文会让界面比真实时间早 8 小时 */}
-        <span className="ml-auto text-xs text-faint-foreground tabular-nums">
-          {formatLocalDateTime(run.startedAt ?? run.createdAt)}
-        </span>
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
-        {run.durationMs !== null && (
-          <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
+      <div className="flex items-start gap-2">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-xs text-faint-foreground tabular-nums">第 {turn} 轮</span>
+            <span className="text-base font-semibold text-foreground">
+              {stageLabelOf(stages, run.stageId)}
+            </span>
+            <span className={cn('text-xs font-medium', STATUS_TONE[run.status])}>
+              {STATUS_LABEL[run.status]}
+            </span>
+            {/* 内核存 ISO（UTC），这里给人看本机时刻：直接渲染原文会让界面比真实时间早 8 小时 */}
+            <span className="ml-auto text-xs text-faint-foreground tabular-nums">
+              {formatLocalDateTime(run.startedAt ?? run.createdAt)}
+            </span>
+          </div>
+          {showBody ? (
+            <>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
+                {run.durationMs !== null && (
+                  <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
+                )}
+                {run.durationMs !== null && run.usage !== null && (
+                  <span aria-hidden="true">·</span>
+                )}
+                {run.usage !== null && <UsageLine usage={run.usage} />}
+                <Button
+                  type="button"
+                  variant="quiet"
+                  size="xs"
+                  className="ml-auto"
+                  aria-expanded={detailsOpen}
+                  aria-controls={detailsOpen ? detailsId : undefined}
+                  onClick={() => setDetailsOpen((value) => !value)}
+                >
+                  {detailsOpen ? '收起' : '详情'}
+                </Button>
+              </div>
+              {detailsOpen && (
+                <dl
+                  id={detailsId}
+                  aria-label="本轮详情"
+                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+                >
+                  {details.map(([label, value]) => (
+                    <div key={label} className="flex items-center gap-1">
+                      <dt className="text-faint-foreground">{label}</dt>
+                      <dd className="tabular-nums">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </>
+          ) : (
+            run.errorCode !== null && (
+              <span className="text-xs text-destructive">{ERROR_CODE_LABEL[run.errorCode]}</span>
+            )
+          )}
+        </div>
+        {collapsible && (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-xs"
+                className="-mt-0.5 -mr-1"
+                aria-label={open ? `收起第 ${turn} 轮` : `展开第 ${turn} 轮`}
+                aria-expanded={open}
+                aria-controls={showBody ? bodyId : undefined}
+                onClick={() => setOpen((value) => !value)}
+              >
+                {open ? (
+                  <ChevronUpIcon className="size-3.5" aria-hidden="true" />
+                ) : (
+                  <ChevronDownIcon className="size-3.5" aria-hidden="true" />
+                )}
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{open ? '收起本轮' : '展开本轮'}</TooltipContent>
+          </Tooltip>
         )}
-        {run.durationMs !== null && run.usage !== null && <span aria-hidden="true">·</span>}
-        {run.usage !== null && <UsageLine usage={run.usage} />}
-        <Button
-          type="button"
-          variant="quiet"
-          size="xs"
-          className="ml-auto"
-          aria-expanded={detailsOpen}
-          aria-controls={detailsOpen ? detailsId : undefined}
-          onClick={() => setDetailsOpen((value) => !value)}
-        >
-          {detailsOpen ? '收起' : '详情'}
-        </Button>
       </div>
-      {detailsOpen && (
-        <dl
-          id={detailsId}
-          aria-label="本轮详情"
-          className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-        >
-          {details.map(([label, value]) => (
-            <div key={label} className="flex items-center gap-1">
-              <dt className="text-faint-foreground">{label}</dt>
-              <dd className="tabular-nums">{value}</dd>
-            </div>
-          ))}
-        </dl>
+
+      {showBody && (
+        <div id={bodyId}>
+          <FormError message={run.error} className="mt-2" />
+
+          <RunChecks checks={run.checks ?? []} />
+
+          <RunApprovals runId={run.id} />
+
+          <RunEvents run={run} />
+        </div>
       )}
-
-      <FormError message={run.error} className="mt-2" />
-
-      <RunChecks checks={run.checks ?? []} />
-
-      <RunApprovals runId={run.id} />
-
-      <RunEvents run={run} />
     </div>
   )
 }
@@ -481,13 +556,23 @@ export function TaskActivity({ runs, comments, stages }: TaskActivityProps): Rea
       </div>
     )
   }
+  const latestRunId = sortRuns(runs).at(-1)?.id
+  const collapsible = runs.length > 1
 
   return (
     <ol aria-label="上下文" className="flex flex-col gap-3">
       {items.map((item) => (
         <li key={`${item.kind}:${item.id}`}>
           {item.kind === 'run' ? (
-            <RunBlock run={item.run} turn={item.turn} stages={stages} />
+            <RunBlock
+              // 新一轮出现后旧「最新」换 key 重挂载：自动收回折叠态，不保留上一轮的展开
+              key={item.run.id === latestRunId ? `${item.run.id}:latest` : `${item.run.id}:past`}
+              run={item.run}
+              turn={item.turn}
+              stages={stages}
+              defaultOpen={item.run.id === latestRunId}
+              collapsible={collapsible}
+            />
           ) : (
             <CommentBlock comment={item.comment} />
           )}

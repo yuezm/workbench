@@ -3,6 +3,7 @@ import { ListTreeIcon, UserRoundCheckIcon } from 'lucide-react'
 import type { Task, WorkflowStage } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
+import { previewText } from '../model/task-preview'
 
 interface TaskCardProps {
   task: Task
@@ -29,6 +30,7 @@ export function TaskCard({
 }: TaskCardProps): ReactElement {
   const parentId = task.parentTaskId
   const isHandoff = task.origin === 'handoff' || task.handoffFromTaskId !== null
+  const preview = previewText(task.description)
   const openTask = (): void => onOpenTask?.(task)
 
   return (
@@ -59,9 +61,7 @@ export function TaskCard({
       )}
     >
       <h3 className="text-sm font-semibold text-foreground">{task.title}</h3>
-      {task.description && (
-        <p className="line-clamp-2 text-xs text-muted-foreground">{task.description}</p>
-      )}
+      {preview !== '' && <p className="line-clamp-2 text-xs text-muted-foreground">{preview}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
         {childProgress !== undefined && childProgress.total > 0 && (
           <Tooltip>

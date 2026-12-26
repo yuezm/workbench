@@ -1,0 +1,91 @@
+import type { ReactElement } from 'react'
+import { UserRoundCheckIcon } from 'lucide-react'
+import type { Run } from '@workbench/protocol/entities'
+import { isBlockingSeverity, type ReviewReport } from '@workbench/protocol/review'
+import { cn } from '@workbench/client-ui-kit/cn'
+import { formatDuration, STATUS_LABEL, STATUS_TONE, sortRuns } from './TaskActivity'
+
+export interface TaskSummaryProps {
+  runs: Run[]
+  reports: ReviewReport[]
+  executing: boolean
+  /** 未结束且停在 user 阶段：等用户拍板 */
+  waitingUser: boolean
+}
+
+const VERDICT_LABEL = { pass: '通过', fail: '未通过' } as const
+
+/**
+ * 任务详情顶部摘要：把「成了没 / 评了没 / 要不要我处理」提到首屏，
+ * 明细仍在下方评审结论与执行记录里，这里只给一行结论，不重复清单。
+ */
+export function TaskSummary({
+  runs,
+  reports,
+  executing,
+  waitingUser,
+}: TaskSummaryProps): ReactElement {
+  const sorted = sortRuns(runs)
+  const latestRun = sorted.at(-1)
+  const latestReport = reports.at(-1)
+  const blockingOpen =
+    latestReport === undefined
+      ? 0
+      : latestReport.findings.filter(
+          (finding) => finding.status === 'open' && isBlockingSeverity(finding.severity),
+        ).length
+
+  return (
+    <section
+      aria-label="任务摘要"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-xl border border-border bg-card px-4 py-2.5 text-xs text-muted-foreground"
+    >
+      {executing && (
+        <span className="inline-flex items-center gap-1.5 text-brand">
+          <span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
+          正在执行
+        </span>
+      )}
+      {!executing && waitingUser && (
+        <span className="inline-flex items-center gap-1.5 text-warning">
+          <UserRoundCheckIcon className="size-3" aria-hidden="true" />
+          等你处理
+        </span>
+      )}
+      {latestRun === undefined ? (
+        <span>还没有执行记录</span>
+      ) : (
+        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span>最近一轮</span>
+          <span className="text-faint-foreground tabular-nums">第 {sorted.length} 轮</span>
+          <span className={cn('rounded-sm px-1.5 py-0.5', STATUS_TONE[latestRun.status])}>
+            {STATUS_LABEL[latestRun.status]}
+          </span>
+          {latestRun.durationMs !== null && (
+            <span className="tabular-nums">执行 {formatDuration(latestRun.durationMs)}</span>
+          )}
+        </span>
+      )}
+      {latestReport !== undefined && (
+        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+          <span>评审结论</span>
+          {latestReport.verdict === null ? (
+            <span className="text-muted-foreground">无判定</span>
+          ) : (
+            <span
+              className={cn(
+                'rounded-sm px-1.5 py-0.5',
+                latestReport.verdict === 'fail' ? 'text-warning' : 'text-success',
+              )}
+            >
+              {VERDICT_LABEL[latestReport.verdict]}
+            </span>
+          )}
+          {blockingOpen > 0 && (
+            <span className="text-warning tabular-nums">待处理 {blockingOpen}</span>
+          )}
+        </span>
+      )}
+    </section>
+  )
+}

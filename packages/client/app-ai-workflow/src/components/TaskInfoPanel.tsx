@@ -1,5 +1,5 @@
 import type { ReactElement } from 'react'
-import { CalendarDaysIcon, CopyIcon, FingerprintIcon, HandIcon, TagIcon } from 'lucide-react'
+import { CalendarDaysIcon, FingerprintIcon, HandIcon, TagIcon } from 'lucide-react'
 import type { Task, TaskPhase } from '@workbench/protocol/entities'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { InfoMetaRow } from './InfoMetaRow'
@@ -19,26 +19,12 @@ export interface TaskInfoPanelProps {
 }
 
 export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
-  const copyId = (): void => {
-    void navigator.clipboard?.writeText(task.id)
-  }
-
   return (
     <section
       aria-label="任务信息"
       className="flex flex-col gap-2 rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3"
     >
-      <div className="flex items-center gap-2">
-        <h3 className="text-sm font-semibold text-foreground">任务信息</h3>
-        <button
-          type="button"
-          aria-label="复制任务 ID"
-          onClick={copyId}
-          className="ml-auto inline-flex size-6 items-center justify-center rounded-md text-faint-foreground hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none"
-        >
-          <CopyIcon className="size-3.5" aria-hidden="true" />
-        </button>
-      </div>
+      <h3 className="text-sm font-semibold text-foreground">任务信息</h3>
       <dl className="flex flex-col gap-1.5">
         <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}
@@ -55,12 +41,15 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
           label="线程"
           value={task.threadId ?? '未挂线程'}
           mono={task.threadId !== null}
+          shorten={task.threadId !== null}
         />
         <InfoMetaRow
           icon={<FingerprintIcon className="size-3" aria-hidden="true" />}
           label="任务 ID"
           value={task.id}
           mono
+          shorten
+          copyLabel="复制任务 ID"
         />
         {task.labels.length > 0 && (
           <div className="flex items-center gap-2">

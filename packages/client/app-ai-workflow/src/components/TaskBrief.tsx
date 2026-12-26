@@ -4,7 +4,7 @@ import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { cn } from '@workbench/client-ui-kit/cn'
+import { Markdown } from '@workbench/client-ui-kit/markdown'
 import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -19,16 +19,11 @@ export interface TaskBriefProps {
 }
 
 function BriefText({ text }: { text: string }): ReactElement {
-  return (
-    <p
-      className={cn(
-        'text-sm break-words whitespace-pre-wrap',
-        text === '' ? 'text-faint-foreground' : 'text-foreground',
-      )}
-    >
-      {text === '' ? '没有描述' : text}
-    </p>
-  )
+  if (text === '') {
+    return <p className="text-sm text-faint-foreground">没有描述</p>
+  }
+  // 任务说明按 Markdown 渲染（需求/BUG 字段组写入的是 `##`/`###` 段头文本）
+  return <Markdown source={text} className="text-foreground" />
 }
 
 /** 就地编辑而非弹窗，便于对照上方审批上下文；保存失败保留输入 */
@@ -44,7 +39,7 @@ function EditableBrief({
     return <BriefEditor initial={description} onSave={onSave} onClose={() => setEditing(false)} />
   }
   return (
-    <div className={cn(cardCls)}>
+    <div className={cardCls}>
       <BriefText text={description} />
       <div className="flex items-center justify-end">
         <Button

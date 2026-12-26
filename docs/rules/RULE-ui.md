@@ -94,6 +94,8 @@ status: active
 - 重要文字不落进 `faint-foreground`；按钮、输入、下拉均为 `rounded-md` 无胶囊形。
 - 新面板用 `card` 实心底，无新增半透明叠层；主色只在强调位，一屏无第二种彩色；空态、错误态、禁用态用既有 token。
 - 正文默认可选（`user-select: text`），只有按钮、标签、菜单项外壳设 `user-select: none`；日志、提示词、回复都能选中复制。
+- 长 ID（超过 12 字符，如 UUID）在信息栏只显示前 8 位 + `…`，完整值放 Tooltip 与复制按钮，不整串内联撑爆列宽；短 ID 原样显示。
+- 横向滚动溢出提示可用两侧窄边缘渐隐（`bg-linear-to-* from-background to-transparent`，不盖可点控件、不承载文字）；其它区域不用渐变装饰。
 - 同一区块同类元素字阶字重一致。
 
 ## 6. 可操作性与反例（出现即改）

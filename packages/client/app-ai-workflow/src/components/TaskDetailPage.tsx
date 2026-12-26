@@ -38,6 +38,7 @@ import { TaskInfoPanel } from './TaskInfoPanel'
 import { MandateSection } from './MandateSection'
 import { ReviewPanel } from './ReviewPanel'
 import { StageRail } from './StageRail'
+import { TaskSummary } from './TaskSummary'
 import { ThreadIcon } from './icons'
 import { isTaskOver, phaseOfTask } from '../model/task-phase'
 import { TASK_PHASE_LABEL, taskPhaseMeta } from '../model/stage-kinds'
@@ -103,8 +104,16 @@ export function TaskDetailPage({
     workflow?.stages.find((item) => item.id === child.currentStageId)?.name ?? '未知阶段'
   const phaseOfChild = (child: Task): TaskPhase => phaseOfTask(child, workflows)
   const phase: TaskPhase = task === null ? 'todo' : phaseOfTask(task, workflows)
+  const waitingUser =
+    task !== null && !executing && !isTaskOver(phase) && stage?.entryMode === 'user'
   const hint =
-    task === null ? '读取任务中' : `${workflow?.name ?? '未知工作流'} · ${stageName ?? '未知阶段'}`
+    state.error !== null
+      ? '读取任务失败'
+      : state.data === undefined
+        ? '读取任务中'
+        : task === null
+          ? '未找到任务'
+          : `${workflow?.name ?? '未知工作流'} · ${stageName ?? '未知阶段'}`
   /** 勾选「接着做」只在会跑单的阶段（交给智能体 / 执行脚本）有意义（是否真跑仍由内核判定） */
   const canRerun =
     task !== null &&
@@ -367,21 +376,70 @@ export function TaskDetailPage({
         ) : state.data === undefined ? (
           <p className="text-xs text-faint-foreground">正在读取任务…</p>
         ) : task === null ? (
-          <p className="rounded-xl border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
-            任务不存在
-          </p>
+          <div className="mx-auto flex w-full max-w-5xl flex-col items-start gap-2 rounded-xl border border-dashed border-border px-4 py-4">
+            <p className="text-sm text-foreground">任务不存在</p>
+            <p className="text-xs text-faint-foreground">可能已被删除，或链接里的任务编号有误。</p>
+            <Button type="button" variant="quiet" size="sm" onClick={onBack}>
+              返回看板
+            </Button>
+          </div>
         ) : (
           <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
             <FormError message={actionError} />
             {stage !== undefined && workflow !== undefined && (
               <StageRail stages={workflow.stages} currentStageId={stage.id} />
             )}
-            <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <TaskSummary
+              runs={runs}
+              reports={reviews}
+              executing={executing}
+              waitingUser={waitingUser}
+            />
+            {/*
+              宽视口两栏：左列四块（审批卡 → 执行记录 → 评审+子任务 → 页面动作），右栏跨四行吸附；
+              窄视口按 DOM 顺序单列：审批卡 → 任务说明与信息 → 执行记录 → 评审与子任务 → 页面动作。
+              右栏 row-span-4 与左列四块一一对应，增删左列块时同步改。
+            */}
+            <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
               <div className="flex min-w-0 flex-col gap-5">
                 {/* 卡片视图读失败时卡片会「凭空少一块」，run 却停在 waiting：把原因就地写出来 */}
                 <FormError message={cardsState.error} />
                 <ApprovalCards cards={cards} focusCardId={focusCardId} />
+              </div>
 
+              <aside className="flex min-w-0 flex-col gap-4 xl:sticky xl:top-2 xl:z-10 xl:row-span-4 xl:self-start">
+                <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
+                <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
+                <TaskExecutionPanel runs={runs} />
+                <MandateSection taskId={task.id} scopeLabel={hint} />
+              </aside>
+
+              <section aria-label="上下文" className="flex min-w-0 flex-col gap-3">
+                <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
+                  执行记录
+                  <span className={badgeCls}>运行 {runs.length}</span>
+                  <span className={badgeCls}>反馈 {comments.length}</span>
+                </h3>
+                {runsState.error !== null && (
+                  <FormError message={runsState.error} className="rounded-xl" />
+                )}
+                {commentsState.error !== null && (
+                  <FormError message={commentsState.error} className="rounded-xl" />
+                )}
+                <TaskActivity runs={runs} comments={comments} stages={workflow?.stages ?? []} />
+                <TaskCommentForm
+                  value={draft}
+                  onChange={setDraft}
+                  rerun={rerun}
+                  onRerunChange={setRerun}
+                  canRerun={canRerun}
+                  busy={posting}
+                  error={postError}
+                  onSubmit={submit}
+                />
+              </section>
+
+              <div className="flex min-w-0 flex-col gap-5">
                 {/* 子任务读失败同理：空列表和「读不到」是两件事 */}
                 <FormError message={childrenState.error} />
                 {children.length > 0 && (
@@ -426,64 +484,31 @@ export function TaskDetailPage({
                     </ul>
                   </section>
                 )}
-
-                <section aria-label="上下文" className="flex flex-col gap-3">
-                  <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
-                    执行记录
-                    <span className={badgeCls}>运行 {runs.length}</span>
-                    <span className={badgeCls}>反馈 {comments.length}</span>
-                  </h3>
-                  {runsState.error !== null && (
-                    <FormError message={runsState.error} className="rounded-xl" />
-                  )}
-                  {commentsState.error !== null && (
-                    <FormError message={commentsState.error} className="rounded-xl" />
-                  )}
-                  <TaskActivity runs={runs} comments={comments} stages={workflow?.stages ?? []} />
-                  <TaskCommentForm
-                    value={draft}
-                    onChange={setDraft}
-                    rerun={rerun}
-                    onRerunChange={setRerun}
-                    canRerun={canRerun}
-                    busy={posting}
-                    error={postError}
-                    onSubmit={submit}
-                  />
-                </section>
-
                 <FormError message={reviewsState.error} />
                 <ReviewPanel
                   reports={reviews}
                   stages={workflow?.stages ?? []}
                   onExport={exportReview}
                 />
-
-                <div
-                  role="group"
-                  aria-label="页面动作"
-                  className="flex items-center justify-end gap-3 border-t border-border pt-3"
-                >
-                  <div className="flex shrink-0 items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="quiet-destructive"
-                      size="sm"
-                      disabled={action !== null}
-                      onClick={() => setConfirmRemove(true)}
-                    >
-                      删除任务
-                    </Button>
-                  </div>
-                </div>
               </div>
 
-              <aside className="flex min-w-0 flex-col gap-4">
-                <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
-                <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
-                <TaskExecutionPanel runs={runs} />
-                <MandateSection taskId={task.id} scopeLabel={hint} />
-              </aside>
+              <div
+                role="group"
+                aria-label="页面动作"
+                className="flex min-w-0 items-center justify-end gap-3 border-t border-border pt-3"
+              >
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="quiet-destructive"
+                    size="sm"
+                    disabled={action !== null}
+                    onClick={() => setConfirmRemove(true)}
+                  >
+                    删除任务
+                  </Button>
+                </div>
+              </div>
             </div>
           </div>
         )}

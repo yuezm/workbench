@@ -45,6 +45,26 @@ describe('TaskBrief', () => {
     expect(edit.querySelector('svg')).not.toBeNull()
   })
 
+  it('任务说明按 Markdown 渲染（字段组的 ## 段头是标题，不是原样符号）', () => {
+    render(
+      <TaskBrief
+        task={task({ description: '## 目标\n\n- **必须** 通过验收\n- 保持 `API` 不变' })}
+        onSave={undefined}
+      />,
+    )
+    expect(screen.getByRole('heading', { level: 2, name: '目标' })).toBeInTheDocument()
+    expect(screen.queryByText(/## 目标/)).not.toBeInTheDocument()
+    expect(screen.getByText('必须').tagName).toBe('STRONG')
+    expect(screen.getAllByRole('listitem')).toHaveLength(2)
+    expect(screen.getByText('API').tagName).toBe('CODE')
+  })
+
+  it('只读正文同样不把普通文本当空描述：多行普通内容照常渲染', () => {
+    render(<TaskBrief task={task({ description: '第一行\n第二行' })} />)
+    expect(screen.getByText(/第一行\s+第二行/)).toBeInTheDocument()
+    expect(screen.queryByText('没有描述')).not.toBeInTheDocument()
+  })
+
   it('点「修改描述」就地换成编辑器，保存时把去空白的正文交给上层并收起', async () => {
     const user = userEvent.setup()
     const onSave = vi.fn(() => Promise.resolve())

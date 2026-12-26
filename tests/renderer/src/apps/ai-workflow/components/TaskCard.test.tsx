@@ -63,6 +63,43 @@ describe('TaskCard', () => {
     expect(onDragEnd).toHaveBeenCalled()
   })
 
+  it('描述摘要是去 Markdown 标记后的纯文本预览', () => {
+    render(
+      <TaskCard
+        task={{ ...task, description: '## 目标\n\n- **必须** 通过 [验收](https://example.com)' }}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    expect(screen.getByText('目标 必须 通过 验收')).toBeInTheDocument()
+    expect(screen.queryByText(/## 目标/)).not.toBeInTheDocument()
+  })
+
+  it('描述为空或只有空白时不渲染摘要行', () => {
+    const { rerender } = render(
+      <TaskCard
+        task={{ ...task, description: '' }}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText('细节')).not.toBeInTheDocument()
+    rerender(
+      <TaskCard
+        task={{ ...task, description: '   \n ' }}
+        stage={stage('none')}
+        executing={false}
+        onDragStart={vi.fn()}
+        onDragEnd={vi.fn()}
+      />,
+    )
+    expect(screen.getByLabelText('任务：写代码').querySelector('p')).toBeNull()
+  })
+
   it('V2 简约：非 user 阶段不再渲染逐卡提示文案，状态不套彩色胶囊', () => {
     render(
       <TaskCard

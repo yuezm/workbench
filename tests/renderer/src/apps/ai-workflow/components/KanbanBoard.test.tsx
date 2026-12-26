@@ -157,8 +157,8 @@ describe('KanbanBoard', () => {
     fireEvent.dragOver(target)
     fireEvent.drop(target)
     expect(onMoveToStage).toHaveBeenCalledWith('t1', 's0')
-    // 拖拽结束后空列恢复原提示
-    expect(screen.getByText('空')).toBeInTheDocument()
+    // 拖拽结束后空列不再写「空」占位：列头计数 0 已经说明为空，页面不铺满「空」字
+    expect(screen.queryByText('空')).not.toBeInTheDocument()
     expect(onArchiveTask).not.toHaveBeenCalled()
   })
 
@@ -598,5 +598,209 @@ describe('KanbanBoard 列内滚动', () => {
     expect(scrollArea).toContainElement(card)
     expect(scrollArea).toHaveClass('overflow-y-auto', '[scrollbar-gutter:stable]')
     expect(column.parentElement).toHaveClass('overflow-x-auto', 'overflow-y-hidden')
+  })
+})
+
+describe('KanbanBoard 概况与空态', () => {
+  const summaryWf: WorkflowWithStages = {
+    ...wf,
+    id: 'w-summary',
+    stages: [
+      { ...stage('s-todo', '待办', 0, 'none'), builtin: 'todo' },
+      stage('s-user', '审核', 1, 'user'),
+      { ...stage('s-blocked', '已阻塞', 2, 'none'), builtin: 'blocked' },
+      stage('s-run', '执行', 3, 'agent'),
+    ],
+  }
+  const summaryTask = (
+    id: string,
+    currentStageId: string | null,
+    over: Partial<Task> = {},
+  ): Task => ({
+    ...task,
+    id,
+    title: `任务 ${id}`,
+    workflowId: 'w-summary',
+    currentStageId,
+    ...over,
+  })
+
+  it('概况行汇总本工作流进行中卡片：等你处理 / 执行中 / 已阻塞 / 总数', async () => {
+    kernel.setView('tasks.executing', undefined, ['t-exec'])
+    render(
+      <KanbanBoard
+        workflow={summaryWf}
+        tasks={[
+          summaryTask('t-wait', 's-user'),
+          // 同在执行中集合的任务即使停在 user 阶段也只算执行中，不重复算等你处理
+          summaryTask('t-exec', 's-user'),
+          summaryTask('t-block', 's-blocked'),
+          summaryTask('t-null', null),
+          summaryTask('t-archived', 's-todo', { archivedAt: 'a' }),
+          { ...summaryTask('t-foreign', 's-user'), workflowId: 'w-other' },
+        ]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+      />,
+    )
+
+    const summary = screen.getByRole('group', { name: '看板概况' })
+    await waitFor(() => expect(summary).toHaveTextContent('执行中 1'))
+    expect(summary).toHaveTextContent('共 4 张卡')
+    expect(summary).toHaveTextContent('等你处理 1')
+    expect(summary).toHaveTextContent('已阻塞 1')
+  })
+
+  it('空看板：列与列头计数照常渲染但不写「空」，上方给空态引导与创建入口', async () => {
+    const onNewTask = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <KanbanBoard
+        workflow={wf}
+        tasks={[]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={onNewTask}
+      />,
+    )
+
+    expect(screen.getByRole('group', { name: '阶段：待办' })).toHaveTextContent('0')
+    expect(screen.getByRole('group', { name: '阶段：审核' })).toHaveTextContent('0')
+    expect(screen.queryByText('空')).not.toBeInTheDocument()
+    expect(screen.queryByText('拖到这里')).not.toBeInTheDocument()
+    expect(screen.getByText(/还没有任务/)).toBeInTheDocument()
+    // 头部「新建任务」仍是唯一主入口，空态按钮是可访问名不同的次入口
+    expect(screen.getByRole('button', { name: '新建任务' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '创建第一个任务' }))
+    expect(onNewTask).toHaveBeenCalledTimes(1)
+  })
+
+  it('只有归档任务时空看板说明归档数，仍不写「空」', () => {
+    render(
+      <KanbanBoard
+        workflow={wf}
+        tasks={[doneTask]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+      />,
+    )
+    expect(screen.getByText(/没有进行中的任务（1 个已归档）/)).toBeInTheDocument()
+    expect(screen.queryByText('空')).not.toBeInTheDocument()
+  })
+})
+
+describe('KanbanBoard 横向溢出提示', () => {
+  const fiveStages: WorkflowWithStages = {
+    ...wf,
+    id: 'w-wide',
+    stages: Array.from({ length: 5 }, (_, index) =>
+      stage(`s${index}`, `阶段${index}`, index, index === 1 ? 'user' : 'none'),
+    ),
+  }
+  /** 每列固定 256 宽、列距 272，与真实布局一致 */
+  const rect = (left: number, right: number): DOMRect =>
+    ({
+      left,
+      right,
+      top: 0,
+      bottom: 0,
+      width: right - left,
+      height: 0,
+      x: left,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect
+  const columnOf = (id: string): Task => ({
+    ...task,
+    id,
+    title: `任务 ${id}`,
+    workflowId: 'w-wide',
+  })
+
+  it('首屏外有阶段时给概况方向按钮与边缘渐隐；滚动后左右提示随视口更新并可点击翻页', async () => {
+    let viewport = { left: 100, right: 700 }
+    let reduceMotion = false
+    const originalMatchMedia = window.matchMedia
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: vi.fn(() => ({ matches: reduceMotion })),
+    })
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.hasAttribute('data-board-scroller')) return rect(viewport.left, viewport.right)
+        const stageId = this.getAttribute('data-stage-column')
+        const index = stageId === null ? -1 : ['s0', 's1', 's2', 's3', 's4'].indexOf(stageId)
+        if (index >= 0) return rect(100 + index * 272, 100 + index * 272 + 256)
+        return rect(0, 0)
+      })
+    const onNewTask = vi.fn()
+    const user = userEvent.setup()
+    const t2 = { ...columnOf('t2'), currentStageId: 's2' }
+    const t3 = { ...columnOf('t3'), currentStageId: 's3' }
+    try {
+      const { rerender } = render(
+        <KanbanBoard
+          workflow={fiveStages}
+          tasks={[t2, t3]}
+          onMoveToStage={vi.fn()}
+          onArchiveTask={vi.fn()}
+          onNewTask={onNewTask}
+        />,
+      )
+      const scroller = document.querySelector('[data-board-scroller]') as HTMLElement
+      const scrollBy = vi.fn()
+      Object.defineProperty(scroller, 'scrollBy', { value: scrollBy, configurable: true })
+
+      // 视口 [100,700]：第 4、5 列完全在右，其中第 4 列有 1 张卡
+      const rightMove = await screen.findByRole('button', { name: '向右看 2 个阶段 · 1 张卡' })
+      expect(screen.queryByRole('button', { name: /向左看/ })).toBeNull()
+      expect(document.querySelector('.bg-linear-to-l')).not.toBeNull()
+      expect(document.querySelector('.bg-linear-to-r')).toBeNull()
+      // 滚回同一视口：溢出结果一致时复用上一帧（不触发无意义更新）
+      fireEvent.scroll(scroller)
+      await user.click(rightMove)
+      expect(scrollBy).toHaveBeenCalledWith({ left: 272, behavior: 'smooth' })
+
+      // 滚到中段 [400,900]：左侧第 1 列（无卡）与右侧第 4 列（1 张卡）都完全在屏外
+      viewport = { left: 400, right: 900 }
+      fireEvent.scroll(scroller)
+      const leftMove = await screen.findByRole('button', { name: '向左看 1 个阶段' })
+      expect(screen.getByRole('button', { name: '向右看 2 个阶段 · 1 张卡' })).toBeInTheDocument()
+      expect(document.querySelector('.bg-linear-to-l')).not.toBeNull()
+      expect(document.querySelector('.bg-linear-to-r')).not.toBeNull()
+      reduceMotion = true
+      await user.click(leftMove)
+      expect(scrollBy).toHaveBeenCalledWith({ left: -272, behavior: 'auto' })
+
+      // 滚到尾部 [1100,2000]：只剩左侧（3 个阶段，含 1 张卡）在屏外
+      viewport = { left: 1100, right: 2000 }
+      fireEvent.scroll(scroller)
+      expect(
+        await screen.findByRole('button', { name: '向左看 3 个阶段 · 1 张卡' }),
+      ).toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /向右看/ })).toBeNull()
+      expect(document.querySelector('.bg-linear-to-r')).not.toBeNull()
+      expect(document.querySelector('.bg-linear-to-l')).toBeNull()
+
+      // 回到首屏但卡移走后：右侧屏外阶段没有卡，提示省略卡数
+      viewport = { left: 100, right: 700 }
+      rerender(
+        <KanbanBoard
+          workflow={fiveStages}
+          tasks={[t2]}
+          onMoveToStage={vi.fn()}
+          onArchiveTask={vi.fn()}
+          onNewTask={onNewTask}
+        />,
+      )
+      expect(await screen.findByRole('button', { name: '向右看 2 个阶段' })).toBeInTheDocument()
+    } finally {
+      rectSpy.mockRestore()
+      window.matchMedia = originalMatchMedia
+    }
   })
 })

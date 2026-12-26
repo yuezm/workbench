@@ -5,6 +5,7 @@ import type { Command } from '@workbench/protocol/commands'
 import type { Run, Task, WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
 import type { CommandDispatchResult } from '@workbench/protocol/ipc'
 import type { TaskComment } from '@workbench/protocol/task-comment'
+import type { ReviewFinding, ReviewReport } from '@workbench/protocol/review'
 import {
   rerunStageLabel,
   TaskDetailPage,
@@ -624,28 +625,36 @@ describe('TaskDetailPage', () => {
     expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it('任务不存在时展示空态，仍可返回', async () => {
-    setup(null)
+  it('任务不存在时展示空态与页头线索，仍可返回', async () => {
+    const user = userEvent.setup()
+    const { onBack } = setup(null)
     expect(await screen.findByText('任务不存在')).toBeInTheDocument()
+    // 页头线索不再停在「读取任务中」：查不到就是未找到
+    expect(screen.getByText('未找到任务')).toBeInTheDocument()
+    expect(screen.queryByText('读取任务中')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '返回' })).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '返回看板' }))
+    expect(onBack).toHaveBeenCalledTimes(1)
   })
 
-  it('任务视图未就绪时展示读取中', async () => {
+  it('任务视图未就绪时展示读取中，页头线索同步为读取任务中', async () => {
     kernel.setView('runs.byTask', { taskId: 't1' }, [run])
     kernel.setView('comments.byTask', { taskId: 't1' }, [])
     render(
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(await screen.findByText('正在读取任务…')).toBeInTheDocument()
+    expect(screen.getByText('读取任务中')).toBeInTheDocument()
   })
 
-  it('任务视图读取失败展示错误，不渲染空态正文', async () => {
+  it('任务视图读取失败展示错误，不渲染空态正文，页头线索为读取失败', async () => {
     kernel.failView('task.byId', { taskId: 't1' }, '任务读取失败')
     kernel.setView('comments.byTask', { taskId: 't1' }, [])
     render(
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(await screen.findByRole('alert')).toHaveTextContent('任务读取失败')
+    expect(screen.getByText('读取任务失败')).toBeInTheDocument()
     expect(screen.queryByText('任务不存在')).not.toBeInTheDocument()
   })
 
@@ -1178,6 +1187,173 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     dispatchWith(() => Promise.reject(new Error('执行中不能归档')))
     await user.click(screen.getByRole('button', { name: '归档' }))
     expect(await screen.findByText('执行中不能归档')).toBeInTheDocument()
+  })
+})
+
+describe('TaskDetailPage · 任务摘要与右栏', () => {
+  const baseFinding: ReviewFinding = {
+    id: 'f1',
+    key: 'R1',
+    severity: 'high',
+    location: 'src/a.ts:1',
+    claim: '有问题',
+    evidence: null,
+    requiredAction: '改掉',
+    status: 'open',
+    note: null,
+    addressedByRunId: null,
+    updatedAt: '2026-11-10T00:00:00.000Z',
+  }
+  const baseReport: ReviewReport = {
+    id: 'rep-1',
+    taskId: 't1',
+    stageId: 's1',
+    runId: 'run1',
+    threadId: null,
+    rev: 1,
+    verdict: 'pass',
+    checks: [],
+    findings: [],
+    artifact: null,
+    createdAt: '2026-11-10T00:00:00.000Z',
+    updatedAt: '2026-11-10T00:00:00.000Z',
+  }
+  const finding = (over: Partial<ReviewFinding> = {}): ReviewFinding => ({
+    ...baseFinding,
+    ...over,
+  })
+  const report = (over: Partial<ReviewReport> = {}): ReviewReport => ({ ...baseReport, ...over })
+
+  it('首屏摘要给最近一轮状态/耗时、评审结论与待处理数', async () => {
+    kernel.setView('task.byId', { taskId: 't1' }, task)
+    kernel.setView('runs.byTask', { taskId: 't1' }, [
+      { ...run, durationMs: 500 },
+      {
+        ...run,
+        id: 'run2',
+        createdAt: '2026-11-06T09:30:00.000Z',
+        status: 'failed',
+        durationMs: 1500,
+      },
+    ])
+    kernel.setView('comments.byTask', { taskId: 't1' }, [])
+    kernel.setView('reviews.byTask', { taskId: 't1' }, [
+      report({ id: 'rep-1', rev: 1, verdict: 'pass' }),
+      report({
+        id: 'rep-2',
+        rev: 2,
+        verdict: 'fail',
+        findings: [
+          finding({ id: 'f1', severity: 'high', status: 'open' }),
+          finding({ id: 'f2', key: 'R2', severity: 'low', status: 'open' }),
+          finding({ id: 'f3', severity: 'blocker', status: 'addressed' }),
+        ],
+      }),
+    ])
+    render(
+      <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const summary = await screen.findByRole('region', { name: '任务摘要' })
+    expect(summary).toHaveTextContent('最近一轮')
+    expect(summary).toHaveTextContent('第 2 轮')
+    expect(summary).toHaveTextContent('失败')
+    expect(summary).toHaveTextContent('执行 1.5s')
+    expect(summary).toHaveTextContent('评审结论')
+    expect(summary).toHaveTextContent('未通过')
+    // 只统计 open 的阻断项（high）：low 是建议，addressed 不算待处理
+    expect(summary).toHaveTextContent('待处理 1')
+  })
+
+  it('评审无判定 / 通过时摘要照常展示，不显示待处理与耗时', async () => {
+    kernel.setView('task.byId', { taskId: 't1' }, task)
+    kernel.setView('runs.byTask', { taskId: 't1' }, [{ ...run, durationMs: null }])
+    kernel.setView('comments.byTask', { taskId: 't1' }, [])
+    kernel.setView('reviews.byTask', { taskId: 't1' }, [report({ verdict: null })])
+    const first = render(
+      <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const summary = await screen.findByRole('region', { name: '任务摘要' })
+    expect(summary).toHaveTextContent('无判定')
+    expect(summary).not.toHaveTextContent('待处理')
+    expect(summary).not.toHaveTextContent('执行 ')
+    first.unmount()
+
+    kernel.setView('reviews.byTask', { taskId: 't1' }, [report({ verdict: 'pass' })])
+    render(
+      <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const passed = await screen.findByRole('region', { name: '任务摘要' })
+    expect(passed).toHaveTextContent('通过')
+    expect(passed).toHaveTextContent('成功')
+    expect(passed).not.toHaveTextContent('待处理')
+  })
+
+  it('停在 user 阶段未结束时摘要给「等你处理」，执行中改为「正在执行」', async () => {
+    const userWf: WorkflowWithStages = {
+      ...workflow,
+      stages: [...workflow.stages, stage('s-user', '审核', 3, 'user')],
+    }
+    kernel.setView('task.byId', { taskId: 't1' }, { ...task, currentStageId: 's-user' })
+    kernel.setView('runs.byTask', { taskId: 't1' }, [])
+    kernel.setView('comments.byTask', { taskId: 't1' }, [])
+    const first = render(
+      <TaskDetailPage taskId="t1" workflows={[userWf]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const summary = await screen.findByRole('region', { name: '任务摘要' })
+    expect(summary).toHaveTextContent('等你处理')
+    expect(summary).toHaveTextContent('还没有执行记录')
+    first.unmount()
+
+    kernel.setView('tasks.executing', undefined, ['t1'])
+    render(
+      <TaskDetailPage taskId="t1" workflows={[userWf]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const running = await screen.findByRole('region', { name: '任务摘要' })
+    await waitFor(() => expect(running).toHaveTextContent('正在执行'))
+    expect(running).not.toHaveTextContent('等你处理')
+  })
+
+  it('长 ID 只显示前 8 位 + 省略号，悬停 Tooltip 给全串，复制写完整任务 ID', async () => {
+    const longId = '12345678-aaaa-bbbb-cccc-1234567890ab'
+    const longThread = 'abcdef12-aaaa-bbbb-cccc-1234567890ab'
+    const user = userEvent.setup()
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    kernel.setView('task.byId', { taskId: 't1' }, { ...task, id: longId, threadId: longThread })
+    kernel.setView('runs.byTask', { taskId: 't1' }, [])
+    kernel.setView('comments.byTask', { taskId: 't1' }, [])
+    render(
+      <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
+    )
+    const info = await screen.findByRole('region', { name: '任务信息' })
+    expect(within(info).getByText('12345678…')).toBeInTheDocument()
+    expect(within(info).getByText('abcdef12…')).toBeInTheDocument()
+    expect(within(info).queryByText(longId)).toBeNull()
+    expect(within(info).queryByText(longThread)).toBeNull()
+    await user.click(within(info).getByRole('button', { name: '复制任务 ID' }))
+    expect(writeText).toHaveBeenCalledWith(longId)
+    await user.hover(within(info).getByText('12345678…'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(longId)
+  })
+
+  it('窄视口单列顺序以 DOM 为准（审批卡 → 说明与信息 → 执行记录 → 评审），宽屏右栏吸附', async () => {
+    setup()
+    await screen.findByRole('heading', { name: '任务A' })
+    const info = screen.getByRole('region', { name: '任务信息' })
+    const aside = info.closest('aside') as HTMLElement
+    expect(aside).not.toBeNull()
+    expect(aside.className).toContain('xl:sticky')
+    expect(aside.className).toContain('xl:row-span-4')
+    const grid = aside.parentElement as HTMLElement
+    const children = Array.from(grid.children)
+    const asideIndex = children.indexOf(aside)
+    const reviewIndex = children.findIndex(
+      (el) => el.querySelector('section[aria-label="评审结论"]') !== null,
+    )
+    expect(asideIndex).toBeGreaterThanOrEqual(0)
+    expect(asideIndex).toBeLessThan(reviewIndex)
+    // 右栏整块在审批卡之后、评审结论之前：窄屏先看要求与信息，再看过程
+    expect(screen.getByRole('region', { name: '任务说明' })).toBeInTheDocument()
   })
 })
 

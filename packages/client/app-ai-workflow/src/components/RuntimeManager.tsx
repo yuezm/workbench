@@ -197,7 +197,7 @@ export function RuntimeManager(): ReactElement {
       {/* 单层卡片：列表用内部分隔线分行，不再给每段套第二圈边框 */}
       <Panel className="flex animate-rise flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-5 py-3.5">
-          <ScanIcon className="text-faint-foreground" />
+          <ScanIcon className="translate-y-px text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已安装的运行时</h3>
           <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
           <Button
@@ -268,7 +268,7 @@ export function RuntimeManager(): ReactElement {
 
       <Panel className="flex animate-rise flex-col overflow-hidden [animation-delay:80ms]">
         <div className="flex items-center gap-2 px-5 py-3.5">
-          <ListIcon className="text-faint-foreground" />
+          <ListIcon className="translate-y-px text-faint-foreground" />
           <h3 className="text-base font-medium text-foreground">已配置运行时</h3>
           <span className={cn(badgeCls)}>{items.length}</span>
           <Button

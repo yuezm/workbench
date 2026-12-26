@@ -25,7 +25,7 @@ export function InfoMetaRow({
 
   return (
     <div className="flex items-center gap-2">
-      <dt className="flex w-[4.5rem] shrink-0 items-center gap-1 text-xs whitespace-nowrap text-faint-foreground">
+      <dt className="flex w-[4.5rem] shrink-0 items-center gap-1 text-xs whitespace-nowrap text-faint-foreground [&>svg]:translate-y-px">
         {icon}
         {label}
       </dt>

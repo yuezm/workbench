@@ -60,7 +60,7 @@ export function TaskSummary({
       )}
       {!executing && waitingUser && (
         <span className="inline-flex items-center gap-1.5 text-warning">
-          <UserRoundCheckIcon className="size-3" aria-hidden="true" />
+          <UserRoundCheckIcon className="size-3 translate-y-px" aria-hidden="true" />
           等你处理
         </span>
       )}

@@ -194,7 +194,7 @@ export function RuleDialog({
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <RuleIcon className="size-3.5 text-brand" />
+            <RuleIcon className="size-3.5 translate-y-px text-brand" />
             {isNew ? '新建规则' : '编辑规则'}
           </DialogTitle>
           <DialogDescription>命中后建任务，派活由阶段决定</DialogDescription>

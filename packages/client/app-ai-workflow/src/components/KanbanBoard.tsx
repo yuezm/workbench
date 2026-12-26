@@ -179,7 +179,7 @@ export function KanbanBoard({
                   onClick={onOpenPending}
                   disabled={onOpenPending === undefined}
                 >
-                  <BellIcon className="size-3.5" />
+                  <BellIcon className="size-3.5 translate-y-px" />
                   <span className="text-xs text-warning tabular-nums">{pendingCount}</span>
                 </Button>
               </TooltipTrigger>
@@ -213,7 +213,7 @@ export function KanbanBoard({
                   aria-label="查看归档任务"
                   onClick={() => setArchivedOpen(true)}
                 >
-                  <ArchiveIcon className="size-3.5" />
+                  <ArchiveIcon className="size-3.5 translate-y-px" />
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {archivedCount}
                   </span>
@@ -244,7 +244,7 @@ export function KanbanBoard({
         </span>
         {waitingUserCount > 0 && (
           <span className="inline-flex items-center gap-1 text-warning">
-            <UserRoundCheckIcon className="size-3" aria-hidden="true" />
+            <UserRoundCheckIcon className="size-3 translate-y-px" aria-hidden="true" />
             等你处理 <span className="tabular-nums">{waitingUserCount}</span>
           </span>
         )}

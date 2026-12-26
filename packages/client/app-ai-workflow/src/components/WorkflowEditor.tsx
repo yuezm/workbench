@@ -673,7 +673,7 @@ export function WorkflowEditor({
       {/* 字段区自己滚动：标题、校验错误与底部保存/取消始终留在视口里 */}
       <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-1">
         <div className="flex items-center gap-2">
-          <WorkflowIcon className="size-3.5 text-brand" />
+          <WorkflowIcon className="size-3.5 translate-y-px text-brand" />
           <div className="flex flex-col">
             <h3 className="text-base font-medium text-foreground">工作流定义</h3>
           </div>

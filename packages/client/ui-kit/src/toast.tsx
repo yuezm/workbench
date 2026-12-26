@@ -106,7 +106,7 @@ function ToastRow({ item }: { item: ToastItem }): ReactElement {
       role="status"
       className="flex max-w-[min(28rem,calc(100vw-3rem))] animate-rise items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-lg"
     >
-      <span className={cn('shrink-0', tone.cls)}>{tone.icon}</span>
+      <span className={cn('shrink-0 translate-y-px', tone.cls)}>{tone.icon}</span>
       <span className="min-w-0 break-words">{item.text}</span>
     </div>
   )

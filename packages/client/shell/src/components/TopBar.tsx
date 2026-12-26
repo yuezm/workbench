@@ -45,7 +45,7 @@ export function TopBar({ apps, activeId, onSelect }: TopBarProps): ReactElement 
               <span
                 aria-hidden="true"
                 className={cn(
-                  'transition-colors duration-200',
+                  'translate-y-px transition-colors duration-200',
                   active ? 'text-brand' : 'text-faint-foreground',
                 )}
               >

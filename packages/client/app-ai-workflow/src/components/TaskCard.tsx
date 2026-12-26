@@ -67,7 +67,7 @@ export function TaskCard({
           <Tooltip>
             <TooltipTrigger asChild>
               <span className="inline-flex items-center gap-1 text-muted-foreground">
-                <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
+                <ListTreeIcon className="size-3 shrink-0 translate-y-px" aria-hidden="true" />
                 <span>
                   子任务 {childProgress.done}/{childProgress.total}
                 </span>
@@ -109,7 +109,7 @@ export function TaskCard({
         )}
         {!executing && stage.entryMode === 'user' && (
           <span className="inline-flex items-center gap-1 text-warning">
-            <UserRoundCheckIcon className="size-3 shrink-0" aria-hidden="true" />
+            <UserRoundCheckIcon className="size-3 shrink-0 translate-y-px" aria-hidden="true" />
             等你处理
           </span>
         )}

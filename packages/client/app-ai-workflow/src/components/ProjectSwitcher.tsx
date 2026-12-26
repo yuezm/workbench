@@ -83,7 +83,10 @@ export function ProjectSwitcher({
       onClick={() => onSelect(DEFAULT_PROJECT_ID)}
     >
       <span className="flex w-full min-w-0 items-center gap-2">
-        <HomeIcon className="size-3.5 shrink-0 text-faint-foreground" aria-hidden="true" />
+        <HomeIcon
+          className="size-3.5 shrink-0 translate-y-px text-faint-foreground"
+          aria-hidden="true"
+        />
         <span className="min-w-0 flex-1 truncate font-medium">默认目录</span>
         <ExecutingSlot executing={defaultExecuting} />
       </span>
@@ -131,7 +134,7 @@ export function ProjectSwitcher({
             >
               <span className="flex w-full min-w-0 items-center gap-2">
                 <FolderIcon
-                  className="size-3.5 shrink-0 text-faint-foreground"
+                  className="size-3.5 shrink-0 translate-y-px text-faint-foreground"
                   aria-hidden="true"
                 />
                 <span className="min-w-0 flex-1 truncate font-medium">{project.name}</span>

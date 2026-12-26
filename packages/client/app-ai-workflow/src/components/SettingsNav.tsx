@@ -60,7 +60,7 @@ export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement
                 active ? 'text-foreground' : 'text-faint-foreground',
               )}
             >
-              <Icon className="size-3" />
+              <Icon className="size-3 translate-y-px" />
             </span>
             <span className="font-medium">{SETTINGS_SECTION_LABELS[item.value]}</span>
           </button>

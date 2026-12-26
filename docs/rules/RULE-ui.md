@@ -64,6 +64,8 @@ status: active
   （页面 / 区块 / 卡片 / 弹窗）。不写 `leading-relaxed`，中文不加字距。
 - 控件高度：`sm` 32 / `default` 36 / `lg` 40；输入框与下拉统一 `h-9`（36）。间距基数 4px，
   列表行纵向内边距 12–16px，面板内边距 12–20px。
+- 图标与文字同行时，文字墨迹中心比行盒中心低约 1px：图标加 `translate-y-px` 补正（`Button` 文字尺寸与
+  `SelectTrigger` 已内置；自定义行内图标需自带）。纯 icon-only 按钮与多行行首的图标块不加。
 
 ## 4. 状态约定
 

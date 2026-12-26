@@ -35,7 +35,7 @@ export function WorkflowSwitcher({
           aria-label="选择工作流"
           className="w-full min-w-0 flex-1 rounded-xl border-border bg-card px-2.5 text-sm font-medium text-foreground transition-colors duration-150 hover:border-input dark:bg-card"
         >
-          <WorkflowIcon className="size-3.5 shrink-0 text-faint-foreground" />
+          <WorkflowIcon className="size-3.5 shrink-0 translate-y-px text-faint-foreground" />
           <span className="min-w-0 flex-1 truncate">
             <SelectValue placeholder="未选择" />
           </span>

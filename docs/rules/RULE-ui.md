@@ -5,7 +5,8 @@ status: active
 
 # UI 视觉与组件编码规则
 
-> 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律与覆盖层组件契约）；token 数值以 `global.css` 为准，
+> 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律与覆盖层组件契约）；设计层次、评审标准与
+> 迭代方法见 [RULE-ui-design.md](./RULE-ui-design.md)。token 数值以 `global.css` 为准，
 > 机检由 `scripts/check-ui-rules.mjs`（`pnpm check:guards`）执行。
 > 主题偏好行为见 [SPEC-shell.md](../specs/SPEC-shell.md)；具体页面/弹窗行为见对应 app SPEC（如 `SPEC-ai-workflow-界面.md`）。
 

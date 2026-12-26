@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState, type DragEvent, type ReactElement } from 'react'
+import { useEffect, useRef, useState, type DragEvent, type ReactElement } from 'react'
 import {
   ArchiveIcon,
   BellIcon,
@@ -35,7 +35,7 @@ interface KanbanBoardProps {
 
 const DONE_TARGET = '__done__'
 
-/** 一列连同分界线占 272px（w-64 256 + mr-1.75 7 + w-px 1 + ml-2 8）；翻页按整列走 */
+/** 一列连同列距占 272px（w-64 256 + gap-4 16）；翻页按整列走 */
 const COLUMN_STEP = 272
 
 function prefersReducedMotion(): boolean {
@@ -295,75 +295,66 @@ export function KanbanBoard({
           <div
             ref={scrollerRef}
             data-board-scroller=""
-            className="flex h-full min-h-0 min-w-0 overflow-x-auto overflow-y-hidden pb-2"
+            className="flex h-full min-h-0 min-w-0 gap-4 overflow-x-auto overflow-y-hidden pb-2"
           >
             {workflow.stages.map((stage, index) => {
               const cards = activeTasks.filter((t) => t.currentStageId === stage.id)
               const isOver = overTarget === stage.id
               return (
-                <Fragment key={stage.id}>
-                  {index > 0 && (
-                    <div
-                      role="separator"
-                      aria-orientation="vertical"
-                      // 每列连同分界线只占 272px：偶数 CSS 列距在 125%/150% 缩放下仍落在整设备像素上
-                      className="mr-1.75 ml-2 w-px shrink-0 bg-border/60"
-                    />
+                <div
+                  key={stage.id}
+                  role="group"
+                  aria-label={`阶段：${stage.name}`}
+                  data-stage-column={stage.id}
+                  data-card-count={cards.length}
+                  onDragOver={(e) => allowDrop(stage.id, e)}
+                  onDragLeave={() => setOverTarget(null)}
+                  onDrop={(e) => dropOnStage(stage.id, e)}
+                  className={cn(
+                    'flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-xl border p-2',
+                    'animate-rise transition-[background-color,border-color,box-shadow] duration-200',
+                    isOver
+                      ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/20'
+                      : 'border-border/70 bg-muted/60',
                   )}
-                  <div
-                    role="group"
-                    aria-label={`阶段：${stage.name}`}
-                    data-stage-column={stage.id}
-                    data-card-count={cards.length}
-                    onDragOver={(e) => allowDrop(stage.id, e)}
-                    onDragLeave={() => setOverTarget(null)}
-                    onDrop={(e) => dropOnStage(stage.id, e)}
-                    className={cn(
-                      'flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-xl border p-2',
-                      'animate-rise transition-[background-color,border-color,box-shadow] duration-200',
-                      isOver
-                        ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/20'
-                        : 'border-border/70 bg-muted/60',
-                    )}
-                    style={{ animationDelay: `${index * 60}ms` }}
-                  >
-                    <div className="flex shrink-0 items-center gap-2 px-2 pt-1 pb-0.5">
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {stage.name}
-                      </span>
-                      <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-sm bg-background px-1.5 py-0.5 text-xs text-faint-foreground tabular-nums">
-                        {cards.length}
-                      </span>
-                    </div>
-                    {/* 卡片区自己滚；负边距让出焦点环位置，固定 gutter 让滚动条落在列右内边距里、不挤卡片宽度 */}
-                    <div className="-mt-1 -mr-2 -mb-2 -ml-1 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-2 overflow-y-auto pt-1 pb-2 pl-1">
-                      {cards.length === 0
-                        ? dragging && (
-                            <p className="grid place-items-center rounded-lg border border-dashed border-border py-4 text-sm text-faint-foreground">
-                              拖到这里
-                            </p>
-                          )
-                        : cards.map((task) => (
-                            <TaskCard
-                              key={task.id}
-                              task={task}
-                              stage={stage}
-                              executing={executingIds.has(task.id)}
-                              dragging={dragging?.id === task.id}
-                              parentTitle={
-                                task.parentTaskId === null
-                                  ? undefined
-                                  : titleById.get(task.parentTaskId)
-                              }
-                              childProgress={childStats.get(task.id)}
-                              onOpenTask={onOpenTask}
-                              onDragStart={setDragging}
-                              onDragEnd={stopDrag}
-                            />
-                          ))}
-                    </div>
+                  style={{ animationDelay: `${index * 60}ms` }}
+                >
+                  <div className="flex shrink-0 items-center gap-2 px-2 pt-1 pb-0.5">
+                    <span className="truncate text-sm font-medium text-foreground">
+                      {stage.name}
+                    </span>
+                    <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-sm bg-background px-1.5 py-0.5 text-xs text-faint-foreground tabular-nums">
+                      {cards.length}
+                    </span>
                   </div>
-                </Fragment>
+                  {/* 卡片区自己滚；负边距让出焦点环位置，固定 gutter 让滚动条落在列右内边距里、不挤卡片宽度 */}
+                  <div className="-mt-1 -mr-2 -mb-2 -ml-1 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-2 overflow-y-auto pt-1 pb-2 pl-1">
+                    {cards.length === 0
+                      ? dragging && (
+                          <p className="grid place-items-center rounded-lg border border-dashed border-border py-4 text-sm text-faint-foreground">
+                            拖到这里
+                          </p>
+                        )
+                      : cards.map((task) => (
+                          <TaskCard
+                            key={task.id}
+                            task={task}
+                            stage={stage}
+                            executing={executingIds.has(task.id)}
+                            dragging={dragging?.id === task.id}
+                            parentTitle={
+                              task.parentTaskId === null
+                                ? undefined
+                                : titleById.get(task.parentTaskId)
+                            }
+                            childProgress={childStats.get(task.id)}
+                            onOpenTask={onOpenTask}
+                            onDragStart={setDragging}
+                            onDragEnd={stopDrag}
+                          />
+                        ))}
+                  </div>
+                </div>
               )
             })}
           </div>

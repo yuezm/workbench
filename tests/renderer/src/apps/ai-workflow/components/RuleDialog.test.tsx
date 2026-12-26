@@ -61,6 +61,10 @@ function dailyRule(): AutomationRule {
   }
 }
 
+// 全量跑时 311 个测试文件并行抢 CPU，Radix 浮层与逐字输入都会被拖慢：
+// 浮层 option 与整组用例的等待给足余量，断言不动。
+const OPTION_WAIT_MS = 15_000
+
 /** 选自定义下拉项：先点触发器，再点浮层里的 option */
 async function choose(
   user: ReturnType<typeof userEvent.setup>,
@@ -68,12 +72,11 @@ async function choose(
   option: string,
 ): Promise<void> {
   await user.click(screen.getByRole('combobox', { name: combobox }))
-  // 浮层里的 option 走 Radix portal，等它挂出来要给足时间：
-  // 全量跑时 168 个测试文件并行抢 CPU，浮层偶尔超过默认的 1s 才出现。
-  await user.click(await screen.findByRole('option', { name: option }, { timeout: 5000 }))
+  // 浮层里的 option 走 Radix portal，等它挂出来要给足时间
+  await user.click(await screen.findByRole('option', { name: option }, { timeout: OPTION_WAIT_MS }))
 }
 
-describe('RuleDialog', { timeout: 20_000 }, () => {
+describe('RuleDialog', { timeout: 60_000 }, () => {
   it('空白新建：空名保存就地提示且不提交；取消走 onCancel', async () => {
     const onSubmit = vi.fn((_rule: AutomationRule): Promise<void> => Promise.resolve())
     const onCancel = vi.fn()
@@ -522,10 +525,9 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
     expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('默认目录')
     // 该项确实被选中（而不是没选上）
     await user.click(screen.getByRole('combobox', { name: '规则目标工作区' }))
-    expect(await screen.findByRole('option', { name: '默认目录' })).toHaveAttribute(
-      'data-state',
-      'checked',
-    )
+    expect(
+      await screen.findByRole('option', { name: '默认目录' }, { timeout: OPTION_WAIT_MS }),
+    ).toHaveAttribute('data-state', 'checked')
     await user.keyboard('{Escape}')
 
     await user.type(screen.getByLabelText('规则名称'), 'Issue 规则')

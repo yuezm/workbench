@@ -114,7 +114,7 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 不渲染绑定�
 
   // 5) 归档（thread.close）
   await threadPage.getByRole('button', { name: '归档' }).click()
-  await expect(threadPage.getByText('已归档', { exact: true })).toBeVisible()
+  await expect(threadPage.locator('header').getByText('已归档', { exact: true })).toBeVisible()
 
   // 6) 页面导航：任务列表 → 任务详情页 → 返回线程 → Esc 逐级回看板
   await threadPage.getByRole('button', { name: '打开任务：e2e 线程任务' }).click()

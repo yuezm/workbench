@@ -21,6 +21,7 @@ import { Markdown } from '@workbench/client-ui-kit/markdown'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { formatDuration } from '../model/display'
+import { describeSystemComment } from '../model/system-comment'
 import { PERMISSION_LABEL } from './AgentDialog'
 
 const TOOL_TEXT_MAX = 120
@@ -539,13 +540,30 @@ function RunBlock({
 
 function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
   const owner = comment.author === 'owner'
+  const system = owner ? null : describeSystemComment(comment.text)
   return (
     <div className="rounded-xl border border-border/70 bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3">
       <div className="flex items-center gap-2 text-xs text-faint-foreground">
         <Badge tone={owner ? 'info' : 'neutral'}>{owner ? '我' : '系统'}</Badge>
         <span className="ml-auto tabular-nums">{formatLocalDateTime(comment.createdAt)}</span>
       </div>
-      <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">{comment.text}</p>
+      {system === null ? (
+        <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">{comment.text}</p>
+      ) : (
+        <>
+          <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">
+            {system.summary}
+          </p>
+          <details className="mt-1.5">
+            <summary className="w-fit cursor-pointer text-xs text-faint-foreground select-none">
+              查看系统原文
+            </summary>
+            <p className="mt-1 text-xs wrap-anywhere whitespace-pre-wrap text-faint-foreground">
+              {system.detail}
+            </p>
+          </details>
+        </>
+      )}
     </div>
   )
 }

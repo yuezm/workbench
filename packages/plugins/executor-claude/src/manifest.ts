@@ -7,7 +7,7 @@ export const claudeManifest: PluginManifest = {
   kind: 'executor',
   name: 'Claude Code',
   version: '1.0.0',
-  description: 'claude --print --output-format stream-json：探测 / 执行 / 终止',
+  description: '用 Claude Code CLI 执行任务：能探测本机安装、运行并随时终止',
   capabilities: ['spawn'],
   config: [
     { key: 'command', label: '命令', type: 'text', required: true, default: 'claude' },

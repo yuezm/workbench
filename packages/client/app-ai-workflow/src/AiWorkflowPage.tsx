@@ -392,6 +392,11 @@ export function AiWorkflowPage(): ReactElement {
   }
 
   const active = workflows.find((w) => w.id === activeId)
+  /** 空看板提示用：当前工作区是真实工作区时，默认目录里同工作流的未归档任务数 */
+  const defaultDirTaskCount =
+    activeProject === undefined
+      ? 0
+      : unassigned.filter((task) => task.archivedAt === null && task.workflowId === activeId).length
 
   /** 命令面板的条目按当前数据现算：新建任务只在有工作流时出现，归档任务不进列表 */
   const newTaskCommands: PaletteCommand[] =
@@ -629,10 +634,29 @@ export function AiWorkflowPage(): ReactElement {
                     onOpenPending={() => {
                       openCards.slice(0, 1).forEach((card) => openCard(card))
                     }}
+                    defaultDirTaskCount={defaultDirTaskCount}
+                    onOpenDefaultDir={
+                      activeProject === undefined
+                        ? undefined
+                        : () => selectProject(DEFAULT_PROJECT_ID)
+                    }
                   />
                 ) : (
-                  <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-border px-6 py-10 text-center text-sm text-faint-foreground">
-                    尚无工作流，到「设置 → 工作流」新建。
+                  <div className="grid flex-1 place-items-center rounded-xl border border-dashed border-border px-6 py-10 text-center">
+                    <div className="flex max-w-md flex-col items-center gap-3">
+                      <p className="text-sm font-medium text-foreground">还没有工作流</p>
+                      <p className="text-xs text-faint-foreground">
+                        工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。
+                      </p>
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        onClick={() => changeSection('workflows')}
+                      >
+                        去创建工作流
+                      </Button>
+                    </div>
                   </div>
                 )}
               </section>

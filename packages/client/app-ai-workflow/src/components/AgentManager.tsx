@@ -77,6 +77,16 @@ export function AgentManager(): ReactElement {
   const runtimeOf = (id: string): Runtime | undefined => runtimes.find((r) => r.id === id)
   const runtimeName = (id: string): string => runtimeOf(id)?.name ?? id
   const permissionLabel = (agent: Agent): string => PERMISSION_LABEL[agent.permissionMode]
+  const openCreate = (): void =>
+    setDialog({
+      agent: null,
+      initial: {
+        name: '',
+        description: '',
+        runtimeId: runtimes[0]?.id ?? '',
+        systemPrompt: '',
+      },
+    })
 
   return (
     <div className="flex flex-col gap-4">
@@ -96,29 +106,34 @@ export function AgentManager(): ReactElement {
           <Button
             type="button"
             variant="default"
-            size="icon-sm"
+            size="sm"
             className="ml-auto"
-            aria-label="新建智能体"
-            onClick={() =>
-              setDialog({
-                agent: null,
-                initial: {
-                  name: '',
-                  description: '',
-                  runtimeId: runtimes[0]?.id ?? '',
-                  systemPrompt: '',
-                },
-              })
-            }
+            onClick={openCreate}
           >
             <PlusIcon className="size-4" aria-hidden="true" />
+            新建智能体
           </Button>
         </div>
 
         <ul className="flex flex-col divide-y divide-border/70 border-t border-border/70">
           {agents.length === 0 && (
-            <li className="grid place-items-center px-5 py-6 text-sm text-faint-foreground">
-              暂无智能体
+            <li className="flex flex-col items-center gap-3 px-5 py-8 text-center">
+              <div className="flex flex-col gap-1">
+                <p className="text-sm font-medium text-foreground">还没有智能体</p>
+                <p className="text-xs text-faint-foreground">
+                  智能体是执行任务的角色，需要绑定一个运行时和模型。
+                </p>
+                {runtimes.length === 0 && (
+                  <p className="text-xs text-warning">
+                    还没有运行时，先到「设置 → 运行时」添加一个。
+                  </p>
+                )}
+              </div>
+              {runtimes.length > 0 && (
+                <Button type="button" variant="default" size="sm" onClick={openCreate}>
+                  创建第一个智能体
+                </Button>
+              )}
             </li>
           )}
           {agents.map((a, index) => {

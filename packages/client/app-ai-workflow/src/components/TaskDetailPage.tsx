@@ -198,7 +198,7 @@ export function TaskDetailPage({
   }
 
   /**
-   * 写入项目文档（M14）：把某个版本的评审报告写进任务所属项目的 `docs/reviews/`。
+   * 写入工作区文档（M14）：把某个版本的评审报告写进任务所属工作区的 `docs/reviews/`。
    * 归属校验在内核、落盘在宿主；成功后把路径回显给用户（是否提交由人决定）。
    */
   const exportReview = async (reportId: string): Promise<string> => {

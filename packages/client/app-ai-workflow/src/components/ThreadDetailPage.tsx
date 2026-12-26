@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactElement } from 'react'
-import { ChevronRightIcon, ListTodoIcon } from 'lucide-react'
+import { ArchiveIcon, ChevronRightIcon, ListTodoIcon, Trash2Icon } from 'lucide-react'
 import type { Task, TaskPhase, WorkflowWithStages } from '@workbench/protocol/entities'
 import { THREAD_LIMITS, type ThreadRow } from '@workbench/protocol/thread'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -244,15 +244,19 @@ function ThreadContent({
   tasks,
   workflowNames,
   workflows,
+  onBack,
   onOpenTask,
   onRemoved,
+  stateError,
 }: {
   thread: ThreadRow
   tasks: Task[]
   workflowNames: ReadonlyMap<string, string>
   workflows: WorkflowWithStages[]
+  onBack: () => void
   onOpenTask: (taskId: string) => void
   onRemoved?: () => void
+  stateError: string | null
 }): ReactElement {
   const [busy, setBusy] = useState<BusyAction | null>(null)
   const [noteError, setNoteError] = useState<string | null>(null)
@@ -263,6 +267,8 @@ function ThreadContent({
 
   const busyNow = busy !== null
   const closed = thread.status === 'closed'
+  /** 任务数以实际还在的任务为准；线程行里可能残留已删除的任务 ID */
+  const taskCount = tasks.length
 
   /** 写操作错误按表单分开存，失败文案贴在用户刚动过的地方，不丢到页顶 */
   const runAction = (
@@ -335,7 +341,7 @@ function ThreadContent({
         onRemoved?.()
       },
       (message) => {
-        // 失败时把弹窗收起，原因贴在底部动作区（弹窗里再塞一坨错误信息容易被忽略）
+        // 失败时把弹窗收起，原因贴在内容区顶部
         setConfirmRemove(false)
         setRemoveError(message)
       },
@@ -357,91 +363,100 @@ function ThreadContent({
 
   return (
     <>
-      {/* 页面级动作失败统一贴在内容区顶部（与任务详情同位置），不埋到底部动作区里 */}
-      <FormError message={closeError} />
-      <FormError message={removeError} />
-
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
-        <div className="flex min-w-0 flex-col gap-5">
-          {/* 写操作进行中：按钮会一起变灰，这里说清楚为什么点不动其它动作 */}
-          {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}
-
-          <section aria-label="任务列表" className="flex flex-col gap-1.5">
-            <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
-              任务列表
-              <span className={badgeCls}>{thread.taskIds.length}</span>
-            </h3>
-            {roots.length === 0 ? (
-              <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
-                暂无任务
-              </p>
-            ) : (
-              <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
-                {roots.map((node) => (
-                  <TaskTreeItem
-                    key={node.task.id}
-                    node={node}
-                    depth={0}
-                    workflowLabel={badgeOf}
-                    phaseOf={phaseOf}
-                    sourceOf={sourceOf}
-                    onOpenTask={onOpenTask}
-                  />
-                ))}
-              </ul>
+      <DetailHeader
+        title={`线程 · ${thread.title}`}
+        hint={`${sourceLabel(thread.source)} · ${taskCount} 个任务`}
+        onBack={onBack}
+        actions={
+          <div className="flex shrink-0 items-center gap-1">
+            {!closed && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="归档"
+                    disabled={busyNow}
+                    onClick={closeThread}
+                  >
+                    <ArchiveIcon className="size-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>归档线程</TooltipContent>
+              </Tooltip>
             )}
-          </section>
+            {closed && <span className="text-xs text-faint-foreground">已归档</span>}
+            <Button
+              type="button"
+              variant="ghost-destructive"
+              size="icon-sm"
+              aria-label="删除线程"
+              disabled={busyNow}
+              onClick={() => setConfirmRemove(true)}
+            >
+              <Trash2Icon className="size-3.5" aria-hidden="true" />
+            </Button>
+          </div>
+        }
+      />
 
-          <NotesSection
-            thread={thread}
-            text={noteText}
-            busy={busyNow}
-            error={noteError}
-            onChange={(value) => {
-              setNoteError(null)
-              setNoteText(value)
-            }}
-            onSubmit={addNote}
-          />
+      <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+        <FormError message={stateError} />
+        <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
+          {/* 页面级动作失败统一贴在内容区顶部，不埋到底部 */}
+          <FormError message={closeError} />
+          <FormError message={removeError} />
 
-          {/* 页面级终态动作统一在内容区底部（与任务详情同位置）：左说明、右按钮 */}
-          <div
-            role="group"
-            aria-label="页面动作"
-            className={cn(
-              'flex items-center gap-3 border-t border-border pt-3',
-              closed ? 'justify-between' : 'justify-end',
-            )}
-          >
-            {closed && <p className="text-xs text-faint-foreground">线程已归档。</p>}
-            <div className="flex shrink-0 items-center gap-2">
-              {!closed && (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  size="sm"
-                  disabled={busyNow}
-                  onClick={closeThread}
-                >
-                  归档
-                </Button>
-              )}
-              <Button
-                type="button"
-                variant="destructive"
-                size="sm"
-                disabled={busyNow}
-                onClick={() => setConfirmRemove(true)}
-              >
-                删除线程
-              </Button>
+          <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
+            <div className="flex min-w-0 flex-col gap-5">
+              {/* 写操作进行中：按钮会一起变灰，这里说清楚为什么点不动其它动作 */}
+              {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}
+
+              <section aria-label="任务列表" className="flex flex-col gap-1.5">
+                <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                  任务列表
+                  <span className={badgeCls}>{taskCount}</span>
+                </h3>
+                {roots.length === 0 ? (
+                  <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
+                    暂无任务
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border bg-card">
+                    {roots.map((node) => (
+                      <TaskTreeItem
+                        key={node.task.id}
+                        node={node}
+                        depth={0}
+                        workflowLabel={badgeOf}
+                        phaseOf={phaseOf}
+                        sourceOf={sourceOf}
+                        onOpenTask={onOpenTask}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <NotesSection
+                thread={thread}
+                text={noteText}
+                busy={busyNow}
+                error={noteError}
+                onChange={(value) => {
+                  setNoteError(null)
+                  setNoteText(value)
+                }}
+                onSubmit={addNote}
+              />
             </div>
+
+            <aside className="flex min-w-0 flex-col gap-4">
+              <ThreadInfoPanel thread={thread} />
+            </aside>
           </div>
         </div>
-
-        <aside className="flex min-w-0 flex-col gap-4">
-          <ThreadInfoPanel thread={thread} />
-        </aside>
       </div>
 
       {/* 删除是终态动作：连带任务与执行记录，先问一次再动手 */}
@@ -451,7 +466,7 @@ function ThreadContent({
             <DialogHeader>
               <DialogTitle>删除线程</DialogTitle>
               <DialogDescription>
-                线程「{thread.title}」、它下面的 {thread.taskIds.length}{' '}
+                线程「{thread.title}」、它下面的 {taskCount}{' '}
                 个任务与执行记录（运行记录、落盘归档）会一起删除，不能撤销。话题里跨流程的工单会一起删除。
               </DialogDescription>
             </DialogHeader>
@@ -492,36 +507,35 @@ export function ThreadDetailPage({
   const detail = state.data
   const workflows = useKernelView('workflows.all') ?? []
   const workflowNames = new Map(workflows.map((workflow) => [workflow.id, workflow.name]))
-  const title = detail === undefined || detail === null ? '线程' : `线程 · ${detail.thread.title}`
-  const hint =
-    detail === undefined || detail === null
-      ? '读取线程中'
-      : `${sourceLabel(detail.thread.source)} · ${detail.thread.taskIds.length} 个任务`
+
+  if (detail !== undefined && detail !== null) {
+    return (
+      <section aria-label="线程详情" className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <ThreadContent
+          thread={detail.thread}
+          tasks={detail.tasks}
+          workflowNames={workflowNames}
+          workflows={workflows}
+          onBack={onBack}
+          onOpenTask={onOpenTask}
+          onRemoved={onRemoved}
+          stateError={state.error}
+        />
+      </section>
+    )
+  }
 
   return (
     <section aria-label="线程详情" className="flex min-h-0 flex-1 flex-col overflow-hidden">
-      <DetailHeader title={title} hint={hint} onBack={onBack} />
-
+      <DetailHeader title="线程" hint="读取线程中" onBack={onBack} />
       <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
         <FormError message={state.error} />
-
         {detail === undefined ? (
           state.error === null && <p className="text-xs text-faint-foreground">正在读取线程…</p>
-        ) : detail === null ? (
+        ) : (
           <p className="rounded-lg border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
             线程不存在
           </p>
-        ) : (
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
-            <ThreadContent
-              thread={detail.thread}
-              tasks={detail.tasks}
-              workflowNames={workflowNames}
-              workflows={workflows}
-              onOpenTask={onOpenTask}
-              onRemoved={onRemoved}
-            />
-          </div>
         )}
       </div>
     </section>

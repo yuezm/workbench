@@ -61,9 +61,9 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(expand.querySelector('svg')).toHaveClass('lucide-chevrons-down')
     expect(within(panel).queryByText('pnpm check')).toBeNull()
     expect(within(panel).queryByText('BOM 文件被判非法 JSON')).toBeNull()
-    expect(within(panel).getByRole('button', { name: '写入项目文档' })).toBeTruthy()
+    expect(within(panel).getByRole('button', { name: '写入工作区文档' })).toBeTruthy()
     expect(
-      within(panel).getByText(/第 1 版评审结论（未通过）写入所属项目的 docs\/reviews\//),
+      within(panel).getByText(/第 1 版评审结论（未通过）写入所属工作区的 docs\/reviews\//),
     ).toBeTruthy()
   })
 
@@ -91,6 +91,23 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(within(panel).queryByText('pnpm check')).toBeNull()
     expect(within(panel).queryByText('BOM 文件被判非法 JSON')).toBeNull()
     expect(within(panel).getByRole('button', { name: '展开评审结论' })).toBeTruthy()
+  })
+
+  it('待改条目的长位置被截断时可悬停查看完整值', async () => {
+    const location =
+      'e2e/tests/protocol-faults.spec.ts:809-830; docs/specs/2026-11-20-状态位告警与故障注入.md'
+    render(
+      <ReviewPanel
+        reports={[report({ findings: [finding({ location })] })]}
+        onExport={async () => ''}
+      />,
+    )
+    const panel = screen.getByLabelText('评审结论')
+    await userEvent.click(within(panel).getByRole('button', { name: '展开评审结论' }))
+    const code = within(panel).getByText(location)
+    expect(code.tagName).toBe('CODE')
+    await userEvent.hover(code)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(location)
   })
 
   it('报告出现新版本时回到默认折叠', async () => {
@@ -141,7 +158,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       />,
     )
     expect(screen.getByText('第 2 版')).toBeTruthy()
-    expect(screen.getByText('另有 1 个历史版本')).toBeTruthy()
+    expect(screen.getByText('仅显示最新版（历史 1 版）')).toBeTruthy()
   })
 
   it('已处置条目的状态文案与「不改 / 延后」的说明', async () => {
@@ -186,10 +203,10 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
     expect(screen.getByText('没有待改条目。')).toBeTruthy()
   })
 
-  it('写入项目文档：点了才调用注入的 onExport（带最新报告 id），成功回显路径', async () => {
+  it('写入工作区文档：点了才调用注入的 onExport（带最新报告 id），成功回显路径', async () => {
     const onExport = vi.fn(async (reportId: string) => `/repo/docs/reviews/${reportId}.md`)
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
     expect(onExport).toHaveBeenCalledWith('run-1:1')
     await waitFor(() => expect(screen.getByText(/已写入/)).toBeTruthy())
     expect(screen.getByText(/run-1:1\.md/)).toBeTruthy()
@@ -200,7 +217,7 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
       throw new Error('任务未归属工作区，无法落到 docs/reviews')
     })
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
     await waitFor(() =>
       expect(screen.getByText('任务未归属工作区，无法落到 docs/reviews')).toBeTruthy(),
     )
@@ -214,17 +231,17 @@ describe('ReviewPanel（任务详情里的评审结论）', () => {
         release = resolve
       })
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
     const busy = screen.getByRole('button', { name: '正在写入…' })
     expect((busy as HTMLButtonElement).disabled).toBe(true)
     release('/x.md')
-    await waitFor(() => expect(screen.getByRole('button', { name: '写入项目文档' })).toBeTruthy())
+    await waitFor(() => expect(screen.getByRole('button', { name: '写入工作区文档' })).toBeTruthy())
   })
 
   it('导出失败为非 Error（宿主抛字符串）：按字符串展示原因', async () => {
     const onExport = vi.fn(() => Promise.reject('docs 目录不可写'))
     render(<ReviewPanel reports={[report()]} onExport={onExport} />)
-    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入工作区文档' }))
     await waitFor(() => expect(screen.getByText('docs 目录不可写')).toBeTruthy())
     expect(screen.queryByText(/已写入/)).toBeNull()
   })

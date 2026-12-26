@@ -130,11 +130,13 @@ describe('WorkflowManager', () => {
     const user = userEvent.setup()
     render(<WorkflowManager />)
 
-    expect(await screen.findByText('暂无工作流')).toBeInTheDocument()
+    expect(await screen.findByText('还没有工作流')).toBeInTheDocument()
+    expect(
+      screen.getByText('工作流定义任务要经过哪些阶段；先建一个，才能新建任务和规则。'),
+    ).toBeInTheDocument()
     const trigger = screen.getByRole('button', { name: '新建工作流' })
-    expect(trigger).toHaveAttribute('data-size', 'icon-sm')
-    expect(trigger).not.toHaveTextContent('新建工作流')
-    expect(trigger.querySelector('svg')).toBeInTheDocument()
+    expect(trigger).toHaveAttribute('data-size', 'sm')
+    expect(trigger).toHaveTextContent('新建工作流')
     await user.click(trigger)
     await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
@@ -426,14 +428,14 @@ describe('WorkflowManager', () => {
 
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(kernel.dispatched[0]).toMatchObject({ type: 'workflow.remove', id: 'w1' })
-    expect(await screen.findByText('暂无工作流')).toBeInTheDocument()
+    expect(await screen.findByText('还没有工作流')).toBeInTheDocument()
   })
 
   it('新建工作流下拉：列出「从空白创建」与全部开箱模板（说明 + 阶段数）', async () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
-    await screen.findByText('暂无工作流')
+    await screen.findByText('还没有工作流')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     const menu = screen.getByRole('menu', { name: '新建工作流' })
@@ -459,7 +461,7 @@ describe('WorkflowManager', () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
-    await screen.findByText('暂无工作流')
+    await screen.findByText('还没有工作流')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: `使用模板 ${release.name}` }))
@@ -477,7 +479,7 @@ describe('WorkflowManager', () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
-    await screen.findByText('暂无工作流')
+    await screen.findByText('还没有工作流')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     expect(screen.getByRole('menu')).toBeInTheDocument()
@@ -502,7 +504,7 @@ describe('WorkflowManager', () => {
     })
     const user = userEvent.setup()
     render(<WorkflowManager />)
-    await screen.findByText('暂无工作流')
+    await screen.findByText('还没有工作流')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: `使用模板 ${release.name}` }))
@@ -598,10 +600,12 @@ describe('WorkflowManager', () => {
     expect(within(measured).queryByText('阶段2')).toBeNull()
     const rows = within(measured).getAllByRole('row')
     // 表头用完整人话，术语带悬停解释（读屏可聚焦）
-    expect(within(rows[0]).getByText('降级放行')).toBeInTheDocument()
-    expect(within(rows[0]).getByText('提问')).toBeInTheDocument()
-    expect(within(rows[0]).getByText('评审意见')).toBeInTheDocument()
-    await user.hover(within(rows[0]).getByText('降级放行'))
+    expect(within(rows[0]).getByText('运行轮次')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('验收结果')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('重试后放行')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('向你提问')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('你的评审意见')).toBeInTheDocument()
+    await user.hover(within(rows[0]).getByText('重试后放行'))
     expect(await screen.findByRole('tooltip')).toHaveTextContent('重试到上限后仍放行并留痕的次数')
     expect(Array.from(rows[1].querySelectorAll('td')).map((cell) => cell.textContent)).toEqual([
       '阶段1',
@@ -611,11 +615,11 @@ describe('WorkflowManager', () => {
       '2',
       '3',
     ])
-    // 没有结论的阶段给「无结论」，不是 0 / 0
+    // 没有验收结论的阶段给「—」，不是 0 / 0，也不写成容易被读成失败的「无结论」
     expect(Array.from(rows[2].querySelectorAll('td')).map((cell) => cell.textContent)).toEqual([
       '阶段3',
       '2',
-      '无结论',
+      '—',
       '0',
       '0',
       '0',
@@ -647,5 +651,16 @@ describe('WorkflowManager', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     // 关掉的是编辑态，工作流本身还在清单里
     expect(screen.getByRole('button', { name: '选择工作流 研发' })).toBeInTheDocument()
+  })
+
+  it('空清单的「创建第一个工作流」直接打开空白编辑器', async () => {
+    kernel.setView('workflows.all', undefined, [])
+    const user = userEvent.setup()
+    render(<WorkflowManager />)
+
+    await screen.findByText('还没有工作流')
+    await user.click(screen.getByRole('button', { name: '创建第一个工作流' }))
+    expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
+    expect(screen.getByLabelText('工作流名称')).toHaveValue('')
   })
 })

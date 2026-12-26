@@ -58,16 +58,13 @@ export function MandateSection({
     <section aria-label="授权" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
         <h3 className="text-sm font-semibold text-foreground">授权</h3>
-        <span
-          className={cn(
-            badgeCls,
-            revoked ? 'text-warning' : mandate === null ? 'text-faint-foreground' : undefined,
-          )}
-        >
-          {mandate === null ? '无记录' : revoked ? '已撤销' : '有效'}
-        </span>
         {mandate !== null && (
-          <span className="text-xs text-faint-foreground">策略 v{mandate.policyVersion}</span>
+          <>
+            <span className={cn(badgeCls, revoked && 'text-warning')}>
+              {revoked ? '已撤销' : '有效'}
+            </span>
+            <span className="text-xs text-faint-foreground">策略 v{mandate.policyVersion}</span>
+          </>
         )}
       </div>
 

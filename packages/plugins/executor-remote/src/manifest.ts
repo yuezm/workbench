@@ -6,7 +6,8 @@ export const remoteManifest: PluginManifest = {
   kind: 'executor',
   name: '远端 Worker',
   version: '1.0.0',
-  description: '远端 Worker 执行器架构位：需宿主注入传输，M7 不监听端口、不实现 daemon',
+  description:
+    '实验能力：把任务交给远端 Worker 执行；目前还没有可用的连接方式，等宿主接入传输后再用',
   capabilities: [],
   config: [],
 }

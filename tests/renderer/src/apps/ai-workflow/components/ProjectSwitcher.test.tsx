@@ -131,7 +131,7 @@ describe('ProjectSwitcher', () => {
         onRemove={vi.fn()}
       />,
     )
-    expect(screen.getByText('还没有工作区，可先落到默认目录')).toBeInTheDocument()
+    expect(screen.getByText('还没有工作区，任务会落在默认目录')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认目录' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加工作区' })).toBeInTheDocument()
   })
@@ -174,7 +174,7 @@ describe('ProjectSwitcher', () => {
       />,
     )
     expect(screen.getByRole('button', { name: '默认目录' })).not.toHaveAttribute('aria-current')
-    expect(screen.queryByText('还没有工作区，可先落到默认目录')).not.toBeInTheDocument()
+    expect(screen.queryByText('还没有工作区，任务会落在默认目录')).not.toBeInTheDocument()
     // 默认目录行只占一行，不带数量徽标（它不是伪工作区聚合）
     expect(screen.queryByText('没有项目的任务')).not.toBeInTheDocument()
   })

@@ -191,6 +191,11 @@ export function RuntimeManager(): ReactElement {
   }
 
   const pageError = error ?? runtimesState.error ?? statusesState.error
+  /** 可接入（已有执行器插件）或已配置过的 CLI 放主列表；本机装了但当前版本接不上的单独列出并说明原因 */
+  const isUsable = (d: DetectedRuntime): boolean =>
+    d.supported || items.some((r) => r.command === d.command)
+  const usable = detected.filter(isUsable)
+  const unsupported = detected.filter((d) => !isUsable(d))
 
   return (
     <div className="flex flex-col gap-4">
@@ -220,42 +225,79 @@ export function RuntimeManager(): ReactElement {
             {detecting ? '正在扫描…' : '未检测到 CLI'}
           </p>
         ) : (
-          <ul className="divide-y divide-border/70 border-t border-border/70">
-            {detected.map((d) => {
-              const added = items.some((r) => r.command === d.command)
-              return (
-                <li key={d.command} className="flex items-center gap-3 px-5 py-3">
-                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                    <RuntimeIcon className="size-3.5" />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="truncate text-sm font-medium text-foreground">
-                        {d.label}
+          <>
+            {usable.length === 0 ? (
+              <p className="border-t border-border/70 px-5 py-6 text-center text-sm text-faint-foreground">
+                暂无可添加的 CLI
+              </p>
+            ) : (
+              <ul className="divide-y divide-border/70 border-t border-border/70">
+                {usable.map((d) => {
+                  const added = items.some((r) => r.command === d.command)
+                  return (
+                    <li key={d.command} className="flex items-center gap-3 px-5 py-3">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
+                        <RuntimeIcon className="size-3.5" />
                       </span>
-                      {added ? <Badge>已添加</Badge> : !d.supported ? <Badge>不支持</Badge> : null}
-                    </span>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium text-foreground">
+                            {d.label}
+                          </span>
+                          {added && <Badge>已添加</Badge>}
+                        </span>
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span className="truncate font-mono text-sm text-faint-foreground">
+                              {d.path}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{d.path}</TooltipContent>
+                        </Tooltip>
+                      </span>
+                      {!added && (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => prefill(d)}
+                        >
+                          添加
+                        </Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+            {unsupported.length > 0 && (
+              <div className="border-t border-border/70">
+                <p className="px-5 pt-3 text-xs text-faint-foreground">
+                  本机还装了以下 CLI，但当前没有对应的执行器插件，暂不能添加：
+                </p>
+                <ul className="divide-y divide-border/70">
+                  {unsupported.map((d) => (
+                    <li key={d.command} className="flex items-center gap-3 px-5 py-3">
+                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
+                        <RuntimeIcon className="size-3.5" />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="truncate text-sm font-medium text-muted-foreground">
+                            {d.label}
+                          </span>
+                          <Badge>不支持</Badge>
+                        </span>
                         <span className="truncate font-mono text-sm text-faint-foreground">
                           {d.path}
                         </span>
-                      </TooltipTrigger>
-                      <TooltipContent>{d.path}</TooltipContent>
-                    </Tooltip>
-                    {!added && !d.supported && (
-                      <span className="text-xs text-faint-foreground">仅支持 DSH 协议</span>
-                    )}
-                  </span>
-                  {!added && d.supported && (
-                    <Button type="button" variant="secondary" size="sm" onClick={() => prefill(d)}>
-                      添加
-                    </Button>
-                  )}
-                </li>
-              )
-            })}
-          </ul>
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </>
         )}
       </Panel>
 
@@ -305,9 +347,11 @@ export function RuntimeManager(): ReactElement {
                 <div className="flex min-w-0 flex-1 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-sm font-medium text-foreground">{r.name}</span>
-                    <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
-                      {executorLabel(r.executorKey)}
-                    </span>
+                    {executorLabel(r.executorKey) !== r.name && (
+                      <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
+                        {executorLabel(r.executorKey)}
+                      </span>
+                    )}
                     <RuntimeStatusBadge probe={probe} testing={probing} />
                     {probe?.state === 'unavailable' && (
                       <Tooltip>

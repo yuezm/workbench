@@ -6,7 +6,7 @@ export const hermesManifest: PluginManifest = {
   kind: 'executor',
   name: 'Hermes Agent',
   version: '1.0.0',
-  description: 'Hermes Agent ACP（JSON-RPC over stdio）：探测 / 模型目录 / 执行 / 终止',
+  description: '用 Hermes Agent CLI 执行任务：能探测本机安装、列出模型、运行并随时终止',
   // 只声明实际使用的 spawn；没有 fs/net 用法，不声明死能力。
   capabilities: ['spawn'],
   config: [

@@ -686,6 +686,56 @@ describe('KanbanBoard 概况与空态', () => {
     expect(screen.getByText(/没有进行中的任务（1 个已归档）/)).toBeInTheDocument()
     expect(screen.queryByText('空')).not.toBeInTheDocument()
   })
+
+  it('空看板提示默认目录还有未归档任务，可一键切过去', async () => {
+    const onOpenDefaultDir = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <KanbanBoard
+        workflow={wf}
+        tasks={[]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+        defaultDirTaskCount={2}
+        onOpenDefaultDir={onOpenDefaultDir}
+      />,
+    )
+
+    expect(screen.getByText('默认目录还有 2 个未归档任务。')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '查看默认目录' }))
+    expect(onOpenDefaultDir).toHaveBeenCalledTimes(1)
+  })
+
+  it('没有切换回调或数量为 0 时不提示默认目录', () => {
+    const first = render(
+      <KanbanBoard
+        workflow={wf}
+        tasks={[]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+        defaultDirTaskCount={2}
+      />,
+    )
+    expect(screen.queryByText(/默认目录还有/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '查看默认目录' })).toBeNull()
+    first.unmount()
+
+    render(
+      <KanbanBoard
+        workflow={wf}
+        tasks={[]}
+        onMoveToStage={vi.fn()}
+        onArchiveTask={vi.fn()}
+        onNewTask={vi.fn()}
+        defaultDirTaskCount={0}
+        onOpenDefaultDir={vi.fn()}
+      />,
+    )
+    expect(screen.queryByText(/默认目录还有/)).toBeNull()
+    expect(screen.queryByRole('button', { name: '查看默认目录' })).toBeNull()
+  })
 })
 
 describe('KanbanBoard 横向溢出提示', () => {

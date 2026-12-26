@@ -69,9 +69,9 @@ export function TaskExecutionPanel({
     .join(' · ')
 
   return (
-    <section aria-label="执行信息" className="flex flex-col gap-2 px-4 py-3">
+    <section aria-label="最近一次执行" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-semibold text-foreground">执行信息</h3>
+        <h3 className="text-sm font-semibold text-foreground">最近一次执行</h3>
         <Badge tone={latestOutcome.tone} className="ml-auto">
           {latestOutcome.label}
         </Badge>

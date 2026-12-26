@@ -111,7 +111,9 @@ export function ProjectSwitcher({
       <ul className="flex max-h-44 min-h-0 flex-col gap-1 overflow-auto">
         {projects.length === 0 && (
           <li className="rounded-lg border border-dashed border-border px-2.5 py-3 text-center text-sm text-faint-foreground">
-            还没有工作区，可先落到默认目录
+            还没有工作区，
+            <br />
+            任务会落在默认目录
           </li>
         )}
 

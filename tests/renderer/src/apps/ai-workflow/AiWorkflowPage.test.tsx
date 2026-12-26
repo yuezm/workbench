@@ -825,7 +825,7 @@ describe('AiWorkflowPage', () => {
 
     kernel.setView('workflows.all', undefined, [])
     kernel.pushFacts(['workflow.removed'])
-    expect(await screen.findByText(/尚无工作流/)).toBeInTheDocument()
+    expect(await screen.findByText(/还没有工作流/)).toBeInTheDocument()
   })
 
   it('任务视图失效后查询失败展示错误', async () => {
@@ -874,10 +874,10 @@ describe('AiWorkflowPage', () => {
     render(<AiWorkflowPage />)
 
     // 没有当前工作流时不订阅任务视图：不出现「必填」类参数错误
-    expect(await screen.findByText(/尚无工作流/)).toBeInTheDocument()
+    expect(await screen.findByText(/还没有工作流/)).toBeInTheDocument()
     expect(screen.queryByText(/必填/)).toBeNull()
 
-    await openSection(user, '工作流')
+    await user.click(screen.getByRole('button', { name: '去创建工作流' }))
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
     await user.type(screen.getByLabelText('工作流名称'), '第一条')
@@ -888,6 +888,38 @@ describe('AiWorkflowPage', () => {
         input: expect.objectContaining({ name: '第一条' }),
       }),
     )
+  })
+
+  it('工作区空看板提示默认目录还有同流程未归档任务，可一键切过去', async () => {
+    seedBase()
+    kernel.setView('tasks.byProject', { projectId: 'p1' }, [])
+    kernel.setView('tasks.unassigned', undefined, [
+      { ...task, id: 'u1', title: '默认目录的活', projectId: null, threadId: null },
+      {
+        ...task,
+        id: 'u2',
+        title: '已归档的活',
+        projectId: null,
+        threadId: null,
+        archivedAt: 'archived-at',
+      },
+      {
+        ...task,
+        id: 'u3',
+        title: '别的流程',
+        projectId: null,
+        threadId: null,
+        workflowId: 'w2',
+      },
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByText('默认目录还有 1 个未归档任务。')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '查看默认目录' }))
+    expect(await screen.findByText('默认目录的活')).toBeInTheDocument()
+    expect(screen.queryByText('已归档的活')).toBeNull()
+    expect(screen.getByRole('button', { name: '默认目录' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('视图失败后卸载不再更新状态', async () => {
@@ -1026,7 +1058,7 @@ describe('AiWorkflowPage', () => {
     render(<AiWorkflowPage />)
 
     // 项目列表空态 + 默认目录行（当前选中）
-    expect(await screen.findByText('还没有工作区，可先落到默认目录')).toBeInTheDocument()
+    expect(await screen.findByText('还没有工作区，任务会落在默认目录')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认目录' })).toHaveAttribute('aria-current', 'page')
     // 工作区列表只留名称，不展示默认目录路径
     expect(screen.queryByText(DEFAULT_PATH)).not.toBeInTheDocument()
@@ -1731,7 +1763,7 @@ describe('AiWorkflowPage', () => {
     await waitFor(() => expectDispatched({ type: 'project.remove', id: 'p1' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     // 项目没了：回落默认目录（任务照常可用，不是空看板）
-    expect(await screen.findByText('还没有工作区，可先落到默认目录')).toBeInTheDocument()
+    expect(await screen.findByText('还没有工作区，任务会落在默认目录')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认目录' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '新建任务' })).toBeInTheDocument()
   })
@@ -1955,7 +1987,11 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     // 没有工作流时 C 不弹新建
     kernel.setView('workflows.all', undefined, [])
     render(<AiWorkflowPage />)
-    expect(await screen.findByText('尚无工作流，到「设置 → 工作流」新建。')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        '工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。',
+      ),
+    ).toBeInTheDocument()
     await user.keyboard('c')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
@@ -1965,7 +2001,11 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
-    expect(await screen.findByText('尚无工作流，到「设置 → 工作流」新建。')).toBeInTheDocument()
+    expect(
+      await screen.findByText(
+        '工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。',
+      ),
+    ).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '搜索命令' }))
     const dialog = await screen.findByRole('dialog', { name: '命令面板' })

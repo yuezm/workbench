@@ -665,6 +665,42 @@ describe('TaskActivity', () => {
     expect(items[1].firstElementChild).toHaveClass('rounded-xl', 'border', 'bg-card')
   })
 
+  it('系统反馈用成人话摘要，原始协议文本折叠在「查看系统原文」里', () => {
+    const raw =
+      '评审清单（报告 rev 1）还有未处置条目（阻断级）：run-1:1#R1。' +
+      '在回执块 `addresses` 里逐条回应后才会进入下一阶段。' +
+      '另有 6 条建议项（medium/low）只留痕，不拦推进。'
+    render(
+      <TaskActivity
+        runs={[]}
+        comments={[makeComment({ id: 'c-sys', author: 'system', text: raw })]}
+        stages={stages}
+      />,
+    )
+    const item = screen.getByRole('listitem')
+    expect(item).toHaveTextContent('系统')
+    expect(item).toHaveTextContent(
+      '第 1 版评审还有 1 条阻断问题待处理，另有 6 条建议。处理完才能进入下一阶段。',
+    )
+    const summary = screen.getByText('查看系统原文')
+    expect(summary.closest('details')).not.toHaveAttribute('open')
+    expect(within(item).getByText(raw)).toBeInTheDocument()
+  })
+
+  it('人工评论即便长得像系统文案也原样展示，不做摘要', () => {
+    const text = '阶段「实现」无法推进：本份评审下已跑满 2 轮补回执。'
+    render(
+      <TaskActivity
+        runs={[]}
+        comments={[makeComment({ id: 'c-owner', author: 'owner', text })]}
+        stages={stages}
+      />,
+    )
+    const item = screen.getByRole('listitem')
+    expect(item).toHaveTextContent(text)
+    expect(screen.queryByText('查看系统原文')).toBeNull()
+  })
+
   it('同毫秒：反馈排在运行前（人工跳转留痕列在它触发的修复第 1 轮之前）', () => {
     // task.move 的留痕评论与它触发的第 1 轮 run 共用同一个 now；这串 id 恰好让旧实现
     // 按 id 兜底时把运行排到了反馈前面。

@@ -160,6 +160,8 @@ describe('TaskDetailPage', () => {
     expect(info).toHaveTextContent(formatLocalDateTime('2026-11-06T09:00:00.000Z'))
     expect(info).not.toHaveTextContent('2026-11-06T09:00:00.000Z')
     expect(within(info).getByRole('button', { name: '复制任务 ID' })).toBeInTheDocument()
+    // 短文本不再挂重复 Tooltip（只有可能截断的等宽长值才挂）
+    expect(within(info).getByText('规则创建')).not.toHaveAttribute('data-state')
 
     const labels = screen.getByRole('list', { name: '标签' })
     expect(labels).toHaveTextContent('urgent')
@@ -957,15 +959,14 @@ describe('TaskDetailPage', () => {
     const { onRemoved } = setup()
     await screen.findByRole('heading', { name: '任务A' })
 
-    // 位置与线程详情页一致：内容区底部的「页面动作」组只留右对齐按钮，不写提示文案；页头不留删除
-    const bar = screen.getByRole('group', { name: '页面动作' })
-    expect(bar).toHaveClass('justify-end')
-    expect(bar).not.toHaveTextContent('删除不可撤销')
-    expect(
-      within(screen.getByRole('banner')).queryByRole('button', { name: '删除任务' }),
-    ).toBeNull()
+    // 其他任务操作都在页头操作区，删除也放在同一处，不再留在页面底部
+    expect(screen.queryByRole('group', { name: '页面动作' })).toBeNull()
+    const headerDelete = within(screen.getByRole('banner')).getByRole('button', {
+      name: '删除任务',
+    })
+    expect(headerDelete).toHaveAttribute('data-variant', 'ghost-destructive')
 
-    await user.click(within(bar).getByRole('button', { name: '删除任务' }))
+    await user.click(headerDelete)
     const dialog = await screen.findByRole('dialog')
     expect(dialog).toHaveTextContent('任务「任务A」')
     expect(dialog).toHaveTextContent('执行记录')
@@ -1094,7 +1095,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
     updatedAt: '2026-11-10T00:00:00.000Z',
   }
 
-  it('展示清单，点「提升为文档」发 review.export 并回显路径', async () => {
+  it('展示清单，点「写入项目文档」发 review.export 并回显路径', async () => {
     kernel.setView('task.byId', { taskId: 't1' }, task)
     kernel.setView('runs.byTask', { taskId: 't1' }, [])
     kernel.setView('comments.byTask', { taskId: 't1' }, [])
@@ -1111,13 +1112,15 @@ describe('TaskDetailPage 评审结论（M14）', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(within(await screen.findByLabelText('评审结论')).getByText('执行')).toBeTruthy()
+    expect(within(screen.getByLabelText('评审结论')).getByText('第 1 版')).toBeTruthy()
+    expect(within(screen.getByLabelText('评审结论')).getByText('未通过')).toBeTruthy()
     // 评审结论不再占左列顶部：排在执行记录与反馈之后
     const context = await screen.findByRole('region', { name: '上下文' })
     const review = screen.getByLabelText('评审结论')
     expect(context.compareDocumentPosition(review) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
     const exported = kernel.dispatched.find((command) => command.type === 'review.export')
     expect(exported).toMatchObject({ taskId: 't1', reportId: 'run-r:1' })
     expect(await screen.findByText(/已写入/)).toBeTruthy()
@@ -1132,7 +1135,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     expect(await screen.findByText('暂无评审结论。')).toBeTruthy()
-    expect(screen.queryByRole('button', { name: '提升为文档' })).toBeNull()
+    expect(screen.queryByRole('button', { name: '写入项目文档' })).toBeNull()
   })
 
   it('导出成功但结果里没有 path（脏结果兜底）：不显示 undefined，也不报错', async () => {
@@ -1148,7 +1151,7 @@ describe('TaskDetailPage 评审结论（M14）', () => {
 
     await userEvent.click(await screen.findByRole('button', { name: '展开评审结论' }))
     expect(await screen.findByText('BOM 文件被判非法 JSON')).toBeTruthy()
-    await userEvent.click(screen.getByRole('button', { name: '提升为文档' }))
+    await userEvent.click(screen.getByRole('button', { name: '写入项目文档' }))
 
     const line = await screen.findByText(/已写入/)
     expect(line.textContent?.trim()).toBe('已写入')
@@ -1391,7 +1394,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     const aside = info.closest('aside') as HTMLElement
     expect(aside).not.toBeNull()
     expect(aside.className).toContain('xl:sticky')
-    expect(aside.className).toContain('xl:row-span-4')
+    expect(aside.className).toContain('xl:row-span-3')
     const grid = aside.parentElement as HTMLElement
     expect(grid).toHaveClass('xl:grid-cols-[minmax(0,1fr)_20rem]')
     const children = Array.from(grid.children)

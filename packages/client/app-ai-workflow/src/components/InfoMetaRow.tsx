@@ -23,6 +23,9 @@ export function InfoMetaRow({
     void navigator.clipboard?.writeText(value)
   }
 
+  const valueCls = cn('min-w-0 flex-1 truncate text-xs text-muted-foreground', mono && 'font-mono')
+  const valueNode = <span className={valueCls}>{value}</span>
+
   return (
     <div className="flex items-center gap-2">
       <dt className="flex w-[4.5rem] shrink-0 items-center gap-1 text-xs whitespace-nowrap text-faint-foreground">
@@ -30,19 +33,14 @@ export function InfoMetaRow({
         {label}
       </dt>
       <dd className="flex min-w-0 flex-1 items-center gap-1">
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              className={cn(
-                'min-w-0 flex-1 truncate text-xs text-muted-foreground',
-                mono && 'font-mono',
-              )}
-            >
-              {value}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent>{value}</TooltipContent>
-        </Tooltip>
+        {mono ? (
+          <Tooltip>
+            <TooltipTrigger asChild>{valueNode}</TooltipTrigger>
+            <TooltipContent>{value}</TooltipContent>
+          </Tooltip>
+        ) : (
+          valueNode
+        )}
         {copyLabel !== undefined && (
           <button
             type="button"

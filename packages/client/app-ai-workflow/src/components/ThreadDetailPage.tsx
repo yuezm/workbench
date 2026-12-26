@@ -105,54 +105,49 @@ function TaskTreeItem({
   const hasMeta = depth > 0 || workflowName !== undefined || source !== undefined
   return (
     <li>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <button
-            type="button"
-            aria-label={`打开任务：${node.task.title}`}
-            onClick={() => onOpenTask(node.task.id)}
-            className="group flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
-          >
-            <span
-              aria-hidden="true"
-              className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-faint-foreground"
-            >
-              <ListTodoIcon className="size-3.5" />
-            </span>
-            <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-              <span className="block truncate text-sm leading-5 font-medium text-foreground">
-                {node.task.title}
-              </span>
-              {hasMeta && (
-                <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-faint-foreground">
-                  {depth > 0 && <span className="shrink-0">子任务</span>}
-                  {workflowName !== undefined && (
-                    <span className="truncate">工作流 · {workflowName}</span>
-                  )}
-                  {source !== undefined && <span className="truncate">承接自 {source}</span>}
-                </span>
+      <button
+        type="button"
+        aria-label={`打开任务：${node.task.title}`}
+        onClick={() => onOpenTask(node.task.id)}
+        className="group flex w-full cursor-pointer items-center gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-accent focus-visible:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+      >
+        <span
+          aria-hidden="true"
+          className="flex size-7 shrink-0 items-center justify-center rounded-md bg-muted text-faint-foreground"
+        >
+          <ListTodoIcon className="size-3.5" />
+        </span>
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="block truncate text-sm leading-5 font-medium text-foreground">
+            {node.task.title}
+          </span>
+          {hasMeta && (
+            <span className="flex min-w-0 items-center gap-1.5 text-xs leading-4 text-faint-foreground">
+              {depth > 0 && <span className="shrink-0">子任务</span>}
+              {workflowName !== undefined && (
+                <span className="truncate">工作流 · {workflowName}</span>
               )}
+              {source !== undefined && <span className="truncate">承接自 {source}</span>}
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <span
-                className={cn(
-                  'inline-flex h-5 shrink-0 items-center rounded-md px-2 text-xs leading-none font-medium',
-                  phaseMeta.chip,
-                  phaseMeta.text,
-                )}
-                data-task-phase={phase}
-              >
-                {TASK_PHASE_LABEL[phase]}
-              </span>
-              <ChevronRightIcon
-                className="size-3.5 shrink-0 text-faint-foreground transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
-                aria-hidden="true"
-              />
-            </span>
-          </button>
-        </TooltipTrigger>
-        <TooltipContent>{node.task.title}</TooltipContent>
-      </Tooltip>
+          )}
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          <span
+            className={cn(
+              'inline-flex h-5 shrink-0 items-center rounded-md px-2 text-xs leading-none font-medium',
+              phaseMeta.chip,
+              phaseMeta.text,
+            )}
+            data-task-phase={phase}
+          >
+            {TASK_PHASE_LABEL[phase]}
+          </span>
+          <ChevronRightIcon
+            className="size-3.5 shrink-0 text-faint-foreground transition-transform duration-150 group-hover:translate-x-0.5 motion-reduce:transition-none"
+            aria-hidden="true"
+          />
+        </span>
+      </button>
       {node.children.length > 0 && (
         <ul className="ml-6 divide-y divide-border border-t border-l border-border">
           {node.children.map((child) => (

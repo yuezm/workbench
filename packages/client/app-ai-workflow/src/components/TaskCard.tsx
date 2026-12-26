@@ -64,40 +64,28 @@ export function TaskCard({
       {preview !== '' && <p className="line-clamp-2 text-xs text-muted-foreground">{preview}</p>}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
         {childProgress !== undefined && childProgress.total > 0 && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="inline-flex items-center gap-1 text-muted-foreground">
-                <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
-                <span>
-                  子任务 {childProgress.done}/{childProgress.total}
-                </span>
-                <span className="inline-flex items-center gap-0.5" aria-hidden="true">
-                  {Array.from({ length: childProgress.total }, (_, index) => (
-                    <span
-                      key={index}
-                      className={cn(
-                        'block h-1 w-2 rounded-sm',
-                        index < childProgress.done ? 'bg-foreground' : 'bg-accent',
-                      )}
-                    />
-                  ))}
-                </span>
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>子任务完成进度</TooltipContent>
-          </Tooltip>
+          <span className="inline-flex items-center gap-1 text-muted-foreground">
+            <ListTreeIcon className="size-3 shrink-0" aria-hidden="true" />
+            <span>
+              子任务 {childProgress.done}/{childProgress.total}
+            </span>
+            <span className="inline-flex items-center gap-0.5" aria-hidden="true">
+              {Array.from({ length: childProgress.total }, (_, index) => (
+                <span
+                  key={index}
+                  className={cn(
+                    'block h-1 w-2 rounded-sm',
+                    index < childProgress.done ? 'bg-foreground' : 'bg-accent',
+                  )}
+                />
+              ))}
+            </span>
+          </span>
         )}
         {parentId !== null && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span>
-                {parentTitle === undefined || parentTitle === ''
-                  ? '子任务'
-                  : `子任务 · ${parentTitle}`}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent>{parentId}</TooltipContent>
-          </Tooltip>
+          <span>
+            {parentTitle === undefined || parentTitle === '' ? '子任务' : `子任务 · ${parentTitle}`}
+          </span>
         )}
         {isHandoff && (
           <Tooltip>

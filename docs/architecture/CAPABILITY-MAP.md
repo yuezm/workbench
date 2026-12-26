@@ -16,7 +16,8 @@ status: active
   运行时、智能体、工作流等配置在「设置」栏目的分节里（栏目清单见
   [SPEC-ai-workflow-界面.md](../specs/SPEC-ai-workflow-界面.md)「栏目与通用规则」）。
 - 不提供聊天界面：内核仍保留 `chat.*` 命令、`conversations` / `messages` 投影与 `purpose='chat'` 运行，仅用于历史数据与重建。
-- 不做：历史统计、番茄钟、全局快捷键、开机自启、云同步、多语言。
+- 不做：历史统计、番茄钟、系统级全局快捷键（页面外热键）、开机自启、云同步、多语言；页面内快捷键与命令面板见
+  [SPEC-ai-workflow-界面.md](../specs/SPEC-ai-workflow-界面.md)。
 - 数据落盘在本地 SQLite（`node:sqlite`），权威来源是只追加的事实日志。
 
 ## 模块与依赖

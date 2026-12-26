@@ -15,6 +15,7 @@
 
 - **app 之间不互相 import，app 只依赖 shell**（`AppPlugin` 契约 + 桥接）：暂无自动检查，见
   `CONSTRAINTS.md` 与 `RULE-coding.md`「依赖方向与副作用归属」。
-- **任务隔离纪律**：开发改动应在 `node scripts/git/wt.mjs` 建的同级 `workbench-wt-<topic>` 任务树内完成；
+- **任务隔离纪律**：开发改动应在 `feat/<topic>` 分支内完成——小任务可在主工作区短分支完成，其余用
+  `node scripts/git/wt.mjs` 建的同级 `workbench-wt-<topic>` 任务树（判定见 `AGENTS.md`「开发隔离」）；
   评审发现提交直接落在主工作区 `main` 上（非合并提交、非文档/发版准备），指出这一流程偏差。
 - **不绕过既有 SPEC 自定业务规则、不保留已废弃字段兼容**：发现与 `docs/specs/` 冲突或为旧字段留双写兼容代码时判阻断。

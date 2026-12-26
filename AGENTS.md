@@ -13,7 +13,10 @@
 
 ## 开发隔离
 
-开发改动一律在独立 worktree 中进行；主工作区只用于拉取、切分支、发版准备与真栈验证。主工作区可能同时被他人占用（真栈测试、另一条分支），不要在主工作区留未提交的开发改动。一任务一树一分支，worktree 建在项目同级、命名 `<project>-wt-<topic>`，改动、提交、闸门都在任务树里；建树与回收用 `node scripts/git/wt.mjs new <topic>`、`node scripts/git/wt.mjs rm <topic>`。
+- 默认不建 worktree：小改动（单次会话可完成、预计 1 个提交、改动集中且不动公共契约/依赖）且主工作区干净、当前在 `main`、未被真栈测试或服务占用时，在主工作区开短分支 `feat/<topic>` 完成，提交后合并回 `main` 并删分支。
+- 出现任一情况改用独立 worktree：主工作区不干净或不在 `main`；正在跑真栈测试/服务或可能被他人占用；需要并行会话或多个 agent；预计跨多次提交或跨会话；改动面大、风险高或需要可整体丢弃的试验；不确定时也建树。
+- 绝不在主工作区留未提交的开发改动，也不直接提交到 `main`。
+- worktree 建在项目同级、命名 `<project>-wt-<topic>`，分支 `feat/<topic>`；改动、提交、闸门都在任务树里；建树与回收用 `node scripts/git/wt.mjs new <topic>`、`node scripts/git/wt.mjs rm <topic>`。
 
 ## 文档路由与纪律
 

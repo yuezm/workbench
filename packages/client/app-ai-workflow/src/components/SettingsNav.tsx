@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react'
 import { cn } from '@workbench/client-ui-kit/cn'
-import type { SettingsSection } from '../model/route'
+import { SETTINGS_SECTION_LABELS, type SettingsSection } from '../model/route'
 import {
   AgentIcon,
   DependencyIcon,
@@ -19,19 +19,18 @@ interface SettingsNavProps {
 
 interface NavItem {
   value: SettingsSection
-  label: string
   Icon: (props: { className?: string }) => ReactElement
 }
 
 const ITEMS: NavItem[] = [
-  { value: 'runtimes', label: '运行时', Icon: RuntimeIcon },
-  { value: 'agents', label: '智能体', Icon: AgentIcon },
-  { value: 'workflows', label: '工作流', Icon: WorkflowIcon },
-  { value: 'rules', label: '规则', Icon: RuleIcon },
-  { value: 'usage', label: '用量', Icon: UsageIcon },
-  { value: 'plugins', label: '插件', Icon: PluginIcon },
-  { value: 'dependencies', label: '依赖', Icon: DependencyIcon },
-  { value: 'service', label: '服务', Icon: ServiceIcon },
+  { value: 'runtimes', Icon: RuntimeIcon },
+  { value: 'agents', Icon: AgentIcon },
+  { value: 'workflows', Icon: WorkflowIcon },
+  { value: 'rules', Icon: RuleIcon },
+  { value: 'usage', Icon: UsageIcon },
+  { value: 'plugins', Icon: PluginIcon },
+  { value: 'dependencies', Icon: DependencyIcon },
+  { value: 'service', Icon: ServiceIcon },
 ]
 
 export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement {
@@ -63,7 +62,7 @@ export function SettingsNav({ value, onChange }: SettingsNavProps): ReactElement
             >
               <Icon className="size-3" />
             </span>
-            <span className="font-medium">{item.label}</span>
+            <span className="font-medium">{SETTINGS_SECTION_LABELS[item.value]}</span>
           </button>
         )
       })}

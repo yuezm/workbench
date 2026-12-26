@@ -20,6 +20,7 @@ import {
   trailForCard,
 } from '@workbench/client-app-ai-workflow/AiWorkflowPage'
 import { resetEntityOrderForTest } from '@workbench/client-app-ai-workflow/model/entity-order'
+import { SIDEBAR_COLLAPSED_KEY } from '@workbench/client-app-ai-workflow/model/sidebar'
 import { pushOpenTarget, resetOpenTargetForTest } from '@workbench/client-shell/openTarget'
 import { installFakeKernel, type FakeKernel } from '../../../shell/fake-kernel'
 
@@ -201,6 +202,8 @@ beforeEach(() => {
   resetOpenTargetForTest()
   // 智能体 / 工作流顺序是渲染层偏好（localStorage）：每个用例从「没调过顺序」开始
   resetEntityOrderForTest()
+  // 侧栏折叠同为渲染层偏好：每个用例从展开开始
+  window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY)
 })
 
 /** 工作台基础数据：项目 / 工作流 / 智能体 / 任务 / 运行记录 / 设置区清单 */
@@ -1832,5 +1835,259 @@ describe('AiWorkflowPage：看板头部的待你处理铃铛', () => {
     const bell = await screen.findByRole('button', { name: '待你处理 1 项' })
     await user.click(bell)
     expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+  })
+})
+
+describe('AiWorkflowPage：侧栏可收起与记忆', () => {
+  it('收起成窄轨后搜索命令与设置入口仍可达，展开写回偏好，重挂载保持收起', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    const first = render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    const aside = document.getElementById('app-sidebar')
+    expect(aside).toHaveClass('w-64')
+    const collapse = screen.getByRole('button', { name: '收起侧栏' })
+    expect(collapse).toHaveAttribute('aria-expanded', 'true')
+    expect(collapse).toHaveAttribute('aria-controls', 'app-sidebar')
+    await user.click(collapse)
+
+    expect(screen.queryByRole('button', { name: '收起侧栏' })).not.toBeInTheDocument()
+    expect(aside).toHaveClass('w-14')
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('1')
+    const expand = screen.getByRole('button', { name: '展开侧栏' })
+    expect(expand).toHaveAttribute('aria-expanded', 'false')
+    expect(expand).toHaveAttribute('aria-controls', 'app-sidebar')
+    // 窄轨不渲染工作区列表，但搜索命令与设置入口仍可达
+    expect(screen.queryByRole('button', { name: '工作区：工作台' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '搜索命令' }))
+    expect(await screen.findByRole('dialog', { name: '命令面板' })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
+    expect(aside).toHaveClass('w-14')
+    expect(screen.queryByRole('navigation', { name: '设置栏目' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '返回工作台' }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    first.unmount()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(document.getElementById('app-sidebar')).toHaveClass('w-14')
+    await user.click(screen.getByRole('button', { name: '展开侧栏' }))
+    expect(document.getElementById('app-sidebar')).toHaveClass('w-64')
+    expect(window.localStorage.getItem(SIDEBAR_COLLAPSED_KEY)).toBe('0')
+    expect(screen.getByRole('button', { name: '收起侧栏' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '工作区：工作台' })).toBeInTheDocument()
+  })
+})
+
+describe('AiWorkflowPage：命令面板与全局快捷键', () => {
+  it('详情页按 Ctrl+K 开命令面板；Esc 只关面板，再按 Esc 才返回看板', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await user.click(await screen.findByLabelText('任务：任务A'))
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+
+    await user.keyboard('{Control>}k{/Control}')
+    const dialog = await screen.findByRole('dialog', { name: '命令面板' })
+    expect(within(dialog).getByRole('combobox', { name: '搜索命令' })).toHaveFocus()
+
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument(),
+    )
+    // 关面板不顺带出栈：详情栈还在
+    expect(screen.getByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
+    // 浮层已消费的 Esc（preventDefault）不再触发出栈
+    const consumed = new KeyboardEvent('keydown', {
+      key: 'Escape',
+      bubbles: true,
+      cancelable: true,
+    })
+    consumed.preventDefault()
+    act(() => {
+      window.dispatchEvent(consumed)
+    })
+    expect(screen.getByRole('region', { name: '任务详情' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+  })
+
+  it('C 打开新建任务弹窗；输入框、已开弹窗与无工作流时忽略', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    const view = render(
+      <>
+        <AiWorkflowPage />
+        <input aria-label="外部输入" />
+      </>,
+    )
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    await user.keyboard('c')
+    const taskDialog = await screen.findByRole('dialog', { name: '新建任务' })
+    expect(within(taskDialog).getByLabelText('任务标题')).toBeInTheDocument()
+    // 弹窗开着时不叠加命令面板或第二个弹窗
+    await user.keyboard('{Control>}k{/Control}')
+    expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+    await user.keyboard('{Escape}')
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: '新建任务' })).not.toBeInTheDocument(),
+    )
+
+    // 输入控件里的 C 留给输入本身
+    const input = screen.getByLabelText('外部输入')
+    await user.click(input)
+    await user.type(input, 'c')
+    expect(input).toHaveValue('c')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    view.unmount()
+
+    // 没有工作流时 C 不弹新建
+    kernel.setView('workflows.all', undefined, [])
+    render(<AiWorkflowPage />)
+    expect(await screen.findByText('尚无工作流，到「设置 → 工作流」新建。')).toBeInTheDocument()
+    await user.keyboard('c')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  it('无工作流时命令面板不列新建任务，仍有导航入口', async () => {
+    seedBase()
+    kernel.setView('workflows.all', undefined, [])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByText('尚无工作流，到「设置 → 工作流」新建。')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '搜索命令' }))
+    const dialog = await screen.findByRole('dialog', { name: '命令面板' })
+    expect(within(dialog).queryByRole('option', { name: /新建任务/ })).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('option', { name: /设置：规则/ })).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  })
+
+  it('命令面板按当前数据分组列出条目，执行操作 / 导航 / 工作区 / 工作流 / 任务并关闭', async () => {
+    seedBase()
+    kernel.setView('projects.all', undefined, [project, otherProject])
+    kernel.setView('workflows.all', undefined, [wf, secondWorkflow])
+    kernel.setView('tasks.byProject', { projectId: 'p1' }, [
+      task,
+      { ...task, id: 't-archived', title: '已归档任务', archivedAt: 't' },
+    ])
+    kernel.setView('tasks.byProject', { projectId: 'p2' }, [])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    const openPalette = async (): Promise<HTMLElement> => {
+      await user.click(screen.getByRole('button', { name: '搜索命令' }))
+      return screen.findByRole('dialog', { name: '命令面板' })
+    }
+    const listOf = (dialog: HTMLElement): HTMLElement =>
+      within(dialog).getByRole('listbox', { name: '命令结果' })
+
+    let dialog = await openPalette()
+    const list = listOf(dialog)
+    expect(within(list).getByRole('option', { name: /新建任务/ })).toHaveTextContent(
+      '在当前工作区创建任务',
+    )
+    const nav = within(list).getByRole('group', { name: '导航' })
+    expect(within(nav).getAllByRole('option')).toHaveLength(9)
+    for (const label of ['运行时', '智能体', '工作流', '规则', '用量', '插件', '依赖', '服务']) {
+      expect(
+        within(nav).getByRole('option', { name: new RegExp(`^设置：${label}`) }),
+      ).toBeInTheDocument()
+    }
+    const projectGroup = within(list).getByRole('group', { name: '工作区' })
+    expect(
+      within(projectGroup).getByRole('option', { name: /切换到工作区：工作台/ }),
+    ).toHaveTextContent('当前工作区')
+    expect(
+      within(projectGroup).getByRole('option', { name: /切换到工作区：另一个项目/ }),
+    ).not.toHaveTextContent('当前工作区')
+    expect(
+      within(projectGroup).getByRole('option', { name: /切换到工作区：默认目录/ }),
+    ).not.toHaveTextContent('当前工作区')
+    const workflowGroup = within(list).getByRole('group', { name: '工作流' })
+    expect(
+      within(workflowGroup).getByRole('option', { name: /切换工作流：研发/ }),
+    ).toHaveTextContent('当前工作流')
+    expect(
+      within(workflowGroup).getByRole('option', { name: /切换工作流：缺陷流程/ }),
+    ).toHaveTextContent('2 阶段')
+    const taskGroup = within(list).getByRole('group', { name: '任务' })
+    expect(within(taskGroup).getAllByRole('option')).toHaveLength(1)
+    expect(within(taskGroup).getByRole('option', { name: /打开任务：任务A/ })).toHaveTextContent(
+      '跳到任务详情',
+    )
+
+    // 操作：新建任务打开同一弹窗
+    await user.click(within(list).getByRole('option', { name: /新建任务/ }))
+    expect(await screen.findByRole('dialog', { name: '新建任务' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+    // 导航：打开设置栏目，再回看板
+    dialog = await openPalette()
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /^设置：规则/ }))
+    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/rules')
+    dialog = await openPalette()
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /打开看板/ }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/')
+
+    // 工作区：切到另一个项目、再切默认目录并看到「当前工作区」描述，最后回工作台
+    dialog = await openPalette()
+    await user.click(
+      within(listOf(dialog)).getByRole('option', { name: /切换到工作区：另一个项目/ }),
+    )
+    expect(await screen.findByRole('button', { name: '工作区：另一个项目' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    dialog = await openPalette()
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /切换到工作区：默认目录/ }))
+    expect(await screen.findByRole('button', { name: '默认目录' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    dialog = await openPalette()
+    expect(
+      within(listOf(dialog)).getByRole('option', { name: /切换到工作区：默认目录/ }),
+    ).toHaveTextContent('当前工作区')
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /切换到工作区：工作台/ }))
+    expect(await screen.findByRole('button', { name: '工作区：工作台' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+
+    // 工作流：切到缺陷流程、再切回研发
+    dialog = await openPalette()
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /切换工作流：缺陷流程/ }))
+    expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '选择工作流' })).toHaveTextContent('缺陷流程')
+    dialog = await openPalette()
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /切换工作流：研发/ }))
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    // 任务：输入过滤后回车打开任务详情
+    dialog = await openPalette()
+    await user.type(within(dialog).getByRole('combobox', { name: '搜索命令' }), '打开任务')
+    expect(within(listOf(dialog)).queryByRole('option', { name: /已归档任务/ })).toBeNull()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/tasks/t1')
+    expect(screen.queryByRole('dialog', { name: '命令面板' })).not.toBeInTheDocument()
   })
 })

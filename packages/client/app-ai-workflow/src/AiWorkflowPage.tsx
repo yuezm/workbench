@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState, type ReactElement } from 'react'
-import { ArrowLeftIcon, SettingsIcon } from 'lucide-react'
+import {
+  ArrowLeftIcon,
+  PanelLeftCloseIcon,
+  PanelLeftOpenIcon,
+  SearchIcon,
+  SettingsIcon,
+} from 'lucide-react'
 import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
+import { cn } from '@workbench/client-ui-kit/cn'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
@@ -13,6 +20,7 @@ import {
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { ApprovalBar } from './components/ApprovalBar'
 import { AgentManager } from './components/AgentManager'
+import { CommandPalette } from './components/CommandPalette'
 import { KanbanBoard } from './components/KanbanBoard'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
@@ -29,16 +37,21 @@ import { UsagePanel } from './components/UsagePanel'
 import { WorkflowManager } from './components/WorkflowManager'
 import { WorkflowSwitcher } from './components/WorkflowSwitcher'
 import { useEntityOrder } from './model/entity-order'
+import type { PaletteCommand } from './model/palette'
 import {
   normalizeContext,
   parseLocation,
   routeOfTrail,
+  SETTINGS_SECTIONS,
+  SETTINGS_SECTION_LABELS,
   trailOfRoute,
   urlOf,
   type AppLocation,
   type SettingsSection,
   type TrailEntry,
 } from './model/route'
+import { isEditableTarget, resolveGlobalShortcut } from './model/shortcuts'
+import { readSidebarCollapsed, writeSidebarCollapsed } from './model/sidebar'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
@@ -94,6 +107,8 @@ export function AiWorkflowPage(): ReactElement {
       : workflows[0]?.id
   const [error, setError] = useState<string | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed)
   const [projectDialog, setProjectDialog] = useState<{ project?: Project } | null>(null)
   const [projectToRemove, setProjectToRemove] = useState<Project | null>(null)
   /** 待定位卡片；普通导航必须清空，免得下个页面带着旧高亮 */
@@ -263,16 +278,41 @@ export function AiWorkflowPage(): ReactElement {
   }
 
   useEffect(() => {
-    if (route === undefined || dialogOpen) return
+    if (route === undefined || dialogOpen || paletteOpen) return
     const onKeyDown = (e: KeyboardEvent): void => {
-      if (e.key !== 'Escape') return
+      // 浮层（如命令面板 / 确认弹窗）已消费的 Esc（preventDefault）不再触发出栈
+      if (e.key !== 'Escape' || e.defaultPrevented) return
       setFocusCardId(null)
       const nextTrail = trailRef.current.slice(0, -1)
       go({ ...locationRef.current, route: routeOfTrail(nextTrail) }, nextTrail)
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
-  }, [route, dialogOpen, go])
+  }, [route, dialogOpen, paletteOpen, go])
+
+  /** 全局快捷键：有弹窗（包括命令面板）时不叠加；输入控件和不重复按键交给输入本身 */
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent): void => {
+      if (document.querySelector('[role="dialog"]') !== null) return
+      const action = resolveGlobalShortcut(e)
+      if (action === 'palette') {
+        e.preventDefault()
+        setPaletteOpen(true)
+        return
+      }
+      if (action !== 'new-task' || workflows.length === 0 || isEditableTarget(e.target)) return
+      e.preventDefault()
+      setDialogOpen(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [workflows.length])
+
+  const toggleSidebar = (): void => {
+    const next = !sidebarCollapsed
+    setSidebarCollapsed(next)
+    writeSidebarCollapsed(next)
+  }
 
   const moveToStage = (id: string, stageId: string): void => {
     void (async () => {
@@ -353,59 +393,213 @@ export function AiWorkflowPage(): ReactElement {
 
   const active = workflows.find((w) => w.id === activeId)
 
+  /** 命令面板的条目按当前数据现算：新建任务只在有工作流时出现，归档任务不进列表 */
+  const newTaskCommands: PaletteCommand[] =
+    workflows.length > 0
+      ? [
+          {
+            id: 'action.new-task',
+            group: '操作',
+            label: '新建任务',
+            description: '在当前工作区创建任务',
+            shortcut: 'C',
+            run: () => setDialogOpen(true),
+          },
+        ]
+      : []
+  const paletteCommands: PaletteCommand[] = [
+    ...newTaskCommands,
+    {
+      id: 'nav.board',
+      group: '导航',
+      label: '打开看板',
+      description: '回到当前工作流看板',
+      run: () => changeView('workspace'),
+    },
+    ...SETTINGS_SECTIONS.map((value): PaletteCommand => ({
+      id: `settings.${value}`,
+      group: '导航',
+      label: `设置：${SETTINGS_SECTION_LABELS[value]}`,
+      description: '打开设置栏目',
+      run: () => changeSection(value),
+    })),
+    ...projects.map((project): PaletteCommand => ({
+      id: `project.${project.id}`,
+      group: '工作区',
+      label: `切换到工作区：${project.name}`,
+      description: project.id === activeProject?.id ? '当前工作区' : undefined,
+      run: () => selectProject(project.id),
+    })),
+    {
+      id: 'project.default',
+      group: '工作区',
+      label: '切换到工作区：默认目录',
+      description: activeProject === undefined ? '当前工作区' : undefined,
+      run: () => selectProject(DEFAULT_PROJECT_ID),
+    },
+    ...workflows.map((workflow): PaletteCommand => ({
+      id: `workflow.${workflow.id}`,
+      group: '工作流',
+      label: `切换工作流：${workflow.name}`,
+      description: workflow.id === activeId ? '当前工作流' : `${workflow.stages.length} 阶段`,
+      run: () => selectWorkflow(workflow.id),
+    })),
+    ...tasks
+      .filter((task) => task.archivedAt === null)
+      .map((task): PaletteCommand => ({
+        id: `task.open.${task.id}`,
+        group: '任务',
+        label: `打开任务：${task.title}`,
+        description: '跳到任务详情',
+        run: () => openTask(task.id),
+      })),
+  ]
+
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar">
-        {view === 'workspace' ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
-            {/* 工作区在最顶层：任务落在工作区文件夹里 */}
-            <ProjectSwitcher
-              projects={projects}
-              activeId={activeProject?.id ?? DEFAULT_PROJECT_ID}
-              executingProjectIds={executingProjectIds}
-              defaultExecuting={executingProjects?.unassigned ?? false}
-              onSelect={selectProject}
-              onCreate={() => setProjectDialog({})}
-              onEdit={(project) => setProjectDialog({ project })}
-              onRemove={setProjectToRemove}
-            />
-            <div className="h-px shrink-0 bg-border" />
-            {/* 工作流在工作区下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
-            <WorkflowSwitcher workflows={workflows} activeId={activeId} onSelect={selectWorkflow} />
-          </div>
-        ) : (
-          <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
-            {/* 设置出口放顶部：左下图标不在首屏且无文字，等于没有出口 */}
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start text-muted-foreground"
-              aria-label="返回工作台"
-              onClick={() => changeView('workspace')}
-            >
-              <ArrowLeftIcon className="size-3.5" />
-              返回工作台
-            </Button>
-            <div className="h-px shrink-0 bg-border" />
-            <SettingsNav value={section} onChange={changeSection} />
-          </div>
+      <aside
+        id="app-sidebar"
+        className={cn(
+          'flex shrink-0 flex-col border-r border-border bg-sidebar transition-[width] duration-200 motion-reduce:transition-none',
+          sidebarCollapsed ? 'w-14' : 'w-64',
         )}
+      >
+        {sidebarCollapsed ? (
+          <>
+            <div className="flex flex-col items-center gap-1 border-b border-border p-1.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="展开侧栏"
+                aria-expanded={false}
+                aria-controls="app-sidebar"
+                onClick={toggleSidebar}
+              >
+                <PanelLeftOpenIcon className="size-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="搜索命令"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <SearchIcon className="size-4" />
+              </Button>
+            </div>
+            <div className="mt-auto flex flex-col items-center border-t border-border p-1.5">
+              {view === 'workspace' ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="设置"
+                  onClick={() => changeView('settings')}
+                >
+                  <SettingsIcon className="size-4" />
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="返回工作台"
+                  onClick={() => changeView('workspace')}
+                >
+                  <ArrowLeftIcon className="size-4" />
+                </Button>
+              )}
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="flex items-center gap-1 border-b border-border p-1.5">
+              <Button
+                type="button"
+                variant="quiet"
+                size="sm"
+                className="min-w-0 flex-1 justify-start gap-2 text-muted-foreground"
+                aria-label="搜索命令"
+                onClick={() => setPaletteOpen(true)}
+              >
+                <SearchIcon className="size-3.5" />
+                <span className="truncate">搜索命令</span>
+                <kbd
+                  aria-hidden="true"
+                  className="ml-auto rounded-sm border border-border bg-card px-1.5 py-0.5 text-xs text-muted-foreground"
+                >
+                  Ctrl K
+                </kbd>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label="收起侧栏"
+                aria-expanded={true}
+                aria-controls="app-sidebar"
+                onClick={toggleSidebar}
+              >
+                <PanelLeftCloseIcon className="size-4" />
+              </Button>
+            </div>
+            {view === 'workspace' ? (
+              <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
+                {/* 工作区在最顶层：任务落在工作区文件夹里 */}
+                <ProjectSwitcher
+                  projects={projects}
+                  activeId={activeProject?.id ?? DEFAULT_PROJECT_ID}
+                  executingProjectIds={executingProjectIds}
+                  defaultExecuting={executingProjects?.unassigned ?? false}
+                  onSelect={selectProject}
+                  onCreate={() => setProjectDialog({})}
+                  onEdit={(project) => setProjectDialog({ project })}
+                  onRemove={setProjectToRemove}
+                />
+                <div className="h-px shrink-0 bg-border" />
+                {/* 工作流在工作区下面：先定「在哪个文件夹干活」，再定「按哪套流程」 */}
+                <WorkflowSwitcher
+                  workflows={workflows}
+                  activeId={activeId}
+                  onSelect={selectWorkflow}
+                />
+              </div>
+            ) : (
+              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
+                {/* 设置出口放顶部：左下图标不在首屏且无文字，等于没有出口 */}
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start text-muted-foreground"
+                  aria-label="返回工作台"
+                  onClick={() => changeView('workspace')}
+                >
+                  <ArrowLeftIcon className="size-3.5" />
+                  返回工作台
+                </Button>
+                <div className="h-px shrink-0 bg-border" />
+                <SettingsNav value={section} onChange={changeSection} />
+              </div>
+            )}
 
-        {view === 'workspace' && (
-          <div className="border-t border-border p-2">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="w-full justify-start text-muted-foreground"
-              aria-label="设置"
-              onClick={() => changeView('settings')}
-            >
-              <SettingsIcon className="size-3.5" />
-              设置
-            </Button>
-          </div>
+            {view === 'workspace' && (
+              <div className="border-t border-border p-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start text-muted-foreground"
+                  aria-label="设置"
+                  onClick={() => changeView('settings')}
+                >
+                  <SettingsIcon className="size-3.5" />
+                  设置
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </aside>
 
@@ -528,6 +722,10 @@ export function AiWorkflowPage(): ReactElement {
           </div>
         )}
       </main>
+
+      {paletteOpen && (
+        <CommandPalette commands={paletteCommands} onClose={() => setPaletteOpen(false)} />
+      )}
 
       {dialogOpen && workflows.length > 0 && (
         <TaskDialog

@@ -124,6 +124,9 @@ status: active
 
 拖拽本身不是唯一排序路径（抓手必须有键盘 ↑ / ↓ 替代）；整行可点的列表行要有可见边界或方向指示；
 不用 `disabled` 按钮承载不可点的信息行；不可点列表行不设 hover 底色。
+侧栏收起的窄轨仍保留搜索与视图切换入口（只留图标并带可访问名）；收起 / 展开按钮维护 `aria-expanded` 与 `aria-controls`。
+命令面板类搜索浮层用单输入框 + `role="listbox"` 分组选项，输入框 `role="combobox"` 用 `aria-activedescendant` 指向当前项，
+↑ / ↓ 环绕、Enter 执行、Esc 关闭；无匹配给空态文案，不静默无响应。
 
 ## 7. 表单校验与错误反馈
 

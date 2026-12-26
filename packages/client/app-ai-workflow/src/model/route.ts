@@ -11,6 +11,18 @@ export const SETTINGS_SECTIONS = [
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
 
+/** 设置栏目显示名唯一来源：侧栏导航与命令面板共用 */
+export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
+  runtimes: '运行时',
+  agents: '智能体',
+  workflows: '工作流',
+  rules: '规则',
+  usage: '用量',
+  plugins: '插件',
+  dependencies: '依赖',
+  service: '服务',
+}
+
 export type PageRoute =
   | { view: 'board' }
   | { view: 'task'; taskId: string }

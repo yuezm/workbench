@@ -4,16 +4,18 @@ import { Slot } from 'radix-ui'
 import { cn } from '@workbench/client-ui-kit/cn'
 
 const buttonVariants = cva(
-  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-all outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "inline-flex shrink-0 items-center justify-center gap-2 rounded-md text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow,transform] duration-150 outline-none select-none active:scale-[0.98] motion-reduce:transform-none motion-reduce:transition-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
-        default: 'bg-primary text-primary-foreground hover:bg-primary/90',
+        default:
+          'bg-primary bg-linear-to-b from-highlight/15 to-transparent text-primary-foreground hover:from-highlight/25 hover:to-transparent',
         destructive:
-          'bg-destructive text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
+          'bg-destructive bg-linear-to-b from-highlight/15 to-transparent text-white hover:bg-destructive/90 focus-visible:ring-destructive/20 dark:bg-destructive/60 dark:focus-visible:ring-destructive/40',
         outline:
-          'border bg-background shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
-        secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
+          'border border-border bg-card text-foreground shadow-xs hover:bg-accent hover:text-accent-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
+        secondary:
+          'border border-border bg-secondary text-secondary-foreground hover:bg-accent hover:text-accent-foreground',
         /**
          * 纯图标按钮：静止态透明、无描边，只有图标本身；hover / 展开 / 选中才出现中性底色。
          * 参考 shadcn/ui 的 ghost、Mantine ActionIcon 的 subtle。
@@ -27,8 +29,7 @@ const buttonVariants = cva(
          *
          * `ghost` 静止态只有文字、没有边界——鼠标不扫过去
          * 就看不出是按钮（RULE-ui.md「可点性（静止态必须看得出是按钮）」）。`quiet` 保留 ghost 的轻量观感，但**静止态
-         * 就有边界**：`muted` 底 + 常规描边（暗色下 `muted` 与 `card` 的亮度比只有
-         * 1.07:1，光靠底色看不出来，**线**才是可辨识的那一层），hover 再到 `accent`。
+         * 就有边界**：`muted` 底 + 常规描边（暗色下 `muted` 与 `card` 的亮度差很小，光靠底色看不出来，**线**才是可辨识的那一层），hover 再到 `accent`。
          */
         quiet:
           'border border-border bg-muted text-foreground hover:bg-accent hover:text-accent-foreground',

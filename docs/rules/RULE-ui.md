@@ -35,8 +35,10 @@ status: active
 
 - 不使用 `backdrop-blur`（守卫 `heavy-glass` 拦截）；`DialogOverlay` 用实心半透明遮罩 `bg-black/50`。
 - 阴影只给浮层与弹窗（下拉、modal、Tooltip）；平面卡片用描边分层，不加投影。
-- 不用大面积模糊光斑、渐变背景或渐变按钮；品牌标记用实心主色方块。
-- 动效克制：颜色/位移过渡 150–200ms；只保留 `animate-rise`（浮层与卡片入场）。
+- 禁用大面积模糊光斑；允许克制的线性渐变与内高光（主按钮顶部微高光、面板顶部极淡 sheen、画布微明暗过渡），
+  不铺大面积彩色渐变背景；品牌标记用主色实底方块（可叠顶部微高光）。
+- 动效克制：颜色/位移过渡 150–300ms；允许悬停微抬升（≤2px）与按压缩放（≥0.98），入场用 `animate-rise` /
+  `animate-fade-in`，进度扫光用 `animate-sheen`；必须尊重 `motion-reduce`。
 - 层次靠实心底色与描边（不靠模糊）；圆角走小刻度（控件 `rounded-md`、徽标 `rounded-sm`）；正文对比度由检查脚本强制，不靠 opacity 压暗。
 
 ## 3. 字阶与控件尺寸
@@ -46,14 +48,15 @@ status: active
 <!-- prettier-ignore -->
 | 档 | 类名 | 字号 / 行高 | 字重 | 用在哪 |
 |---|---|---|---|---|
-| 页面标题 | `text-lg` | 18 / 26 | `font-semibold`（唯一允许处） | 每页顶部唯一标题 |
-| 标题 | `text-base` | 16 / 22 | `font-medium` | 区块、卡片、详情与弹窗标题 |
+| 页面标题 | `text-lg` | 18 / 26 | `font-semibold` | 每页顶部唯一标题 |
+| 标题 | `text-base` | 16 / 22 | `font-medium`（卡片与区块标题可 `font-semibold`） | 区块、卡片、详情与弹窗标题 |
 | 正文 / 操作 | `text-sm` | 14 / 20 | 正文常规；操作（按钮/菜单项/可点行主文字）`font-medium` | 描述、活动流、输入值、错误条、按钮与 tab |
 | 元信息 / 徽标 | `text-xs` | 12 / 16 | 常规（分组小标题可 `font-medium`） | 字段标签、时间戳、计数、状态标签 |
 
 - 字号只取偶数刻度（12 / 14 / 16 / 18），不引入奇数档。
 - 同区域字号自内向外单调不增：标题 16 ≥ 正文/操作 14 > 元信息 12；同类元素在同一区块用同一档字重与字阶。
-- 禁止 `text-[Npx]`、`tracking-wide`、`leading-*` 覆盖、`font-semibold`（页面标题除外）；不写 `leading-relaxed`，中文不加字距。
+- 禁止 `text-[Npx]`、`tracking-wide`、`leading-*` 覆盖、`font-bold` 及以上；`font-semibold` 只用于标题
+  （页面 / 区块 / 卡片 / 弹窗）。不写 `leading-relaxed`，中文不加字距。
 - 控件高度：`sm` 32 / `default` 36 / `lg` 40；输入框与下拉统一 `h-9`（36）。间距基数 4px，
   列表行纵向内边距 12–16px，面板内边距 12–20px。
 

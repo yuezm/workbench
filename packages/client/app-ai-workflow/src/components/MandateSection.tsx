@@ -57,7 +57,7 @@ export function MandateSection({
   return (
     <Panel className="flex flex-col gap-2 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-medium text-foreground">授权</h3>
+        <h3 className="text-sm font-semibold text-foreground">授权</h3>
         <span
           className={cn(
             badgeCls,

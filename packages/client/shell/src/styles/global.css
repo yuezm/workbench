@@ -23,7 +23,7 @@
  *
  * 项目扩展 token（shadcn 基线之外）：
  *   faint-foreground 第三级前景 / brand 靛蓝（暗底用亮靛、亮底用深靛）/
- *   success / info / warning
+ *   success / info / warning / sidebar 侧栏面板底 / highlight 顶部微高光色
  */
 @custom-variant dark (&:is(.dark *));
 
@@ -34,31 +34,34 @@
   /* 圆角基数：Tailwind v4 由它派生 sm/md/lg/xl/2xl/3xl/4xl */
   --radius: 0.5rem;
 
-  /* 底色层次：窗口 → 面板 → 控件 → 悬浮层 */
-  --background: #f5f5f7;
-  --foreground: #17171a;
+  /* 底色层次：画布 → 侧栏 → 卡片面板 → 悬浮层 */
+  --background: #f6f7f9;
+  --foreground: #101113;
+  --sidebar: #f0f1f4;
   --card: #ffffff;
-  --card-foreground: #17171a;
+  --card-foreground: #101113;
   --popover: #ffffff;
-  --popover-foreground: #17171a;
-  --primary: #4f46e5;
+  --popover-foreground: #101113;
+  --primary: #5e6ad2;
   --primary-foreground: #ffffff;
-  --secondary: #eeeef2;
-  --secondary-foreground: #17171a;
-  --muted: #f1f1f4;
-  --muted-foreground: #43434d;
-  --accent: #e9e9ee;
-  --accent-foreground: #17171a;
+  --secondary: #eceef2;
+  --secondary-foreground: #17191d;
+  --muted: #f0f1f4;
+  --muted-foreground: #41454f;
+  --accent: #e7e9ee;
+  --accent-foreground: #101113;
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
 
   /* 线与描边 */
-  --border: rgb(0 0 0 / 10%);
-  --input: rgb(0 0 0 / 16%);
+  --border: rgb(15 17 21 / 10%);
+  --input: rgb(15 17 21 / 16%);
   --ring: #6366f1;
 
+  /* 项目扩展：顶部微高光（渐变/内高光用，不直接当底色） */
+  --highlight: #ffffff;
   /* 项目扩展：第三级前景（占位符、时间戳、计数） */
-  --faint-foreground: #6b6b76;
+  --faint-foreground: #646873;
   /* 项目扩展：靛蓝强调色，亮底上的强调文字与图标 */
   --brand: #4338ca;
   /* 项目扩展：状态色 */
@@ -72,33 +75,36 @@
 .dark {
   color-scheme: dark;
 
-  /* 底色层次：窗口 → 面板 → 控件 → 悬浮层 */
-  --background: #0a0a0c;
-  --foreground: #f4f4f6;
-  --card: #121214;
-  --card-foreground: #f4f4f6;
-  --popover: #121214;
-  --popover-foreground: #f4f4f6;
-  --primary: #4f46e5;
+  /* 底色层次：画布 → 侧栏 → 卡片面板 → 悬浮层 */
+  --background: #08090a;
+  --foreground: #f7f8f8;
+  --sidebar: #0b0c0e;
+  --card: #101113;
+  --card-foreground: #f7f8f8;
+  --popover: #15161a;
+  --popover-foreground: #f7f8f8;
+  --primary: #5e6ad2;
   --primary-foreground: #ffffff;
-  --secondary: #19191d;
-  --secondary-foreground: #f4f4f6;
-  --muted: #19191d;
-  --muted-foreground: #c7c7d0;
-  --accent: #232329;
-  --accent-foreground: #f4f4f6;
+  --secondary: #18191c;
+  --secondary-foreground: #e8e9ec;
+  --muted: #131417;
+  --muted-foreground: #b4b9c5;
+  --accent: #1d1e22;
+  --accent-foreground: #f7f8f8;
   --destructive: #f87171;
   --destructive-foreground: #ffffff;
 
   /* 线与描边 */
   --border: rgb(255 255 255 / 8%);
-  --input: rgb(255 255 255 / 16%);
-  --ring: #6366f1;
+  --input: rgb(255 255 255 / 14%);
+  --ring: #7170ff;
 
+  /* 项目扩展：顶部微高光（渐变/内高光用，不直接当底色） */
+  --highlight: #ffffff;
   /* 项目扩展：第三级前景（占位符、时间戳、计数） */
-  --faint-foreground: #8f8f9c;
+  --faint-foreground: #8e93a0;
   /* 项目扩展：靛蓝亮色，暗底上的强调文字与图标 */
-  --brand: #818cf8;
+  --brand: #828fff;
   /* 项目扩展：状态色 */
   --success: #34d399;
   --success-deep: #10b981;
@@ -128,6 +134,8 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
 
+  --color-sidebar: var(--sidebar);
+  --color-highlight: var(--highlight);
   --color-faint-foreground: var(--faint-foreground);
   --color-brand: var(--brand);
   --color-success: var(--success);
@@ -159,8 +167,10 @@
   --text-lg: 1.125rem; /* 18px — 页面标题 */
   --text-lg--line-height: 1.625rem; /* 26px */
 
-  /* 项目动效：面板与弹层入场 */
-  --animate-rise: rise 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+  /* 项目动效：面板与弹层入场、进度扫光 */
+  --animate-rise: rise 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+  --animate-fade-in: fade-in 0.2s ease-out both;
+  --animate-sheen: sheen 1.8s ease-in-out infinite;
 
   @keyframes rise {
     from {
@@ -170,6 +180,24 @@
     to {
       opacity: 1;
       transform: translateY(0);
+    }
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+
+  @keyframes sheen {
+    from {
+      transform: translateX(-100%);
+    }
+    to {
+      transform: translateX(350%);
     }
   }
 }
@@ -188,6 +216,8 @@
     margin: 0;
     @apply bg-background text-foreground;
     font-family:
+      'Inter',
+      'Segoe UI Variable Text',
       'Segoe UI',
       system-ui,
       -apple-system,

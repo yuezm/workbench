@@ -419,6 +419,164 @@ describe('receiveRun：老 run 行没有 script 列', () => {
 })
 
 describe('receiveRun：闸门失败评论的输出去噪', () => {
+  it('失败评论列出失败步骤、退回目标阶段，以及 vitest 失败文件与汇总行', () => {
+    const decision = receive(
+      scriptGateView(),
+      receipt({
+        status: 'failed',
+        errorCode: 'exit_nonzero',
+        exitCode: 1,
+        checks: [
+          { cmd: '快速自测', exitCode: 1 },
+          { cmd: '', exitCode: 2 },
+          { cmd: '类型检查', exitCode: 0 },
+        ],
+        output: [
+          ' ✓ passed 1ms',
+          ' ❯ tests/a.test.ts (20 tests | 2 failed) 106494ms',
+          '   × 事件规则 20272ms',
+          '     expected true to be false',
+          '     at tests/a.test.ts:1:1',
+          '     at tests/a.test.ts:2:2',
+          '     at tests/a.test.ts:3:3',
+          ' ✓ 高级字段 10110ms',
+          ' Test Files  1 failed | 1 passed (2)',
+          '      Tests  1 failed | 2 passed (3)',
+        ].join('\n'),
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toContain('闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。')
+    expect(text).toContain('失败步骤：快速自测（退出码 1）、未命名步骤（退出码 2）')
+    expect(text).toContain('失败输出末尾')
+    expect(text).toContain('❯ tests/a.test.ts (20 tests | 2 failed) 106494ms')
+    expect(text).toContain('× 事件规则 20272ms')
+    expect(text).toContain('expected true to be false')
+    expect(text).toContain('Test Files  1 failed | 1 passed (2)')
+    expect(text).toContain('Tests  1 failed | 2 passed (3)')
+    expect(text).not.toContain('✓ passed')
+    expect(text).not.toContain('✓ 高级字段')
+  })
+
+  it('失败评论对空输出给出「没有可回流的输出」，原地结束写「退回返工」', () => {
+    const decision = receive(
+      emptyView({
+        workflows: new Map([['wf-1', workflow()]]),
+        stages: new Map([
+          [
+            'st-test',
+            stage({
+              id: 'st-test',
+              name: '跑门禁',
+              position: 0,
+              judge: { maxFails: null },
+              exits: { failed: { do: 'close' } },
+            }),
+          ],
+        ]),
+        tasks: new Map([['t-1', task({ currentStageId: 'st-test' })]]),
+        runs: new Map([
+          [
+            'run-1',
+            run({
+              script: undefined as unknown as null,
+              exitCode: null,
+              stageId: 'st-test',
+              agentId: 'ag-1',
+            }),
+          ],
+        ]),
+      }),
+      receipt({
+        verdict: 'fail',
+        checks: [{ cmd: '通过步骤', exitCode: 0 }],
+        output: '',
+        error: null,
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toBe('闸门「跑门禁」未通过（退出码 未知），退回返工；这一轮没有可回流的输出。')
+  })
+
+  it('失败输出为空但带错误原因时回流错误原因（失败步骤为空不输出该行）', () => {
+    const decision = receive(
+      emptyView({
+        workflows: new Map([['wf-1', workflow()]]),
+        stages: new Map([
+          [
+            'st-test',
+            stage({
+              id: 'st-test',
+              name: '跑门禁',
+              position: 0,
+              entryMode: 'script',
+              judge: { maxFails: null },
+              script: scriptConfig(),
+              exits: { errored: { do: 'goto', stageId: 'st-fix' } },
+            }),
+          ],
+          ['st-fix', stage({ position: 1 })],
+        ]),
+        tasks: new Map([['t-1', task()]]),
+        runs: new Map([['run-1', run()]]),
+      }),
+      receipt({
+        status: 'failed',
+        errorCode: 'timeout',
+        exitCode: 1,
+        error: '执行超时',
+        output: '',
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toBe(
+      '闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。\n失败输出末尾：\n执行超时',
+    )
+  })
+
+  it('摘要同时截停：空行、相邻通过行、文件行、汇总行与最多 3 行上下文', () => {
+    const decision = receive(
+      scriptGateView(),
+      receipt({
+        status: 'failed',
+        errorCode: 'exit_nonzero',
+        exitCode: 1,
+        output: [
+          ' ✓ passes 1ms',
+          '   × blank follows 1ms',
+          '',
+          '   × check follows 1ms',
+          '   ✓ next passes 1ms',
+          '   × file follows 1ms',
+          ' ❯ tests/b.test.ts (1 test | 1 failed) 2ms',
+          '   × summary follows 1ms',
+          ' Test Files  1 failed | 1 passed (2)',
+          '   × end of output 1ms',
+        ].join('\n'),
+      }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toContain('× blank follows 1ms')
+    expect(text).toContain('× check follows 1ms')
+    expect(text).not.toContain('✓ next passes')
+    expect(text).toContain('× file follows 1ms')
+    expect(text).toContain('❯ tests/b.test.ts (1 test | 1 failed) 2ms')
+    expect(text).toContain('× summary follows 1ms')
+    expect(text).toContain('Test Files  1 failed | 1 passed (2)')
+    expect(text).toContain('× end of output 1ms')
+  })
+
+  it('失败行超过 40 条时只取前 40 条', () => {
+    const output = Array.from({ length: 45 }, (_, index) => `   × fail ${index + 1}`).join('\n')
+    const decision = receive(
+      scriptGateView(),
+      receipt({ status: 'failed', errorCode: 'exit_nonzero', exitCode: 1, output }),
+    )
+    const [text] = commentsOf(decision.facts)
+    expect(text).toContain('× fail 40')
+    expect(text).not.toContain('× fail 41')
+  })
+
   it('带 ANSI 的输出剥掉转义，只回流 × 失败行，不贴通过清单', () => {
     const decision = receive(
       emptyView({

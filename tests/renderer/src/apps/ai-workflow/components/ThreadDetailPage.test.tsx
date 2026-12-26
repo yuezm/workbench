@@ -200,7 +200,7 @@ describe('ThreadDetailPage', () => {
     const info = await screen.findByRole('region', { name: '线程信息' })
     const aside = info.closest('aside')
     expect(aside).not.toBeNull()
-    expect(aside?.parentElement).toHaveClass('grid', 'xl:grid-cols-[minmax(0,1fr)_20rem]')
+    expect(aside?.parentElement).toHaveClass('grid', 'xl:grid-cols-[minmax(0,1fr)_25rem]')
     expect(aside?.parentElement?.parentElement).toHaveClass('max-w-5xl')
     const main = screen.getByRole('region', { name: '任务列表' })
     expect(main.parentElement).toBe(aside?.previousElementSibling)

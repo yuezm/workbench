@@ -7,18 +7,24 @@ import {
   PackageIcon,
 } from 'lucide-react'
 import type { Run, RunDeliverables } from '@workbench/protocol/entities'
+import type { ReviewReport } from '@workbench/protocol/review'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
-import { badgeCls } from '@workbench/client-ui-kit/panel'
-import { cn } from '@workbench/client-ui-kit/cn'
+import { Badge } from '@workbench/client-ui-kit/badge'
 import { InfoMetaRow } from './InfoMetaRow'
 import { AgentIcon, RuntimeIcon } from './icons'
-import { STATUS_LABEL, STATUS_TONE, sortRuns } from './TaskActivity'
+import { runOutcome, sortRuns, type StageRef } from './TaskActivity'
 
 export interface TaskExecutionPanelProps {
   runs: Run[]
+  stages?: ReadonlyArray<StageRef>
+  reports?: readonly ReviewReport[]
 }
 
-export function TaskExecutionPanel({ runs }: TaskExecutionPanelProps): ReactElement | null {
+export function TaskExecutionPanel({
+  runs,
+  stages = [],
+  reports = [],
+}: TaskExecutionPanelProps): ReactElement | null {
   const ordered = sortRuns(runs)
   const latest = ordered.at(-1)
   const active = latest !== undefined
@@ -30,6 +36,11 @@ export function TaskExecutionPanel({ runs }: TaskExecutionPanelProps): ReactElem
     needsDefaultDir ? undefined : null,
   )
   if (latest === undefined) return null
+  const latestOutcome = runOutcome(
+    latest,
+    stages.find((stage) => stage.id === latest.stageId),
+    reports,
+  )
 
   const agent =
     latest.agentId === null
@@ -61,9 +72,9 @@ export function TaskExecutionPanel({ runs }: TaskExecutionPanelProps): ReactElem
     <section aria-label="执行信息" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-semibold text-foreground">执行信息</h3>
-        <span className={cn(badgeCls, 'ml-auto', STATUS_TONE[latest.status])}>
-          {STATUS_LABEL[latest.status]}
-        </span>
+        <Badge tone={latestOutcome.tone} className="ml-auto">
+          {latestOutcome.label}
+        </Badge>
       </div>
       <dl className="flex flex-col gap-1.5">
         <InfoMetaRow icon={<AgentIcon className="size-3" />} label="执行者" value={actor} />

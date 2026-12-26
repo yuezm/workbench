@@ -1264,6 +1264,54 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(summary).toHaveTextContent('待处理 1')
   })
 
+  it('闸门脚本退出码非 0：摘要、执行信息与执行记录都显示「未通过」并写明退回阶段', async () => {
+    const gateWorkflow: WorkflowWithStages = {
+      ...workflow,
+      stages: [
+        ...workflow.stages.slice(0, 2),
+        {
+          ...stage('s-check', '跑检查', 2, 'script'),
+          judge: { maxFails: null },
+        },
+        stage('s-write', '写代码', 3, 'agent'),
+        { ...workflow.stages[2], position: 4 },
+      ],
+    }
+    kernel.setView('task.byId', { taskId: 't1' }, { ...task, currentStageId: 's-write' })
+    kernel.setView('runs.byTask', { taskId: 't1' }, [
+      {
+        ...run,
+        id: 'run-gate',
+        stageId: 's-check',
+        agentId: null,
+        status: 'succeeded',
+        exitCode: 1,
+        output: '',
+        checks: [{ cmd: '快速自测', exitCode: 1 }],
+      },
+    ])
+    kernel.setView('comments.byTask', { taskId: 't1' }, [])
+    render(
+      <TaskDetailPage
+        taskId="t1"
+        workflows={[gateWorkflow]}
+        onBack={vi.fn()}
+        onOpenThread={vi.fn()}
+      />,
+    )
+    const summary = await screen.findByRole('region', { name: '任务摘要' })
+    expect(summary).toHaveTextContent('未通过')
+    expect(summary).not.toHaveTextContent('成功')
+    const execution = await screen.findByRole('region', { name: '执行信息' })
+    expect(execution).toHaveTextContent('未通过')
+    expect(execution).not.toHaveTextContent('成功')
+    const activity = screen.getByRole('list', { name: '上下文' })
+    const card = within(activity).getAllByRole('listitem')[0]
+    expect(card).toHaveTextContent('跑检查')
+    expect(card).toHaveTextContent('未通过')
+    expect(card).toHaveTextContent('已退回 写代码')
+  })
+
   it('评审无判定 / 通过时摘要照常展示，不显示待处理与耗时', async () => {
     kernel.setView('task.byId', { taskId: 't1' }, task)
     kernel.setView('runs.byTask', { taskId: 't1' }, [{ ...run, durationMs: null }])
@@ -1313,7 +1361,7 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(running).not.toHaveTextContent('等你处理')
   })
 
-  it('长 ID 只显示前 8 位 + 省略号，悬停 Tooltip 给全串，复制写完整任务 ID', async () => {
+  it('长 ID 完整显示（等宽），悬停 Tooltip 给全串，复制写完整任务 ID', async () => {
     const longId = '12345678-aaaa-bbbb-cccc-1234567890ab'
     const longThread = 'abcdef12-aaaa-bbbb-cccc-1234567890ab'
     const user = userEvent.setup()
@@ -1326,13 +1374,13 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
       <TaskDetailPage taskId="t1" workflows={[workflow]} onBack={vi.fn()} onOpenThread={vi.fn()} />,
     )
     const info = await screen.findByRole('region', { name: '任务信息' })
-    expect(within(info).getByText('12345678…')).toBeInTheDocument()
-    expect(within(info).getByText('abcdef12…')).toBeInTheDocument()
-    expect(within(info).queryByText(longId)).toBeNull()
-    expect(within(info).queryByText(longThread)).toBeNull()
+    expect(within(info).getByText(longId)).toHaveClass('font-mono')
+    expect(within(info).getByText(longThread)).toHaveClass('font-mono')
+    expect(within(info).queryByText('12345678…')).toBeNull()
+    expect(within(info).queryByText('abcdef12…')).toBeNull()
     await user.click(within(info).getByRole('button', { name: '复制任务 ID' }))
     expect(writeText).toHaveBeenCalledWith(longId)
-    await user.hover(within(info).getByText('12345678…'))
+    await user.hover(within(info).getByText(longId))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(longId)
   })
 

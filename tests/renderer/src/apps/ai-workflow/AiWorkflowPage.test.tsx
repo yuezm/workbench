@@ -590,7 +590,7 @@ describe('AiWorkflowPage', () => {
     await openSection(user, '规则')
     expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新建规则' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Issue 进研发' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '新建规则' })).toBeEnabled()
     expect(screen.queryByRole('heading', { name: '工作流' })).not.toBeInTheDocument()
 
     await openSection(user, '用量')
@@ -633,6 +633,7 @@ describe('AiWorkflowPage', () => {
 
     await openSection(user, '规则')
     await user.click(await screen.findByRole('button', { name: '新建规则' }))
+    await user.click(await screen.findByRole('menuitem', { name: '从空白创建规则' }))
     expect(await screen.findByLabelText('规则名称')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByLabelText('规则名称')).not.toBeInTheDocument()
@@ -1462,7 +1463,7 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('region', { name: '线程详情' })).toBeInTheDocument()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: '线程 · 任务A 的线程' })).toBeInTheDocument()
-    expect(screen.getByText('manual')).toBeInTheDocument()
+    expect(screen.getByText('手工创建')).toBeInTheDocument()
     expect(window.location.pathname).toBe('/threads/th1')
 
     // 线程的任务列表进任务详情页

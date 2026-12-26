@@ -18,6 +18,8 @@ export interface MenuItem {
   description?: string
   badge?: string
   ariaLabel?: string
+  /** 禁用条目仍显示（解释为什么现在点不了），点击或回车不触发、不收起 */
+  disabled?: boolean
   onSelect: () => void
 }
 
@@ -31,6 +33,7 @@ export interface MenuProps {
   ariaLabel?: string
   icon?: ReactElement
   variant?: ButtonProps['variant']
+  disabled?: boolean
   sections: MenuSection[]
 }
 
@@ -79,6 +82,7 @@ export function Menu({
   ariaLabel,
   icon,
   variant = 'secondary',
+  disabled = false,
   sections,
 }: MenuProps): ReactElement {
   const [open, setOpen] = useState(false)
@@ -138,7 +142,7 @@ export function Menu({
 
   const choose = (index: number): void => {
     const item = items[index] as MenuItem | undefined
-    if (item === undefined) return
+    if (item === undefined || item.disabled === true) return
     closeMenu()
     item.onSelect()
   }
@@ -265,12 +269,13 @@ export function Menu({
                       role="menuitem"
                       aria-label={item.ariaLabel}
                       aria-current={index === activeIndex ? true : undefined}
+                      aria-disabled={item.disabled === true ? true : undefined}
                       // 阻止 mousedown 默认行为，避免点击选项时焦点离开触发器而中断键盘导航。
                       onMouseDown={(e) => e.preventDefault()}
                       onMouseEnter={() => setActiveIndex(index)}
                       onClick={() => choose(index)}
                       className={cn(
-                        'flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 transition-colors duration-150',
+                        'flex cursor-pointer flex-col gap-0.5 rounded-md px-2.5 py-2 transition-colors duration-150 aria-disabled:cursor-not-allowed aria-disabled:opacity-50',
                         index === activeIndex ? 'bg-accent' : 'hover:bg-accent',
                       )}
                     >
@@ -302,6 +307,7 @@ export function Menu({
       <Button
         variant={variant}
         size={iconOnly ? 'icon-sm' : 'sm'}
+        disabled={disabled}
         aria-label={ariaLabel ?? label}
         aria-haspopup="menu"
         aria-expanded={open}

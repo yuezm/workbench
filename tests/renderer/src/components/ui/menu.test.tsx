@@ -287,6 +287,58 @@ describe('Menu', () => {
     spy.mockRestore()
   })
 
+  it('禁用条目可解释原因：点击不触发、不收起；禁用触发器打不开菜单', async () => {
+    const onSelect = vi.fn()
+    const user = userEvent.setup()
+    const { rerender } = render(
+      <Menu
+        label="新建"
+        sections={[
+          {
+            items: [
+              {
+                id: 'blank',
+                label: '空白',
+                ariaLabel: '从空白创建',
+                onSelect: () => onSelect('blank'),
+              },
+              {
+                id: 'tpl',
+                label: '模板',
+                ariaLabel: '使用模板',
+                disabled: true,
+                onSelect: () => onSelect('tpl'),
+              },
+            ],
+          },
+        ]}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: '新建' }))
+    const disabled = screen.getByRole('menuitem', { name: '使用模板' })
+    expect(disabled).toHaveAttribute('aria-disabled', 'true')
+    expect(screen.getByRole('menuitem', { name: '从空白创建' })).not.toHaveAttribute(
+      'aria-disabled',
+    )
+
+    await user.click(disabled)
+    expect(onSelect).not.toHaveBeenCalled()
+    expect(screen.getByRole('menu')).toBeInTheDocument()
+    // 再点触发器收起，随后验证禁用态触发器点不开
+    await user.click(screen.getByRole('button', { name: '新建' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+
+    rerender(
+      <Menu
+        label="新建"
+        disabled
+        sections={[{ items: [{ id: 'blank', label: '空白', onSelect: () => onSelect('x') }] }]}
+      />,
+    )
+    await user.click(screen.getByRole('button', { name: '新建' }))
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument()
+  })
+
   it('浮层有实际高度时按测量高度决定上翻位置', async () => {
     const rectSpy = vi
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')

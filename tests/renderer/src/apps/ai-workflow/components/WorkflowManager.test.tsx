@@ -597,9 +597,15 @@ describe('WorkflowManager', () => {
     expect(within(measured).getByText('阶段1')).toBeInTheDocument()
     expect(within(measured).queryByText('阶段2')).toBeNull()
     const rows = within(measured).getAllByRole('row')
+    // 表头用完整人话，术语带悬停解释（读屏可聚焦）
+    expect(within(rows[0]).getByText('降级放行')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('提问')).toBeInTheDocument()
+    expect(within(rows[0]).getByText('评审意见')).toBeInTheDocument()
+    await user.hover(within(rows[0]).getByText('降级放行'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('重试到上限后仍放行并留痕的次数')
     expect(Array.from(rows[1].querySelectorAll('td')).map((cell) => cell.textContent)).toEqual([
       '阶段1',
-      '4快 3 · 标 1',
+      '4快速 3 · 标准 1',
       '通过 3 · 未通过 1',
       '1',
       '2',

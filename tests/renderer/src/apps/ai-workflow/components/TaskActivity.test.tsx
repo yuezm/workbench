@@ -104,7 +104,7 @@ describe('TaskActivity', () => {
     // 但不能再出现 ISO 原文——那正是「比真实时间早 8 小时」的根源
     expect(list).toHaveTextContent(formatLocalDateTime(run.startedAt ?? run.createdAt))
     expect(list).not.toHaveTextContent('2026-11-03T00:00:00Z')
-    expect(list).toHaveTextContent('耗时 1.5s')
+    expect(list).toHaveTextContent('耗时 1.5 秒')
     expect(list).toHaveTextContent('输入 12 / 输出 34 tokens')
     // 权限、退出码、墙钟/等待差额默认收起，不挤在标题行
     expect(list).not.toHaveTextContent('权限')
@@ -121,9 +121,9 @@ describe('TaskActivity', () => {
     expect(collapse).toHaveAttribute('aria-controls', panel.id)
     // 本轮实际权限（闸门阶段被内核抬到 full，所以展示的是 run.access 而不是智能体配置）
     expect(panel).toHaveTextContent(/权限\s*可写/)
-    expect(panel).toHaveTextContent(/执行\s*1\.5s/)
-    expect(panel).toHaveTextContent(/墙钟\s*60\.0s/)
-    expect(panel).toHaveTextContent(/等待\/重排\s*58\.5s/)
+    expect(panel).toHaveTextContent(/执行\s*1\.5 秒/)
+    expect(panel).toHaveTextContent(/墙钟\s*1 分 00 秒/)
+    expect(panel).toHaveTextContent(/等待\/重排\s*58\.5 秒/)
     expect(panel).toHaveTextContent(/退出码\s*0/)
     expect(screen.queryByText(/事件流加载失败/)).not.toBeInTheDocument()
   })
@@ -209,7 +209,7 @@ describe('TaskActivity', () => {
     expect(list).not.toHaveTextContent('退出码')
     // 失败原因是要人读的，用可播报的 alert 而不是又一段灰字
     expect(within(list).getByRole('alert')).toHaveTextContent('进程非零退出')
-    expect(list).toHaveTextContent('耗时 350ms')
+    expect(list).toHaveTextContent('耗时 350 毫秒')
     fireEvent.click(within(list).getByRole('button', { name: '详情' }))
     expect(within(list).getByLabelText('本轮详情')).toHaveTextContent(/退出码\s*3/)
     expect(list).not.toHaveTextContent('tokens')

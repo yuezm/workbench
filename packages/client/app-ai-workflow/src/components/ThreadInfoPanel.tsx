@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { CalendarDaysIcon, CircleDotIcon, GaugeIcon, HandIcon, Link2Icon } from 'lucide-react'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
+import { sourceLabel } from '../model/display'
 import { InfoMetaRow } from './InfoMetaRow'
 import { ThreadIcon } from './icons'
 
@@ -20,8 +21,7 @@ export function ThreadInfoPanel({ thread }: ThreadInfoPanelProps): ReactElement 
         <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}
           label="来源"
-          value={thread.source}
-          mono
+          value={sourceLabel(thread.source)}
         />
         <InfoMetaRow
           icon={<Link2Icon className="size-3" aria-hidden="true" />}

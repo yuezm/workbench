@@ -93,6 +93,9 @@ describe('UsagePanel（M36-E）', () => {
 
     render(<UsagePanel now={() => AT} />)
     await waitFor(() => expect(screen.getByText('还没有已结束的轮次。')).toBeInTheDocument())
+    expect(
+      screen.getByText('有任务运行结束后，这里会按天显示轮次与 tokens 用量。'),
+    ).toBeInTheDocument()
   })
 
   it('读取失败：文案透传到面板', async () => {

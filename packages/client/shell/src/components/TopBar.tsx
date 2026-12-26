@@ -2,7 +2,6 @@ import type { ReactElement } from 'react'
 import type { AppPlugin } from '../types'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { ThemeSwitcher } from '@workbench/client-ui-kit/theme-switcher'
-import { useServerInfo } from '../server-info'
 
 interface TopBarProps {
   apps: AppPlugin[]
@@ -11,7 +10,6 @@ interface TopBarProps {
 }
 
 export function TopBar({ apps, activeId, onSelect }: TopBarProps): ReactElement {
-  const info = useServerInfo()
   return (
     <header className="relative z-10 flex h-12 shrink-0 items-center gap-4 border-b border-border bg-sidebar px-4">
       <div className="flex shrink-0 items-center gap-2.5">
@@ -59,11 +57,9 @@ export function TopBar({ apps, activeId, onSelect }: TopBarProps): ReactElement 
         })}
       </nav>
 
+      {/* 版本号属于服务信息，只在「服务」页展示；顶栏不摆对日常使用无意义的开发指标 */}
       <div className="ml-auto flex items-center gap-2">
         <ThemeSwitcher />
-        {info === null ? null : (
-          <span className="text-xs text-faint-foreground tabular-nums">v{info.version}</span>
-        )}
       </div>
     </header>
   )

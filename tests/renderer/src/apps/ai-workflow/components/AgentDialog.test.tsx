@@ -760,11 +760,11 @@ describe('AgentDialog', () => {
     await user.click(screen.getByRole('combobox', { name: '智能体访问权限' }))
     await user.click(screen.getByRole('option', { name: '完全访问' }))
 
-    expect(screen.getByText(/先勾选上面的/)).toBeInTheDocument()
+    expect(screen.getByText(/先勾选「我明白风险/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加' })).toBeDisabled()
 
     await user.click(screen.getByLabelText('已确认完全访问风险'))
-    expect(screen.queryByText(/先勾选上面的/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/先勾选「我明白风险/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加' })).toBeEnabled()
   })
 
@@ -823,6 +823,37 @@ describe('AgentDialog', () => {
 
     await user.click(screen.getByRole('combobox', { name: '智能体访问权限' }))
     await user.click(screen.getByRole('option', { name: '完全访问' }))
+    expect(save).toBeDisabled()
+  })
+
+  it('编辑已是完全访问的智能体：风险确认默认勾选，可直接保存；改模式再切回仍需重新确认', async () => {
+    setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <AgentDialog
+        runtimes={[makeRuntime()]}
+        mode="edit"
+        initial={{
+          name: 'x',
+          runtimeId: 'r1',
+          permissionMode: 'danger-full-access',
+        }}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    expect(screen.getByLabelText('已确认完全访问风险')).toBeChecked()
+    const save = screen.getByRole('button', { name: '保存' })
+    expect(save).toBeEnabled()
+
+    await user.click(screen.getByRole('combobox', { name: '智能体访问权限' }))
+    await user.click(screen.getByRole('option', { name: '可写' }))
+    await user.click(screen.getByRole('combobox', { name: '智能体访问权限' }))
+    await user.click(screen.getByRole('option', { name: '完全访问' }))
+
+    expect(screen.getByLabelText('已确认完全访问风险')).not.toBeChecked()
     expect(save).toBeDisabled()
   })
 

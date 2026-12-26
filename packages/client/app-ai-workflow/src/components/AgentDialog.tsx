@@ -127,7 +127,10 @@ export function AgentDialog({
   const [permissionMode, setPermissionMode] = useState<PermissionMode>(
     initial.permissionMode ?? 'workspace-write',
   )
-  const [dangerAck, setDangerAck] = useState(false)
+  // 编辑已是完全访问的智能体：视为已确认既有权限；改回其它模式再切回来仍需重新确认
+  const [dangerAck, setDangerAck] = useState(
+    mode === 'edit' && initial.permissionMode === 'danger-full-access',
+  )
   const [workdir, setWorkdir] = useState(initial.workdir ?? '')
   const [pickerOpen, setPickerOpen] = useState(false)
   const [envText, setEnvText] = useState(formatEnvText(initial.env ?? {}))
@@ -230,7 +233,7 @@ export function AgentDialog({
   const disabledHint = runtimeId === '' ? '先到「运行时」新建并测试通过。' : null
   const dangerHint =
     permissionMode === 'danger-full-access' && !dangerAck
-      ? '先勾选上面的「我明白风险，仍要选完全访问」。'
+      ? '先勾选「我明白风险，仍要选完全访问」。'
       : null
 
   const submit = async (ev: React.FormEvent<HTMLFormElement>): Promise<void> => {
@@ -537,23 +540,24 @@ export function AgentDialog({
                   />
                 </Field>
               </div>
-
-              {permissionMode === 'danger-full-access' && (
-                <div className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2">
-                  <p className="text-xs text-destructive">{DANGER_NOTICE}</p>
-                  <Label className="mt-1.5 flex items-center gap-2 text-xs font-normal text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      aria-label="已确认完全访问风险"
-                      className="size-4 accent-[var(--ring)]"
-                      checked={dangerAck}
-                      onChange={(e) => setDangerAck(e.target.checked)}
-                    />
-                    <span>我明白风险，仍要选完全访问</span>
-                  </Label>
-                </div>
-              )}
             </div>
+
+            {/* 风险确认固定在滚动区外、紧挨保存按钮：字段再长也始终可见，不会被滚出视野 */}
+            {permissionMode === 'danger-full-access' && (
+              <div className="shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2">
+                <p className="text-xs text-destructive">{DANGER_NOTICE}</p>
+                <Label className="mt-1.5 flex items-center gap-2 text-xs font-normal text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    aria-label="已确认完全访问风险"
+                    className="size-4 accent-[var(--ring)]"
+                    checked={dangerAck}
+                    onChange={(e) => setDangerAck(e.target.checked)}
+                  />
+                  <span>我明白风险，仍要选完全访问</span>
+                </Label>
+              </div>
+            )}
 
             <FormError message={error} onDismiss={() => setError(null)} />
 

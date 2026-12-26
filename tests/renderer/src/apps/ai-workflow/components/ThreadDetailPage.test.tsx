@@ -152,16 +152,19 @@ describe('ThreadDetailPage', () => {
   })
 
   it('渲染线程信息、任务列表（根任务 + 子任务缩进与状态）与笔记', async () => {
+    const user = userEvent.setup()
     setup(detailOf(thread))
 
     expect(await screen.findByRole('heading', { name: '线程 · Issue 1' })).toBeInTheDocument()
     const info = screen.getByRole('region', { name: '线程信息' })
     expect(within(info).getByRole('heading', { name: '线程信息' })).toBeInTheDocument()
-    expect(info).toHaveTextContent('github')
+    expect(info).toHaveTextContent('GitHub')
     expect(info).toHaveTextContent('issue-1')
     expect(info).toHaveTextContent('进行中')
     expect(info).toHaveTextContent('并发')
     expect(info).toHaveTextContent('th1')
+    // 标签列不换行：「外部入口」保持一行
+    expect(within(info).getByText('外部入口')).toHaveClass('whitespace-nowrap')
     expect(within(info).getByRole('button', { name: '复制线程 ID' })).toBeInTheDocument()
 
     const list = screen.getByRole('region', { name: '任务列表' })
@@ -181,6 +184,11 @@ describe('ThreadDetailPage', () => {
     const notes = screen.getByRole('region', { name: '笔记' })
     expect(notes).toHaveTextContent('上一轮笔记')
     expect(notes).toHaveTextContent('智能体')
+    expect(notes).toHaveTextContent('仅资料')
+    await user.hover(within(notes).getByText('仅资料'))
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      '笔记只作资料留存，不进入提示词，也不触发任务',
+    )
     // 笔记时刻按本机时区渲染（统一口径见 client-ui-kit/time），不再漏 ISO 原文
     expect(notes).toHaveTextContent(formatLocalDateTime('2026-11-05T10:00:00.000Z'))
     expect(notes).not.toHaveTextContent('2026-11-05T10:00:00.000Z')
@@ -418,8 +426,17 @@ describe('ThreadDetailPage', () => {
     expect(screen.queryByRole('region', { name: '绑定入口' })).not.toBeInTheDocument()
     expect(screen.queryByText(/已绑定/)).not.toBeInTheDocument()
     const info = screen.getByRole('region', { name: '线程信息' })
-    expect(info).toHaveTextContent('github')
+    expect(info).toHaveTextContent('GitHub')
     expect(info).toHaveTextContent('issue-1')
+  })
+
+  it('线程来源统一翻译：manual 显示「手工创建」，不把原始枚举摆给用户', async () => {
+    setup(detailOf(implicitThread))
+    await screen.findByRole('heading', { name: '线程 · 隐式线程' })
+
+    const info = screen.getByRole('region', { name: '线程信息' })
+    expect(info).toHaveTextContent('手工创建')
+    expect(info).not.toHaveTextContent('manual')
   })
 
   it('归档线程：dispatch thread.close，归档后隐藏归档按钮并展示归档态', async () => {

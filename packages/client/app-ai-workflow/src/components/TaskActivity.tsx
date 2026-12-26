@@ -1,5 +1,11 @@
 import { useId, useState, type ReactElement } from 'react'
-import { ChevronDownIcon, ChevronUpIcon, ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
+import {
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ChevronsDownIcon,
+  ChevronsUpIcon,
+  InfoIcon,
+} from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -7,11 +13,14 @@ import type {
   RunEvent,
   RunStatus,
   RunUsage,
+  WorkflowStage,
 } from '@workbench/protocol/entities'
 import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
+import type { ReviewReport } from '@workbench/protocol/review'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
+import { Badge, type BadgeTone } from '@workbench/client-ui-kit/badge'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { Markdown } from '@workbench/client-ui-kit/markdown'
@@ -36,13 +45,13 @@ export const STATUS_LABEL: Record<RunStatus, string> = {
   cancelled: '已取消',
 }
 
-export const STATUS_TONE: Record<RunStatus, string> = {
-  queued: 'text-brand',
-  running: 'text-brand',
-  waiting: 'text-info',
-  succeeded: 'text-success',
-  failed: 'text-destructive',
-  cancelled: 'text-faint-foreground',
+const STATUS_BADGE_TONE: Record<RunStatus, BadgeTone> = {
+  queued: 'info',
+  running: 'info',
+  waiting: 'info',
+  succeeded: 'success',
+  failed: 'danger',
+  cancelled: 'neutral',
 }
 
 const ERROR_CODE_LABEL: Record<RunErrorCode, string> = {
@@ -79,13 +88,13 @@ function RunEventLine({
       return <BodyText text={event.text ?? ''} markdown={markdown} />
     case 'thinking':
       return (
-        <p className="text-sm wrap-anywhere whitespace-pre-wrap text-faint-foreground italic">
+        <p className="text-xs wrap-anywhere whitespace-pre-wrap text-faint-foreground italic">
           {event.text}
         </p>
       )
     case 'tool_call':
       return (
-        <p className="rounded-md bg-muted px-2 py-1 font-mono text-sm wrap-anywhere text-muted-foreground">
+        <p className="rounded-md bg-muted px-2 py-1 font-mono text-xs wrap-anywhere text-muted-foreground">
           {['工具调用：' + (event.tool ?? '未知工具'), truncate(event.input ?? '', TOOL_TEXT_MAX)]
             .filter(Boolean)
             .join(' · ')}
@@ -95,7 +104,7 @@ function RunEventLine({
       return (
         <p
           className={cn(
-            'rounded-md bg-muted px-2 py-1 font-mono text-sm wrap-anywhere text-muted-foreground',
+            'rounded-md bg-muted px-2 py-1 font-mono text-xs wrap-anywhere text-muted-foreground',
             event.isError === true && 'text-destructive',
           )}
         >
@@ -127,8 +136,8 @@ function summarizeBody(text: string): string {
 
 function ProcessFold({ process }: { process: RunEvent[] }): ReactElement {
   return (
-    <details className="rounded-md bg-muted px-2 py-1">
-      <summary className="cursor-pointer text-sm text-faint-foreground select-none">
+    <details className="rounded-lg bg-muted/60 px-2.5 py-1.5">
+      <summary className="cursor-pointer text-xs text-faint-foreground select-none">
         过程 · {process.length} 条（思考 / 工具调用与结果）
       </summary>
       <div className="mt-1.5 flex flex-col gap-1.5">
@@ -260,7 +269,7 @@ function RunEvents({ run }: { run: Run }): ReactElement | null {
     )
   }
   return (
-    <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2.5 text-sm whitespace-pre-wrap text-muted-foreground">
+    <pre className="mt-2 max-h-40 overflow-auto rounded-lg bg-muted p-2.5 text-xs whitespace-pre-wrap text-muted-foreground">
       {run.output}
     </pre>
   )
@@ -337,7 +346,60 @@ function RunChecks({ checks }: { checks: readonly GateCheck[] }): ReactElement |
   )
 }
 
-export type StageRef = { id: string; name: string }
+export type StageRef = {
+  id: string
+  name: string
+  entryMode?: WorkflowStage['entryMode']
+  judge?: WorkflowStage['judge']
+  acceptance?: WorkflowStage['acceptance']
+}
+
+export interface RunOutcome {
+  label: string
+  tone: BadgeTone
+  /** 闸门阶段按业务结论显示（通过 / 未通过），非闸门阶段按执行状态显示 */
+  gate: boolean
+  verdict: 'pass' | 'fail' | null
+}
+
+/** 执行器跑完不等于闸门通过：闸门阶段按退出码 / 回执给出业务结论，避免「成功后退回」的误读。 */
+export function runOutcome(
+  run: Run,
+  stage: StageRef | undefined,
+  reports: readonly ReviewReport[] = [],
+): RunOutcome {
+  if (run.status !== 'succeeded' || stage?.judge == null) {
+    return {
+      label: STATUS_LABEL[run.status],
+      tone: STATUS_BADGE_TONE[run.status],
+      gate: false,
+      verdict: null,
+    }
+  }
+  if (stage.entryMode === 'script') {
+    const checks = run.checks ?? []
+    if (run.exitCode === null) {
+      return { label: '未判定', tone: 'neutral', gate: true, verdict: null }
+    }
+    if (run.exitCode !== 0 || checks.some((check) => check.exitCode !== 0)) {
+      return { label: '未通过', tone: 'danger', gate: true, verdict: 'fail' }
+    }
+    const covered = new Set(
+      checks.map((check) => check.acceptance).filter((no): no is number => no !== undefined),
+    )
+    const uncovered = (stage.acceptance ?? []).some((_, index) => !covered.has(index + 1))
+    return uncovered
+      ? { label: '未判定', tone: 'neutral', gate: true, verdict: null }
+      : { label: '通过', tone: 'success', gate: true, verdict: 'pass' }
+  }
+  const report = reports.find((item) => item.runId === run.id)
+  if (report === undefined || report.verdict === null) {
+    return { label: '未判定', tone: 'neutral', gate: true, verdict: null }
+  }
+  return report.verdict === 'pass'
+    ? { label: '通过', tone: 'success', gate: true, verdict: 'pass' }
+    : { label: '未通过', tone: 'danger', gate: true, verdict: 'fail' }
+}
 
 function stageLabelOf(stages: ReadonlyArray<StageRef>, stageId: string | null): string {
   if (stageId === null) return '未知阶段'
@@ -348,6 +410,8 @@ function RunBlock({
   run,
   turn,
   stages,
+  reports,
+  nextStageId,
   defaultOpen,
   collapsible,
 }: {
@@ -355,6 +419,9 @@ function RunBlock({
   /** 同任务内 run 的序号（1 基，按 createdAt；IPC Run 没有 turn 字段，轮次由活动流算） */
   turn: number
   stages: ReadonlyArray<StageRef>
+  reports: readonly ReviewReport[]
+  /** 闸门未通过后去往的阶段（下一轮或任务当前阶段）；未流转为 null */
+  nextStageId: string | null
   /** 最新一轮默认展开；更早轮次默认折叠为一行摘要，避免历史输出把当前结果顶出首屏 */
   defaultOpen: boolean
   /** 只有一轮时不给收起入口，保持活动流安静 */
@@ -365,6 +432,15 @@ function RunBlock({
   const [open, setOpen] = useState(defaultOpen)
   const bodyId = useId()
   const showBody = !collapsible || open
+  const stage = stages.find((item) => item.id === run.stageId)
+  const outcome = runOutcome(run, stage, reports)
+  const returnStageName =
+    outcome.gate &&
+    outcome.verdict === 'fail' &&
+    nextStageId !== null &&
+    nextStageId !== run.stageId
+      ? stageLabelOf(stages, nextStageId)
+      : null
   /** 墙钟含排队与重排；durationMs 只是最后一轮自报耗时，两者不能互推 */
   const wallMs = run.endedAt === null ? null : Date.parse(run.endedAt) - Date.parse(run.createdAt)
   const idleMs =
@@ -381,17 +457,18 @@ function RunBlock({
     ...(run.exitCode !== null ? [['退出码', String(run.exitCode)] as [string, string]] : []),
   ]
   return (
-    <div className="rounded-xl border border-border/70 bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3 transition-colors duration-200 hover:border-input">
+    <div className="rounded-xl border border-border/70 bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="text-xs text-faint-foreground tabular-nums">第 {turn} 轮</span>
-            <span className="text-base font-semibold text-foreground">
+            <span className="text-sm font-medium text-foreground">
               {stageLabelOf(stages, run.stageId)}
             </span>
-            <span className={cn('text-xs font-medium', STATUS_TONE[run.status])}>
-              {STATUS_LABEL[run.status]}
-            </span>
+            <Badge tone={outcome.tone}>{outcome.label}</Badge>
+            {returnStageName !== null && (
+              <span className="text-xs text-muted-foreground">已退回 {returnStageName}</span>
+            )}
             {/* 内核存 ISO（UTC），这里给人看本机时刻：直接渲染原文会让界面比真实时间早 8 小时 */}
             <span className="ml-auto text-xs text-faint-foreground tabular-nums">
               {formatLocalDateTime(run.startedAt ?? run.createdAt)}
@@ -405,17 +482,23 @@ function RunBlock({
                 )}
                 {run.durationMs !== null && run.usage !== null && <span aria-hidden="true">·</span>}
                 {run.usage !== null && <UsageLine usage={run.usage} />}
-                <Button
-                  type="button"
-                  variant="quiet"
-                  size="xs"
-                  className="ml-auto"
-                  aria-expanded={detailsOpen}
-                  aria-controls={detailsOpen ? detailsId : undefined}
-                  onClick={() => setDetailsOpen((value) => !value)}
-                >
-                  {detailsOpen ? '收起' : '详情'}
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-xs"
+                      className="-my-1 -mr-1.5 ml-auto"
+                      aria-label={detailsOpen ? '收起详情' : '详情'}
+                      aria-expanded={detailsOpen}
+                      aria-controls={detailsOpen ? detailsId : undefined}
+                      onClick={() => setDetailsOpen((value) => !value)}
+                    >
+                      <InfoIcon className="size-3.5" aria-hidden="true" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>{detailsOpen ? '收起详情' : '本轮详情'}</TooltipContent>
+                </Tooltip>
               </div>
               {detailsOpen && (
                 <dl
@@ -479,15 +562,14 @@ function RunBlock({
 }
 
 function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
+  const owner = comment.author === 'owner'
   return (
-    <div className="rounded-xl bg-muted/70 px-4 py-2.5">
+    <div className="rounded-xl border border-border/70 bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3">
       <div className="flex items-center gap-2 text-xs text-faint-foreground">
-        <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-brand">
-          {comment.author === 'owner' ? '我' : '系统'}
-        </span>
-        <span className="tabular-nums">{formatLocalDateTime(comment.createdAt)}</span>
+        <Badge tone={owner ? 'info' : 'neutral'}>{owner ? '我' : '系统'}</Badge>
+        <span className="ml-auto tabular-nums">{formatLocalDateTime(comment.createdAt)}</span>
       </div>
-      <p className="mt-1 text-sm whitespace-pre-wrap text-muted-foreground">{comment.text}</p>
+      <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">{comment.text}</p>
     </div>
   )
 }
@@ -535,9 +617,18 @@ export interface TaskActivityProps {
   runs: Run[]
   comments: TaskComment[]
   stages: ReadonlyArray<StageRef>
+  reports?: readonly ReviewReport[]
+  /** 任务当前阶段：闸门未通过且暂无下一轮时用来指明退回目标 */
+  currentStageId?: string | null
 }
 
-export function TaskActivity({ runs, comments, stages }: TaskActivityProps): ReactElement {
+export function TaskActivity({
+  runs,
+  comments,
+  stages,
+  reports = [],
+  currentStageId = null,
+}: TaskActivityProps): ReactElement {
   const items = mergeActivity(runs, comments)
   if (items.length === 0) {
     return (
@@ -546,28 +637,40 @@ export function TaskActivity({ runs, comments, stages }: TaskActivityProps): Rea
       </div>
     )
   }
-  const latestRunId = sortRuns(runs).at(-1)?.id
+  const sortedRuns = sortRuns(runs)
+  const latestRunId = sortedRuns.at(-1)?.id
   const collapsible = runs.length > 1
 
   return (
     <ol aria-label="上下文" className="flex flex-col gap-3">
-      {items.map((item) => (
-        <li key={`${item.kind}:${item.id}`}>
-          {item.kind === 'run' ? (
+      {items.map((item) => {
+        if (item.kind !== 'run') {
+          return (
+            <li key={`${item.kind}:${item.id}`}>
+              <CommentBlock comment={item.comment} />
+            </li>
+          )
+        }
+        const position = sortedRuns.findIndex((run) => run.id === item.run.id)
+        const nextStageId =
+          sortedRuns[position + 1]?.stageId ??
+          (currentStageId !== null && currentStageId !== item.run.stageId ? currentStageId : null)
+        return (
+          <li key={`${item.kind}:${item.id}`}>
             <RunBlock
               // 新一轮出现后旧「最新」换 key 重挂载：自动收回折叠态，不保留上一轮的展开
               key={item.run.id === latestRunId ? `${item.run.id}:latest` : `${item.run.id}:past`}
               run={item.run}
               turn={item.turn}
               stages={stages}
+              reports={reports}
+              nextStageId={nextStageId}
               defaultOpen={item.run.id === latestRunId}
               collapsible={collapsible}
             />
-          ) : (
-            <CommentBlock comment={item.comment} />
-          )}
-        </li>
-      ))}
+          </li>
+        )
+      })}
     </ol>
   )
 }

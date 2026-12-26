@@ -77,21 +77,37 @@ function tailText(value: string, max: number): string {
   return '…（前文略）\n' + chars.slice(chars.length - max).join('')
 }
 
-/** 闸门输出是终端着色文本：先去 ANSI，有 `×` 失败行就只贴它们（尾部常是通过清单）。 */
+const VITEST_FILE_LINE = /^\s*[❯>]\s+(\S+\.(?:test|spec)\.[cm]?[jt]sx?)\b/
+const VITEST_SUMMARY_LINE = /^\s*(?:Test Files|Tests)\s+/
+
+/** 闸门输出是终端着色文本：先去 ANSI，有 `×` 失败行就贴失败行连同文件与汇总，不带通过清单。 */
 function gateFailDigest(value: string, max: number): string {
   const ansi = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g')
   const plain = value.replace(ansi, '')
   const lines = plain.split(/\r?\n/)
-  const picked: string[] = []
-  for (let index = 0; index < lines.length && picked.length < 40; index += 1) {
-    if (!/^\s*[×✕]\s/.test(lines[index])) continue
-    picked.push(lines[index].trimEnd())
+  const selected = new Set<number>()
+  for (let index = 0; index < lines.length && selected.size < 40; index += 1) {
+    const line = lines[index]
+    if (VITEST_FILE_LINE.test(line) || VITEST_SUMMARY_LINE.test(line)) {
+      selected.add(index)
+      continue
+    }
+    if (!/^\s*[×✕]\s/.test(line)) continue
+    selected.add(index)
     for (let next = index + 1; next <= index + 3 && next < lines.length; next += 1) {
-      const line = lines[next]
-      if (line.trim() === '' || /^\s*[✓×✕]\s/.test(line)) break
-      picked.push(line.trimEnd())
+      const nextLine = lines[next]
+      if (
+        nextLine.trim() === '' ||
+        /^\s*[✓×✕]\s/.test(nextLine) ||
+        VITEST_FILE_LINE.test(nextLine) ||
+        VITEST_SUMMARY_LINE.test(nextLine)
+      ) {
+        break
+      }
+      selected.add(next)
     }
   }
+  const picked = [...selected].sort((a, b) => a - b).map((index) => lines[index].trimEnd())
   return tailText(picked.length === 0 ? plain : picked.join('\n'), max)
 }
 
@@ -283,10 +299,21 @@ function stageTransitionFacts(
     if (verdict !== 'fail' || moved.gateExhausted === true) return []
     const body = run.output.trim() === '' ? (run.error ?? '') : run.output
     const tail = gateFailDigest(body, GATE_FAIL_OUTPUT_TAIL)
+    const failedChecks = (run.checks ?? []).filter((check) => check.exitCode !== 0)
+    const stepLine =
+      failedChecks.length === 0
+        ? ''
+        : `\n失败步骤：${failedChecks
+            .map((check) => `${check.cmd || '未命名步骤'}（退出码 ${check.exitCode}）`)
+            .join('、')}`
+    const target = flow.stages.find((item) => item.id === next.currentStageId)
+    const backText =
+      target !== undefined && target.id !== current.id ? `已退回「${target.name}」返工` : '退回返工'
+    const head = `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），${backText}`
     const text =
       tail === ''
-        ? `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），退回返工；这一轮没有可回流的输出。`
-        : `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），退回返工。失败输出末尾：\n${tail}`
+        ? `${head}${stepLine}；这一轮没有可回流的输出。`
+        : `${head}。${stepLine}\n失败输出末尾：\n${tail}`
     const comment: TaskComment = {
       id: env.nextId('task-comment'),
       taskId: task.id,

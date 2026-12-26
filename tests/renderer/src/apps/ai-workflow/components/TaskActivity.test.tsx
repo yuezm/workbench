@@ -2,10 +2,13 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Run, RunEvent } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
+import type { ReviewReport } from '@workbench/protocol/review'
 import {
   SUMMARY_MAX_CHARS,
   SUMMARY_MAX_LINES,
   TaskActivity,
+  runOutcome,
+  type StageRef,
 } from '@workbench/client-app-ai-workflow/components/TaskActivity'
 import { installFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 import { formatLocalDateTime } from '@workbench/client-ui-kit/time'
@@ -115,7 +118,7 @@ describe('TaskActivity', () => {
     expect(detail).toHaveAttribute('aria-expanded', 'false')
     expect(detail).not.toHaveAttribute('aria-controls')
     fireEvent.click(detail)
-    const collapse = within(list).getByRole('button', { name: '收起' })
+    const collapse = within(list).getByRole('button', { name: '收起详情' })
     expect(collapse).toHaveAttribute('aria-expanded', 'true')
     const panel = within(list).getByLabelText('本轮详情')
     expect(collapse).toHaveAttribute('aria-controls', panel.id)
@@ -661,6 +664,9 @@ describe('TaskActivity', () => {
     expect(items[0]).toHaveTextContent('按钮改成粉色')
     expect(items[1]).toHaveTextContent('系统')
     expect(items[1]).toHaveTextContent('我改好了')
+    // 反馈与运行卡片同一外框样式
+    expect(items[0].firstElementChild).toHaveClass('rounded-xl', 'border', 'bg-card')
+    expect(items[1].firstElementChild).toHaveClass('rounded-xl', 'border', 'bg-card')
   })
 
   it('同毫秒：反馈排在运行前（人工跳转留痕列在它触发的修复第 1 轮之前）', () => {
@@ -704,13 +710,13 @@ describe('TaskActivity', () => {
     expect(items[2]).toHaveTextContent('第 2 轮')
   })
 
-  it('执行记录左侧不再放图标 / 头像列', async () => {
+  it('执行记录左侧不再放图标 / 头像列，详情收成行内图标按钮', async () => {
     kernel.setView('run.events', { runId: 'run1' }, [])
     render(<TaskActivity runs={[makeRun()]} comments={[makeComment()]} stages={stages} />)
 
     const list = screen.getByRole('list', { name: '上下文' })
     await within(list).findByText('第 1 轮')
-    expect(list.querySelector('svg')).toBeNull()
+    expect(within(list).getByRole('button', { name: '详情' }).querySelector('svg')).not.toBeNull()
     expect(within(list).getAllByRole('listitem')[0].firstElementChild?.className).toContain(
       'rounded-xl',
     )
@@ -743,6 +749,284 @@ describe('TaskActivity 判定证据（M49）', () => {
   it('没有证据的运行不渲染这块（普通执行阶段不占版面）', () => {
     render(<TaskActivity runs={[makeRun()]} comments={[]} stages={stages} />)
     expect(screen.queryByRole('list', { name: '判定证据' })).toBeNull()
+  })
+})
+
+describe('runOutcome 与闸门卡片', () => {
+  const judge = { maxFails: null } as const
+  const gateStage = (over: Partial<StageRef> = {}): StageRef => ({
+    id: 'g',
+    name: '跑检查',
+    entryMode: 'script',
+    judge,
+    ...over,
+  })
+  const report = (over: Partial<ReviewReport> = {}): ReviewReport => ({
+    id: `${over.runId ?? 'run1'}:1`,
+    taskId: 't1',
+    stageId: 'g',
+    runId: 'run1',
+    threadId: null,
+    rev: 1,
+    verdict: 'pass',
+    checks: [],
+    findings: [],
+    artifact: null,
+    createdAt: '2026-11-03T00:00:00Z',
+    updatedAt: '2026-11-03T00:00:00Z',
+    ...over,
+  })
+
+  it('非闸门或未完成按执行状态显示', () => {
+    expect(runOutcome(makeRun({ status: 'failed' }), undefined)).toEqual({
+      label: '失败',
+      tone: 'danger',
+      gate: false,
+      verdict: null,
+    })
+    expect(runOutcome(makeRun({ status: 'running' }), gateStage())).toEqual({
+      label: '运行中',
+      tone: 'info',
+      gate: false,
+      verdict: null,
+    })
+    expect(
+      runOutcome(makeRun({ status: 'succeeded' }), {
+        id: 'g',
+        name: '执行',
+        entryMode: 'agent',
+        judge: null,
+      }),
+    ).toEqual({ label: '成功', tone: 'success', gate: false, verdict: null })
+    expect(runOutcome(makeRun({ status: 'cancelled' }), { id: 'g', name: '执行' })).toEqual({
+      label: '已取消',
+      tone: 'neutral',
+      gate: false,
+      verdict: null,
+    })
+  })
+
+  it('脚本闸门按退出码、检查与验收覆盖判定通过 / 未通过 / 未判定', () => {
+    expect(runOutcome(makeRun({ exitCode: null }), gateStage())).toEqual({
+      label: '未判定',
+      tone: 'neutral',
+      gate: true,
+      verdict: null,
+    })
+    expect(runOutcome(makeRun({ exitCode: 1 }), gateStage())).toEqual({
+      label: '未通过',
+      tone: 'danger',
+      gate: true,
+      verdict: 'fail',
+    })
+    expect(
+      runOutcome(makeRun({ exitCode: 0, checks: [{ cmd: '单测', exitCode: 1 }] }), gateStage()),
+    ).toEqual({ label: '未通过', tone: 'danger', gate: true, verdict: 'fail' })
+    expect(runOutcome(makeRun({ exitCode: 0, checks: [] }), gateStage())).toEqual({
+      label: '通过',
+      tone: 'success',
+      gate: true,
+      verdict: 'pass',
+    })
+    expect(
+      runOutcome(
+        makeRun({ exitCode: 0, checks: [{ cmd: '单测', exitCode: 0, acceptance: 1 }] }),
+        gateStage({ acceptance: ['第一项', '第二项'] }),
+      ),
+    ).toEqual({ label: '未判定', tone: 'neutral', gate: true, verdict: null })
+    expect(
+      runOutcome(
+        makeRun({
+          exitCode: 0,
+          checks: [
+            { cmd: '单测', exitCode: 0, acceptance: 1 },
+            { cmd: '构建', exitCode: 0, acceptance: 2 },
+          ],
+        }),
+        gateStage({ acceptance: ['第一项', '第二项'] }),
+      ),
+    ).toEqual({ label: '通过', tone: 'success', gate: true, verdict: 'pass' })
+  })
+
+  it('智能体闸门按对应 run 的评审 verdict 判定', () => {
+    const stage = gateStage({ entryMode: 'agent' })
+    expect(runOutcome(makeRun(), stage, [])).toEqual({
+      label: '未判定',
+      tone: 'neutral',
+      gate: true,
+      verdict: null,
+    })
+    expect(runOutcome(makeRun(), stage, [report({ verdict: null })])).toEqual({
+      label: '未判定',
+      tone: 'neutral',
+      gate: true,
+      verdict: null,
+    })
+    expect(runOutcome(makeRun(), stage, [report({ verdict: 'pass' })])).toEqual({
+      label: '通过',
+      tone: 'success',
+      gate: true,
+      verdict: 'pass',
+    })
+    expect(runOutcome(makeRun(), stage, [report({ verdict: 'fail' })])).toEqual({
+      label: '未通过',
+      tone: 'danger',
+      gate: true,
+      verdict: 'fail',
+    })
+    // 别的 run 的报告不算到本轮
+    expect(runOutcome(makeRun(), stage, [report({ runId: 'other', verdict: 'pass' })])).toEqual({
+      label: '未判定',
+      tone: 'neutral',
+      gate: true,
+      verdict: null,
+    })
+  })
+
+  it('闸门未通过卡片显示「未通过」与退回目标阶段，不显示「成功」', async () => {
+    const checkStage = gateStage({ id: 's-check', name: '跑检查' })
+    const writeStage: StageRef = {
+      id: 's-write',
+      name: '写代码',
+      entryMode: 'agent',
+      judge: null,
+    }
+    const failed = makeRun({
+      id: 'run-check',
+      stageId: 's-check',
+      createdAt: '2026-11-03T00:00:00Z',
+      exitCode: 1,
+      checks: [{ cmd: '快速自测', exitCode: 1 }],
+      output: '测试失败',
+    })
+    const fixed = makeRun({
+      id: 'run-fix',
+      stageId: 's-write',
+      createdAt: '2026-11-03T00:10:00Z',
+      output: '修好了',
+    })
+    kernel.setView('run.events', { runId: failed.id }, [])
+    kernel.setView('run.events', { runId: fixed.id }, [])
+    kernel.setView('run.approvals', { runId: failed.id }, [])
+    kernel.setView('run.approvals', { runId: fixed.id }, [])
+    render(
+      <TaskActivity
+        runs={[fixed, failed]}
+        comments={[]}
+        stages={[writeStage, checkStage]}
+        reports={[]}
+      />,
+    )
+
+    const list = screen.getByRole('list', { name: '上下文' })
+    expect(await within(list).findByText('修好了')).toBeInTheDocument()
+    const cards = within(list).getAllByRole('listitem')
+    expect(cards[0]).toHaveTextContent('跑检查')
+    expect(cards[0]).toHaveTextContent('未通过')
+    expect(cards[0]).toHaveTextContent('已退回 写代码')
+    expect(cards[0]).not.toHaveTextContent('成功')
+    expect(cards[1]).toHaveTextContent('成功')
+    expect(cards[1]).not.toHaveTextContent('已退回')
+  })
+
+  it('闸门通过卡片显示「通过」；下一轮仍在同阶段时不标退回', async () => {
+    const checkStage = gateStage({ id: 's-check', name: '跑检查' })
+    const failed = makeRun({
+      id: 'run-a',
+      stageId: 's-check',
+      createdAt: '2026-11-03T00:00:00Z',
+      exitCode: 1,
+      output: '失败',
+    })
+    const passed = makeRun({
+      id: 'run-b',
+      stageId: 's-check',
+      createdAt: '2026-11-03T00:10:00Z',
+      exitCode: 0,
+      checks: [{ cmd: '快速自测', exitCode: 0 }],
+      output: '本轮产出通过',
+    })
+    kernel.setView('run.events', { runId: failed.id }, [])
+    kernel.setView('run.events', { runId: passed.id }, [])
+    kernel.setView('run.approvals', { runId: failed.id }, [])
+    kernel.setView('run.approvals', { runId: passed.id }, [])
+    render(
+      <TaskActivity runs={[failed, passed]} comments={[]} stages={[checkStage]} reports={[]} />,
+    )
+
+    const list = screen.getByRole('list', { name: '上下文' })
+    expect(await within(list).findByText('本轮产出通过')).toBeInTheDocument()
+    const cards = within(list).getAllByRole('listitem')
+    expect(cards[0]).toHaveTextContent('未通过')
+    expect(cards[0]).not.toHaveTextContent('已退回')
+    expect(cards[1]).toHaveTextContent('通过')
+  })
+
+  it('最新一轮是失败的闸门时，按任务当前阶段标出退回目标', () => {
+    const checkStage = gateStage({ id: 's-check', name: '跑检查' })
+    const writeStage: StageRef = { id: 's-write', name: '写代码', entryMode: 'agent', judge: null }
+    const run = makeRun({ id: 'run-gate', stageId: 's-check', exitCode: 1, output: '失败' })
+    kernel.setView('run.events', { runId: run.id }, [])
+    kernel.setView('run.approvals', { runId: run.id }, [])
+    const view = render(
+      <TaskActivity
+        runs={[run]}
+        comments={[]}
+        stages={[writeStage, checkStage]}
+        reports={[]}
+        currentStageId={null}
+      />,
+    )
+    const list = screen.getByRole('list', { name: '上下文' })
+    expect(within(list).getByRole('listitem')).not.toHaveTextContent('已退回')
+    expect(within(list).getByRole('listitem')).toHaveTextContent('未通过')
+
+    view.rerender(
+      <TaskActivity
+        runs={[run]}
+        comments={[]}
+        stages={[writeStage, checkStage]}
+        reports={[]}
+        currentStageId="s-check"
+      />,
+    )
+    expect(within(list).getByRole('listitem')).not.toHaveTextContent('已退回')
+
+    view.rerender(
+      <TaskActivity
+        runs={[run]}
+        comments={[]}
+        stages={[writeStage, checkStage]}
+        reports={[]}
+        currentStageId="s-write"
+      />,
+    )
+    const card = within(list).getByRole('listitem')
+    expect(card).toHaveTextContent('未通过')
+    expect(card).toHaveTextContent('已退回 写代码')
+  })
+
+  it('智能体闸门通过评审报告接入卡片结论', async () => {
+    const reviewStage: StageRef = {
+      id: 's-review',
+      name: '审代码',
+      entryMode: 'agent',
+      judge: { maxFails: 2 },
+    }
+    const reviewRun = makeRun({ id: 'run-review', stageId: 's-review', output: '评审完成' })
+    kernel.setView('run.events', { runId: reviewRun.id }, [])
+    kernel.setView('run.approvals', { runId: reviewRun.id }, [])
+    render(
+      <TaskActivity
+        runs={[reviewRun]}
+        comments={[]}
+        stages={[reviewStage]}
+        reports={[report({ runId: reviewRun.id, stageId: 's-review', verdict: 'fail' })]}
+      />,
+    )
+    const list = screen.getByRole('list', { name: '上下文' })
+    expect(await within(list).findByText('未通过')).toBeInTheDocument()
+    expect(within(list).getByRole('listitem')).not.toHaveTextContent('成功')
   })
 })
 

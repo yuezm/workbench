@@ -3,12 +3,14 @@ import { UserRoundCheckIcon } from 'lucide-react'
 import type { Run } from '@workbench/protocol/entities'
 import { isBlockingSeverity, type ReviewReport } from '@workbench/protocol/review'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { Badge } from '@workbench/client-ui-kit/badge'
 import { formatDuration } from '../model/display'
-import { STATUS_LABEL, STATUS_TONE, sortRuns } from './TaskActivity'
+import { runOutcome, sortRuns, type StageRef } from './TaskActivity'
 
 export interface TaskSummaryProps {
   runs: Run[]
   reports: ReviewReport[]
+  stages: ReadonlyArray<StageRef>
   executing: boolean
   /** 未结束且停在 user 阶段：等用户拍板 */
   waitingUser: boolean
@@ -23,11 +25,20 @@ const VERDICT_LABEL = { pass: '通过', fail: '未通过' } as const
 export function TaskSummary({
   runs,
   reports,
+  stages,
   executing,
   waitingUser,
 }: TaskSummaryProps): ReactElement {
   const sorted = sortRuns(runs)
   const latestRun = sorted.at(-1)
+  const latestOutcome =
+    latestRun === undefined
+      ? null
+      : runOutcome(
+          latestRun,
+          stages.find((stage) => stage.id === latestRun.stageId),
+          reports,
+        )
   const latestReport = reports.at(-1)
   const blockingOpen =
     latestReport === undefined
@@ -59,9 +70,7 @@ export function TaskSummary({
         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
           <span>最近一轮</span>
           <span className="text-faint-foreground tabular-nums">第 {sorted.length} 轮</span>
-          <span className={cn('rounded-sm px-1.5 py-0.5', STATUS_TONE[latestRun.status])}>
-            {STATUS_LABEL[latestRun.status]}
-          </span>
+          {latestOutcome !== null && <Badge tone={latestOutcome.tone}>{latestOutcome.label}</Badge>}
           {latestRun.durationMs !== null && (
             <span className="tabular-nums">执行 {formatDuration(latestRun.durationMs)}</span>
           )}

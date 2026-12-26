@@ -8,15 +8,8 @@ export interface InfoMetaRowProps {
   label: string
   value: string
   mono?: boolean
-  /** 长 ID 只显示短前缀（前 8 位 + …）；Tooltip 与复制仍是完整值 */
-  shorten?: boolean
   /** 给出则渲染复制按钮（复制完整 value），值即按钮的可访问名。 */
   copyLabel?: string
-}
-
-/** 完整 UUID 一行放不下；短 ID（测试/旧数据）原样展示 */
-export function shortenId(value: string): string {
-  return value.length > 12 ? `${value.slice(0, 8)}…` : value
 }
 
 export function InfoMetaRow({
@@ -24,13 +17,11 @@ export function InfoMetaRow({
   label,
   value,
   mono = false,
-  shorten = false,
   copyLabel,
 }: InfoMetaRowProps): ReactElement {
   const copy = (): void => {
     void navigator.clipboard?.writeText(value)
   }
-  const shown = shorten ? shortenId(value) : value
 
   return (
     <div className="flex items-center gap-2">
@@ -47,7 +38,7 @@ export function InfoMetaRow({
                 mono && 'font-mono',
               )}
             >
-              {shown}
+              {value}
             </span>
           </TooltipTrigger>
           <TooltipContent>{value}</TooltipContent>

@@ -392,6 +392,7 @@ export function TaskDetailPage({
             <TaskSummary
               runs={runs}
               reports={reviews}
+              stages={workflow?.stages ?? []}
               executing={executing}
               waitingUser={waitingUser}
             />
@@ -400,7 +401,7 @@ export function TaskDetailPage({
               窄视口按 DOM 顺序单列：审批卡 → 任务说明与信息 → 执行记录 → 评审与子任务 → 页面动作。
               右栏 row-span-4 与左列四块一一对应，增删左列块时同步改。
             */}
-            <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-5 xl:grid-cols-[minmax(0,1fr)_25rem]">
               <div className="flex min-w-0 flex-col gap-5">
                 {/* 卡片视图读失败时卡片会「凭空少一块」，run 却停在 waiting：把原因就地写出来 */}
                 <FormError message={cardsState.error} />
@@ -411,7 +412,7 @@ export function TaskDetailPage({
               <aside className="flex min-w-0 flex-col divide-y divide-border/70 overflow-hidden rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent xl:sticky xl:top-2 xl:z-10 xl:row-span-4 xl:self-start">
                 <TaskBrief task={task} onSave={phase === 'todo' ? saveBrief : undefined} />
                 <TaskInfoPanel task={task} stageName={stageName} phase={phase} />
-                <TaskExecutionPanel runs={runs} />
+                <TaskExecutionPanel runs={runs} stages={workflow?.stages ?? []} reports={reviews} />
                 <MandateSection taskId={task.id} scopeLabel={hint} />
               </aside>
 
@@ -427,7 +428,13 @@ export function TaskDetailPage({
                 {commentsState.error !== null && (
                   <FormError message={commentsState.error} className="rounded-xl" />
                 )}
-                <TaskActivity runs={runs} comments={comments} stages={workflow?.stages ?? []} />
+                <TaskActivity
+                  runs={runs}
+                  comments={comments}
+                  stages={workflow?.stages ?? []}
+                  reports={reviews}
+                  currentStageId={task.currentStageId}
+                />
                 <TaskCommentForm
                   value={draft}
                   onChange={setDraft}

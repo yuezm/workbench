@@ -366,7 +366,7 @@ function ThreadContent({
       <FormError message={closeError} />
       <FormError message={removeError} />
 
-      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_25rem]">
         <div className="flex min-w-0 flex-col gap-5">
           {/* 写操作进行中：按钮会一起变灰，这里说清楚为什么点不动其它动作 */}
           {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}

@@ -135,7 +135,9 @@ status: active
   `verdict`/`checks`），补过仍无结论则转 `stage.errored`（`reason='receipt_invalid'`）进「已阻塞」并开停机卡交人。
 - 脚本闸门无回执 `verdict` 语义：退出码非 0 → `fail`；退出码为 0 时 `checks` 为空 → `pass`、全 0 → 检查验收覆盖后 `pass`、存在非 0 → `fail`；
   拿不到退出码或验收未覆盖按「没给结论」，脚本闸门不自动补回执，直接走上述阶段错误收口（脚本「跑完但没通过」记 `run.status='succeeded'` 以让业务分支流转）。
-- `verdict='fail'` 且该闸门未达 `judge.maxFails`：走 `exits.failed`，本闸门连续未通过计数 `gateFailsByStage[stageId] + 1`（各闸门独立计数，
+- `verdict='fail'` 且该闸门未达 `judge.maxFails`：走 `exits.failed`，并追加一条 `author='system'` 评论，
+  写明闸门名、退出码、退回目标阶段、失败步骤与失败输出摘要（无输出时说明没有可回流输出）；
+  本闸门连续未通过计数 `gateFailsByStage[stageId] + 1`（各闸门独立计数，
   别的闸门通过不清零）。
 - `verdict='fail'` 已达 `maxFails`：放行改走 `exits.passed`，给任务打 `gate:degraded` 标签并追加反馈，本闸门预算清零；`maxFails=null` 表示不设护栏，
   永远按 `failed` 走。

@@ -49,7 +49,6 @@ export function ThreadInfoPanel({ thread }: ThreadInfoPanelProps): ReactElement 
           label="线程 ID"
           value={thread.id}
           mono
-          shorten
           copyLabel="复制线程 ID"
         />
       </dl>

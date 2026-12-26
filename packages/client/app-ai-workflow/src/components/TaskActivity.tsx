@@ -1,11 +1,5 @@
 import { useId, useState, type ReactElement } from 'react'
-import {
-  ChevronDownIcon,
-  ChevronUpIcon,
-  ChevronsDownIcon,
-  ChevronsUpIcon,
-  InfoIcon,
-} from 'lucide-react'
+import { ChevronDownIcon, ChevronUpIcon, ChevronsDownIcon, ChevronsUpIcon } from 'lucide-react'
 import type {
   GateCheck,
   Run,
@@ -427,8 +421,6 @@ function RunBlock({
   /** 只有一轮时不给收起入口，保持活动流安静 */
   collapsible: boolean
 }): ReactElement {
-  const [detailsOpen, setDetailsOpen] = useState(false)
-  const detailsId = useId()
   const [open, setOpen] = useState(defaultOpen)
   const bodyId = useId()
   const showBody = !collapsible || open
@@ -476,44 +468,28 @@ function RunBlock({
           </div>
           {showBody ? (
             <>
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
-                {run.durationMs !== null && (
-                  <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
-                )}
-                {run.durationMs !== null && run.usage !== null && <span aria-hidden="true">·</span>}
-                {run.usage !== null && <UsageLine usage={run.usage} />}
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      className="-my-1 -mr-1.5 ml-auto"
-                      aria-label={detailsOpen ? '收起详情' : '详情'}
-                      aria-expanded={detailsOpen}
-                      aria-controls={detailsOpen ? detailsId : undefined}
-                      onClick={() => setDetailsOpen((value) => !value)}
-                    >
-                      <InfoIcon className="size-3.5" aria-hidden="true" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent>{detailsOpen ? '收起详情' : '本轮详情'}</TooltipContent>
-                </Tooltip>
-              </div>
-              {detailsOpen && (
-                <dl
-                  id={detailsId}
-                  aria-label="本轮详情"
-                  className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-                >
-                  {details.map(([label, value]) => (
-                    <div key={label} className="flex items-center gap-1">
-                      <dt className="text-faint-foreground">{label}</dt>
-                      <dd className="tabular-nums">{value}</dd>
-                    </div>
-                  ))}
-                </dl>
+              {(run.durationMs !== null || run.usage !== null) && (
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
+                  {run.durationMs !== null && (
+                    <span className="tabular-nums">耗时 {formatDuration(run.durationMs)}</span>
+                  )}
+                  {run.durationMs !== null && run.usage !== null && (
+                    <span aria-hidden="true">·</span>
+                  )}
+                  {run.usage !== null && <UsageLine usage={run.usage} />}
+                </div>
               )}
+              <dl
+                aria-label="本轮详情"
+                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+              >
+                {details.map(([label, value]) => (
+                  <div key={label} className="flex items-center gap-1">
+                    <dt className="text-faint-foreground">{label}</dt>
+                    <dd className="tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
             </>
           ) : (
             run.errorCode !== null && (

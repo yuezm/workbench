@@ -448,12 +448,24 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
     const [text] = commentsOf(decision.facts)
     expect(text).toContain('闸门「跑门禁」未通过（退出码 1），已退回「修复」返工。')
     expect(text).toContain('失败步骤：快速自测（退出码 1）、未命名步骤（退出码 2）')
-    expect(text).toContain('失败输出末尾')
+    expect(text).toContain(
+      [
+        '失败输出末尾：',
+        '❯ tests/a.test.ts (20 tests | 2 failed) 106494ms',
+        '× 事件规则 20272ms',
+        'expected true to be false',
+        'at tests/a.test.ts:1:1',
+        'at tests/a.test.ts:2:2',
+        'Test Files  1 failed | 1 passed (2)',
+        'Tests  1 failed | 2 passed (3)',
+      ].join('\n'),
+    )
     expect(text).toContain('❯ tests/a.test.ts (20 tests | 2 failed) 106494ms')
     expect(text).toContain('× 事件规则 20272ms')
     expect(text).toContain('expected true to be false')
     expect(text).toContain('Test Files  1 failed | 1 passed (2)')
     expect(text).toContain('Tests  1 failed | 2 passed (3)')
+    expect(text).not.toMatch(/\n[ \t]/)
     expect(text).not.toContain('✓ passed')
     expect(text).not.toContain('✓ 高级字段')
   })

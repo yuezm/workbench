@@ -69,11 +69,11 @@ async function choose(
 ): Promise<void> {
   await user.click(screen.getByRole('combobox', { name: combobox }))
   // 浮层里的 option 走 Radix portal，等它挂出来要给足时间：
-  // 全量跑时 168 个测试文件并行抢 CPU，浮层偶尔超过默认的 1s 才出现。
-  await user.click(await screen.findByRole('option', { name: option }, { timeout: 5000 }))
+  // 全量跑时 314 个测试文件并行抢 CPU，浮层偶尔超过默认的 1s 才出现。
+  await user.click(await screen.findByRole('option', { name: option }, { timeout: 15_000 }))
 }
 
-describe('RuleDialog', { timeout: 20_000 }, () => {
+describe('RuleDialog', { timeout: 120_000 }, () => {
   it('空白新建：空名保存就地提示且不提交；取消走 onCancel', async () => {
     const onSubmit = vi.fn((_rule: AutomationRule): Promise<void> => Promise.resolve())
     const onCancel = vi.fn()
@@ -522,10 +522,9 @@ describe('RuleDialog', { timeout: 20_000 }, () => {
     expect(screen.getByRole('combobox', { name: '规则目标工作区' })).toHaveTextContent('默认目录')
     // 该项确实被选中（而不是没选上）
     await user.click(screen.getByRole('combobox', { name: '规则目标工作区' }))
-    expect(await screen.findByRole('option', { name: '默认目录' })).toHaveAttribute(
-      'data-state',
-      'checked',
-    )
+    expect(
+      await screen.findByRole('option', { name: '默认目录' }, { timeout: 15_000 }),
+    ).toHaveAttribute('data-state', 'checked')
     await user.keyboard('{Escape}')
 
     await user.type(screen.getByLabelText('规则名称'), 'Issue 规则')

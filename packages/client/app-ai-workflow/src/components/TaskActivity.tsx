@@ -355,10 +355,10 @@ function RunBlock({
     ...(run.exitCode !== null ? [['退出码', String(run.exitCode)] as [string, string]] : []),
   ]
   return (
-    <div className="rounded-xl border border-border bg-card px-4 py-3">
+    <div className="rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3 transition-colors duration-200 hover:border-input">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="text-xs text-faint-foreground tabular-nums">第 {turn} 轮</span>
-        <span className="text-base font-medium text-foreground">
+        <span className="text-base font-semibold text-foreground">
           {stageLabelOf(stages, run.stageId)}
         </span>
         <span className={cn('text-xs font-medium', STATUS_TONE[run.status])}>
@@ -415,7 +415,7 @@ function RunBlock({
 
 function CommentBlock({ comment }: { comment: TaskComment }): ReactElement {
   return (
-    <div className="rounded-xl border border-border bg-muted px-4 py-2.5">
+    <div className="rounded-xl border border-border bg-muted/60 px-4 py-2.5">
       <div className="flex items-center gap-2 text-xs text-faint-foreground">
         <span className="rounded-sm bg-primary/15 px-1.5 py-0.5 text-brand">
           {comment.author === 'owner' ? '我' : '系统'}
@@ -476,7 +476,7 @@ export function TaskActivity({ runs, comments, stages }: TaskActivityProps): Rea
   const items = mergeActivity(runs, comments)
   if (items.length === 0) {
     return (
-      <div className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
+      <div className="grid place-items-center rounded-xl border border-dashed border-border bg-muted/30 py-8 text-sm text-faint-foreground">
         还没有运行记录或反馈
       </div>
     )

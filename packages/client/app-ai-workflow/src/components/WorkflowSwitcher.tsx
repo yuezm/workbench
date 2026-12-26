@@ -33,7 +33,7 @@ export function WorkflowSwitcher({
       <Select value={active?.id ?? ''} onValueChange={onSelect}>
         <SelectTrigger
           aria-label="选择工作流"
-          className="w-full min-w-0 flex-1 rounded-xl border-border bg-card px-2.5 text-sm font-medium dark:bg-card"
+          className="w-full min-w-0 flex-1 rounded-xl border-border bg-card px-2.5 text-sm font-medium text-foreground transition-colors duration-150 hover:border-input dark:bg-card"
         >
           <WorkflowIcon className="size-3.5 shrink-0 text-faint-foreground" />
           <span className="min-w-0 flex-1 truncate">
@@ -48,7 +48,7 @@ export function WorkflowSwitcher({
         <SelectContent
           position="popper"
           align="start"
-          className="w-(--radix-select-trigger-width) rounded-xl"
+          className="w-(--radix-select-trigger-width) rounded-lg"
         >
           {workflows.map((w, index) => (
             <SelectItem

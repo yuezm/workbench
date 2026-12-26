@@ -9,6 +9,9 @@ import { EditIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
+const cardCls =
+  'flex flex-col gap-2 rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3'
+
 export interface TaskBriefProps {
   task: Task
   /** 保存描述入口仅待办阶段传入，避免改写已进提示词的历史输入 */
@@ -41,7 +44,7 @@ function EditableBrief({
     return <BriefEditor initial={description} onSave={onSave} onClose={() => setEditing(false)} />
   }
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3">
+    <div className={cn(cardCls)}>
       <BriefText text={description} />
       <div className="flex items-center justify-end">
         <Button
@@ -87,11 +90,7 @@ function BriefEditor({
   }
 
   return (
-    <form
-      aria-label="修改任务描述"
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
-      onSubmit={submit}
-    >
+    <form aria-label="修改任务描述" className={cardCls} onSubmit={submit}>
       <Textarea
         aria-label="任务描述"
         className="max-h-48 min-h-24 resize-y"
@@ -123,9 +122,9 @@ function BriefEditor({
 export function TaskBrief({ task, onSave }: TaskBriefProps): ReactElement {
   return (
     <section aria-label="任务说明" className="flex flex-col gap-2">
-      <h3 className="text-base font-medium text-foreground">任务说明</h3>
+      <h3 className="text-base font-semibold text-foreground">任务说明</h3>
       {onSave === undefined ? (
-        <div className="rounded-xl border border-border bg-card px-4 py-3">
+        <div className={cardCls}>
           <BriefText text={task.description} />
         </div>
       ) : (

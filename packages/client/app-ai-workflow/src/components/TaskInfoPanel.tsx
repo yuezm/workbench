@@ -26,10 +26,10 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
   return (
     <section
       aria-label="任务信息"
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.04] to-transparent px-4 py-3"
     >
       <div className="flex items-center gap-2">
-        <h3 className="text-sm font-medium text-foreground">任务信息</h3>
+        <h3 className="text-sm font-semibold text-foreground">任务信息</h3>
         <button
           type="button"
           aria-label="复制任务 ID"

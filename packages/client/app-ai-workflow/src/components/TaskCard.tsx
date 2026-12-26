@@ -48,18 +48,19 @@ export function TaskCard({
       onDragStart={() => onDragStart(task)}
       onDragEnd={onDragEnd}
       className={cn(
-        'flex flex-col gap-1.5 rounded-xl border border-border bg-card p-3',
-        'transition-colors duration-200 outline-none',
+        'flex flex-col gap-1.5 rounded-xl border p-3',
+        'bg-card bg-linear-to-b from-highlight/[0.03] to-transparent',
+        'transition-[border-color,background-color,transform,box-shadow] duration-200 ease-out outline-none',
         'focus-visible:ring-2 focus-visible:ring-ring/60',
         executing
-          ? 'cursor-default border-brand/30'
-          : 'cursor-grab hover:border-input active:cursor-grabbing',
+          ? 'cursor-default border-brand/30 bg-brand/[0.04]'
+          : 'cursor-grab hover:-translate-y-px hover:border-input motion-reduce:hover:translate-y-0',
         dragging && 'opacity-40',
       )}
     >
-      <h3 className="text-base font-medium text-foreground">{task.title}</h3>
+      <h3 className="text-sm font-semibold text-foreground">{task.title}</h3>
       {task.description && (
-        <p className="line-clamp-1 text-sm text-muted-foreground">{task.description}</p>
+        <p className="line-clamp-2 text-xs text-muted-foreground">{task.description}</p>
       )}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-faint-foreground">
         {childProgress !== undefined && childProgress.total > 0 && (

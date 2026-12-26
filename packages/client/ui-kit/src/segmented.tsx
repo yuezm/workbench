@@ -23,7 +23,7 @@ export function Segmented<T extends string>({
     <div
       role="tablist"
       aria-label={ariaLabel}
-      className="flex items-center gap-0.5 rounded-lg border border-border bg-muted p-0.5"
+      className="flex items-center gap-0.5 rounded-lg border border-border bg-background/60 p-0.5"
     >
       {options.map((o) => {
         const active = o.value === value
@@ -35,11 +35,11 @@ export function Segmented<T extends string>({
             aria-selected={active}
             className={cn(
               'rounded-md px-3.5 py-1.5 text-sm font-medium whitespace-nowrap',
-              'transition-colors duration-150 outline-none',
+              'transition-[color,background-color,box-shadow] duration-200 outline-none',
               'focus-visible:ring-2 focus-visible:ring-ring/50',
               active
-                ? 'bg-accent text-foreground shadow-[0_1px_0_rgb(255_255_255/6%)_inset]'
-                : 'text-muted-foreground hover:text-foreground',
+                ? 'bg-card text-foreground ring-1 ring-border'
+                : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
             )}
             onClick={() => onChange(o.value)}
           >

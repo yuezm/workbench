@@ -129,7 +129,7 @@ export function TaskDialog({
             {/* 只读行：项目在侧栏顶层选好了，弹窗里再放开选择只会让「建在哪个目录」变得含糊 */}
             <div
               aria-label="所属工作区"
-              className="rounded-lg border border-border bg-accent px-3 py-2"
+              className="rounded-lg border border-border bg-muted/60 px-3 py-2"
             >
               <span className="block truncate text-sm text-foreground">
                 {project?.name ?? '默认目录'}

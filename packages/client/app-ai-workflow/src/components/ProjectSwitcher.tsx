@@ -40,12 +40,12 @@ function ExecutingSlot({ executing }: { executing: boolean }): ReactElement {
 
 const rowCls = (isActive: boolean): string =>
   cn(
-    'flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl px-2.5 py-2 text-left text-sm',
-    'transition-colors duration-200 outline-none',
+    'flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left text-sm',
+    'transition-[color,background-color,box-shadow] duration-200 outline-none',
     'focus-visible:ring-2 focus-visible:ring-ring/60',
     isActive
-      ? 'bg-accent text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/6%)]'
-      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
+      ? 'bg-accent text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/6%)] ring-1 ring-border/70'
+      : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
   )
 
 /** 操作浮层绝对定位在行右侧，不占名称宽度；只在 hover 或键盘 focus-visible 聚焦时显示并接收点击。 */
@@ -92,7 +92,7 @@ export function ProjectSwitcher({
 
   return (
     <section aria-label="工作区列表" className="flex shrink-0 flex-col gap-1.5">
-      <div className="flex shrink-0 items-center justify-between gap-2 px-1">
+      <div className="flex shrink-0 items-center justify-between gap-2 px-2">
         <span className="text-xs font-medium text-faint-foreground">工作区</span>
         <Button
           type="button"
@@ -107,7 +107,7 @@ export function ProjectSwitcher({
 
       <ul className="flex max-h-44 min-h-0 flex-col gap-1 overflow-auto">
         {projects.length === 0 && (
-          <li className="rounded-xl border border-dashed border-border px-2.5 py-3 text-center text-sm text-faint-foreground">
+          <li className="rounded-lg border border-dashed border-border px-2.5 py-3 text-center text-sm text-faint-foreground">
             还没有工作区，可先落到默认目录
           </li>
         )}

@@ -46,7 +46,7 @@ export function TaskCommentForm({
   return (
     <form
       aria-label="添加反馈"
-      className="flex flex-col gap-2 rounded-xl border border-border bg-card p-3"
+      className="flex flex-col gap-2 rounded-xl border border-border bg-card bg-linear-to-b from-highlight/[0.03] to-transparent p-3 transition-colors duration-200 focus-within:border-primary/50"
       onSubmit={submit}
     >
       <Textarea

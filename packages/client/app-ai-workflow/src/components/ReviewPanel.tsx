@@ -47,8 +47,8 @@ export function ReviewPanel({ reports, stages = [], onExport }: ReviewPanelProps
   if (latest === undefined) {
     return (
       <section aria-label="评审结论" className="flex flex-col gap-2">
-        <h3 className="text-base font-medium text-foreground">评审结论</h3>
-        <p className="rounded-xl border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
+        <h3 className="text-base font-semibold text-foreground">评审结论</h3>
+        <p className="rounded-xl border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-faint-foreground">
           暂无评审结论。
         </p>
       </section>
@@ -108,7 +108,7 @@ function ReviewPanelContent({
 
   return (
     <section aria-label="评审结论" className="flex flex-col gap-3">
-      <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
         评审结论
         {stageName !== undefined && <span className={badgeCls}>{stageName}</span>}
         <span className={badgeCls}>rev {latest.rev}</span>
@@ -164,7 +164,7 @@ function ReviewPanelContent({
           )}
 
           {latest.findings.length === 0 ? (
-            <p className="rounded-xl border border-dashed border-border px-3 py-2 text-sm text-faint-foreground">
+            <p className="rounded-xl border border-dashed border-border bg-muted/30 px-3 py-2 text-sm text-faint-foreground">
               没有待改条目。
             </p>
           ) : (

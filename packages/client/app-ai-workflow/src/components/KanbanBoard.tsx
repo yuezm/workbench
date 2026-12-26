@@ -87,7 +87,7 @@ export function KanbanBoard({
       <div className="flex items-center gap-3">
         <h2 className="text-lg font-semibold text-foreground">{workflow.name}</h2>
         {executingCount > 0 && (
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="inline-flex items-center gap-1.5 rounded-sm bg-primary/10 px-2 py-0.5 text-xs text-brand">
             <span className="size-1.5 animate-pulse rounded-full bg-primary" aria-hidden="true" />
             {executingCount} 个任务执行中
           </span>
@@ -171,7 +171,7 @@ export function KanbanBoard({
                     role="separator"
                     aria-orientation="vertical"
                     // 每列连同分界线只占 272px：偶数 CSS 列距在 125%/150% 缩放下仍落在整设备像素上
-                    className="mr-1.75 ml-2 w-px shrink-0 bg-border"
+                    className="mr-1.75 ml-2 w-px shrink-0 bg-border/60"
                   />
                 )}
                 <div
@@ -181,26 +181,35 @@ export function KanbanBoard({
                   onDragLeave={() => setOverTarget(null)}
                   onDrop={(e) => dropOnStage(stage.id, e)}
                   className={cn(
-                    'flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-xl border border-transparent p-2',
-                    'animate-rise transition-colors duration-150',
-                    isOver && 'bg-primary/[0.04]',
+                    'flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-xl border p-2',
+                    'animate-rise transition-[background-color,border-color,box-shadow] duration-200',
+                    isOver
+                      ? 'border-primary/50 bg-primary/[0.06] ring-1 ring-primary/20'
+                      : 'border-border/60 bg-muted/40',
                   )}
                   style={{ animationDelay: `${index * 60}ms` }}
                 >
-                  <div className="flex shrink-0 items-center gap-2 px-1 pb-1">
+                  <div className="flex shrink-0 items-center gap-2 px-2 pt-1 pb-0.5">
                     <span className="truncate text-sm font-medium text-foreground">
                       {stage.name}
                     </span>
-                    <span className="ml-auto text-xs text-faint-foreground tabular-nums">
+                    <span className="ml-auto inline-flex min-w-5 items-center justify-center rounded-sm bg-background px-1.5 py-0.5 text-xs text-faint-foreground tabular-nums">
                       {cards.length}
                     </span>
                   </div>
                   {/* 卡片区自己滚；负边距让出焦点环位置，固定 gutter 让滚动条落在列右内边距里、不挤卡片宽度 */}
                   <div className="-mt-1 -mr-2 -mb-2 -ml-1 flex min-h-0 flex-1 [scrollbar-gutter:stable] flex-col gap-2 overflow-y-auto pt-1 pb-2 pl-1">
                     {cards.length === 0 ? (
-                      <p className="grid place-items-center py-4 text-sm text-faint-foreground">
+                      <div
+                        className={cn(
+                          'flex flex-1 items-center justify-center rounded-lg px-3 text-xs transition-colors duration-200',
+                          dragging
+                            ? 'border border-dashed border-primary/40 bg-primary/[0.04] py-6 text-muted-foreground'
+                            : 'text-faint-foreground',
+                        )}
+                      >
                         {dragging ? '拖到这里' : '空'}
-                      </p>
+                      </div>
                     ) : (
                       cards.map((task) => (
                         <TaskCard
@@ -235,8 +244,12 @@ export function KanbanBoard({
           onDragLeave={() => setOverTarget(null)}
           onDrop={dropOnDone}
           className={cn(
-            'flex h-6 w-full shrink-0 items-center justify-center gap-2 border-t border-border/70 text-xs text-faint-foreground transition-colors',
-            overTarget === DONE_TARGET && 'text-foreground',
+            'mt-1 flex h-8 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-dashed text-xs transition-colors duration-200',
+            overTarget === DONE_TARGET
+              ? 'border-primary/50 bg-primary/[0.06] text-foreground'
+              : dragging
+                ? 'border-border text-faint-foreground'
+                : 'border-transparent text-faint-foreground',
           )}
         >
           {dragging && <span>{draggingExecuting ? '执行中的任务不能归档' : '松手归档'}</span>}

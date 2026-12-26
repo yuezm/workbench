@@ -355,7 +355,7 @@ export function AiWorkflowPage(): ReactElement {
 
   return (
     <div className="flex h-full min-h-0">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-card/60">
+      <aside className="flex w-64 shrink-0 flex-col border-r border-border bg-sidebar">
         {view === 'workspace' ? (
           <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden p-3">
             {/* 工作区在最顶层：任务落在工作区文件夹里 */}
@@ -393,16 +393,17 @@ export function AiWorkflowPage(): ReactElement {
         )}
 
         {view === 'workspace' && (
-          <div className="border-t border-border p-3">
+          <div className="border-t border-border p-2">
             <Button
               type="button"
               variant="ghost"
-              size="icon-sm"
-              className="text-muted-foreground"
+              size="sm"
+              className="w-full justify-start text-muted-foreground"
               aria-label="设置"
               onClick={() => changeView('settings')}
             >
-              <SettingsIcon />
+              <SettingsIcon className="size-3.5" />
+              设置
             </Button>
           </div>
         )}

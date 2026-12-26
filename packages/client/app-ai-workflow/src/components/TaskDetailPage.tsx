@@ -24,6 +24,7 @@ import {
 } from '@workbench/client-ui-primitives/dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { FormError } from '@workbench/client-ui-kit/form-error'
+import { cn } from '@workbench/client-ui-kit/cn'
 import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
@@ -360,7 +361,7 @@ export function TaskDetailPage({
         }
       />
 
-      <div className="min-h-0 flex-1 overflow-auto px-6 py-5">
+      <div className="min-h-0 flex-1 overflow-auto px-6 py-6">
         {state.error !== null ? (
           <FormError message={state.error} className="rounded-xl" />
         ) : state.data === undefined ? (
@@ -370,7 +371,7 @@ export function TaskDetailPage({
             任务不存在
           </p>
         ) : (
-          <div className="mx-auto flex w-full max-w-5xl flex-col gap-4">
+          <div className="mx-auto flex w-full max-w-5xl flex-col gap-5">
             <FormError message={actionError} />
             {stage !== undefined && workflow !== undefined && (
               <StageRail stages={workflow.stages} currentStageId={stage.id} />
@@ -385,7 +386,7 @@ export function TaskDetailPage({
                 <FormError message={childrenState.error} />
                 {children.length > 0 && (
                   <section aria-label="子任务" className="flex flex-col gap-2">
-                    <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                    <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
                       子任务
                       <span className={badgeCls}>
                         {children.filter((child) => phaseOfChild(child) === 'finished').length}/
@@ -399,7 +400,11 @@ export function TaskDetailPage({
                             type="button"
                             disabled={onOpenTask === undefined}
                             onClick={() => onOpenTask?.(child.id)}
-                            className="flex w-full items-center gap-2 rounded-xl border border-border bg-accent px-3 py-2 text-left text-sm text-foreground transition-colors hover:bg-accent disabled:cursor-default"
+                            className={cn(
+                              'flex w-full items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-left text-sm text-foreground transition-colors duration-150',
+                              onOpenTask !== undefined && 'hover:border-input hover:bg-accent/60',
+                              'disabled:cursor-default',
+                            )}
                           >
                             <span className="min-w-0 flex-1 truncate">{child.title}</span>
                             <span className="shrink-0 text-xs text-faint-foreground">
@@ -423,7 +428,7 @@ export function TaskDetailPage({
                 )}
 
                 <section aria-label="上下文" className="flex flex-col gap-3">
-                  <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                  <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
                     执行记录
                     <span className={badgeCls}>运行 {runs.length}</span>
                     <span className={badgeCls}>反馈 {comments.length}</span>
@@ -462,7 +467,7 @@ export function TaskDetailPage({
                   <div className="flex shrink-0 items-center gap-2">
                     <Button
                       type="button"
-                      variant="destructive"
+                      variant="quiet-destructive"
                       size="sm"
                       disabled={action !== null}
                       onClick={() => setConfirmRemove(true)}

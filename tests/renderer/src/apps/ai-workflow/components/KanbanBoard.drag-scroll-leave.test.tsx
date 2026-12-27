@@ -1,131 +1,34 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Task, WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
-import { KanbanBoard } from '@workbench/client-app-ai-workflow/components/KanbanBoard'
 import { installFakeKernel } from '../../../../shell/fake-kernel'
+import {
+  installDragRaf,
+  runFrame,
+  startKanbanDragAtRightEdge,
+} from '../../../../kanban-drag-harness'
 
-function stage(
-  id: string,
-  name: string,
-  position: number,
-  entryMode: WorkflowStage['entryMode'],
-): WorkflowStage {
-  return {
-    id,
-    workflowId: 'w',
-    name,
-    position,
-    entryMode,
-    agentId: null,
-    exits: {},
-    judge: null,
-    handoffs: [],
-  }
-}
-
-const wf: WorkflowWithStages = {
-  id: 'w',
-  name: '研发',
-  description: '',
-  createdAt: 't',
-  stages: [stage('s0', '待办', 0, 'none'), stage('s1', '审核', 1, 'user')],
-}
-
-const task: Task = {
-  id: 't1',
-  title: '卡片任务',
-  description: '',
-  workflowId: 'w',
-  projectId: 'p1',
-  currentStageId: 's1',
-  archivedAt: null,
-  origin: 'manual',
-  ruleId: null,
-  externalRef: null,
-  labels: [],
-  threadId: null,
-  parentTaskId: null,
-  handoffFromTaskId: null,
-  handoffFromStageId: null,
-  handoffFromRunId: null,
-  createdAt: 't',
-  updatedAt: 't',
-}
-
-function boardRect(left: number, right: number, top: number, bottom: number): DOMRect {
-  return {
-    left,
-    right,
-    top,
-    bottom,
-    x: left,
-    y: top,
-    width: right - left,
-    height: bottom - top,
-    toJSON: () => ({}),
-  } as DOMRect
-}
-
-let frames: Map<number, FrameRequestCallback>
-let nextFrameId: number
-
-function runFrame(): void {
-  const pending = [...frames.values()]
-  frames.clear()
-  for (const callback of pending) callback(0)
-}
-
-function setup(): { scroller: HTMLElement; unmount: () => void } {
-  const view = render(
-    <KanbanBoard
-      workflow={wf}
-      tasks={[task]}
-      onMoveToStage={vi.fn()}
-      onArchiveTask={vi.fn()}
-      onNewTask={vi.fn()}
-    />,
-  )
-  const scroller = document.querySelector('[data-board-scroller]') as HTMLElement
-  vi.spyOn(scroller, 'getBoundingClientRect').mockReturnValue(boardRect(100, 700, 50, 450))
-  return { scroller, unmount: view.unmount }
-}
-
-function startDragAtRightEdge(): {
-  target: HTMLElement
-  scroller: HTMLElement
-  unmount: () => void
-} {
-  const { scroller, unmount } = setup()
-  const card = screen.getByLabelText('任务：卡片任务')
-  const target = screen.getByRole('group', { name: '阶段：待办' })
-  fireEvent.dragStart(card)
-  fireEvent.dragOver(target, { clientX: 660, clientY: 250 })
-  return { target, scroller, unmount }
+function mockElementFromPoint(hit: Element | null): void {
+  Object.defineProperty(document, 'elementFromPoint', {
+    configurable: true,
+    value: vi.fn(() => hit),
+  })
 }
 
 beforeEach(() => {
   installFakeKernel()
-  frames = new Map()
-  nextFrameId = 0
-  vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-    nextFrameId += 1
-    frames.set(nextFrameId, callback)
-    return nextFrameId
-  })
-  vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => {
-    frames.delete(id)
-  })
+  installDragRaf()
 })
 
 afterEach(() => {
+  Reflect.deleteProperty(document, 'elementFromPoint')
   vi.restoreAllMocks()
 })
 
-describe('KanbanBoard 拖动自动滚动：指针离开窗口后停滚', () => {
+describe('KanbanBoard 拖动自动滚动：落点同步与停止条件', () => {
   // Chromium 在指针静止时不会周期派发 dragover（只在鼠标移动/松手时派发），
   // 因此持续按住边缘必须继续滚，不能靠“多久没 dragover”判停。
   it('指针停在边缘带不动（没有新的 dragover）仍持续逐帧滚动', () => {
-    const { scroller } = startDragAtRightEdge()
+    const { scroller } = startKanbanDragAtRightEdge()
     runFrame()
     const afterFirstFrame = scroller.scrollLeft
     expect(afterFirstFrame).toBeGreaterThan(0)
@@ -134,43 +37,107 @@ describe('KanbanBoard 拖动自动滚动：指针离开窗口后停滚', () => {
     expect(scroller.scrollLeft).toBe(afterFirstFrame + 5 * 18)
   })
 
-  it('拖出浏览器窗口（dragleave relatedTarget 为 null）后立即停止滚动，看板内 dragleave 不清坐标', () => {
-    const { target, scroller } = startDragAtRightEdge()
+  it('滚动中指针下命中阶段列子元素时高亮切到该列，随后落点不丢；命中 null 不抛错', () => {
+    const { scroller } = startKanbanDragAtRightEdge()
+    const todo = screen.getByRole('group', { name: '阶段：待办' })
+    const archive = screen.getByRole('group', { name: '归档区' })
+
+    mockElementFromPoint(todo.querySelector('span')!)
+    runFrame()
+    expect(todo.className).toContain('border-primary/50')
+
+    // 命中归档区：高亮切到归档区，且归档区内部移动不清除高亮
+    mockElementFromPoint(archive.querySelector('span')!)
+    runFrame()
+    expect(archive.className).toContain('border-primary/50')
+    fireEvent.dragLeave(archive.querySelector('span')!, { relatedTarget: archive })
+    expect(archive.className).toContain('border-primary/50')
+    fireEvent.dragLeave(archive, { relatedTarget: document.body })
+    expect(archive.className).not.toContain('border-primary/50')
+
+    // 命中 null（指针下无元素）：不报错，原有高亮不被意外覆盖
+    mockElementFromPoint(null)
+    expect(() => runFrame()).not.toThrow()
+    expect(scroller.scrollLeft).toBeGreaterThan(0)
+  })
+
+  it('滚到底 clamp 后 scrollLeft 不再变化时不再重复合成 dragenter', () => {
+    const { scroller } = startKanbanDragAtRightEdge()
+    // jsdom 不会自动 clamp scrollLeft，用 setter 模拟滚到最大值后不再变化
+    let left = 0
+    vi.spyOn(scroller, 'scrollLeft', 'get').mockImplementation(() => left)
+    vi.spyOn(scroller, 'scrollLeft', 'set').mockImplementation((next: number) => {
+      left = Math.min(next, 20)
+    })
+    const target = screen.getByRole('group', { name: '阶段：待办' })
+    const targetEnter = vi.fn()
+    target.addEventListener('dragenter', targetEnter)
+    mockElementFromPoint(target)
+
+    runFrame()
+    expect(left).toBe(18)
+    expect(targetEnter).toHaveBeenCalledTimes(1)
+    runFrame()
+    expect(left).toBe(20)
+    expect(targetEnter).toHaveBeenCalledTimes(2)
+    runFrame()
+    runFrame()
+    expect(left).toBe(20)
+    expect(targetEnter).toHaveBeenCalledTimes(2)
+  })
+
+  it('拖出浏览器窗口（窗口坐标越界且 relatedTarget 为 null）后停止滚动，页内 relatedTarget=null 不误停', () => {
+    const { target, scroller } = startKanbanDragAtRightEdge()
     runFrame()
     const scrolled = scroller.scrollLeft
     expect(scrolled).toBeGreaterThan(0)
 
-    // 看板内部元素间移动：relatedTarget 非空，坐标保留继续滚
     fireEvent(document.body, new MouseEvent('dragleave', { bubbles: true, relatedTarget: target }))
     runFrame()
     expect(scroller.scrollLeft).toBeGreaterThan(scrolled)
 
-    // 拖出浏览器视口：relatedTarget 为 null，清空坐标
-    const beforeWindowLeave = scroller.scrollLeft
-    fireEvent(document.body, new MouseEvent('dragleave', { bubbles: true }))
+    // 非 Chromium 下 relatedTarget 可能为 null，但坐标仍在窗口内：继续滚
+    fireEvent(
+      document.body,
+      new MouseEvent('dragleave', { bubbles: true, clientX: 660, clientY: 250 }),
+    )
+    const afterInWindowNull = scroller.scrollLeft
     runFrame()
-    expect(scroller.scrollLeft).toBe(beforeWindowLeave)
-    runFrame()
-    expect(scroller.scrollLeft).toBe(beforeWindowLeave)
+    expect(scroller.scrollLeft).toBeGreaterThan(afterInWindowNull)
+
+    // 坐标也越出视口（4 条边各验一次）：停滚
+    const edges = [
+      { clientX: 0, clientY: 250 },
+      { clientX: 660, clientY: 0 },
+      { clientX: window.innerWidth, clientY: 250 },
+      { clientX: 660, clientY: window.innerHeight },
+    ]
+    for (const pos of edges) {
+      const before = scroller.scrollLeft
+      fireEvent(document.body, new MouseEvent('dragleave', { bubbles: true, ...pos }))
+      runFrame()
+      expect(scroller.scrollLeft).toBe(before)
+      fireEvent.dragOver(target, { clientX: 660, clientY: 250 })
+      runFrame()
+      expect(scroller.scrollLeft).toBeGreaterThan(before)
+    }
   })
 
-  it('window drop 与 dragend 都会清空坐标停止滚动', () => {
-    const first = startDragAtRightEdge()
-    runFrame()
-    const scrolled = first.scroller.scrollLeft
-    expect(scrolled).toBeGreaterThan(0)
-    fireEvent.drop(document.body)
-    runFrame()
-    expect(first.scroller.scrollLeft).toBe(scrolled)
-    first.unmount()
-
-    const second = startDragAtRightEdge()
-    runFrame()
-    const scrolledAgain = second.scroller.scrollLeft
-    expect(scrolledAgain).toBeGreaterThan(0)
-    fireEvent.dragEnd(document.body)
-    runFrame()
-    expect(second.scroller.scrollLeft).toBe(scrolledAgain)
-    second.unmount()
+  it('window drop、dragend、window blur 都会停止滚动', () => {
+    const events: Array<() => void> = [
+      () => fireEvent.drop(document.body),
+      () => fireEvent.dragEnd(document.body),
+      () => fireEvent.blur(window),
+    ]
+    for (const end of events) {
+      const { scroller, unmount } = startKanbanDragAtRightEdge()
+      runFrame()
+      const scrolled = scroller.scrollLeft
+      expect(scrolled).toBeGreaterThan(0)
+      end()
+      runFrame()
+      expect(scroller.scrollLeft).toBe(scrolled)
+      unmount()
+    }
   })
 })

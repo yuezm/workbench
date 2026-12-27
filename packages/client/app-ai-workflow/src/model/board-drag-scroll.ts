@@ -1,6 +1,6 @@
 /** 拖动卡片时贴住看板左右边缘的自动横向滚动。 */
-export const DRAG_SCROLL_EDGE = 64
-export const DRAG_SCROLL_STEP = 18
+const DRAG_SCROLL_EDGE = 64
+const DRAG_SCROLL_STEP = 18
 
 export interface DragScrollViewport {
   left: number

@@ -167,6 +167,8 @@ describe('KanbanBoard', () => {
     fireEvent.dragStart(screen.getByLabelText('任务：卡片任务'))
     fireEvent.drop(screen.getByRole('group', { name: '阶段：审核' }))
     expect(onMoveToStage).not.toHaveBeenCalled()
+    expect(screen.queryByText('拖到这里')).not.toBeInTheDocument()
+    expect(screen.queryByText('松手归档')).not.toBeInTheDocument()
   })
 
   it('拖到「归档」区触发 archiveTask', () => {

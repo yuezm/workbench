@@ -1,6 +1,6 @@
 import { afterEach } from 'vitest'
 
-/** jsdom 缺的 Radix 垫片（ResizeObserver / Pointer Capture / scrollIntoView）：只补缺失实现，不覆盖已有行为；node 环境的用例也加载本文件，先判 DOM 再碰 Element。 */
+/** jsdom 缺的垫片（ResizeObserver / Pointer Capture / scrollIntoView / DragEvent）：只补缺失实现，不覆盖已有行为；node 环境的用例也加载本文件，先判 DOM 再碰 Element。 */
 const hasDom = typeof globalThis.Element !== 'undefined'
 
 if (typeof globalThis.ResizeObserver === 'undefined') {

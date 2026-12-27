@@ -43,7 +43,10 @@ test('看板：拖动卡片贴近左右边缘时自动横向滚动，待办卡�
     expect(initial.maxScrollLeft).toBeGreaterThan(0)
     const cancelledOffscreen = await page
       .locator(stageSelector('已取消'))
-      .evaluate((el, boardRight) => el.getBoundingClientRect().left >= boardRight, initial.box.x + initial.box.width)
+      .evaluate(
+        (el, boardRight) => el.getBoundingClientRect().left >= boardRight,
+        initial.box.x + initial.box.width,
+      )
     expect(cancelledOffscreen).toBe(true)
 
     const cardBox = await todoCard.boundingBox()
@@ -95,9 +98,13 @@ test('看板：拖动卡片贴近左右边缘时自动横向滚动，待办卡�
     })
     await expect(page.getByText('松手归档')).toBeVisible()
     const beforeReturn = await readBoard(page)
-    await page.mouse.move(beforeReturn.box.x + EDGE_INSET, beforeReturn.box.y + beforeReturn.box.height / 2, {
-      steps: 8,
-    })
+    await page.mouse.move(
+      beforeReturn.box.x + EDGE_INSET,
+      beforeReturn.box.y + beforeReturn.box.height / 2,
+      {
+        steps: 8,
+      },
+    )
     await expect
       .poll(async () => (await readBoard(page)).scrollLeft, { timeout: 10_000 })
       .toBeLessThanOrEqual(1)
@@ -107,6 +114,52 @@ test('看板：拖动卡片贴近左右边缘时自动横向滚动，待办卡�
     await page.mouse.move(todoBox.x + todoBox.width / 2, todoBox.y + 80, { steps: 8 })
     await page.mouse.up()
     await expect(todo.getByRole('button', { name: '任务：待办卡片 01' })).toBeVisible()
+  } finally {
+    await launched.close()
+  }
+})
+
+test('看板：贴右缘自动滚到位后指针不动直接松手，落入指针下的已取消且高亮已同步', async () => {
+  const userDataDir = createTempUserDataDir()
+  const seed = await seedKanbanScroll(path.join(userDataDir, 'ai-workflow.db'), { tallCount: 1 })
+  const launched = await launchApp({ userDataDir })
+  try {
+    const page = launched.page
+    await page.setViewportSize({ width: 1100, height: 720 })
+    await expect(page.getByRole('heading', { name: seed.workflowName })).toBeVisible()
+    const todoCard = page.getByRole('button', { name: '任务：待办卡片 01' })
+    await expect(todoCard).toBeVisible()
+
+    const initial = await readBoard(page)
+    const cardBox = await todoCard.boundingBox()
+    if (cardBox === null) throw new Error('待办卡片不可见')
+    await page.mouse.move(cardBox.x + cardBox.width / 2, cardBox.y + cardBox.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(cardBox.x + cardBox.width / 2 + 12, cardBox.y + cardBox.height / 2, {
+      steps: 4,
+    })
+    await expect(page.getByText('松手归档')).toBeVisible()
+
+    await page.mouse.move(
+      initial.box.x + initial.box.width - EDGE_INSET,
+      initial.box.y + initial.box.height / 2,
+      { steps: 8 },
+    )
+    await expect
+      .poll(
+        async () => {
+          const state = await readBoard(page)
+          return state.maxScrollLeft - state.scrollLeft
+        },
+        { timeout: 10_000 },
+      )
+      .toBeLessThanOrEqual(1)
+
+    // 指针保持不动：落点高亮必须已切到指针当前所在阶段，松手也直接落入该列
+    const cancelled = page.locator(stageSelector('已取消'))
+    await expect(cancelled).toHaveClass(/border-primary\/50/)
+    await page.mouse.up()
+    await expect(cancelled.getByRole('button', { name: '任务：待办卡片 01' })).toBeVisible()
   } finally {
     await launched.close()
   }

@@ -52,6 +52,12 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
+function dropTargetUnder(x: number, y: number): Element | null {
+  return (
+    document.elementFromPoint(x, y)?.closest('[data-stage-column], [data-archive-zone]') ?? null
+  )
+}
+
 export function KanbanBoard({
   workflow,
   tasks,
@@ -140,34 +146,63 @@ export function KanbanBoard({
     if (!dragActive) return
     const scroller = scrollerRef.current!
     let pointer: { x: number; y: number } | null = null
-    let frame = 0
+    let frame: number | null = null
+    const startLoop = (): void => {
+      if (frame === null) frame = requestAnimationFrame(step)
+    }
     const onDragOver = (event: DragEvent): void => {
       pointer = { x: event.clientX, y: event.clientY }
+      if (dragScrollDelta(pointer, scroller.getBoundingClientRect()) !== 0) startLoop()
     }
-    // 拖出浏览器窗口后不再派发 dragover：离开文档（relatedTarget 为 null）/ 松手 / 结束都要清空坐标，避免按过期坐标一直滚
+    // 拖出浏览器窗口后不再派发 dragover：离开文档 / 松手 / 结束都要清空坐标，避免按过期坐标一直滚
     const clearPointer = (): void => {
       pointer = null
     }
     const onDragLeave = (event: DragEvent): void => {
-      if (event.relatedTarget === null) clearPointer()
+      if (
+        event.relatedTarget === null &&
+        (event.clientX <= 0 ||
+          event.clientY <= 0 ||
+          event.clientX >= window.innerWidth ||
+          event.clientY >= window.innerHeight)
+      ) {
+        clearPointer()
+      }
     }
     const step = (): void => {
-      frame = requestAnimationFrame(step)
-      if (pointer === null) return
-      const delta = dragScrollDelta(pointer, scroller.getBoundingClientRect())
-      if (delta !== 0) scroller.scrollLeft += delta
+      frame = null
+      if (pointer === null || scroller.scrollWidth <= scroller.clientWidth) return
+      const box = scroller.getBoundingClientRect()
+      const delta = dragScrollDelta(pointer, box)
+      if (delta === 0) return
+      const prevLeft = scroller.scrollLeft
+      scroller.scrollLeft = prevLeft + delta
+      if (scroller.scrollLeft !== prevLeft) {
+        // 指针静止时浏览器不派发 dragover，落点重判与原生 drop 目标更新靠 dragenter 冒泡触发 React 的 preventDefault
+        const target = dropTargetUnder(pointer.x, pointer.y)
+        target?.dispatchEvent(
+          new DragEvent('dragenter', {
+            bubbles: true,
+            cancelable: true,
+            clientX: pointer.x,
+            clientY: pointer.y,
+          }),
+        )
+      }
+      startLoop()
     }
     window.addEventListener('dragover', onDragOver)
     window.addEventListener('dragleave', onDragLeave)
     window.addEventListener('drop', clearPointer)
     window.addEventListener('dragend', clearPointer)
-    frame = requestAnimationFrame(step)
+    window.addEventListener('blur', clearPointer)
     return () => {
       window.removeEventListener('dragover', onDragOver)
       window.removeEventListener('dragleave', onDragLeave)
       window.removeEventListener('drop', clearPointer)
       window.removeEventListener('dragend', clearPointer)
-      cancelAnimationFrame(frame)
+      window.removeEventListener('blur', clearPointer)
+      if (frame !== null) cancelAnimationFrame(frame)
     }
   }, [dragActive])
 
@@ -187,6 +222,12 @@ export function KanbanBoard({
     if (dragging === null || draggingExecuting) return
     event.preventDefault()
     setOverTarget(target)
+  }
+
+  const leaveTarget = (event: ReactDragEvent<HTMLElement>): void => {
+    const next = event.relatedTarget
+    if (next instanceof Node && event.currentTarget.contains(next)) return
+    setOverTarget(null)
   }
 
   const dropOnStage = (stageId: string, event: ReactDragEvent<HTMLElement>): void => {
@@ -366,8 +407,9 @@ export function KanbanBoard({
                   aria-label={`阶段：${stage.name}`}
                   data-stage-column={stage.id}
                   data-card-count={cards.length}
+                  onDragEnter={(e) => allowDrop(stage.id, e)}
                   onDragOver={(e) => allowDrop(stage.id, e)}
-                  onDragLeave={() => setOverTarget(null)}
+                  onDragLeave={leaveTarget}
                   onDrop={(e) => dropOnStage(stage.id, e)}
                   className={cn(
                     'flex min-h-0 w-64 shrink-0 flex-col gap-2 rounded-xl border p-2',
@@ -434,8 +476,10 @@ export function KanbanBoard({
         <div
           role="group"
           aria-label="归档区"
+          data-archive-zone=""
+          onDragEnter={(e) => allowDrop(DONE_TARGET, e)}
           onDragOver={(e) => allowDrop(DONE_TARGET, e)}
-          onDragLeave={() => setOverTarget(null)}
+          onDragLeave={leaveTarget}
           onDrop={dropOnDone}
           className={cn(
             'mt-1 flex h-8 w-full shrink-0 items-center justify-center gap-2 rounded-lg border border-dashed text-xs transition-colors duration-200',

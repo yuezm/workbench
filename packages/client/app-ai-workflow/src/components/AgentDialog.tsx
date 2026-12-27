@@ -52,6 +52,11 @@ export function runtimeHealth(runtime: Runtime): RuntimeHealth {
 /** 模型下拉里代表「手动输入」的哨兵值（不会发给主进程） */
 const CUSTOM_MODEL = '__custom__'
 
+/** 没有模型目录的执行器（如 Claude Code）按执行器给静态思考强度；CLI 会把不支持的档位回落到支持的最高档 */
+const EXECUTOR_THINKING_LEVELS: Readonly<Record<string, readonly string[]>> = {
+  claude: ['low', 'medium', 'high', 'xhigh', 'max'],
+}
+
 export const PERMISSION_LABEL: Record<PermissionMode, string> = {
   'read-only': '只读',
   'workspace-write': '可写',
@@ -206,7 +211,10 @@ export function AgentDialog({
   const modelsError = modelsState.runtimeId === runtimeId ? modelsState.error : null
   const modelValue = modelChoice === CUSTOM_MODEL ? customModel.trim() : modelChoice
   const selectedModel = models.find((m) => m.id === modelValue) ?? null
-  const thinkingLevels = selectedModel?.thinkingLevels ?? []
+  const activeRuntime = runtimes.find((r) => r.id === runtimeId)
+  const thinkingLevels = selectedModel?.thinkingLevels ?? [
+    ...(EXECUTOR_THINKING_LEVELS[activeRuntime?.executorKey ?? ''] ?? []),
+  ]
 
   const effortOptions = [
     { value: '', label: '默认' },

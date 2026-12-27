@@ -33,7 +33,8 @@ status: active
 
 - `probe?(ctx: ExecutorContext): Promise<RuntimeProbe>`：连接可用性探测（运行时创建前、`runtime.probe` 与表单测试使用），判据由插件自定：
   `dsh` 跑 `--probe` 帧、`claude` 校验 `--help` 必需参数、`command` 只解析可执行文件与参数模板（不 spawn）。
-- `models?(ctx): Promise<RuntimeModelOption[]>`：可选模型列表。
+- `models?(ctx): Promise<RuntimeModelOption[]>`：可选模型列表。`dsh` 走 `--list-models`、`hermes` 走 ACP 目录、`claude` 返回内置官方别名
+  （`opus` / `sonnet` / `haiku` / `fable` / `opusplan`，附五档思考强度，不 spawn CLI）；目录外的模型仍可手填 `provider/model`。
 - `detect?(ctx: DetectContext): DetectedRuntime[] | Promise<DetectedRuntime[]>`：只读扫描本机候选，不绑运行时。
 - `run(ctx, turn: Turn, io: ExecutorIO): Promise<Receipt>`：宿主领取后调用一轮；插件不轮询、不自行领活。
 

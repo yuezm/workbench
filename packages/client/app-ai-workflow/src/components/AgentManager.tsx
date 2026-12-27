@@ -191,7 +191,6 @@ export function AgentManager(): ReactElement {
                         reasoningEffort: a.reasoningEffort,
                         maxConcurrent: a.maxConcurrent,
                         permissionMode: a.permissionMode,
-                        workdir: a.workdir,
                         env: a.env,
                       },
                     })

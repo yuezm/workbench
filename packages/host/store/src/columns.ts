@@ -163,7 +163,6 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('reasoningEffort', 'reasoning_effort'),
     col2('maxConcurrent', 'max_concurrent'),
     col2('permissionMode', 'permission_mode'),
-    col2('workdir', 'workdir'),
     col('env', 'env_json', agentEnv),
     col2('createdAt', 'created_at'),
   ]),

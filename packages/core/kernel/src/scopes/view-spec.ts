@@ -201,7 +201,7 @@ export function viewSpec(input: Input): ProjectionTable[] {
       return ['agents', 'projects', 'threads']
     case 'chat.send':
       // 同一对话同时只跑一轮（runs）+ 智能体/运行时决定 execution 配置；
-      // 工作目录取对话所属项目的文件夹，没有项目才回落运行时的 workdir
+      // 工作目录取对话所属项目的文件夹，没有项目时用默认目录
       return ['conversations', 'messages', 'runs', 'agents', 'runtimes', 'projects']
     case 'chat.remove':
       // 消息随对话一并删除，删除前要能解释历史

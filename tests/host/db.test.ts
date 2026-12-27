@@ -584,12 +584,11 @@ describe('openDatabase', () => {
       expect(columns.has('max_concurrent')).toBe(true)
       // 补列已齐：再次调用是 no-op
       expect(upgradeLegacyAgents(local)).toBe(false)
-      // 老行按默认值归一：模型默认、可写、无工作目录、无环境变量
+      // 老行按默认值归一：模型默认、可写、无环境变量
       expect(
         local
           .prepare(
-            `SELECT name, model, reasoning_effort, max_concurrent, permission_mode, workdir,
-                    env_json
+            `SELECT name, model, reasoning_effort, max_concurrent, permission_mode, env_json
              FROM agents WHERE id = ?`,
           )
           .get('ag-1'),
@@ -599,7 +598,6 @@ describe('openDatabase', () => {
         reasoning_effort: null,
         max_concurrent: 1,
         permission_mode: 'workspace-write',
-        workdir: null,
         env_json: '{}',
       })
       expect(columnNames(local, 'runtimes').has('max_concurrent')).toBe(false)

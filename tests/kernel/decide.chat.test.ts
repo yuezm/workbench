@@ -47,7 +47,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: 'C:/work',
   env: {},
   createdAt: CREATED,
   ...over,
@@ -349,21 +348,18 @@ describe('kernel/decide 对话归属项目（M11）', () => {
     expect((decision.facts[2]?.payload as { run: RunRow }).run.cwd).toBe('D:/work/项目')
   })
 
-  it('chat.send：没有项目 / 项目已被删：cwd 回落智能体 workdir，再空串', () => {
+  it('chat.send：没有项目 / 项目已被删：cwd 为空串（宿主换成默认目录）', () => {
     const fallback = send(
       fullChatView({ conversations: [conversation({ projectId: 'pj-deleted' })] }),
       '开工',
     )
-    expect((fallback.facts[2]?.payload as { run: RunRow }).run.cwd).toBe('C:/work')
+    expect((fallback.facts[2]?.payload as { run: RunRow }).run.cwd).toBe('')
 
-    const emptyWorkdir = send(
-      fullChatView({
-        agents: [agent({ workdir: null })],
-        conversations: [conversation({ projectId: 'pj-deleted' })],
-      }),
+    const noProject = send(
+      fullChatView({ conversations: [conversation({ projectId: null })] }),
       '开工',
     )
-    expect((emptyWorkdir.facts[2]?.payload as { run: RunRow }).run.cwd).toBe('')
+    expect((noProject.facts[2]?.payload as { run: RunRow }).run.cwd).toBe('')
   })
 })
 
@@ -402,7 +398,7 @@ describe('kernel/decide conversation.send', () => {
       rulesVersion: 0,
       executorKey: 'dsh',
       threadId: null,
-      cwd: 'C:/work',
+      cwd: '',
       access: 'edit',
       skill: null,
       promptRef: null,

@@ -179,7 +179,6 @@ const createAgent = (
     model: input.input.model ?? null,
     reasoningEffort: input.input.reasoningEffort ?? null,
     permissionMode: input.input.permissionMode ?? 'workspace-write',
-    workdir: input.input.workdir ?? null,
     env: input.input.env ?? {},
     createdAt: at,
   })

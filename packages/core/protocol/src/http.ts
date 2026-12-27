@@ -39,7 +39,7 @@ export interface ServerInfo {
   version: string
   kernelVersion: string
   dataDir: string
-  /** 运行时表单里 workdir 留空时实际使用的目录 */
+  /** 未归属项目（默认目录）的任务实际使用的目录 */
   defaultWorkdir: string
   startedAt: string
   /** 当前在线的事件流客户端数 */

@@ -76,7 +76,6 @@ const contractChecks: [
   Assert<Equal<Agent['model'], string | null>>,
   Assert<Equal<Agent['reasoningEffort'], string | null>>,
   Assert<Equal<Agent['permissionMode'], PermissionMode>>,
-  Assert<Equal<Agent['workdir'], string | null>>,
   Assert<Equal<Agent['env'], Record<string, string>>>,
   Assert<Equal<AgentInput['env'], Record<string, string> | undefined>>,
   Assert<Equal<RuntimeProbe['state'], RuntimeProbeState>>,
@@ -114,7 +113,6 @@ const contractChecks: [
   // 环境变量上限是常量（协议层与 UI 共用），不是散落的字面量
   Assert<Equal<(typeof AGENT_ENV_LIMITS)['maxVars'], 32>>,
 ] = [
-  true,
   true,
   true,
   true,
@@ -226,7 +224,6 @@ const sampleAgent = {
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
   createdAt: '2026-01-01T00:00:00.000Z',
 } satisfies Agent
@@ -470,7 +467,6 @@ describe('protocol/entities', () => {
       'reasoningEffort',
       'runtimeId',
       'systemPrompt',
-      'workdir',
     ])
     expect(keysOf(sampleRuntime)).toEqual([
       'argsTemplate',
@@ -486,7 +482,7 @@ describe('protocol/entities', () => {
   })
 
   it('实体契约锁：字段与枚举/输入类型对应（类型级断言，M5 起 protocol 是唯一真相）', () => {
-    expect(contractChecks).toHaveLength(38)
+    expect(contractChecks).toHaveLength(37)
     expect(contractChecks.every(Boolean)).toBe(true)
   })
 

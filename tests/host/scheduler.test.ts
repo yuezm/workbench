@@ -1032,7 +1032,6 @@ describe('createScheduler：Turn 与旁路会话', () => {
     const seeded = seed({
       model: 'provider/x',
       reasoningEffort: 'high',
-      workdir: 'C:/work',
       env: { CI: '1' },
     })
     let captured: Turn | null = null

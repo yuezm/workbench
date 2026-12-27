@@ -43,11 +43,10 @@ const agentInput: AgentInput = {
   description: '',
   runtimeId: 'rt1',
   systemPrompt: '',
-  // 执行配置是智能体的：模型 / 思考强度 / 并发 / 访问权限 / 工作目录 / 环境变量
+  // 执行配置是智能体的：模型 / 思考强度 / 并发 / 访问权限 / 环境变量
   model: 'deepseek/deepseek-v4',
   reasoningEffort: 'high',
   permissionMode: 'workspace-write',
-  workdir: 'D:/repo',
   env: { HTTP_PROXY: 'http://127.0.0.1:7890' },
 }
 
@@ -515,9 +514,8 @@ describe('protocol/validate', () => {
     expect(rejectedMessage(withInput({ reasoningEffort: longText(201) }))).toBe(
       'input.reasoningEffort最长 200 个字符',
     )
-    expect(rejectedMessage(withInput({ workdir: longText(1001) }))).toBe(
-      'input.workdir最长 1000 个字符',
-    )
+    // 工作目录不再属于智能体配置：旧客户端多传 workdir 不进入校验
+    expect(validateCommand(withInput({ workdir: longText(1001) }))).toMatchObject({ ok: true })
     expect(rejectedMessage(withInput({ maxConcurrent: 0 }))).toBe(
       'input.maxConcurrent必须在 1 到 8 之间',
     )
@@ -617,14 +615,13 @@ describe('protocol/validate', () => {
   })
 
   it('runtime.create / update：执行配置不再属于连接（校验不过问，字段原样透传）', () => {
-    // 运行时只描述连接：模型 / 思考强度 / 并发 / 访问权限 / 工作目录写成什么样都不拦
+    // 运行时只描述连接：模型 / 思考强度 / 并发 / 访问权限写成什么样都不拦
     const createWithExecutionConfig = cmd('runtime.create', {
       input: {
         name: 'r',
         model: 'nomodel',
         reasoningEffort: 7,
         permissionMode: 'root',
-        workdir: 7,
       },
     })
     expect(validateCommand(createWithExecutionConfig)).toEqual({
@@ -634,7 +631,7 @@ describe('protocol/validate', () => {
 
     const updateWithExecutionConfig = cmd('runtime.update', {
       id: 'rt1',
-      patch: { model: 'nomodel', permissionMode: 'root', workdir: 7 },
+      patch: { model: 'nomodel', permissionMode: 'root' },
     })
     expect(validateCommand(updateWithExecutionConfig)).toEqual({
       ok: true,

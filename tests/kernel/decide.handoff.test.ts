@@ -103,7 +103,6 @@ const agent = (): Agent => ({
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
   createdAt: CREATED,
 })

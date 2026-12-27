@@ -49,12 +49,12 @@ status: active
 | `WORKBENCH_WEB_DIR` | `out/web` | 相对路径按 `cwd` 解析；界面未挂载时不阻断启动 |
 | `WORKBENCH_UI` | `auto` | `auto`/`on`/`off`；非法值抛 `ConfigError`；`off` 或 `auto` 缺 `index.html` 时进纯 API 模式 |
 | `WORKBENCH_TOKEN` | 无 | ≥16 字符；优先级高于 `<dataDir>/token` |
-| `WORKBENCH_WORKDIR` | `~/.workbench` | 默认执行目录，优先级：显式 workdir > 本变量 > `~/.workbench`（详见下方说明） |
+| `WORKBENCH_WORKDIR` | `~/.workbench` | 默认执行目录，优先级：任务所在工作区路径 > 本变量 > `~/.workbench`（详见下方说明） |
 | `WORKBENCH_RECEIPT_TOOL` | 开 | `=0` 关闭回执工具通道 |
 
 `WORKBENCH_WORKDIR` 由装配根 `resolveWorkdir`（`packages/bundle/base/src/workdir.ts`）解析，支持 `~` 前缀，相对值按 `cwd`
-解析并 `mkdirSync` 创建，创建失败记日志退回 `cwd`；它不作 `Runtime` 实体字段（`Runtime` 无 `workdir`），只作智能体
-`Agent.workdir` / 脚本 `cwd` 与运行时表单留空时的默认执行目录。
+解析并 `mkdirSync` 创建，创建失败记日志退回 `cwd`；它不作 `Runtime` 实体字段（`Runtime` 无 `workdir`），只作默认目录
+任务、脚本 `cwd` 留空时的默认执行目录。
 
 启动日志说明口令来源（环境变量或口令文件），绝不打印口令本身。
 

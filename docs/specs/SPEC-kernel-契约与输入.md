@@ -15,7 +15,7 @@ status: active
 
 ## 派活单位：智能体
 
-- **智能体（Agent）**：派活目标 + 执行配置（Instructions、模型、思考强度、访问权限、工作目录、环境变量、`maxConcurrent`），绑定一个运行时。
+- **智能体（Agent）**：派活目标 + 执行配置（Instructions、模型、思考强度、访问权限、环境变量、`maxConcurrent`），绑定一个运行时。
 - **运行时（Runtime）**：一条连接——`executorKey`、启动命令、profile、参数模板、启用开关、探测结论；不含执行配置。
 - **执行器插件（Executor）**：协议适配，无状态，按 `runtime.executorKey` 从注册表选，不是派活目标。
 
@@ -23,7 +23,7 @@ status: active
 规则只建任务，不直接派 run；任务本身不携带「派给谁」的指令。内核只校验 `executorKey` 形状（`^[a-z][a-z0-9-]{0,63}$`），取值合法性由宿主按注册表判。
 
 权限与工作目录折算：`permissionMode` 映射 `run.access`（闸门阶段至少 `full`，否则跑不了验收命令）；
-`run.cwd` 取项目文件夹，无项目时回落智能体 `workdir` 或默认工作目录。并发窗口按智能体 `maxConcurrent`（1–8，默认 1），脚本按连接 1 条。
+`run.cwd` 取项目文件夹，无项目时为空串（宿主换成默认工作目录）。并发窗口按智能体 `maxConcurrent`（1–8，默认 1），脚本按连接 1 条。
 
 ## 类型契约
 

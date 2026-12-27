@@ -72,7 +72,6 @@ async function seedConfig(
     input: {
       name: 'e2e 假智能体',
       runtimeId: runtime.value.id,
-      workdir: options.projectPath,
       permissionMode: 'workspace-write',
     },
   })) as { value: { id: string } }
@@ -291,7 +290,6 @@ describe('启动对账：上次留下的超租约 run', () => {
           input: {
             name: '崩溃智能体',
             runtimeId,
-            workdir: workDir,
             permissionMode: 'workspace-write',
           },
         }).facts

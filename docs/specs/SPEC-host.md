@@ -109,7 +109,7 @@ status: active
 
 - 内核 `reject` 与 `StoreError` 映射为统一 `{ code, message }` 信封；接口异常不回栈。UI 按 `code` 分支、按 `message` 展示。
 - 结构日志写 `<dataDir>/logs/`（按天轮转、保留 7 天）：记录 `input.type`、事实数与装载+决策耗时；不记 prompt 全文与密钥。
-- 权限与目录：renderer 不能传任意 `cwd`，执行目录取项目路径、智能体 `workdir` 或默认目录，入队时折算进 run 行。
+- 权限与目录：renderer 不能传任意 `cwd`，执行目录取项目路径或默认目录，入队时折算进 run 行。
 - secret 安全：AES-256-GCM 加密存 `plugin_secrets`（主密钥在 `<dataDir>/secret.key`）；不进快照、事实、日志或视图（视图只回 `secretKeys`）；
   外部插件只在授权后经启动 welcome 帧拿到 secret，不进命令行与环境变量。主密钥不可用则拒绝写入，不落明文。
 - 外部插件子进程环境变量白名单：`PATH` / `SystemRoot` / `SystemDrive` / `COMSPEC` / `PATHEXT` / `TEMP` / `TMP` / `USERPROFILE` /

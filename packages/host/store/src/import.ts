@@ -85,7 +85,6 @@ interface AgentRow {
   reasoning_effort: string | null
   max_concurrent: number
   permission_mode: string
-  workdir: string | null
   env_json: string
   created_at: string
 }
@@ -257,7 +256,7 @@ function readLegacyEntityRows(
     db
       .prepare(
         `SELECT id, name, description, runtime_id, system_prompt, model, reasoning_effort,
-                max_concurrent, permission_mode, workdir, env_json, created_at
+                max_concurrent, permission_mode, env_json, created_at
          FROM agents ORDER BY created_at, rowid`,
       )
       .all() as unknown as AgentRow[]
@@ -271,7 +270,6 @@ function readLegacyEntityRows(
     reasoningEffort: row.reasoning_effort,
     maxConcurrent: row.max_concurrent,
     permissionMode: row.permission_mode as PermissionMode,
-    workdir: row.workdir,
     env: parseAgentEnv(row.env_json),
     createdAt: row.created_at,
   }))

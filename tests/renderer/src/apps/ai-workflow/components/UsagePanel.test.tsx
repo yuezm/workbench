@@ -17,7 +17,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
   createdAt: AT,
   ...over,

@@ -48,7 +48,6 @@ const agent: Agent = {
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'read-only',
-  workdir: '/tmp/judge',
   env: {},
   createdAt: CREATED,
 }
@@ -326,7 +325,7 @@ describe('assessRunFacts：整行逐字对账', () => {
       rulesVersion: 6,
       executorKey: 'dsh',
       threadId: null,
-      cwd: '/tmp/judge',
+      cwd: '',
       access: 'read',
       skill: null,
       promptRef: null,

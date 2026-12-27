@@ -454,7 +454,7 @@ const checkModelId = (value: unknown, label: string): Check => {
   return null
 }
 
-/** 智能体输入：身份 + 执行配置（模型 / 思考强度 / 并发上限 / 访问权限 / 工作目录 / 环境变量）。 */
+/** 智能体输入：身份 + 执行配置（模型 / 思考强度 / 并发上限 / 访问权限 / 环境变量）。 */
 const checkAgentInput = (value: unknown, partial: boolean): Check => {
   const input = asRecord(value)
   if (!input) return 'input 必须是对象'
@@ -478,7 +478,6 @@ const checkAgentInput = (value: unknown, partial: boolean): Check => {
       COMMAND_LIMITS.maxConcurrent,
     ) ??
     optionalEnum(input.permissionMode, 'input.permissionMode', PERMISSION_MODES) ??
-    optionalText(input.workdir, 'input.workdir', COMMAND_LIMITS.workdir) ??
     checkEnv(input.env, 'input.env')
   )
 }

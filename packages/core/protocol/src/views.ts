@@ -337,7 +337,7 @@ export interface ViewResults {
   'reviews.byTask': ReviewReport[]
   /** 提权记录按请求时刻升序，最多 50 条；无记录或日志缺席时为空数组。 */
   'run.approvals': RunApproval[]
-  /** `WORKBENCH_WORKDIR` 优先于 `~/.workbench`；运行时 `workdir` 留空时使用，启动时确保存在。 */
+  /** `WORKBENCH_WORKDIR` 优先于 `~/.workbench`；默认目录任务使用，启动时确保存在。 */
   'runtimes.default-workdir': string
   'workflow.stage-metrics': WorkflowStageMetrics
   'usage.daily': UsageDailyRow[]

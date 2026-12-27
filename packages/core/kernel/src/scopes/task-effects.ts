@@ -126,14 +126,14 @@ export function entryRunFacts(
       ? (taskSessions(view, task.id)[target.agent.id] ?? null)
       : null
   const turn = options?.turn ?? runCountOfTask(view, task.id) + 1
-  // 项目文件夹就是本轮的工作目录；任务没有项目（存量 / 未归属）时退回目标自己的配置。
+  // 项目文件夹就是本轮的工作目录；任务没有项目（存量 / 未归属）时用默认目录，脚本可用自己的 cwd。
   const project = task.projectId === null ? undefined : view.projects.get(task.projectId)
-  const ownCwd = target.kind === 'agent' ? target.agent.workdir : target.script.cwd
   // B：脚本没有提示词，读不到上游「分支 / 工作树」；由内核把交付 worktree 传下来，
   // 否则自测永远在项目主仓（没改动的那棵树）空跑。智能体阶段维持原口径。
   const scriptWorktree =
     target.kind === 'script' ? resolveScriptWorktree(view, task, options?.worktree ?? null) : null
-  const cwd = scriptWorktree ?? project?.path ?? ownCwd ?? ''
+  const cwd =
+    scriptWorktree ?? project?.path ?? (target.kind === 'script' ? target.script.cwd : null) ?? ''
   return [
     {
       type: 'run.queued',

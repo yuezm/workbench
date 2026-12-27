@@ -1490,7 +1490,6 @@ describe('hermesPlugin 装配', () => {
       'permissionMode',
       'model',
       'reasoningEffort',
-      'workdir',
     ])
 
     expect(hermesPlugin.run).toBeTypeOf('function')

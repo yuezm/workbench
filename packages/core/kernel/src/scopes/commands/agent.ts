@@ -69,7 +69,6 @@ export function createAgent(
     reasoningEffort: form.reasoningEffort ?? null,
     maxConcurrent,
     permissionMode,
-    workdir: form.workdir ?? null,
     env: normalizeEnv(form.env),
     createdAt: now,
   }
@@ -113,7 +112,6 @@ export function updateAgent(
       patch.reasoningEffort !== undefined ? patch.reasoningEffort : current.reasoningEffort,
     maxConcurrent,
     permissionMode,
-    workdir: patch.workdir !== undefined ? patch.workdir : current.workdir,
     env: patch.env !== undefined ? normalizeEnv(patch.env) : current.env,
   }
   return done([ownerDraft('agent.updated', { agent }, now)])

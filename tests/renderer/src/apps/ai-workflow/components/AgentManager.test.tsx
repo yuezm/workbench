@@ -56,7 +56,6 @@ function agent(over: Partial<Agent> = {}): Agent {
     reasoningEffort: null,
     maxConcurrent: 1,
     permissionMode: 'workspace-write',
-    workdir: null,
     env: {},
     createdAt: 't',
     ...over,
@@ -227,7 +226,6 @@ describe('AgentManager', () => {
         reasoningEffort: null,
         maxConcurrent: 1,
         permissionMode: 'workspace-write',
-        workdir: null,
         env: {},
       },
     })
@@ -404,7 +402,6 @@ describe('AgentManager', () => {
         model: null,
         reasoningEffort: null,
         permissionMode: 'workspace-write',
-        workdir: null,
         env: {},
       },
     })

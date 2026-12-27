@@ -38,7 +38,7 @@ function conversationRunCount(view: View, conversationId: Id): number {
   return count
 }
 
-/** 聊天 run 的工作目录取对话项目；无项目回落智能体 workdir，空串由宿主换成默认目录。 */
+/** 聊天 run 的工作目录取对话项目；无项目用空串，由宿主换成默认目录。 */
 function chatRunRow(
   conversation: Conversation,
   agent: Agent,
@@ -61,7 +61,7 @@ function chatRunRow(
     rulesVersion: 0,
     executorKey: runtime.executorKey,
     threadId: conversation.threadId ?? null,
-    cwd: projects.get(conversation.projectId ?? '')?.path ?? agent.workdir ?? '',
+    cwd: projects.get(conversation.projectId ?? '')?.path ?? '',
     access: ACCESS_BY_PERMISSION[agent.permissionMode],
     skill: null,
     promptRef: null,

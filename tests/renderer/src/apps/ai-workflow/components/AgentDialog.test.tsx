@@ -1,8 +1,6 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DirListing } from '@workbench/protocol/http'
-import type { WorkbenchApi } from '@workbench/contract-api'
 import type {
   Runtime,
   RuntimeModelOption,
@@ -72,15 +70,10 @@ afterEach(() => {
   stopFakeKernel()
 })
 
-/** 弹窗用两个宿主视图：models（按所选运行时）与 default-workdir（工作目录占位） */
-function setup(
-  options: { runtimeId?: string; models?: RuntimeModelOption[]; defaultWorkdir?: string } = {},
-): void {
+/** 弹窗用宿主视图 models（按所选运行时） */
+function setup(options: { runtimeId?: string; models?: RuntimeModelOption[] } = {}): void {
   if (options.models !== undefined) {
     kernel.setView('runtimes.models', { runtimeId: options.runtimeId ?? 'r1' }, options.models)
-  }
-  if (options.defaultWorkdir !== undefined) {
-    kernel.setView('runtimes.default-workdir', undefined, options.defaultWorkdir)
   }
 }
 
@@ -126,7 +119,6 @@ const DEFAULT_EXECUTION = {
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
 }
 
@@ -745,7 +737,6 @@ describe('AgentDialog', () => {
     )
 
     await user.type(screen.getByLabelText('智能体名称'), 'x')
-    await user.type(screen.getByLabelText('智能体工作目录'), ' D:/work ')
 
     const concurrent = screen.getByLabelText('智能体并发上限')
     await user.clear(concurrent)
@@ -768,7 +759,7 @@ describe('AgentDialog', () => {
     await user.type(concurrent, '2')
     await user.click(screen.getByRole('button', { name: '添加' }))
     await waitFor(() => expect(onSubmit).toHaveBeenCalled())
-    expect(onSubmit.mock.calls[0][0]).toMatchObject({ maxConcurrent: 2, workdir: 'D:/work' })
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ maxConcurrent: 2 })
   })
 
   it('完全访问未勾确认：按钮禁用并写明「为什么点不动」', async () => {
@@ -881,86 +872,6 @@ describe('AgentDialog', () => {
 
     expect(screen.getByLabelText('已确认完全访问风险')).not.toBeChecked()
     expect(save).toBeDisabled()
-  })
-
-  it('工作目录：留空时占位提示宿主默认目录', async () => {
-    setup({ defaultWorkdir: 'C:/Users/me/.workbench' })
-    render(
-      <AgentDialog
-        runtimes={[makeRuntime()]}
-        initial={{ name: 'x', runtimeId: 'r1' }}
-        onSubmit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-
-    await waitFor(() =>
-      expect(screen.getByLabelText('智能体工作目录')).toHaveAttribute(
-        'placeholder',
-        'C:/Users/me/.workbench',
-      ),
-    )
-    expect(screen.getByText('仅用于无工作区（默认目录）的任务；留空用默认目录')).toBeInTheDocument()
-  })
-
-  it('默认工作目录读取失败：占位回落到「留空用默认目录」，不留错误条', async () => {
-    setup()
-    kernel.failView('runtimes.default-workdir', undefined, 'workdir-down')
-    render(
-      <AgentDialog
-        runtimes={[makeRuntime()]}
-        initial={{ name: 'x', runtimeId: 'r1' }}
-        onSubmit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-
-    await waitFor(() =>
-      expect(screen.getByLabelText('智能体工作目录')).toHaveAttribute(
-        'placeholder',
-        '留空用默认目录',
-      ),
-    )
-    // 读不到只是占位文案问题：不把智能体弹窗变成错误页
-    expect(screen.queryByText(/workdir-down/)).not.toBeInTheDocument()
-    // 留空提交仍按「走项目 / 宿主默认目录」处理
-    expect(screen.getByLabelText('智能体工作目录')).toHaveValue('')
-  })
-
-  it('默认工作目录读取在卸载后失败：丢弃结果，不报错', async () => {
-    setup()
-    let queried = false
-    let rejectLate!: (error: unknown) => void
-    const original = kernel.store.query
-    kernel.store.query = <T extends ViewId>(
-      view: T,
-      params?: ViewParams<T>,
-    ): Promise<ViewResult<T>> => {
-      if (view === 'runtimes.default-workdir') {
-        queried = true
-        return new Promise<string>((_resolve, reject) => {
-          rejectLate = reject
-        }) as Promise<ViewResult<T>>
-      }
-      return original(view, params)
-    }
-
-    const { container, unmount } = render(
-      <AgentDialog
-        runtimes={[makeRuntime()]}
-        initial={{ name: 'x', runtimeId: 'r1' }}
-        onSubmit={vi.fn()}
-        onCancel={vi.fn()}
-      />,
-    )
-    unmount()
-    await act(async () => {
-      rejectLate(new Error('late-workdir'))
-      await Promise.resolve()
-    })
-    // 查询确实发过，但迟到的失败被 alive 守卫吃掉：没有未处理拒绝，也没有重新渲染
-    expect(queried).toBe(true)
-    expect(container).toBeEmptyDOMElement()
   })
 
   it('模型目录查询在切换运行时后迟到的失败：不写进当前弹窗', async () => {
@@ -1105,48 +1016,47 @@ describe('AgentDialog', () => {
     )
   })
 
-  it('选择文件夹：打开目录选择器，取消不改、选中后写回工作目录', async () => {
-    const originalBridge = window.workbench
-    const listDirs = vi.fn().mockResolvedValue({
-      path: 'C:\\work',
-      parent: null,
-      roots: ['C:\\work'],
-      entries: [],
-    } satisfies DirListing)
-    window.workbench = { listDirs } as unknown as WorkbenchApi
-    const user = userEvent.setup()
+  it('工作目录已移除：不渲染目录输入与选择器，也不查询默认目录', async () => {
+    setup()
+    const queries = recordQueries()
     render(
       <AgentDialog
         runtimes={[makeRuntime()]}
-        initial={{ ...empty, runtimeId: 'r1' }}
+        initial={{ name: 'x', runtimeId: 'r1' }}
         onSubmit={vi.fn()}
         onCancel={vi.fn()}
       />,
     )
 
-    // 取消：工作目录保持空
-    await user.click(screen.getByRole('button', { name: '选择文件夹' }))
-    const first = await screen.findByRole('dialog', { name: '选择文件夹' })
-    await user.click(within(first).getByRole('button', { name: '取消' }))
-    await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择文件夹' })).toBeNull())
-    expect(screen.getByLabelText('智能体工作目录')).toHaveValue('')
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '智能体模型' })).toBeEnabled())
+    expect(screen.queryByLabelText('智能体工作目录')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '选择文件夹' })).not.toBeInTheDocument()
+    expect(screen.queryByText(/默认目录/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/仅用于无工作区/)).not.toBeInTheDocument()
+    expect(queries.map((call) => call.view)).not.toContain('runtimes.default-workdir')
+    expect(queries).toContainEqual({ view: 'runtimes.models', params: { runtimeId: 'r1' } })
+  })
 
-    // 再打开并选中当前目录：写回工作目录并关掉选择器
-    await user.click(screen.getByRole('button', { name: '选择文件夹' }))
-    const second = await screen.findByRole('dialog', { name: '选择文件夹' })
-    await user.click(within(second).getByRole('button', { name: '选这个文件夹' }))
-    await waitFor(() => expect(screen.getByLabelText('智能体工作目录')).toHaveValue('C:\\work'))
-    expect(screen.queryByRole('dialog', { name: '选择文件夹' })).toBeNull()
+  it('旧 workdir 数据：编辑不回显，提交不带 workdir 字段', async () => {
+    setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <AgentDialog
+        runtimes={[makeRuntime()]}
+        initial={{ ...empty, name: 'n', runtimeId: 'r1', workdir: 'C:/legacy' } as never}
+        mode="edit"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
 
-    // 已有工作目录时：选择器从该目录开始浏览，而不是从头
-    const workdirInput = screen.getByLabelText('智能体工作目录')
-    await user.clear(workdirInput)
-    await user.type(workdirInput, 'D:/proj')
-    await user.click(screen.getByRole('button', { name: '选择文件夹' }))
-    await screen.findByRole('dialog', { name: '选择文件夹' })
-    expect(listDirs.mock.calls.some(([path]) => path === 'D:/proj')).toBe(true)
-
-    window.workbench = originalBridge
+    expect(screen.queryByLabelText('智能体工作目录')).not.toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '智能体模型' })).toBeEnabled())
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty('workdir')
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ name: 'n', runtimeId: 'r1' })
   })
 })
 

@@ -157,7 +157,7 @@ export function assessRunFacts(input: AssessRunInput): FactDraft<'run.queued'>[]
     rulesVersion: input.view.rulesVersion,
     executorKey: runtime.executorKey,
     threadId: null,
-    cwd: agent.workdir ?? '',
+    cwd: '',
     access: narrowAccess(runAccessOf({ judge: null }, agent.permissionMode), 'read'),
     skill: null,
     promptRef: null,

@@ -510,7 +510,6 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
       reasoningEffort: null,
       maxConcurrent: 1,
       permissionMode: 'workspace-write',
-      workdir: null,
       env: {},
       createdAt: '2026-11-15T00:00:00.000Z',
     }

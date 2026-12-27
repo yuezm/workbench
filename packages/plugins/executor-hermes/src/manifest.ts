@@ -33,11 +33,5 @@ export const hermesManifest: PluginManifest = {
       help: 'provider/model 形式；留空用 hermes 配置的默认模型',
     },
     { key: 'reasoningEffort', label: '推理强度', type: 'text', help: 'ACP 暂不支持，留空' },
-    {
-      key: 'workdir',
-      label: '工作目录',
-      type: 'text',
-      help: '留空用宿主默认目录（WORKBENCH_WORKDIR，缺省 ~/.workbench）',
-    },
   ],
 }

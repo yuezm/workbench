@@ -26,7 +26,7 @@ status: active
 - `Agent`：`name`、`description`、`runtimeId`、`systemPrompt`、`model`（`provider/model` 或 `null`）、
   `reasoningEffort`（`null` = 模型默认）、`maxConcurrent`（1–8，默认 1）、`permissionMode`（`read-only` / `workspace-write` /
   `danger-full-access`，与 `run.access` / `mandate.scope.access` 的映射与上限见 [SPEC-authority.md](./SPEC-authority.md)）、
-  `workdir`（`null` = 项目目录或默认目录）、`env`（键值对象）。
+  `env`（键值对象）。
 - `Project`（界面称「工作区」）：`name`、`path`（本地文件夹绝对路径）、`description`；名称与路径在集合内唯一。
 
 ### 工作流与阶段
@@ -71,7 +71,7 @@ status: active
 - `runtimes.all` / `runtimes.statuses` / `runtimes.workloads`（无参）：连接清单、健康状态与 running/queued 负载。
 - `runtimes.executors`（无参）：执行器选择项（`RuntimeExecutorChoice` 列表，顺序同注册表）。
 - `runtimes.detected`（无参）：宿主只读的本机运行时检测结果；`runtimes.models`（`runtimeId`）：模型列表。
-- `runtimes.default-workdir`（无参）：智能体 `workdir` 留空时的实际工作目录。
+- `runtimes.default-workdir`（无参）：默认目录任务与未指定 `cwd` 的脚本实际使用的默认工作目录。
 - `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI，不落库、不含 token。
 - `agents.all` / `workflows.all` / `projects.all`（无参）：智能体、工作流（含阶段）、工作区清单。
 - `tasks.byWorkflow`（`workflowId`）/ `tasks.byProject`（`projectId`）：按工作流 / 工作区查任务；另有 `tasks.unassigned` /

@@ -271,7 +271,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       reasoningEffort: 'high',
       maxConcurrent: 1,
       permissionMode: 'danger-full-access',
-      workdir: 'C:/work',
       env: { DEEPSEEK_API_KEY: 'sk-test' },
       createdAt: seedAt(3),
     },
@@ -285,7 +284,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       reasoningEffort: null,
       maxConcurrent: 1,
       permissionMode: 'workspace-write',
-      workdir: null,
       env: {},
       createdAt: seedAt(4),
     },
@@ -406,8 +404,8 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
   const insertAgent = db.prepare(
     `INSERT INTO agents
        (id, name, description, runtime_id, system_prompt, model, reasoning_effort,
-        permission_mode, workdir, env_json, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        permission_mode, env_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   for (const agent of agents) {
     insertAgent.run(
@@ -419,7 +417,6 @@ function seedEntities(db: DatabaseSync): Omit<LegacySeed, 'runs'> {
       agent.model,
       agent.reasoningEffort,
       agent.permissionMode,
-      agent.workdir,
       JSON.stringify(agent.env),
       agent.createdAt,
     )

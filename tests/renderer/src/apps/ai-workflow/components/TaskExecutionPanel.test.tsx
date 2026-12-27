@@ -15,7 +15,6 @@ const agent: Agent = {
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
   createdAt: '2026-12-21T00:00:00.000Z',
 }

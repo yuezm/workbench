@@ -82,7 +82,7 @@ status: active
 9. **能力授权是信任门，不是沙箱**：外部插件声明 `capabilities`，宿主据此决定启停、下发 config/secret 与过滤环境变量；
    外部插件只能经统一入口 `event.received` 产事件。
 10. **外部输入不改变派活**：webhook / 外部 source 只产 `event.received`；`cwd`、执行器、`access`、派给谁只能来自本机规则与运行时/智能体配置。
-11. **任务挂在项目下**：项目 = 本地目录 + 名字，是任务容器与执行 `cwd`（优先于智能体 `workdir`）；项目的创建、继承与删除归属规则见
+11. **任务挂在项目下**：项目 = 本地目录 + 名字，是任务容器与执行 `cwd`（未归属项目时用默认目录）；项目的创建、继承与删除归属规则见
     [SPEC-ai-workflow-界面.md](../specs/SPEC-ai-workflow-界面.md)。
 12. **准入与产出分开判**：`acceptance` / `judge`（验收闸门判定 `judge`）判产出；`admission` / `mandate` 判该不该接与做到哪，两者不共用事实。
     `Authority` 随 `rule_sets` 版本化（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）。

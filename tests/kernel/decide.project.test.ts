@@ -53,7 +53,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: 'C:/runtime',
   env: {},
   createdAt: CREATED,
   ...over,
@@ -403,9 +402,9 @@ describe('kernel/decide 项目（M10）', () => {
       )
       expect(ok.reject).toBeUndefined()
       expect(createdTaskOf(ok).projectId).toBeNull()
-      // 没有项目时工作目录回落智能体 workdir（宿主再把空串换成默认目录）
+      // 没有项目时工作目录为空串（宿主换成默认目录）
       const queued = ok.facts.find((fact) => fact.type === 'run.queued')
-      expect((queued?.payload as { run: { cwd: string } }).run.cwd).toBe('C:/runtime')
+      expect((queued?.payload as { run: { cwd: string } }).run.cwd).toBe('')
     }
 
     expect(

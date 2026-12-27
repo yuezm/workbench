@@ -65,11 +65,10 @@ function createRuntime(store: ReturnType<typeof createStore>, command: string): 
   return payloadOf<{ runtime: Runtime }>(facts, 'runtime.created', '运行时').runtime
 }
 
-/** 工作目录指向项目目录，避免 run 落到宿主默认目录。 */
 function createAgent(
   store: ReturnType<typeof createStore>,
   runtimeId: string,
-  options: { name?: string; systemPrompt?: string; workdir?: string } = {},
+  options: { name?: string; systemPrompt?: string } = {},
 ): Agent {
   const facts = store.dispatch({
     type: 'agent.create',
@@ -78,7 +77,6 @@ function createAgent(
       name: options.name ?? 'e2e 假智能体',
       runtimeId,
       systemPrompt: options.systemPrompt,
-      workdir: options.workdir ?? null,
       permissionMode: 'workspace-write',
     },
   }).facts
@@ -147,8 +145,6 @@ export async function seedAgentBase(dbPath: string, options: SeedAgentOptions): 
     const agent = createAgent(store, runtime.id, {
       name: options.agentName,
       systemPrompt: options.systemPrompt,
-      // 执行目录挂在智能体上：项目存在时 run.cwd 仍优先取项目文件夹
-      workdir: options.projectPath,
     })
     const project = createProject(store, 'e2e 项目', options.projectPath)
 
@@ -202,7 +198,7 @@ export async function seedProjectDimension(
     const store = createStore({ db, kernel })
 
     const runtime = createRuntime(store, options.command)
-    const agent = createAgent(store, runtime.id, { workdir: options.dirA })
+    const agent = createAgent(store, runtime.id)
     const { workflow, stageIds } = createWorkflow(
       store,
       'e2e 项目流程',

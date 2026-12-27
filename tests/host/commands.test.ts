@@ -267,12 +267,11 @@ describe('host/commands：命令路由（M5）', () => {
         permissionMode: 'read-only',
         model: 'deepseek/v4',
         reasoningEffort: 'high',
-        workdir: 'C:/work',
       },
     } as unknown as Command)
     const runtime = created.value as Runtime
     expect(runtime).toMatchObject({ executorKey: 'dsh', command: 'dsh', enabled: true })
-    for (const key of ['permissionMode', 'model', 'reasoningEffort', 'workdir']) {
+    for (const key of ['permissionMode', 'model', 'reasoningEffort']) {
       expect(Object.keys(runtime), key).not.toContain(key)
     }
 
@@ -298,7 +297,7 @@ describe('host/commands：命令路由（M5）', () => {
     })
     const runtimeId = (runtime.value as Runtime).id
 
-    // 默认值：模型默认、可写、无工作目录、无环境变量
+    // 默认值：模型默认、可写、无环境变量
     const created = await router.dispatch({
       commandId: 'c-agent',
       type: 'agent.create',
@@ -311,7 +310,6 @@ describe('host/commands：命令路由（M5）', () => {
       reasoningEffort: null,
       maxConcurrent: 1,
       permissionMode: 'workspace-write',
-      workdir: null,
       env: {},
     })
     expect(stored).toHaveProperty('maxConcurrent', 1)
@@ -325,7 +323,6 @@ describe('host/commands：命令路由（M5）', () => {
         reasoningEffort: 'high',
         maxConcurrent: 3,
         permissionMode: 'danger-full-access',
-        workdir: 'C:/work',
         env: { CI: '1' },
       },
     })
@@ -334,7 +331,6 @@ describe('host/commands：命令路由（M5）', () => {
       reasoningEffort: 'high',
       maxConcurrent: 3,
       permissionMode: 'danger-full-access',
-      workdir: 'C:/work',
       env: { CI: '1' },
     })
 

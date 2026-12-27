@@ -4,7 +4,7 @@ import type { DatabaseSync } from 'node:sqlite'
 
 export const SCHEMA_VERSION = 2
 
-/** 只描述连接；模型/权限/工作目录等执行配置在 agents 上。 */
+/** 只描述连接；模型/权限等执行配置在 agents 上。 */
 const runtimesTable = (name = 'runtimes'): string => `
 CREATE TABLE IF NOT EXISTS ${name} (
   id TEXT PRIMARY KEY,
@@ -31,7 +31,6 @@ CREATE TABLE IF NOT EXISTS ${name} (
   max_concurrent INTEGER NOT NULL DEFAULT 1,
   permission_mode TEXT NOT NULL DEFAULT 'workspace-write'
     CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access')),
-  workdir TEXT,
   env_json TEXT NOT NULL DEFAULT '{}',
   created_at TEXT NOT NULL
 );`
@@ -555,7 +554,6 @@ export const AGENTS_M27_ADDED_COLUMNS = [
   'reasoning_effort',
   'max_concurrent',
   'permission_mode',
-  'workdir',
   'env_json',
 ] as const
 
@@ -567,7 +565,6 @@ export const AGENTS_M27_ADD_COLUMN_SQL: Readonly<
   max_concurrent: 'ALTER TABLE agents ADD COLUMN max_concurrent INTEGER NOT NULL DEFAULT 1',
   permission_mode:
     "ALTER TABLE agents ADD COLUMN permission_mode TEXT NOT NULL DEFAULT 'workspace-write' CHECK (permission_mode IN ('read-only','workspace-write','danger-full-access'))",
-  workdir: 'ALTER TABLE agents ADD COLUMN workdir TEXT',
   env_json: "ALTER TABLE agents ADD COLUMN env_json TEXT NOT NULL DEFAULT '{}'",
 }
 

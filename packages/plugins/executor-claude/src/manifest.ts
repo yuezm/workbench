@@ -37,11 +37,5 @@ export const claudeManifest: PluginManifest = {
       type: 'text',
       help: '透传给 --effort（claude 支持 low/medium/high/xhigh/max）；留空用模型默认强度',
     },
-    {
-      key: 'workdir',
-      label: '工作目录',
-      type: 'text',
-      help: '留空用宿主默认目录（WORKBENCH_WORKDIR，缺省 ~/.workbench）',
-    },
   ],
 }

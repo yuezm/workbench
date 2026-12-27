@@ -17,7 +17,7 @@ export interface FakeSdkOverrides {
   findInDirs?: (command: string, dirs: string[]) => string | null
   now?: () => number
   sessionRoot?: string | null
-  /** 主进程当前目录（workdir 留空时的执行目录兜底）；未注入时用 `process.cwd()` */
+  /** 主进程当前目录（执行目录兜底）；未注入时用 `process.cwd()` */
   cwd?: string
   log?: (line: string) => void
   config?: <T = Record<string, unknown>>() => T

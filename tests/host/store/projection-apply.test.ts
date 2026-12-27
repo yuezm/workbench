@@ -62,7 +62,6 @@ describe('createProjectionWriter：显式行映射', () => {
       model: 'dsh/模型',
       reasoningEffort: 'high',
       permissionMode: 'read-only',
-      workdir: 'D:\\Codes\\workbench',
       env: { CI: '1' },
     })
     const workflow = sample.workflow()
@@ -101,7 +100,7 @@ describe('createProjectionWriter：显式行映射', () => {
       db
         .prepare(
           `SELECT id, name, description, runtime_id, system_prompt, model, reasoning_effort,
-                  permission_mode, workdir, env_json, created_at
+                  permission_mode, env_json, created_at
            FROM agents`,
         )
         .get(),
@@ -114,7 +113,6 @@ describe('createProjectionWriter：显式行映射', () => {
       model: 'dsh/模型',
       reasoning_effort: 'high',
       permission_mode: 'read-only',
-      workdir: 'D:\\Codes\\workbench',
       env_json: JSON.stringify({ CI: '1' }),
       created_at: SAMPLE_AT,
     })
@@ -170,7 +168,7 @@ describe('createProjectionWriter：显式行映射', () => {
     })
   })
 
-  it('老智能体行缺执行配置六列：写入时归一为默认值（M27 前的 agent.* 事实 replay 兼容）', () => {
+  it('老智能体行缺执行配置列：写入时归一为默认值（M27 前的 agent.* 事实 replay 兼容）', () => {
     const db = memory()
     const writer = createProjectionWriter(db)
     const runtime = sample.runtime()
@@ -181,7 +179,6 @@ describe('createProjectionWriter：显式行映射', () => {
       reasoningEffort: undefined,
       maxConcurrent: undefined,
       permissionMode: undefined,
-      workdir: undefined,
       env: undefined,
     } as unknown as Agent
     writer.apply({ table: 'agents', key: legacyRow.id, row: legacyRow }, SAMPLE_AT)
@@ -189,7 +186,7 @@ describe('createProjectionWriter：显式行映射', () => {
     expect(
       db
         .prepare(
-          'SELECT model, reasoning_effort, max_concurrent, permission_mode, workdir, env_json FROM agents',
+          'SELECT model, reasoning_effort, max_concurrent, permission_mode, env_json FROM agents',
         )
         .get(),
     ).toEqual({
@@ -197,7 +194,6 @@ describe('createProjectionWriter：显式行映射', () => {
       reasoning_effort: null,
       max_concurrent: 1,
       permission_mode: 'workspace-write',
-      workdir: null,
       env_json: '{}',
     })
   })

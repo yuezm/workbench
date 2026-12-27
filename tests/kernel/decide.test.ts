@@ -125,7 +125,6 @@ const agent = (over: Partial<Agent> = {}): Agent => ({
   reasoningEffort: null,
   maxConcurrent: 1,
   permissionMode: 'workspace-write',
-  workdir: null,
   env: {},
   createdAt: CREATED,
   ...over,
@@ -380,7 +379,6 @@ describe('kernel/decide 运行时', () => {
           permissionMode: 'danger-full-access',
           model: 'm',
           reasoningEffort: 'high',
-          workdir: 'C:/w',
           env: { FOO: 'bar' },
         } as never,
       }),
@@ -405,7 +403,7 @@ describe('kernel/decide 运行时', () => {
     })
     // 运行时行上不再有这些列（执行配置的归属层是智能体）
     const created = (decision.facts[0]?.payload as { runtime: Runtime }).runtime
-    for (const key of ['permissionMode', 'model', 'reasoningEffort', 'workdir', 'env']) {
+    for (const key of ['permissionMode', 'model', 'reasoningEffort', 'env']) {
       expect(created).not.toHaveProperty(key)
     }
   })
@@ -681,7 +679,6 @@ describe('kernel/decide 智能体', () => {
           reasoningEffort: 'high',
           maxConcurrent: 3,
           permissionMode: 'danger-full-access',
-          workdir: 'C:/w',
           env: { FOO: 'bar' },
         },
       }),
@@ -700,7 +697,6 @@ describe('kernel/decide 智能体', () => {
             reasoningEffort: 'high',
             maxConcurrent: 3,
             permissionMode: 'danger-full-access',
-            workdir: 'C:/w',
             env: { FOO: 'bar' },
             createdAt: NOW,
           }),
@@ -808,7 +804,7 @@ describe('kernel/decide 智能体', () => {
     ).toEqual({ facts: [at('agent.updated', { agent: agent() })] })
   })
 
-  it('agent.update：执行配置按 patch 覆盖（模型 / 思考强度 / 权限 / 目录 / 环境）', () => {
+  it('agent.update：执行配置按 patch 覆盖（模型 / 思考强度 / 权限 / 并发 / 环境）', () => {
     const decision = decide(
       view({ agents: [agent()], runtimes: [runtime()] }),
       command({
@@ -819,7 +815,6 @@ describe('kernel/decide 智能体', () => {
           model: 'deepseek/v3',
           reasoningEffort: 'low',
           maxConcurrent: 2,
-          workdir: 'C:/w2',
           env: { BAR: 'baz' },
         },
       }),
@@ -835,7 +830,6 @@ describe('kernel/decide 智能体', () => {
             model: 'deepseek/v3',
             reasoningEffort: 'low',
             maxConcurrent: 2,
-            workdir: 'C:/w2',
             env: { BAR: 'baz' },
           }),
         }),
@@ -2304,7 +2298,7 @@ describe('kernel/decide 进入效果（run.queued）', () => {
     view({
       workflows: [workflow()],
       stages: [stage({ id: 'st-1', entryMode: 'agent', agentId: 'ag-1' })],
-      agents: [agent({ workdir: 'C:/work' })],
+      agents: [agent()],
       runtimes: [runtime()],
       ...over,
     })

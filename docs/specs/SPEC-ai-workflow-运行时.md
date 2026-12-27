@@ -37,8 +37,8 @@ status: active
   （`allowed-once` / `rejected` / `cancelled` / `unavailable` 等，未落定为 `null`，类型见协议 `RunApproval`），
   不是触发人工卡片审批的链路。
 - `model`（`provider/model`，`null` = CLI 默认；格式不合法按失败归 `run_failed`）、`reasoningEffort`（`null` = 模型默认；
-  Claude Code 支持 `low` / `medium` / `high` / `xhigh` / `max`，模型不支持的档位由 CLI 回落到不高于所选的支持档位）、
-  `workdir`（`null` 时取项目 `path` → 智能体 `workdir` → 默认目录 `WORKBENCH_WORKDIR` 或 `~/.workbench`）。
+  Claude Code 支持 `low` / `medium` / `high` / `xhigh` / `max`，模型不支持的档位由 CLI 回落到不高于所选的支持档位）；
+  脚本 `cwd` 留空或归属默认目录的任务用默认目录 `WORKBENCH_WORKDIR` 或 `~/.workbench`。
 - `maxConcurrent`：1–8，默认 1。
 - `env`：≤32 项键值对，键匹配 `^[A-Za-z_][A-Za-z0-9_]*$`（≤64 字符），值 ≤1000 字符；只追加/覆盖业务变量，不覆盖执行器权限与会话保留变量。
 

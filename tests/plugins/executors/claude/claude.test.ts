@@ -1258,7 +1258,6 @@ describe('manifest 与插件入口', () => {
       permissionMode: 'workspace-write',
       model: undefined,
       reasoningEffort: undefined,
-      workdir: undefined,
     })
   })
 

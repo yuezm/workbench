@@ -156,7 +156,7 @@ export const AGENT_ENV_LIMITS = { maxVars: 32, maxKeyChars: 64, maxValueChars: 1
 /** 环境变量名：字母或下划线开头，后接字母数字下划线（与 POSIX 口径一致）。 */
 export const ENV_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
 
-/** 连接配置归运行时，模型、权限、目录等执行配置归智能体。 */
+/** 连接配置归运行时，模型、权限等执行配置归智能体。 */
 export interface Agent {
   id: string
   name: string
@@ -171,8 +171,6 @@ export interface Agent {
   maxConcurrent: number
   /** 访问权限（沙箱基线）；派活时映射成 `run.access` */
   permissionMode: PermissionMode
-  /** 执行工作目录；null = 用项目的文件夹 / 主进程当前目录 */
-  workdir: string | null
   /** 追加给子进程的环境变量（键值都原样传给执行器） */
   env: Record<string, string>
   createdAt: string
@@ -187,7 +185,6 @@ export interface AgentInput {
   reasoningEffort?: string | null
   maxConcurrent?: number
   permissionMode?: PermissionMode
-  workdir?: string | null
   env?: Record<string, string>
 }
 

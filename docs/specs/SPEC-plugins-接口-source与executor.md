@@ -48,7 +48,7 @@ status: active
 | --- | --- |
 | `runId, leaseId, turn, purpose` | 运行 id、租约凭证（`runId:attempt`）、轮次、用途（`stage` / `chat`） |
 | `prompt` | 内核拼好、宿主传入的提示词（脚本阶段为资料文本） |
-| `cwd` | 执行目录：项目路径 > 智能体 `workdir`（脚本取脚本 cwd）> 空串（宿主用 `sdk.paths.cwd` 兜底） |
+| `cwd` | 执行目录：项目路径 > 脚本 cwd > 空串（宿主用 `sdk.paths.cwd` 兜底） |
 | `steps?` / `runAll?` | 脚本步骤 argv 与是否跑完（false 为首个非 0 停） |
 | `access, model?, effort?, env?` | 权限（映射自 `permissionMode`）、模型、思考强度、环境变量（覆盖式合入基线，不清空） |
 | `resumeSessionId?` / `fallbackPrompt?` | 续接会话 id，及续接被拒后带完整历史的重试提示词 |

@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type DragEvent, type ReactElement } from 'react'
+import {
+  useEffect,
+  useRef,
+  useState,
+  type DragEvent as ReactDragEvent,
+  type ReactElement,
+} from 'react'
 import {
   ArchiveIcon,
   BellIcon,
@@ -16,6 +22,7 @@ import {
   EMPTY_BOARD_OVERFLOW,
   type BoardOverflow,
 } from '../model/board-overflow'
+import { dragScrollDelta } from '../model/board-drag-scroll'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
 import { cn } from '@workbench/client-ui-kit/cn'
@@ -59,6 +66,7 @@ export function KanbanBoard({
 }: KanbanBoardProps): ReactElement {
   const showDefaultDirHint = defaultDirTaskCount > 0 && onOpenDefaultDir !== undefined
   const [dragging, setDragging] = useState<Task | null>(null)
+  const dragActive = dragging !== null
   const [overTarget, setOverTarget] = useState<string | null>(null)
   const [archivedOpen, setArchivedOpen] = useState(false)
   const scrollerRef = useRef<HTMLDivElement | null>(null)
@@ -127,6 +135,42 @@ export function KanbanBoard({
     // 任务数/阶段数变化会改变列内卡片数或可视列数，需重新测算
   }, [workflow.id, workflow.stages.length, activeTasks.length])
 
+  /** 原生拖拽只在贴边极窄处自动滚动，这里放宽到两侧边缘带；按住贴近边缘即可滚到屏外阶段 */
+  useEffect(() => {
+    if (!dragActive) return
+    const scroller = scrollerRef.current!
+    let pointer: { x: number; y: number } | null = null
+    let frame = 0
+    const onDragOver = (event: DragEvent): void => {
+      pointer = { x: event.clientX, y: event.clientY }
+    }
+    // 拖出浏览器窗口后不再派发 dragover：离开文档（relatedTarget 为 null）/ 松手 / 结束都要清空坐标，避免按过期坐标一直滚
+    const clearPointer = (): void => {
+      pointer = null
+    }
+    const onDragLeave = (event: DragEvent): void => {
+      if (event.relatedTarget === null) clearPointer()
+    }
+    const step = (): void => {
+      frame = requestAnimationFrame(step)
+      if (pointer === null) return
+      const delta = dragScrollDelta(pointer, scroller.getBoundingClientRect())
+      if (delta !== 0) scroller.scrollLeft += delta
+    }
+    window.addEventListener('dragover', onDragOver)
+    window.addEventListener('dragleave', onDragLeave)
+    window.addEventListener('drop', clearPointer)
+    window.addEventListener('dragend', clearPointer)
+    frame = requestAnimationFrame(step)
+    return () => {
+      window.removeEventListener('dragover', onDragOver)
+      window.removeEventListener('dragleave', onDragLeave)
+      window.removeEventListener('drop', clearPointer)
+      window.removeEventListener('dragend', clearPointer)
+      cancelAnimationFrame(frame)
+    }
+  }, [dragActive])
+
   const scrollColumns = (direction: -1 | 1): void => {
     scrollerRef.current!.scrollBy({
       left: direction * COLUMN_STEP,
@@ -139,13 +183,13 @@ export function KanbanBoard({
     setOverTarget(null)
   }
 
-  const allowDrop = (target: string, event: DragEvent<HTMLElement>): void => {
+  const allowDrop = (target: string, event: ReactDragEvent<HTMLElement>): void => {
     if (dragging === null || draggingExecuting) return
     event.preventDefault()
     setOverTarget(target)
   }
 
-  const dropOnStage = (stageId: string, event: DragEvent<HTMLElement>): void => {
+  const dropOnStage = (stageId: string, event: ReactDragEvent<HTMLElement>): void => {
     event.preventDefault()
     const task = dragging
     stopDrag()
@@ -153,7 +197,7 @@ export function KanbanBoard({
     onMoveToStage(task.id, stageId)
   }
 
-  const dropOnDone = (event: DragEvent<HTMLElement>): void => {
+  const dropOnDone = (event: ReactDragEvent<HTMLElement>): void => {
     event.preventDefault()
     const task = dragging
     stopDrag()

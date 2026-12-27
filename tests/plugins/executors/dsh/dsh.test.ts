@@ -832,27 +832,33 @@ describe('executeDshRun', () => {
   })
 
   it('取消：cancel 帧 → 宽限后 SIGTERM → SIGKILL，终态 cancelled', async () => {
-    const h = harness()
-    const controller = new AbortController()
-    const { running } = startRun(h, {
-      turn: { signal: controller.signal },
-      options: { grace: { cancel: 5, kill: 5 } },
-    })
-    const child = h.children[0]
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    controller.abort()
-    expect(child.frames().at(-1)).toEqual({ v: 1, type: 'cancel', request_id: 'req-1' })
-    await new Promise((resolve) => setTimeout(resolve, 8))
-    expect(h.killedTrees).toEqual([{ pid: 4242, signal: 'SIGTERM' }])
-    await new Promise((resolve) => setTimeout(resolve, 8))
-    expect(h.killedTrees).toEqual([
-      { pid: 4242, signal: 'SIGTERM' },
-      { pid: 4242, signal: 'SIGKILL' },
-    ])
-    child.close(0)
-    const receipt = await running
-    expect(receipt.status).toBe('cancelled')
-    expect(receipt.errorCode).toBe('cancelled')
+    // 真实定时器在满负载全量跑时会被延后，宽限链的中间态等不稳，这里用假定时器逐段推进
+    vi.useFakeTimers()
+    try {
+      const h = harness()
+      const controller = new AbortController()
+      const { running } = startRun(h, {
+        turn: { signal: controller.signal },
+        options: { grace: { cancel: 5, kill: 5 } },
+      })
+      const child = h.children[0]
+      child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+      controller.abort()
+      expect(child.frames().at(-1)).toEqual({ v: 1, type: 'cancel', request_id: 'req-1' })
+      vi.advanceTimersByTime(5)
+      expect(h.killedTrees).toEqual([{ pid: 4242, signal: 'SIGTERM' }])
+      vi.advanceTimersByTime(5)
+      expect(h.killedTrees).toEqual([
+        { pid: 4242, signal: 'SIGTERM' },
+        { pid: 4242, signal: 'SIGKILL' },
+      ])
+      child.close(0)
+      const receipt = await running
+      expect(receipt.status).toBe('cancelled')
+      expect(receipt.errorCode).toBe('cancelled')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('超时：cancel 协议 + failed/timeout 终态', async () => {

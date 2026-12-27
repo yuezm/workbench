@@ -62,7 +62,7 @@ status: active
   - `command` 执行器（`packages/plugins/executor-command/src/run.ts`）：不走 `shell: true`；参数模板 `argsTemplate` 展开后含 `{prompt}`
     的 `.cmd`/`.bat` 直接判失败（批处理会被 `cmd.exe` 二次解析参数）；其余用 `cmd.exe /c` + 独立 argv（`shell: false`）启动，
     提示词缺省经 stdin 传给第一步（细则见
-    [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「回执块解析与工具通道」，
+    [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「回执通道：MCP 语义工具与脚本围栏」，
     参数展开见 [SPEC-ai-workflow-运行时.md](../specs/SPEC-ai-workflow-运行时.md)「运行时模型」）。
 
 ## 一次运行的完整链路
@@ -150,3 +150,16 @@ sequenceDiagram
 - **插件隔离**：内置插件进程内调用保类型安全与效率；外部第三方插件走独立子进程 + JSONL 隔离。
 - **语义事实 + 计算投影**：事实可读可审，重建为 O(事实数) fold；规模可控，不存 DB diff。
 - **聊天共用 run 生命周期**（`purpose='chat'`）：避免重复执行引擎；界面无聊天入口，仅保留给历史数据与重建。
+
+## 语义回执工具的进程与文件边界
+
+- **MCP server 本体在宿主层**：`packages/host/host/src/mcp-server.ts` 与纯契约 `packages/plugins/kit/src/mcp-tools.ts`，
+  由 `vite.server.config.mts` 的 `buildMcpServerBundle` 经 `scripts/mcp-server-entry.mjs` 打包为单文件
+  `out/server/workbench-mcp-server.cjs`，内联校验逻辑、不手抄 schema。
+- **全局只声明启动命令**：服务启动时 `global-mcp.ts` 把 `command`/`args` 合并进 `~/.claude.json` 与 `~/.codex/config.toml`（不注入 env）。
+- **run 上下文经子进程 env 下发**：`scheduler.ts` 在 `turn.env` 写入 4 个 `WORKBENCH_*` 键（含暂存文件绝对路径与本轮工具白名单），
+  MCP server 作为执行器子进程的孙进程继承这些变量，因此同一用户并发多轮 run 各自写各自的暂存文件（按 `leaseId` 命名）。
+- **执行器只做配置透传**：Claude 插件拼 `--mcp-config` 与 `--allowed-tools`；dsh / hermes 插件只从 `turn.env` 提取白名单上下文键放进各自的
+  MCP 配置结构，插件包本身不 import `node:fs`、不读写暂存文件、不解析回执。
+- **提交点唯一**：暂存文件只在 run 返回 `succeeded` 时由调度器读入并用 `applyReceiptFields` 合并进 `Receipt`，
+  随后走原有 `run.receipt` 命令一次事务提交（幂等、租约、`ask` 挂起与 `hops` 规则全部复用内核原逻辑）；其它终态与异常路径只删文件不合并。

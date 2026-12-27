@@ -1,169 +1,213 @@
 // @vitest-environment node
-/** server 独立进程只能手写键副本，须对照协议键集防漂移。 */
+/** 打包后的独立 MCP server：真 Vite 子构建 + 真 stdio 子进程对话，防内联源码与协议契约漂移。 */
 import { spawn } from 'node:child_process'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
-import { RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { MCP_TOOL_NAMES, MCP_SERVER_NAME } from '@workbench/plugins-kit/mcp-tools'
 import { REVIEW_SEVERITIES } from '@workbench/protocol/review'
-
-const SERVER = fileURLToPath(
-  new URL('../../../packages/plugins/kit/src/receipt-mcp-server.cjs', import.meta.url),
-)
+import { build } from 'vite'
+import { workspaceAliases } from '../../../scripts/workspace-aliases.mjs'
 
 interface RpcResult {
-  id?: number
+  jsonrpc?: string
+  id?: number | null
   result?: Record<string, unknown>
   error?: { code: number; message: string }
 }
 
-/** 起 server，按顺序发请求，收齐响应后关掉 */
-const conversation = async (requests: readonly Record<string, unknown>[]): Promise<RpcResult[]> => {
-  const child = spawn(process.execPath, [SERVER], { stdio: ['pipe', 'pipe', 'pipe'] })
+const dir = mkdtempSync(join(tmpdir(), 'wb-mcp-bundle-'))
+const serverPath = join(dir, 'workbench-mcp-server.cjs')
+const stagedPath = join(dir, 'nested', 'staged.json')
+
+beforeAll(async () => {
+  await build({
+    configFile: false,
+    logLevel: 'silent',
+    resolve: { alias: [...workspaceAliases] },
+    build: {
+      ssr: join(process.cwd(), 'scripts/mcp-server-entry.mjs'),
+      outDir: dir,
+      emptyOutDir: false,
+      target: 'node22',
+      sourcemap: false,
+      minify: false,
+      rollupOptions: {
+        external: (id) => id.startsWith('node:'),
+        output: { format: 'cjs', entryFileNames: 'workbench-mcp-server.cjs' },
+      },
+    },
+  })
+}, 60_000)
+
+afterAll(() => {
+  rmSync(dir, { recursive: true, force: true })
+})
+
+/** 起打包后的 server 子进程，逐行发送 JSON-RPC，关闭 stdin 后收齐所有响应。 */
+const conversation = async (
+  requests: readonly unknown[],
+  env: Record<string, string | undefined> = {},
+  rawLines: readonly string[] = [],
+): Promise<RpcResult[]> => {
+  const mergedEnv = { ...process.env, ...env }
+  delete mergedEnv['WORKBENCH_MCP_TOOLS_OVERRIDE_FOR_TEST']
+  const child = spawn(process.execPath, [serverPath], {
+    stdio: ['pipe', 'pipe', 'pipe'],
+    env: mergedEnv,
+  })
   const replies: RpcResult[] = []
   const reader = createInterface({ input: child.stdout })
   const done = new Promise<void>((resolve) => {
     reader.on('line', (line) => {
-      try {
-        replies.push(JSON.parse(line) as RpcResult)
-      } catch {
-        // 非 JSON 行不该出现：留空让断言失败
-        replies.push({ error: { code: 0, message: `非 JSON 行：${line}` } })
-      }
+      replies.push(JSON.parse(line) as RpcResult)
     })
     child.on('close', () => resolve())
   })
+  for (const line of rawLines) child.stdin.write(line + '\n')
   for (const request of requests) child.stdin.write(JSON.stringify(request) + '\n')
   child.stdin.end()
   await done
   return replies
 }
 
-const request = (id: number | null, method: string, params?: unknown): Record<string, unknown> =>
-  id === null ? { jsonrpc: '2.0', method, params } : { jsonrpc: '2.0', id, method, params }
+const request = (id: number, method: string, params?: unknown): Record<string, unknown> => ({
+  jsonrpc: '2.0',
+  id,
+  method,
+  ...(params === undefined ? {} : { params }),
+})
 
-describe('receipt-mcp-server（MCP stdio）', () => {
-  it('initialize → tools/list → tools/call 都能答，通知不回包', async () => {
+const managedEnv = (tools: readonly string[]): Record<string, string> => ({
+  WORKBENCH_RUN_ID: 'run-1',
+  WORKBENCH_LEASE_ID: 'run-1:1',
+  WORKBENCH_MCP_TOOLS: tools.join(','),
+  WORKBENCH_MCP_STAGED_FILE: stagedPath,
+})
+
+const textOf = (reply: RpcResult | undefined): string => {
+  const content = reply?.result?.['content'] as Array<{ text: string }> | undefined
+  return content?.[0]?.text ?? ''
+}
+
+describe('workbench-mcp-server 打包产物（stdio 集成）', () => {
+  it('打包出单文件 CJS 且不残留拆包 chunk', () => {
+    const code = readFileSync(serverPath, 'utf8')
+    expect(code.length).toBeGreaterThan(10_000)
+    expect(code).toContain('workbench-mcp-server')
+    expect(code).not.toContain("from '@workbench/")
+  })
+
+  it('非托管环境（缺 WORKBENCH_RUN_ID / STAGED_FILE）：tools/list 为空、tools/call 回不可用', async () => {
     const replies = await conversation([
-      request(1, 'initialize', { protocolVersion: '2024-11-05', capabilities: {} }),
-      request(null, 'notifications/initialized'),
+      request(1, 'initialize', { protocolVersion: '2025-06-18' }),
       request(2, 'tools/list'),
-      request(3, 'tools/call', { name: 'receipt', arguments: { notices: ['x'] } }),
+      request(3, 'tools/call', { name: 'create_notice', arguments: { text: 'x' } }),
+      { jsonrpc: '2.0', method: 'notifications/initialized' },
     ])
-
     expect(replies).toHaveLength(3)
-    const [init, list, call] = replies
-
-    expect(init.result).toMatchObject({
-      protocolVersion: '2024-11-05',
-      capabilities: { tools: {} },
-      serverInfo: { name: 'workbench-receipt' },
+    expect(replies[0]?.result).toMatchObject({
+      protocolVersion: '2025-06-18',
+      serverInfo: { name: `${MCP_SERVER_NAME}-tools` },
     })
-
-    const tools = (list.result?.tools ?? []) as Array<{
-      name: string
-      description: string
-      inputSchema: { properties?: Record<string, unknown>; additionalProperties?: boolean }
-    }>
-    expect(tools).toHaveLength(1)
-    expect(tools[0].name).toBe('receipt')
-    // 键集合与主进程同源：少一个键，模型就永远写不出那个键的回执
-    expect(Object.keys(tools[0].inputSchema.properties ?? {})).toEqual([...RECEIPT_KEYS])
-    for (const key of RECEIPT_KEYS) expect(tools[0].description).toContain(`\`${key}\``)
-    expect(tools[0].inputSchema.additionalProperties).toBe(true)
-
-    expect(call.result).toMatchObject({ isError: false })
+    expect(replies[1]?.result).toEqual({ tools: [] })
+    expect(replies[2]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[2])).toContain('不在工作台托管运行内')
   })
 
-  it('客户端给的协议版本原样回（不硬编码一个版本把人挡在门外）', async () => {
-    const [init] = await conversation([request(1, 'initialize', { protocolVersion: '2025-06-18' })])
-    expect(init.result?.protocolVersion).toBe('2025-06-18')
-  })
-
-  it('未知方法 -32601、未知工具 -32602、非法行静默丢弃', async () => {
-    const replies = await conversation([
-      request(1, 'resources/list'),
-      request(2, 'tools/call', { name: 'nope', arguments: {} }),
-      request(3, 'ping'),
-    ])
-    expect(replies[0].error?.code).toBe(-32601)
-    expect(replies[1].error?.code).toBe(-32602)
-    expect(replies[2].result).toEqual({})
-  })
-
-  it('空行与非 JSON 行不产生响应', async () => {
-    const child = spawn(process.execPath, [SERVER], { stdio: ['pipe', 'pipe', 'pipe'] })
-    const lines: string[] = []
-    createInterface({ input: child.stdout }).on('line', (line) => lines.push(line))
-    child.stdin.write('\n')
-    child.stdin.write('not json\n')
-    child.stdin.write(JSON.stringify(request(1, 'ping')) + '\n')
-    child.stdin.end()
-    await new Promise<void>((resolve) => child.on('close', () => resolve()))
-    expect(lines).toHaveLength(1)
-    expect(JSON.parse(lines[0])).toMatchObject({ id: 1, result: {} })
-  })
-
-  // R3：schema 里没有枚举，模型只能猜；这里钉住 server 侧镜像与协议同源。
-  it('tools/list 的 findings.severity 枚举与 REVIEW_SEVERITIES 同源', async () => {
-    const [list] = await conversation([request(1, 'tools/list')])
-    const tools = (list.result?.tools ?? []) as Array<{
-      inputSchema: {
-        properties: Record<string, { items?: { properties?: Record<string, { enum?: string[] }> } }>
+  it('托管环境：tools/list 只给本轮白名单内的工具，顺序固定且 description 非空', async () => {
+    const replies = await conversation(
+      [request(1, 'tools/list', {})],
+      managedEnv(['create_notice', 'ask_user', 'not_a_tool', 'ask_user']),
+    )
+    const tools = (
+      replies[0]?.result as {
+        tools: Array<{
+          name: string
+          description: string
+          annotations: { readOnlyHint: boolean; destructiveHint: boolean }
+        }>
       }
-    }>
-    const severity = tools[0]?.inputSchema.properties.findings?.items?.properties?.severity
-    expect(severity?.enum).toEqual([...REVIEW_SEVERITIES])
+    ).tools
+    expect(tools.map((t) => t.name)).toEqual(['ask_user', 'create_notice'])
+    expect(tools.every((t) => t.description.length > 10)).toBe(true)
+    expect(tools.every((t) => t.annotations.readOnlyHint && !t.annotations.destructiveHint)).toBe(
+      true,
+    )
+    expect(MCP_TOOL_NAMES.length).toBe(12)
   })
 
-  // R2：server 以前不校验就回「回执已收到」，模型据此宣称已发卡，事实里却没有。
-  it('非法载荷回 isError 与可读原因（不再假成功）', async () => {
-    const replies = await conversation([
-      request(1, 'initialize', { protocolVersion: '2024-11-05' }),
-      request(2, 'tools/call', {
-        name: 'receipt',
-        arguments: {
-          findings: [{ key: 'R1', severity: 'Required', claim: 'c', requiredAction: 'a' }],
-        },
-      }),
-    ])
-    const call = replies[1]?.result as
-      { isError?: boolean; content?: Array<{ text?: string }> } | undefined
-    expect(call?.isError).toBe(true)
-    expect(call?.content?.[0]?.text).toContain('severity')
-    expect(call?.content?.[0]?.text).toContain('blocker')
-  })
-
-  it('超长 checks.cmd / addresses.checkRef：回 isError 与上限，不返回「回执已收到」', async () => {
-    const long = 'x'.repeat(501)
-    const replies = await conversation([
-      request(1, 'tools/call', {
-        name: 'receipt',
-        arguments: { checks: [{ cmd: long, exitCode: 0 }] },
-      }),
-      request(2, 'tools/call', {
-        name: 'receipt',
-        arguments: {
-          addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: long }],
-        },
-      }),
-    ])
-    for (const [index, field] of [
-      [0, 'checks[0].cmd'],
-      [1, 'addresses[0].checkRef'],
-    ] as const) {
-      const call = replies[index]?.result as
-        { isError?: boolean; content?: Array<{ text?: string }> } | undefined
-      expect(call?.isError).toBe(true)
-      expect(call?.content?.[0]?.text).toContain(field)
-      expect(call?.content?.[0]?.text).toContain('500')
-    }
-  })
-
-  it('合法载荷仍回「回执已收到」', async () => {
-    const replies = await conversation([
-      request(1, 'tools/call', { name: 'receipt', arguments: { notices: ['x'] } }),
-    ])
+  it('tools/call 合法调用落暂存文件、跨进程读合并；非法调用回 isError 且不覆盖暂存', async () => {
+    const replies = await conversation(
+      [
+        request(1, 'tools/call', { name: 'create_notice', arguments: { text: '第一条知会' } }),
+        request(2, 'tools/call', { name: 'create_notice', arguments: { text: '' } }),
+        request(3, 'tools/call', { name: 'spawn_tasks', arguments: { tasks: [{ subject: 'a' }] } }),
+        request(4, 'tools/call', {
+          name: 'pass_gate',
+          arguments: { checks: [{ cmd: 'x', exitCode: 1 }] },
+        }),
+        request(5, 'tools/call', { name: 'pass_gate', arguments: { checks: [] } }),
+        request(6, 'tools/call', { name: 'not_allowed', arguments: {} }),
+        request(7, 'tools/call', { name: 'create_notice', arguments: 'not-an-object' }),
+        request(8, 'tools/call', { name: 'create_notice' }),
+        request(9, 'unknown/method', {}),
+        request(10, 'ping'),
+      ],
+      managedEnv(['create_notice', 'spawn_tasks', 'pass_gate']),
+    )
+    expect(replies).toHaveLength(10)
     expect(replies[0]?.result).toMatchObject({ isError: false })
+    expect(textOf(replies[0])).toContain('已暂存')
+    expect(replies[1]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[1])).toContain('notices')
+    expect(replies[2]?.result).toMatchObject({ isError: false })
+    expect(replies[3]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[3])).toContain('exitCode')
+    expect(replies[4]?.result).toMatchObject({ isError: true })
+    expect(replies[5]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[5])).toContain('不在本轮可用工具列表')
+    expect(replies[6]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[6])).toContain('JSON 对象')
+    expect(replies[7]?.result).toMatchObject({ isError: true })
+    expect(replies[8]?.error?.code).toBe(-32601)
+    expect(replies[9]?.result).toEqual({})
+
+    const staged = JSON.parse(readFileSync(stagedPath, 'utf8')) as Record<string, unknown>
+    expect(staged['notices']).toEqual(['第一条知会'])
+    expect(staged['spawn']).toEqual([{ subject: 'a' }])
+    expect(staged['verdict']).toBeUndefined()
+  })
+
+  it('已有暂存损坏时不崩溃，回 isError 不写坏文件', async () => {
+    const replies = await conversation(
+      [request(1, 'tools/call', { name: 'create_notice', arguments: { text: 'ok' } })],
+      { ...managedEnv(['create_notice']), WORKBENCH_MCP_STAGED_FILE: dir },
+    )
+    expect(replies[0]?.result).toMatchObject({ isError: true })
+    expect(textOf(replies[0])).toContain('写入失败')
+  })
+
+  it('tools/list 中 findings.severity 枚举与 REVIEW_SEVERITIES 同源', async () => {
+    const replies = await conversation([request(1, 'tools/list')], managedEnv([...MCP_TOOL_NAMES]))
+    const tools = (
+      replies[0]?.result as { tools: Array<{ name: string; inputSchema: Record<string, unknown> }> }
+    ).tools
+    expect(tools.map((t) => t.name)).toEqual([...MCP_TOOL_NAMES])
+    const reportFindings = tools.find((t) => t.name === 'report_findings')
+    expect(JSON.stringify(reportFindings?.inputSchema)).toContain('"severity"')
+    const schemaText = JSON.stringify(reportFindings?.inputSchema)
+    for (const sev of REVIEW_SEVERITIES) expect(schemaText).toContain(sev)
+  })
+
+  it('空行、非 JSON 行与非对象 JSON 行不产生响应也不崩溃；stdin 结束后退出码 0', async () => {
+    const replies = await conversation([request(7, 'ping'), '123', 'null'], {}, [
+      '',
+      '   ',
+      '{bad json',
+    ])
+    expect(replies).toEqual([{ jsonrpc: '2.0', id: 7, result: {} }])
   })
 })

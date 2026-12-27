@@ -71,7 +71,7 @@ export function findingsText(report: ReviewReport, level = 3): string {
   if (advisory.length > 0) {
     out.push(
       `另有 ${advisory.length} 条建议项（medium/low）：只留痕，不要求处置；` +
-        '可用 `addresses` 顺手回应，不拦推进。',
+        '可用 `submit_addresses` 顺手回应，不拦推进。',
     )
   }
   if (lines.length === 0 && advisory.length === 0) {

@@ -9,8 +9,6 @@ import type {
   Runtime,
 } from '@workbench/protocol/entities'
 import { decide } from '@workbench/kernel/decide'
-import { receiptBlockHint } from '@workbench/kernel/scopes/prompt'
-import { CHAT_RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import type { Environment, Id, IdKind, Limits, View } from '@workbench/kernel/core/types'
 
@@ -18,7 +16,6 @@ const NOW = '2026-11-04T12:00:00.000Z'
 const CREATED = '2026-01-01T00:00:00.000Z'
 const LATER = '2026-01-02T00:00:00.000Z'
 const OWNER = { kind: 'owner', via: 'ui' } as const
-const HINT = receiptBlockHint(CHAT_RECEIPT_KEYS, 2)
 
 const limits = (over: Partial<Limits> = {}): Limits => ({
   maxStagesPerWorkflow: 50,
@@ -409,7 +406,7 @@ describe('kernel/decide conversation.send', () => {
       threadContextRef: null,
       queueSeq: 0,
       status: 'queued',
-      prompt: `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：帮我看看\n第二行\n\n### 回答要求\n请回答最后一条用户消息。\n\n${HINT}`,
+      prompt: `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：帮我看看\n第二行\n\n### 回答要求\n请回答最后一条用户消息。`,
       output: '',
       error: null,
       errorCode: null,
@@ -443,7 +440,7 @@ describe('kernel/decide conversation.send', () => {
     )
 
     expect((decision.facts[1]?.payload as { run: RunRow }).run.prompt).toBe(
-      `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：早\n助手：早呀\n用户：继续\n\n### 回答要求\n请回答最后一条用户消息。\n\n${HINT}`,
+      `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：早\n助手：早呀\n用户：继续\n\n### 回答要求\n请回答最后一条用户消息。`,
     )
   })
 

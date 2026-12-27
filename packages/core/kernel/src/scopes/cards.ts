@@ -491,8 +491,8 @@ export function closeCardsOnFinish(view: View, decision: Decision, now: Iso): De
   const facts = [...decision.facts]
   for (const card of [...candidates.values()].sort(compareCards)) {
     if (touched.has(card.id)) continue
-    // 停机卡与 run 是否结束无关；同批收掉等于刚喊人就闭嘴。
-    if (card.kind === 'stall') continue
+    // 停机卡与知会卡不随 run 结束收起：前者等人接手，后者由人在详情页手动关闭。
+    if (card.kind === 'stall' || card.kind === 'notice') continue
     // 同批新开的卡不在视图里，不能走 resolveFacts（它按 id 回查视图），直接按行造事实
     const resolved: Card = { ...card, status: 'resolved', updatedAt: now }
     facts.push({

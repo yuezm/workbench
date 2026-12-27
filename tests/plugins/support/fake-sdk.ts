@@ -19,6 +19,7 @@ export interface FakeSdkOverrides {
   sessionRoot?: string | null
   /** 主进程当前目录（执行目录兜底）；未注入时用 `process.cwd()` */
   cwd?: string
+  receiptTool?: SdkPaths['receiptTool']
   log?: (line: string) => void
   config?: <T = Record<string, unknown>>() => T
   /** 系统通知；未注入时记进返回值的 `notifyCalls`（title/body 原样保存） */
@@ -66,6 +67,7 @@ export function fakeSdk(overrides: FakeSdkOverrides = {}): FakeSdk {
   const paths: SdkPaths = {
     sessionRoot: overrides.sessionRoot ?? null,
     cwd: overrides.cwd ?? process.cwd(),
+    ...(overrides.receiptTool !== undefined ? { receiptTool: overrides.receiptTool } : {}),
   }
   const notifyCalls: FakeSdk['notifyCalls'] = []
   return {

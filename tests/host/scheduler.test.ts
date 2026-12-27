@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
@@ -38,6 +38,7 @@ interface World {
   store: Store
 }
 
+const tempDirsToClean: string[] = []
 let world: World
 let commandSeq = 0
 
@@ -352,6 +353,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   world.db.close()
+  for (const dir of tempDirsToClean.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
 describe('createScheduler：执行一轮', () => {
@@ -2265,5 +2267,143 @@ describe('createScheduler：终态写入失败', () => {
     gate.resolve()
     await scheduler.idle()
     expect(runById(seeded.runId)?.status).toBe('succeeded')
+  })
+})
+
+describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
+  const withTempDir = (): string => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'wb-sched-staged-'))
+    tempDirsToClean.push(dir)
+    return dir
+  }
+
+  it('stagedDir 为 null / 空串：不注入 WORKBENCH_* env，也不影响回执', async () => {
+    const seeded = seed()
+    let seen: Turn | undefined
+    const s1 = makeScheduler(
+      portOf((turn) => {
+        seen = turn
+        return receiptOf(turn)
+      }),
+      { receiptMcp: { stagedDir: null, toolNamesOf: () => ['ask_user'] } },
+    )
+    s1.wake()
+    await s1.idle()
+    expect(seen?.env?.['WORKBENCH_RUN_ID']).toBeUndefined()
+
+    // 空串 stagedDir
+    const seeded2 = seed()
+    let seen2: Turn | undefined
+    const s2 = makeScheduler(
+      portOf((turn) => {
+        seen2 = turn
+        return receiptOf(turn)
+      }),
+      { receiptMcp: { stagedDir: '', toolNamesOf: () => ['ask_user'] } },
+    )
+    s2.wake()
+    await s2.idle()
+    expect(seen2?.env?.['WORKBENCH_RUN_ID']).toBeUndefined()
+    expect(seeded2.runId).toBeTruthy()
+    expect(seeded.runId).toBeTruthy()
+  })
+
+  it('成功终态合并暂存字段并删除暂存文件；智能体同名 env 被覆盖', async () => {
+    const stagedDir = withTempDir() + '/sub/'
+    const seeded = seed({ env: { WORKBENCH_RUN_ID: 'fake-run', KEEP_ME: '1' } })
+    const dirClean = stagedDir.replace(/[\\/]+$/, '')
+    let expectedFile = ''
+
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        expect(turn.env?.['WORKBENCH_RUN_ID']).toBe(turn.runId)
+        expect(turn.env?.['KEEP_ME']).toBe('1')
+        expect(turn.env?.['WORKBENCH_LEASE_ID']).toBe(turn.leaseId)
+        expect(turn.env?.['WORKBENCH_MCP_TOOLS']).toBe('create_notice,ask_user')
+        expectedFile = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        expect(expectedFile.startsWith(dirClean)).toBe(true)
+        mkdirSync(path.dirname(expectedFile), { recursive: true })
+        writeFileSync(expectedFile, JSON.stringify({ notices: ['工具暂存知会'] }), 'utf8')
+        return receiptOf(turn, { output: '正文输出' })
+      }),
+      { receiptMcp: { stagedDir, toolNamesOf: () => ['create_notice', 'ask_user'] } },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(existsSync(expectedFile)).toBe(false)
+    const run = runById(seeded.runId)
+    expect(run).toMatchObject({ status: 'succeeded' })
+    expect(run?.['output']).toContain('正文输出')
+    // notices 产了 kind=notice 卡（收进 cards 表）
+    const cards = world.db
+      .prepare('SELECT kind, title, text FROM cards WHERE run_id = ?')
+      .all(seeded.runId) as unknown as Array<{ kind: string; text: string }>
+    expect(cards).toHaveLength(1)
+    expect(cards[0]?.kind).toBe('notice')
+    expect(JSON.stringify(cards[0])).toContain('工具暂存知会')
+  })
+
+  it('非成功终态：清理暂存文件但不把暂存字段合进 Receipt', async () => {
+    const dir = withTempDir()
+    const seeded = seed()
+    let stagedPath = ''
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        stagedPath = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        writeFileSync(stagedPath, JSON.stringify({ notices: ['失败时不该发出的知会'] }), 'utf8')
+        return receiptOf(turn, { status: 'failed', error: 'boom', errorCode: 'run_failed' })
+      }),
+      { receiptMcp: { stagedDir: dir, toolNamesOf: () => ['create_notice'] } },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(existsSync(stagedPath)).toBe(false)
+    expect(runById(seeded.runId)?.['status']).toBe('failed')
+    const cards = world.db
+      .prepare('SELECT kind FROM cards WHERE run_id = ?')
+      .all(seeded.runId) as unknown as Array<{ kind: string }>
+    expect(cards).toHaveLength(0)
+  })
+
+  it('无暂存文件 / 暂存文件为空 / 坏 JSON：成功结束也正常合并空块', async () => {
+    for (const content of [undefined, '   ', '{broken']) {
+      const dir = withTempDir()
+      const seeded = seed()
+      const scheduler = makeScheduler(
+        portOf((turn) => {
+          if (content !== undefined) {
+            writeFileSync(turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? '', content, 'utf8')
+          }
+          return receiptOf(turn, { output: '干净结束' })
+        }),
+        { receiptMcp: { stagedDir: dir, toolNamesOf: () => ['ask_user'] } },
+      )
+      scheduler.wake()
+      await scheduler.idle()
+      expect(runById(seeded.runId)?.['status']).toBe('succeeded')
+    }
+  })
+
+  it('执行器抛错进入 catch：清理已写暂存文件并把 run 置 failed(executor_lost)', async () => {
+    const dir = withTempDir()
+    const seeded = seed()
+    let stagedPath = ''
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        stagedPath = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        writeFileSync(stagedPath, JSON.stringify({ notices: ['异常前写入'] }), 'utf8')
+        throw new Error('执行器崩溃')
+      }),
+      { receiptMcp: { stagedDir: dir, toolNamesOf: () => ['create_notice'] } },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(existsSync(stagedPath)).toBe(false)
+    const run = runById(seeded.runId)
+    expect(run?.['status']).toBe('failed')
+    expect(run?.['error_code']).toBe('executor_lost')
   })
 })

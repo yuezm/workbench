@@ -1,9 +1,9 @@
-/** 插件不能读文件系统，宿主解析回执工具配置；缺少脚本或显式 =0 时退回纯文本。 */
+/** 插件不能读文件系统，宿主解析 MCP 回执工具启动配置；缺少脚本或显式 =0 时退回纯文本。 */
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import type { SdkReceiptTool } from '@workbench/capabilities/types'
 
-/** 仅显式 =0 时关闭，其余值都启用。 */
+/** 仅显式 =0 时关闭 MCP 工具注入与全局注册，其余值都启用。 */
 export const RECEIPT_TOOL_ENV_KEY = 'WORKBENCH_RECEIPT_TOOL'
 /** 产物未与脚本同目录时可直接指定 server 脚本。 */
 export const RECEIPT_TOOL_SERVER_ENV_KEY = 'WORKBENCH_RECEIPT_TOOL_SERVER'
@@ -23,7 +23,7 @@ export const resolveReceiptTool = (
   const exists = options.exists ?? existsSync
   const candidates = [
     env[RECEIPT_TOOL_SERVER_ENV_KEY],
-    options.mainDir === undefined ? undefined : join(options.mainDir, 'receipt-mcp-server.cjs'),
+    options.mainDir === undefined ? undefined : join(options.mainDir, 'workbench-mcp-server.cjs'),
   ].filter((path): path is string => typeof path === 'string' && path !== '')
   const script = candidates.find((path) => exists(path))
   if (script === undefined) return null

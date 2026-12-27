@@ -348,3 +348,79 @@ describe('chatFallbackPromptOf：续接被拒时的完整历史', () => {
     ).toBeNull()
   })
 })
+
+describe('mcpToolNamesOfRun：本轮 MCP 工具集裁剪', () => {
+  const workflows = [
+    {
+      id: 'wf-1',
+      stages: [
+        {
+          id: 'st-review',
+          name: '评审',
+          judge: { maxFails: 2 },
+          exits: { failed: { do: 'goto', stageId: 'st-fix' } },
+        },
+        {
+          id: 'st-fix',
+          name: '修复',
+          judge: null,
+          exits: { failed: { do: 'stay' }, errored: { do: 'goto', stageId: 'st-other' } },
+        },
+      ],
+    },
+  ]
+
+  const rowsFor = (reports: unknown[] = [], taskFound = true) =>
+    reader({
+      'task.byId': taskFound ? { id: 't1', workflowId: 'wf-1', currentStageId: 'st-fix' } : null,
+      'workflows.all': workflows,
+      'reviews.byTask': reports,
+    })
+
+  it('闸门阶段加 pass_gate；非闸门修复阶段在 reviewing 时加 submit_addresses', async () => {
+    const { mcpToolNamesOfRun } = await import('@workbench/bundle-base/host-views')
+    const report = {
+      id: 'r1',
+      taskId: 't1',
+      stageId: 'st-review',
+      rev: 1,
+      createdAt: '2026-01-01T00:00:00.000Z',
+    }
+    const gateTools = mcpToolNamesOfRun(
+      rowsFor([report]),
+      runRow({ stageId: 'st-review', threadId: null, access: 'edit' } as never),
+    )
+    expect(gateTools).toContain('pass_gate')
+    expect(gateTools).not.toContain('submit_addresses')
+
+    const fixTools = mcpToolNamesOfRun(
+      rowsFor([report]),
+      runRow({ stageId: 'st-fix', threadId: 'th-1', access: 'edit' } as never),
+    )
+    expect(fixTools).toContain('submit_addresses')
+    expect(fixTools).toContain('add_note')
+
+    const noReportTools = mcpToolNamesOfRun(
+      rowsFor([]),
+      runRow({ stageId: 'st-fix', threadId: null, access: 'read' } as never),
+    )
+    expect(noReportTools).not.toContain('submit_addresses')
+    expect(noReportTools).not.toContain('schedule_recheck')
+  })
+
+  it('taskId 为 null、task 查不到、stageId 为 null 或阶段已删时按保守口径', async () => {
+    const { mcpToolNamesOfRun } = await import('@workbench/bundle-base/host-views')
+    expect(
+      mcpToolNamesOfRun(rowsFor(), runRow({ taskId: null, stageId: 'st-review' } as never)),
+    ).toContain('pass_gate')
+    expect(
+      mcpToolNamesOfRun(rowsFor([], false), runRow({ stageId: 'st-review' } as never)),
+    ).toContain('pass_gate')
+    expect(mcpToolNamesOfRun(rowsFor(), runRow({ stageId: null } as never))).not.toContain(
+      'pass_gate',
+    )
+    expect(mcpToolNamesOfRun(rowsFor(), runRow({ stageId: 'st-deleted' } as never))).not.toContain(
+      'pass_gate',
+    )
+  })
+})

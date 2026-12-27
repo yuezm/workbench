@@ -1,4 +1,8 @@
 import { chatPrompt } from '@workbench/kernel/scopes/prompt'
+import { locateReport, reportTargetsStage } from '@workbench/kernel/scopes/review'
+import type { McpToolName } from '@workbench/plugins-kit/mcp-tools'
+import { receiptToolNamesForRun } from '@workbench/host/receipt-tools'
+import type { WorkflowStage } from '@workbench/protocol/entities'
 import type { Store } from '@workbench/host-store/index'
 import type { RunArchiveLabels } from '@workbench/host/artifacts'
 import type { HostViewResolver } from '@workbench/host/commands'
@@ -99,6 +103,33 @@ export function describeRunOf(store: StoreReader, run: RunRow): RunArchiveLabels
     agentId: run.agentId,
     agentName: agent?.name ?? null,
   }
+}
+
+/** 本轮 MCP 工具集：按阶段 judge、评审处置出口、线程与权限裁剪；缺信息按最保守口径。 */
+export function mcpToolNamesOfRun(store: StoreReader, run: RunRow): McpToolName[] {
+  const task = run.taskId === null ? null : store.query('task.byId', { taskId: run.taskId })
+  const stages = store
+    .query('workflows.all')
+    .flatMap((workflow) => workflow.stages as unknown as WorkflowStage[])
+  const stage =
+    run.stageId === null
+      ? null
+      : ((stages.find((item) => item.id === run.stageId) as WorkflowStage | undefined) ?? null)
+  let reviewing = false
+  if (task !== null && run.stageId !== null) {
+    const view = {
+      stages: new Map(stages.map((item) => [item.id, item])),
+      tasks: new Map([[task.id, task]]),
+      reviewReports: new Map(
+        store
+          .query('reviews.byTask', { taskId: task.id })
+          .map((report) => [report.id, report] as const),
+      ),
+    }
+    const report = locateReport(view, task)
+    reviewing = report !== undefined && reportTargetsStage(view, report, run.stageId)
+  }
+  return receiptToolNamesForRun({ run, stage, reviewing })
 }
 
 /** 续接被拒重试必须带完整对话历史；不适用或无消息时返回 null，调度器退回当前 prompt。 */

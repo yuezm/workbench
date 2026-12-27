@@ -16,8 +16,8 @@ status: active
   `packages/core/protocol/src/entities.ts` 的 `Task` 与 `WorkflowStage` 携带子任务与汇聚配置字段；
   `packages/core/protocol/src/facts.ts` 的 `TaskChildrenSettledPayload` 定义审计事实负载；
   `packages/core/protocol/src/views.ts` 登记 `tasks.byParent`。
-- **回执解析**：`packages/plugins/kit/src/receipt-fields.ts::parseSpawnList` 从 Markdown 回执块解析 `spawn` 字段；解析期非法条目在这里
-  降级为回执 issues，与协议期整组拒绝是两条不同的入口（对应 SPEC「对外契约」的两种入口语义）。
+- **回执解析**：`packages/plugins/kit/src/receipt-fields.ts` 校验 `spawn` 字段（MCP `spawn_tasks` 与 `command` 围栏共用）；
+  文本围栏下非法条目在解析期丢弃并降级为回执 issues，与协议期整组拒绝是两条不同入口（对应 SPEC「对外契约」）。
 - **内核决策**：`packages/core/kernel/src/scopes/spawn.ts` 导出纯函数 `spawnFacts`（派生）、`childrenSettledFacts`（汇聚）与
   `resolveRollupAction`（动作推断）。
   触发挂在 `packages/core/kernel/src/scopes/commands/run.ts`（结算 `run.receipt` 时先派生，再对同批完成事实循环触发汇聚并叠加

@@ -18,7 +18,7 @@ describe('resolveReceiptTool', () => {
       command: '/usr/bin/node',
     })
     expect(tool?.command).toBe('/usr/bin/node')
-    expect(tool?.args).toEqual([join('/app/out/server', 'receipt-mcp-server.cjs')])
+    expect(tool?.args).toEqual([join('/app/out/server', 'workbench-mcp-server.cjs')])
     expect(tool?.env).toEqual([])
   })
 
@@ -42,12 +42,12 @@ describe('resolveReceiptTool', () => {
     const tool = resolveReceiptTool({
       env: ENABLED,
       mainDir: '/app/out/server',
-      exists: (path) => path === join('/app/out/server', 'receipt-mcp-server.cjs'),
+      exists: (path) => path === join('/app/out/server', 'workbench-mcp-server.cjs'),
       command: '/usr/bin/node',
     })
     expect(tool).toEqual({
       command: '/usr/bin/node',
-      args: [join('/app/out/server', 'receipt-mcp-server.cjs')],
+      args: [join('/app/out/server', 'workbench-mcp-server.cjs')],
       env: [],
     })
   })
@@ -77,7 +77,7 @@ describe('resolveReceiptTool', () => {
       exists: () => true,
       command: '/usr/bin/node',
     })
-    expect(tool?.args).toEqual([join('/app/out/server', 'receipt-mcp-server.cjs')])
+    expect(tool?.args).toEqual([join('/app/out/server', 'workbench-mcp-server.cjs')])
   })
 
   it('不给 exists：默认用真 fs 判断，脚本不存在就退回文本通道', () => {

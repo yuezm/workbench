@@ -60,7 +60,14 @@ import {
   type PluginRuntimeState,
 } from './catalog'
 import { executorDefaultsOf } from './executor-tables'
-import { chatFallbackPromptOf, describeRunOf, hostViewOf, reconcileReadsOf } from './host-views'
+import {
+  chatFallbackPromptOf,
+  describeRunOf,
+  hostViewOf,
+  mcpToolNamesOfRun,
+  reconcileReadsOf,
+} from './host-views'
+import { ensureGlobalMcpServers } from '@workbench/host/global-mcp'
 import { resolveWorkdir } from './workdir'
 import {
   announceNoticesOf,
@@ -123,6 +130,9 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
   const net = createNetCapability()
   // 服务器形态没有系统通知，知会经 SSE 推给在线页面。
   const notifier = createNotifier({ publish: options.publish, log })
+  const receiptTool = resolveReceiptTool({ env, mainDir: __dirname })
+  // 全局注册一次，run 上下文经子进程环境变量下发；WORKBENCH_GLOBAL_MCP=0 或 WORKBENCH_RECEIPT_TOOL=0 关闭。
+  ensureGlobalMcpServers(receiptTool, { env, log })
   const sdkHost = createSdkHost({
     sessionRoot: sessionsDir,
     cwd: defaultWorkdir,
@@ -131,7 +141,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     // 插件与执行器诊断共用装配根 log，否则 sdk 退回 console.warn，日志分叉。
     log,
     // 默认注入回执工具 server，脚本缺失自动退回纯文本；WORKBENCH_RECEIPT_TOOL=0 可关闭便于排查协议。
-    receiptTool: resolveReceiptTool({ env, mainDir: __dirname }),
+    receiptTool,
   })
   const executors = createExecutorRegistry(pluginExecutors, sdkHost)
   // 插件 secret 只存密文；主密钥不可用时写入口拒绝，绝不落明文。
@@ -252,6 +262,10 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     // 聊天帧实时旁路只供页面显示，入账仍走 run.frames。
     ...chatStreamHooksOf(feed),
     chatFallbackPrompt: (run) => chatFallbackPromptOf(store, run),
+    receiptMcp: {
+      stagedDir: receiptTool === null ? null : path.join(dataDir, 'ai-workflow', 'mcp-staged'),
+      toolNamesOf: (run) => mcpToolNamesOfRun(store, run),
+    },
     // 调度器写失败只在此留痕，否则 run 悬到租约过期，界面只剩 executor_lost 看不到真因。
     log: prefixedLog(log, '[scheduler] '),
   })

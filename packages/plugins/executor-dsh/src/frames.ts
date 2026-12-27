@@ -1,7 +1,5 @@
 import type { RunEvent, RunUsage } from '@workbench/protocol/entities'
 import { frameErrorText } from '@workbench/plugins-kit/jsonl'
-import type { ReceiptBlock, ReceiptDrop } from '@workbench/plugins-kit/receipt-fields'
-import { parseReceiptToolInputWithIssues } from '@workbench/plugins-kit/receipt-tool'
 import { DSH_PROTOCOL_VERSION, DSH_RUNTIME_ID } from './constants'
 
 export interface DshThinkingLevel {
@@ -51,10 +49,6 @@ export interface DshRunState {
   protocolError: string
   text: string
   usage: RunUsage
-  /** 工具通道回执与文本并存时以结构化为准，避免“取最后围栏块”的歧义。 */
-  receipt: ReceiptBlock | null
-  /** 工具通道逐键过滤时被拒的键；随回执带进 receiptIssues，不能静默吞掉。 */
-  receiptDrops: ReceiptDrop[]
   result: {
     status: string | undefined
     output: string
@@ -98,10 +92,6 @@ export function handleFrame(
       if (frame.content) emit({ type: 'thinking', text: frame.content })
       return
     case 'tool_call': {
-      // 识别到回执工具就保留结构化回执与 dropped；整块非法且无可读键时仍视为未提供。
-      const parsed = parseReceiptToolInputWithIssues(frame.name, frame.arguments)
-      if (parsed.block !== null) state.receipt = parsed.block
-      if (parsed.block !== null || parsed.dropped.length > 0) state.receiptDrops = parsed.dropped
       emit({
         type: 'tool_call',
         tool: frame.name ?? '',

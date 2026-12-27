@@ -87,11 +87,14 @@ export async function openSession(
     cwd: string | undefined
     resumeSessionId: string | null
     receiptTool?: SdkReceiptTool | null
+    turnEnv?: Record<string, string>
   },
   timeoutMs: number,
 ): Promise<AcpSessionState> {
-  // 仅在可用时注入回执工具 server（默认关）；空数组表示纯文本通道。
-  const params: Record<string, unknown> = { mcpServers: receiptMcpServers(request.receiptTool) }
+  // 仅在可用时注入 MCP 回执工具 server；空数组表示无工具通道。
+  const params: Record<string, unknown> = {
+    mcpServers: receiptMcpServers(request.receiptTool, request.turnEnv),
+  }
   if (request.cwd !== undefined) params.cwd = request.cwd
   if (request.resumeSessionId !== null) {
     params.sessionId = request.resumeSessionId

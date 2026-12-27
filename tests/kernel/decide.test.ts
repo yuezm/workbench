@@ -29,25 +29,14 @@ import {
   interruptRuleText,
   reproduceRuleText,
   outputContractText,
-  receiptBlockHint,
   taskPrompt,
-  taskReceiptKeys,
 } from '@workbench/kernel/scopes/prompt'
-import { BASE_RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
 import type { Environment, FactDraft, Id, IdKind, Limits, View } from '@workbench/kernel/core/types'
 
 const CREATED = '2026-01-01T00:00:00.000Z'
 const LATER = '2026-01-02T00:00:00.000Z'
 const NOW = '2026-11-04T12:00:00.000Z'
 const ACTOR = { kind: 'owner', via: 'ui' } as const
-const HINT = receiptBlockHint(
-  taskReceiptKeys({ judge: null, acceptance: [] }, { threadId: null }),
-  2,
-)
-const THREAD_HINT = receiptBlockHint(
-  taskReceiptKeys({ judge: null, acceptance: [] }, { threadId: 'th-1' }),
-  2,
-)
 const INTERRUPT = interruptRuleText(3)
 const REPRODUCE = reproduceRuleText(3)
 const CONTRACT = outputContractText(3)
@@ -2119,7 +2108,7 @@ describe('kernel/decide 任务', () => {
       ],
       tasks: [task({ id: 't-1' }), task({ id: 't-2', createdAt: LATER })],
       cards: [
-        card({ id: 'card-1', runId: 'run-1', taskId: 't-1' }),
+        card({ id: 'card-1', runId: 'run-1', taskId: 't-1', kind: 'ask' }),
         card({ id: 'card-2', runId: 'run-9', taskId: 't-9', createdAt: LATER }),
         card({ id: 'card-3', runId: 'run-1', taskId: 't-1', status: 'answered', createdAt: LATER }),
       ],
@@ -2238,10 +2227,13 @@ describe('kernel/decide 任务', () => {
     expect(comment.text).toContain('人工跳转')
   })
 
-  it('run.host_settled(cancelled)：该 run 还 open 的卡一并收起', () => {
+  it('run.host_settled(cancelled)：该 run 还 open 的 ask 卡一并收起，知会卡保留', () => {
     const seeded = view({
       runs: [runRow({ id: 'run-1', status: 'running' })],
-      cards: [card({ id: 'card-1', runId: 'run-1', taskId: 't-9' })],
+      cards: [
+        card({ id: 'card-1', runId: 'run-1', taskId: 't-9', kind: 'ask' }),
+        card({ id: 'card-n', runId: 'run-1', taskId: 't-9', kind: 'notice' }),
+      ],
     })
 
     const decision = decide(
@@ -2352,7 +2344,7 @@ describe('kernel/decide 进入效果（run.queued）', () => {
       threadContextRef: null,
       queueSeq: 0,
       status: 'queued',
-      prompt: `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：写计划\n\n## 阶段：待办\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${THREAD_HINT}`,
+      prompt: `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：写计划\n\n## 阶段：待办\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}`,
       output: '',
       error: null,
       errorCode: null,
@@ -2601,7 +2593,7 @@ describe('kernel/decide 进入效果（run.queued）', () => {
       queueSeq: 0,
     })
     expect(run.prompt).toBe(
-      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：任务\n\n## 阶段：实现\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${HINT}`,
+      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：任务\n\n## 阶段：实现\n\n${REPRODUCE}\n\n${INTERRUPT}`,
     )
   })
 
@@ -2710,7 +2702,7 @@ describe('kernel/decide 进入效果（run.queued）', () => {
     const queued = entryRun(decision.facts)
     expect(queued).toMatchObject({ taskId: 't-1', stageId: 'st-2', status: 'queued' })
     expect(queued.prompt).toBe(
-      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：任务\n\n## 阶段：实现\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${HINT}`,
+      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：任务\n\n## 阶段：实现\n\n${REPRODUCE}\n\n${INTERRUPT}`,
     )
     // 进入效果由宿主调度器发起（actor 标明来源）
     expect(decision.facts[2]?.actor).toEqual({ kind: 'host', via: 'scheduler' })
@@ -2873,7 +2865,7 @@ describe('kernel/prompt taskPrompt', () => {
     const queued = decision.facts.find((fact) => fact.type === 'run.queued')
     const run = (queued?.payload as { run: RunRow }).run
     expect(run.prompt).toBe(
-      `# 本轮任务提示词\n\n## 任务：T\n\n## 阶段：执行\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${THREAD_HINT}`,
+      `# 本轮任务提示词\n\n## 任务：T\n\n## 阶段：执行\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}`,
     )
   })
 
@@ -2896,7 +2888,7 @@ describe('kernel/prompt taskPrompt', () => {
     const queued = decision.facts.find((fact) => fact.type === 'run.queued')
     const run = (queued?.payload as { run: RunRow }).run
     expect(run.prompt).toBe(
-      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：T\n\n做点事\n\n## 阶段：执行\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${THREAD_HINT}`,
+      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：T\n\n做点事\n\n## 阶段：执行\n\n${CONTRACT}\n\n${REPRODUCE}\n\n${INTERRUPT}`,
     )
   })
 })
@@ -2906,7 +2898,7 @@ describe('kernel/prompt taskPrompt（无阶段名）', () => {
     expect(
       taskPrompt(agent({ systemPrompt: 'sys' }), task({ title: 'T', description: 'd' }), null),
     ).toBe(
-      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：T\n\nd\n\n## 执行约定\n\n${REPRODUCE}\n\n${INTERRUPT}\n\n${receiptBlockHint(BASE_RECEIPT_KEYS, 2)}`,
+      `# 本轮任务提示词\n\n## Instructions\n\nsys\n\n## 任务：T\n\nd\n\n## 执行约定\n\n${REPRODUCE}\n\n${INTERRUPT}`,
     )
   })
 })

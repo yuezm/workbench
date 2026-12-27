@@ -4,7 +4,8 @@ import { permissionModeOfAccess } from '@workbench/protocol/entities'
 import type { ExecutorIO, Receipt, Turn } from '@workbench/protocol/executor'
 import type { ExecutorContext } from '@workbench/capabilities/types'
 import { createLineReader, parseFrame } from '@workbench/plugins-kit/jsonl'
-import { applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
+import { claudeMcpConfigJson } from '@workbench/plugins-kit/receipt-mcp-config'
+import { ALL_FULL_MCP_TOOL_NAMES } from '@workbench/plugins-kit/mcp-tools'
 import { mapResultStatus, type NormalizedRunStatus } from '@workbench/plugins-kit/status'
 import { tail, withStderr } from '@workbench/plugins-kit/text'
 import { KILL_GRACE_MS, OUTPUT_TAIL_LIMIT, RUN_TIMEOUT_MS } from './constants'
@@ -64,6 +65,7 @@ export function claudeArgs(
   model: { provider: string; id: string } | null,
   effort: string | null,
   resumeSessionId: string | null,
+  mcpConfigJson: string | null = null,
 ): string[] {
   const args = [
     '--print',
@@ -76,9 +78,16 @@ export function claudeArgs(
     '--permission-prompts',
     'none',
   ]
-  // 无审批面时，构建与测试命令需要此白名单才不被自动拒绝。
+  // 无审批面时，MCP 工具须显式进 allowed-tools，否则 --permission-prompts none 会直接拒调。
+  if (mcpConfigJson !== null) args.push('--mcp-config', mcpConfigJson)
   if (permissionMode === 'workspace-write') {
-    args.push('--allowed-tools', ...WORKSPACE_ALLOWED_TOOLS)
+    const allowed = [
+      ...WORKSPACE_ALLOWED_TOOLS,
+      ...(mcpConfigJson !== null ? ALL_FULL_MCP_TOOL_NAMES : []),
+    ]
+    args.push('--allowed-tools', ...allowed)
+  } else if (mcpConfigJson !== null) {
+    args.push('--allowed-tools', ...ALL_FULL_MCP_TOOL_NAMES)
   }
   // --model 不吃 provider/id，只传模型名。
   if (model) args.push('--model', model.id)
@@ -111,7 +120,6 @@ function toReceipt(turn: Turn, outcome: ClaudeRunOutcome): Receipt {
   if (outcome.errorCode !== null) receipt.errorCode = outcome.errorCode
   if (outcome.exitCode !== null) receipt.exitCode = outcome.exitCode
   if (outcome.resumeRejected) receipt.resumeRejected = true
-  applyReceiptBlock(receipt, outcome.output)
   return receipt
 }
 
@@ -158,6 +166,8 @@ export async function executeClaudeRun(
   const modelSelection = turn.model ?? null
   const cwd = turn.cwd || sdk.paths.cwd
   const resumeSessionId = turn.resumeSessionId ?? null
+  const mcpTool = sdk.paths.receiptTool ?? null
+  const mcpConfigJson = mcpTool === null ? null : claudeMcpConfigJson(mcpTool)
   const launched = startProcess(
     sdk,
     runtime.command,
@@ -166,6 +176,7 @@ export async function executeClaudeRun(
       modelSelection,
       turn.effort ?? null,
       resumeSessionId,
+      mcpConfigJson,
     ),
     cwd,
     turn.env ?? {},

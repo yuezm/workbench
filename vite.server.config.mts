@@ -1,6 +1,6 @@
-import { copyFileSync, mkdirSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { defineConfig } from 'vite'
+import { build as viteBuild, defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { workspaceAliases } from './scripts/workspace-aliases.mjs'
 
@@ -8,16 +8,36 @@ import { workspaceAliases } from './scripts/workspace-aliases.mjs'
 const externalNodeBuiltins = (id: string): boolean =>
   id.startsWith('node:') || id === 'sqlite' || id === 'better-sqlite3'
 
-/** 回执工具须原样拷到产物目录供宿主直接定位；SSR 下 emitFile 会静默空转，故用 closeBundle。 */
+/** 独立 stdio MCP server 单文件：源码内联打包，保证与 receipt-fields / mcp-tools 永不漂移。 */
+export const buildMcpServerBundle = async (outDir: string): Promise<void> => {
+  mkdirSync(outDir, { recursive: true })
+  await viteBuild({
+    configFile: false,
+    logLevel: 'error',
+    resolve: { alias: [...workspaceAliases] },
+    build: {
+      ssr: resolve('scripts/mcp-server-entry.mjs'),
+      outDir: resolve(outDir),
+      emptyOutDir: false,
+      target: 'node22',
+      sourcemap: false,
+      minify: false,
+      rollupOptions: {
+        external: externalNodeBuiltins,
+        output: {
+          format: 'cjs',
+          entryFileNames: 'workbench-mcp-server.cjs',
+        },
+      },
+    },
+  })
+}
+
+/** 回执工具须与产物同目录，供宿主解析下发与全局注册；SSR 下 emitFile 空转，故用 closeBundle。 */
 const copyReceiptMcpServer = (): Plugin => ({
-  name: 'copy-receipt-mcp-server',
-  closeBundle(): void {
-    const target = resolve('out/server')
-    mkdirSync(target, { recursive: true })
-    copyFileSync(
-      resolve('packages/plugins/kit/src/receipt-mcp-server.cjs'),
-      resolve(target, 'receipt-mcp-server.cjs'),
-    )
+  name: 'build-workbench-mcp-server',
+  async closeBundle(): Promise<void> {
+    await buildMcpServerBundle(resolve('out/server'))
   },
 })
 

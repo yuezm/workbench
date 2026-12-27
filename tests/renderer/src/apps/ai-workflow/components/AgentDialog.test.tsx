@@ -641,6 +641,32 @@ describe('AgentDialog', () => {
     expect(screen.getByRole('combobox', { name: '智能体思考强度' })).toBeDisabled()
   })
 
+  it('Claude Code 无模型目录时仍可选五档思考强度并随提交带上', async () => {
+    setup({ models: [] })
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <AgentDialog
+        runtimes={[makeRuntime({ executorKey: 'claude' })]}
+        initial={{ name: 'n', runtimeId: 'r1' }}
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByRole('combobox', { name: '智能体模型' })).toBeEnabled())
+    const effort = screen.getByRole('combobox', { name: '智能体思考强度' })
+    expect(effort).toBeEnabled()
+    await user.click(effort)
+    for (const level of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      expect(screen.getByRole('option', { name: level })).toBeInTheDocument()
+    }
+    await user.click(screen.getByRole('option', { name: 'high' }))
+    await user.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({ reasoningEffort: 'high' })
+  })
+
   it('模型目录查询无数据时保留已有模型 id（不悄悄改成默认）', async () => {
     // 不预置 runtimes.models：查询返回 undefined，按空目录处理
     render(

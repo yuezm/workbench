@@ -1262,11 +1262,27 @@ describe('manifest 与插件入口', () => {
     })
   })
 
-  it('插件入口：装配 detect/probe/run，models 不实现', () => {
+  it('插件入口：装配 detect/probe/models/run；models 返回内置别名目录', async () => {
     expect(typeof claudePlugin.detect).toBe('function')
     expect(typeof claudePlugin.probe).toBe('function')
     expect(typeof claudePlugin.run).toBe('function')
-    expect(claudePlugin.models).toBeUndefined()
+    expect(typeof claudePlugin.models).toBe('function')
+    const models = await claudePlugin.models!(ctxOf(harness()))
+    expect(models.map((model) => model.id)).toEqual([
+      'anthropic/opus',
+      'anthropic/sonnet',
+      'anthropic/haiku',
+      'anthropic/fable',
+      'anthropic/opusplan',
+    ])
+    expect(models.every((model) => /^[^/]+\/\S+$/.test(model.id))).toBe(true)
+    expect(models.every((model) => model.provider === 'anthropic')).toBe(true)
+    expect(models.every((model) => model.default === false)).toBe(true)
+    expect(
+      models.every((model) => model.thinkingLevels.join(',') === 'low,medium,high,xhigh,max'),
+    ).toBe(true)
+    expect(models.every((model) => model.defaultThinkingLevel === 'medium')).toBe(true)
+    expect(models.every((model) => model.label.trim() !== '')).toBe(true)
   })
 
   it('插件入口透传：detect / probe / run 都走同一份实现', async () => {

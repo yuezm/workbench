@@ -117,7 +117,7 @@ function BriefEditor({
 export function TaskBrief({ task, onSave }: TaskBriefProps): ReactElement {
   return (
     <section aria-label="任务说明" className="flex flex-col gap-2 px-4 py-3">
-      <h3 className="text-sm font-semibold text-foreground">任务说明</h3>
+      <h3 className="text-base font-semibold text-foreground">任务说明</h3>
       {onSave === undefined ? (
         <div className={cardCls}>
           <BriefText text={task.description} />

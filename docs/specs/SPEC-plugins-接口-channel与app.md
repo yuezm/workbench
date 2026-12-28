@@ -40,8 +40,9 @@ status: active
 - **回答唯一性**：只有 `status='open'` 的卡能回答（重复或越界 `conflict` 零事实）；通道传入的 `ref` 须对应当前版本发出的消息，旧消息点击不计入。
 - **隔离**：通道抛错、超时或崩溃不影响内核与写路径，卡保持 `open`；本轮全部通道都没成功才记 `card.delivery_failed`。通道不改卡片内容、不决定派给谁。
 - **文本安全**：卡片标题、正文与选项是智能体写的自由文本，只能作为参数传给平台 API 或 `notify`，绝不拼进脚本、HTML 或命令行字符串。
-- **Windows `.cmd` 参数保护**：宿主处理 `shell: true` 调用时，对能识别出目标 node 脚本的 `.cmd` / `.bat` 垫片，保证不经 `cmd.exe` 解释、
-  直接启动 `node` 并按 argv 原样传参（不吞双引号、不展开 `&` / `%` 等元字符）；识别不出目标脚本的调用才退回 `shell: true`。
+- **Windows `.cmd` 参数保护**：宿主处理 `shell: true` 调用时，对能识别出目标 node 脚本或纯 `.exe` 目标的 `.cmd` / `.bat` 垫片，
+  保证不经 `cmd.exe` 解释、直接启动 `node` + 脚本或目标 `.exe` 并按 argv 原样传参（不吞双引号、不展开 `&` / `%` 等元字符）；
+  识别不出目标的调用才退回 `shell: true`。
   `command` 执行器提示词默认走 stdin 且 Windows `.cmd` / `.bat` 拒绝 `{prompt}`，不经 `cmd.exe` 二次解释。
 
 #### 保留的入站派活协议语义（供外部通道）

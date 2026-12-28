@@ -55,7 +55,7 @@ describe('设置插件归位', () => {
 })
 
 describe('settingsNavEntriesOf', () => {
-  it('没有通用/连接/Harness 插件时不展示分组子项', () => {
+  it('没有通用/Harness 插件时不展示其子项；连接分组固定含内置 GitHub 条目', () => {
     const entries = settingsNavEntriesOf([])
     expect(entries.map((entry) => entry.id)).toEqual([
       'general',
@@ -78,7 +78,7 @@ describe('settingsNavEntriesOf', () => {
     expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
       kind: 'group',
       label: '连接',
-      items: [],
+      items: [{ id: 'github', label: 'GitHub' }],
     })
     expect(entries.find((entry) => entry.id === 'harness')).toMatchObject({
       kind: 'group',
@@ -100,7 +100,7 @@ describe('settingsNavEntriesOf', () => {
     ).toMatchObject({ items: [{ id: 'plugins', label: '插件' }] })
   })
 
-  it('连接分组的子项来自连接类插件：id 为插件 id，显示名为插件名', () => {
+  it('连接分组的子项为内置 GitHub 加连接类插件：id 为插件 id，显示名为插件名', () => {
     const entries = settingsNavEntriesOf([
       plugin('feishu', 'connections', 'channel', '飞书'),
       plugin('desktop', 'notifications', 'channel', '桌面通知'),
@@ -108,6 +108,7 @@ describe('settingsNavEntriesOf', () => {
     ])
     expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
       items: [
+        { id: 'github', label: 'GitHub' },
         { id: 'feishu', label: '飞书' },
         { id: 'webhook', label: 'Webhook 来源' },
       ],

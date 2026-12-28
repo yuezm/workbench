@@ -142,6 +142,9 @@ describe('parseLocation', () => {
     expect(parse('/settings/connections/feishu')).toEqual({
       route: { view: 'settings', section: 'connections', item: 'feishu' },
     })
+    expect(parse('/settings/connections/github')).toEqual({
+      route: { view: 'settings', section: 'connections', item: 'github' },
+    })
     expect(parse('/settings/connections/webhook')).toEqual({
       route: { view: 'settings', section: 'connections', item: 'webhook' },
     })
@@ -186,6 +189,9 @@ describe('urlOf', () => {
     expect(urlOf({ route: { view: 'settings', section: 'schedules' } })).toBe('/settings/schedules')
     expect(urlOf({ route: { view: 'settings', section: 'connections', item: 'feishu' } })).toBe(
       '/settings/connections/feishu',
+    )
+    expect(urlOf({ route: { view: 'settings', section: 'connections', item: 'github' } })).toBe(
+      '/settings/connections/github',
     )
     expect(urlOf({ route: { view: 'settings', section: 'general', item: 'plugins' } })).toBe(
       '/settings/general/plugins',

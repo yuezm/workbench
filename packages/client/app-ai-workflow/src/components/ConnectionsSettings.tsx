@@ -5,12 +5,16 @@ import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
-import { connectionPluginsOf } from '../model/settings-nav'
+import { GITHUB_CONNECTION_ID, connectionPluginsOf } from '../model/settings-nav'
 import { FeishuConnections } from './FeishuConnections'
+import { GitHubConnectionCard, GitHubConnectionDetail } from './GitHubConnection'
 import { KIND_LABELS, PluginEditor, STATUS_LABELS, STATUS_TONES } from './PluginEditor'
 import { PluginIcon } from './icons'
+import { useSystemDependencies } from './useSystemDependencies'
 
 const EMPTY_PLUGINS: PluginView[] = []
+
+const GITHUB_DEPENDENCY_IDS = ['gh'] as const
 
 /** 专属连接面板按插件 id 注册；没有专属面板的连接插件走通用 config 表单。 */
 const DEDICATED_PANELS: Readonly<Record<string, ComponentType<{ plugin: PluginView }>>> = {
@@ -67,42 +71,56 @@ function ConnectionCard({
   )
 }
 
-/** 连接总览：列出连接类插件卡片（含状态摘要），点击进入插件子页。 */
+/** 连接总览：列出内置 GitHub 与连接类插件卡片（含状态摘要），点击进入子页。 */
 export function ConnectionsSettings({
   onOpen,
 }: {
-  onOpen: (pluginId: string) => void
+  onOpen: (connectionId: string) => void
 }): ReactElement {
   const pluginsState = useKernelViewState('plugins.all')
   const plugins = connectionPluginsOf(pluginsState.data ?? EMPTY_PLUGINS)
   const error = pluginsState.error
   const loading = pluginsState.data === undefined && error === null
+  const deps = useSystemDependencies(GITHUB_DEPENDENCY_IDS)
+  const gh = deps.items?.find((item) => item.id === 'gh') ?? null
 
   return (
     <div className="flex flex-col gap-3">
       <FormError message={error} />
+      <FormError message={deps.error} onDismiss={deps.clearError} />
+
+      <div className="grid gap-3 sm:grid-cols-2">
+        <GitHubConnectionCard
+          item={gh}
+          checking={deps.checking}
+          error={deps.error}
+          onOpen={() => onOpen(GITHUB_CONNECTION_ID)}
+        />
+        {plugins.map((plugin) => (
+          <ConnectionCard key={plugin.id} plugin={plugin} onOpen={() => onOpen(plugin.id)} />
+        ))}
+      </div>
 
       {loading ? (
         <p className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
           正在读取插件清单…
         </p>
-      ) : plugins.length === 0 ? (
+      ) : error === null && plugins.length === 0 ? (
         <p className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
-          未发现连接插件
+          未发现其他连接插件
         </p>
-      ) : (
-        <div className="grid gap-3 sm:grid-cols-2">
-          {plugins.map((plugin) => (
-            <ConnectionCard key={plugin.id} plugin={plugin} onOpen={() => onOpen(plugin.id)} />
-          ))}
-        </div>
-      )}
+      ) : null}
     </div>
   )
 }
 
-/** 连接子页：插件启停/授权/通用配置表单；有专属面板（如飞书）时追加专属面板。 */
+/** 连接子页：内置 GitHub 只读检测；插件子页含启停/授权/通用配置表单与专属面板。 */
 export function ConnectionDetail({ pluginId }: { pluginId: string }): ReactElement {
+  if (pluginId === GITHUB_CONNECTION_ID) return <GitHubConnectionDetail />
+  return <PluginConnectionDetail pluginId={pluginId} />
+}
+
+function PluginConnectionDetail({ pluginId }: { pluginId: string }): ReactElement {
   const pluginsState = useKernelViewState('plugins.all')
   const error = pluginsState.error
   const loading = pluginsState.data === undefined && error === null

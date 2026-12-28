@@ -54,15 +54,15 @@ test('任务详情、设置与工作区上下文在刷新和浏览器前进后�
   await expect(page).toHaveURL(/\/settings\/runtimes$/)
   await expect(page.getByRole('heading', { name: '运行时', exact: true })).toBeVisible()
 
-  // 设置栏目同样深链化，刷新保留
+  // 设置栏目同样深链化，刷新保留（规则入口已隐藏，原位置为定时任务）
   await page
     .getByRole('navigation', { name: '设置栏目' })
-    .getByRole('button', { name: '规则', exact: true })
+    .getByRole('button', { name: '定时任务', exact: true })
     .click()
-  await expect(page).toHaveURL(/\/settings\/rules$/)
+  await expect(page).toHaveURL(/\/settings\/schedules$/)
   await page.reload()
-  await expect(page.getByRole('heading', { name: '规则', exact: true })).toBeVisible()
-  await expect(page).toHaveURL(/\/settings\/rules$/)
+  await expect(page.getByRole('heading', { name: '定时任务', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\/schedules$/)
 
   // 工作区上下文随地址恢复：项目乙的任务深链刷新后仍选中项目乙
   const origin = new URL(page.url()).origin

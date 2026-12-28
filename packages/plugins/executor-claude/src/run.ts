@@ -291,6 +291,7 @@ export async function executeClaudeRun(
                   `执行未成功（subtype=${state.result.subtype ?? '空'}` +
                     `${state.result.isError ? '，is_error=true' : ''}）`,
                   stderrText,
+                  'claude stderr',
                 )
         return { ...base, status, errorCode, error: message }
       }
@@ -298,26 +299,30 @@ export async function executeClaudeRun(
       if (timedOut) return failureOutcome(base, 'timeout', `运行超时（${timeoutMs}ms）`)
       if (cancelRequested) return failureOutcome(base, 'cancelled', '已取消')
       if (spawnError) {
-        return failureOutcome(base, 'spawn_failed', withStderr(errMsg(spawnError), stderrText))
+        return failureOutcome(
+          base,
+          'spawn_failed',
+          withStderr(errMsg(spawnError), stderrText, 'claude stderr'),
+        )
       }
       if (!state.ready) {
         return failureOutcome(
           base,
           'protocol_error',
-          withStderr('运行时协议未就绪进程就退出了（未收到 init 帧）', stderrText),
+          withStderr('运行时协议未就绪进程就退出了（未收到 init 帧）', stderrText, 'claude stderr'),
         )
       }
       if (exitCode !== null && exitCode !== 0) {
         return failureOutcome(
           base,
           'exit_nonzero',
-          withStderr(`退出码 ${exitCode}${versionTag}`, stderrText),
+          withStderr(`退出码 ${exitCode}${versionTag}`, stderrText, 'claude stderr'),
         )
       }
       return failureOutcome(
         base,
         'no_result',
-        withStderr(`进程结束但没有返回终态结果${versionTag}`, stderrText),
+        withStderr(`进程结束但没有返回终态结果${versionTag}`, stderrText, 'claude stderr'),
       )
     }
 

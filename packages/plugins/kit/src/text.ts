@@ -2,7 +2,7 @@ export function tail(text: string, limit: number): string {
   return text.length > limit ? '…' + text.slice(-limit) : text
 }
 
-export function withStderr(message: string, stderr: string, tag = 'dsh stderr'): string {
+export function withStderr(message: string, stderr: string, tag: string): string {
   const tailText = stderr.trim()
   return tailText ? `${message}\n[${tag}]\n${tailText}` : message
 }

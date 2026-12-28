@@ -49,7 +49,9 @@ export async function listDshModels(
     modelsTimeout,
   )
   if (collected.spawnError)
-    throw new Error(withStderr(`启动失败：${errMsg(collected.spawnError)}`, collected.stderr))
+    throw new Error(
+      withStderr(`启动失败：${errMsg(collected.spawnError)}`, collected.stderr, 'dsh stderr'),
+    )
   if (collected.timedOut) throw new Error(`读取模型目录超时（${modelsTimeout}ms）`)
 
   const models: RuntimeModelOption[] = []
@@ -78,7 +80,7 @@ export async function listDshModels(
       collected.code !== 0
         ? `读取模型目录退出码 ${collected.code ?? 'null'}`
         : '模型目录为空（profile 未提供 --list-models？）'
-    throw new Error(withStderr(reason, collected.stderr))
+    throw new Error(withStderr(reason, collected.stderr, 'dsh stderr'))
   }
   return models
 }

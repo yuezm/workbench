@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import type { EnvPatch } from '@workbench/capabilities/types'
+import { hasCmdMetaChars, resolveShimTargetText } from '@workbench/plugins-kit/cmd-shim'
 import { applyEnvPatchOn, buildChildEnv } from './shell-env'
 
 export interface SpawnedProcess {
@@ -30,17 +31,6 @@ export function applyEnvPatch(base: NodeJS.ProcessEnv, patch: EnvPatch): NodeJS.
 
 export type SpawnFn = (command: string, args: string[], options: SpawnOptions) => SpawnedProcess
 
-/** npm 全局命令的 `.cmd` 垫片里，真正被执行的脚本（模板固定为 `"%_prog%" "%dp0%\…\x.js" %*`）。 */
-const SHIM_SCRIPT_PATTERN = /"([^"\r\n]+\.(?:cjs|mjs|js))"/gu
-
-/** 新版原生 CLI 垫片（如 claude.cmd）直接调 `.exe`：`"%dp0%\...\tool.exe" %*`，后面不跟额外脚本参数。 */
-const SHIM_EXE_LINE_PATTERN = /"([^"\r\n]+\.exe)"\s*([^\r\n]*)/gu
-
-function expandShimPath(raw: string, shimDir: string): string {
-  // `%~dp0` 自带结尾反斜杠，`%dp0%` 不带：两者都归一成垫片所在目录
-  return raw.replace(/%~dp0/giu, `${shimDir}\\`).replace(/%dp0%/giu, shimDir).replace(/\//g, '\\')
-}
-
 /** 折成直接 spawn 目标可执行文件可绕开 cmd 吞引号与展开元字符；解析失败则退回 shell。 */
 export function resolveShimScript(shimPath: string): { command: string; args: string[] } | null {
   if (process.platform !== 'win32') return null
@@ -53,28 +43,58 @@ export function resolveShimScript(shimPath: string): { command: string; args: st
     return null
   }
   const shimDir = dirname(shimPath)
-  // 先找 JS 脚本（`node.exe script.cjs` 型垫片必须带脚本一起折），找不到再找纯 `.exe` 垫片
-  const found = [...text.matchAll(SHIM_SCRIPT_PATTERN)]
-    .map(([, raw]) => expandShimPath(raw, shimDir))
-    .at(-1)
-  if (found !== undefined) {
-    return /^[A-Za-z]:\\/u.test(found) ? { command: shimNode(shimDir), args: [found] } : null
-  }
-  const exeMatch = [...text.matchAll(SHIM_EXE_LINE_PATTERN)].find(([, , rest]) => {
-    const tail = rest.trim()
-    return tail === '' || tail === '%*'
-  })
-  const exe = exeMatch?.[1]
-  if (exe === undefined) return null
-  const expandedExe = expandShimPath(exe, shimDir)
-  if (!/^[A-Za-z]:\\/u.test(expandedExe)) return null
-  return { command: expandedExe, args: [] }
+  return resolveShimTargetText(shimPath, text, existsSync(join(shimDir, 'node.exe')))
 }
 
-/** 优先用垫片同目录 node.exe：与 CLI 安装时版本一致，不能直接用 process.execPath。 */
-function shimNode(dir: string): string {
-  const local = join(dir, 'node.exe')
-  return existsSync(local) ? local : 'node'
+const CMD_EXE_RE = /(?:^|[\\/])cmd\.exe$/iu
+const SCRIPT_SUFFIX_RE = /\.(cmd|bat)$/iu
+const PS1_SUFFIX_RE = /\.ps1$/iu
+
+/**
+ * 解析 spawn 目标：优先把 `.cmd`/`.bat` 垫片（或 `cmd.exe /c x.cmd`）折叠为不经 cmd 的直连进程；
+ * `.ps1` 走 PowerShell -File；其余保持原命令。
+ */
+function planCommand(
+  command: string,
+  args: string[],
+  useShell: boolean,
+): { command: string; args: string[]; shell: boolean } {
+  const asScript = (script: string, scriptArgs: string[]) => {
+    const shim = resolveShimScript(script)
+    if (shim !== null) {
+      return { command: shim.command, args: [...shim.args, ...scriptArgs], shell: false }
+    }
+    // 真批处理脚本绕不过 cmd.exe：含 cmd 元字符的参数会被二次解析（吞引号、拆 &、展开 %），拒绝执行
+    if (process.platform === 'win32' && scriptArgs.some((arg) => hasCmdMetaChars(arg))) {
+      throw new Error(
+        'Windows 批处理参数含 cmd 元字符（" & | % ^ < > 或换行），cmd.exe 会二次解析破坏参数；请改用直连可执行程序或去掉这些字符',
+      )
+    }
+    return { command: 'cmd.exe', args: ['/c', script, ...scriptArgs], shell: false }
+  }
+
+  if (process.platform === 'win32' && CMD_EXE_RE.test(command) && args.length >= 2) {
+    const flag = args[0]?.toLowerCase()
+    const script = args[1]
+    if ((flag === '/c' || flag === '/k') && script !== undefined && SCRIPT_SUFFIX_RE.test(script)) {
+      // 调用方（如 command 执行器）可能已包一层 cmd.exe /c；这里统一尝试折叠
+      return asScript(script, args.slice(2))
+    }
+  }
+
+  if (process.platform === 'win32' && SCRIPT_SUFFIX_RE.test(command)) {
+    return asScript(command, args)
+  }
+
+  if (process.platform === 'win32' && PS1_SUFFIX_RE.test(command)) {
+    return {
+      command: 'powershell.exe',
+      args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', command, ...args],
+      shell: false,
+    }
+  }
+
+  return { command, args, shell: useShell }
 }
 
 /** stdio 全走管道；POSIX 独立进程组，便于整树终止。 */
@@ -85,12 +105,11 @@ export const defaultSpawn: SpawnFn = (command, args, options) => {
       : (options.env ?? process.env)
   // envPatch 用于剔除其它 agent 的身份变量，避免同一 CLI 串用凭据。
   const env = options.envPatch === undefined ? base : applyEnvPatchOn(base, options.envPatch)
-  // shell:true 仅用于 .cmd/.bat；能折回 node 就绕开 cmd，免得引号与元字符损坏。
-  const shim = options.shell === true ? resolveShimScript(command) : null
-  const child = spawn(shim?.command ?? command, shim === null ? args : [...shim.args, ...args], {
+  const planned = planCommand(command, args, options.shell ?? false)
+  const child = spawn(planned.command, planned.args, {
     cwd: options.cwd,
     env,
-    shell: shim === null ? (options.shell ?? false) : false,
+    shell: planned.shell,
     detached: process.platform !== 'win32',
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],

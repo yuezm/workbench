@@ -160,6 +160,8 @@ describe('TaskDetailPage', () => {
     expect(info).toHaveTextContent(formatLocalDateTime('2026-11-06T09:00:00.000Z'))
     expect(info).not.toHaveTextContent('2026-11-06T09:00:00.000Z')
     expect(within(info).getByRole('button', { name: '复制任务 ID' })).toBeInTheDocument()
+    // 未挂线程时线程行只显示「未挂线程」，不给无内容的复制按钮
+    expect(within(info).queryByRole('button', { name: '复制线程 ID' })).toBeNull()
     // 短文本不再挂重复 Tooltip（只有可能截断的等宽长值才挂）
     expect(within(info).getByText('规则创建')).not.toHaveAttribute('data-state')
 
@@ -1382,7 +1384,8 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     expect(within(info).queryByText('12345678…')).toBeNull()
     expect(within(info).queryByText('abcdef12…')).toBeNull()
     await user.click(within(info).getByRole('button', { name: '复制任务 ID' }))
-    expect(writeText).toHaveBeenCalledWith(longId)
+    await user.click(within(info).getByRole('button', { name: '复制线程 ID' }))
+    expect(writeText.mock.calls).toEqual([[longId], [longThread]])
     await user.hover(within(info).getByText(longId))
     expect(await screen.findByRole('tooltip')).toHaveTextContent(longId)
   })

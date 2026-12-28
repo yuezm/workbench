@@ -32,6 +32,7 @@ export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
           label="线程"
           value={task.threadId ?? '未挂线程'}
           mono={task.threadId !== null}
+          copyLabel={task.threadId !== null ? '复制线程 ID' : undefined}
         />
         <InfoMetaRow
           icon={<FingerprintIcon className="size-3" aria-hidden="true" />}

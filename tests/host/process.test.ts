@@ -349,6 +349,68 @@ describe('resolveShimScript', () => {
       rmSync(dir, { recursive: true, force: true })
     }
   })
+
+  it.skipIf(process.platform !== 'win32')(
+    '原生 .exe 垫片（claude.cmd 模板）：折成直连 .exe，带双引号的 JSON 参数不被 cmd 吞掉',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wb-shim-exe-'))
+      try {
+        const exe = join(dir, 'bin', 'tool-native.exe')
+        const shim = join(dir, 'claude.cmd')
+        const shimText = [
+          '@ECHO off',
+          'GOTO start',
+          ':start',
+          'SETLOCAL',
+          '"%dp0%\\bin\\tool-native.exe"   %*',
+          '',
+        ].join('\r\n')
+        writeFileSync(shim, shimText)
+        spawnMock.mockReturnValue(fakeChild())
+        const json = '{"mcpServers":{"workbench":{"command":"node"}}}'
+
+        defaultSpawn(shim, ['--mcp-config', json], { shell: true, env: {} })
+
+        expect(spawnMock).toHaveBeenCalledWith(
+          exe,
+          ['--mcp-config', json],
+          expect.objectContaining({ shell: false }),
+        )
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it.skipIf(process.platform !== 'win32')(
+    'resolveShimScript 支持正斜杠路径与 %~dp0 展开，拒绝带固定参数或无盘符的 exe',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wb-shim-exe-'))
+      try {
+        const okShim = join(dir, 'ok.cmd')
+        writeFileSync(okShim, ['@ECHO off', '"%~dp0bin/tool.exe" %*', ''].join('\r\n'))
+        expect(resolveShimScript(okShim)).toEqual({ command: `${dir}\\bin\\tool.exe`, args: [] })
+
+        const noArgShim = join(dir, 'noarg.cmd')
+        writeFileSync(noArgShim, ['@ECHO off', '"%dp0%\\bin\\tool.exe"', ''].join('\r\n'))
+        expect(resolveShimScript(noArgShim)).toEqual({ command: `${dir}\\bin\\tool.exe`, args: [] })
+
+        const argShim = join(dir, 'arg.cmd')
+        writeFileSync(argShim, ['@ECHO off', '"%dp0%\\bin\\tool.exe" --fixed %*', ''].join('\r\n'))
+        expect(resolveShimScript(argShim)).toBeNull()
+
+        const relExeShim = join(dir, 'rel.cmd')
+        writeFileSync(relExeShim, ['@ECHO off', '"bin\\tool.exe" %*', ''].join('\r\n'))
+        expect(resolveShimScript(relExeShim)).toBeNull()
+
+        const plainBatch = join(dir, 'plain.bat')
+        writeFileSync(plainBatch, ['@ECHO off', 'SET FOO=bar', ''].join('\r\n'))
+        expect(resolveShimScript(plainBatch)).toBeNull()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
 })
 
 describe('killPidTree', () => {

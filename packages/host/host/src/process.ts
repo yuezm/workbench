@@ -33,7 +33,15 @@ export type SpawnFn = (command: string, args: string[], options: SpawnOptions) =
 /** npm 全局命令的 `.cmd` 垫片里，真正被执行的脚本（模板固定为 `"%_prog%" "%dp0%\…\x.js" %*`）。 */
 const SHIM_SCRIPT_PATTERN = /"([^"\r\n]+\.(?:cjs|mjs|js))"/gu
 
-/** 折成 node+脚本直跑可绕开 cmd 吞引号与展开元字符；解析失败则退回 shell。 */
+/** 新版原生 CLI 垫片（如 claude.cmd）直接调 `.exe`：`"%dp0%\...\tool.exe" %*`，后面不跟额外脚本参数。 */
+const SHIM_EXE_LINE_PATTERN = /"([^"\r\n]+\.exe)"\s*([^\r\n]*)/gu
+
+function expandShimPath(raw: string, shimDir: string): string {
+  // `%~dp0` 自带结尾反斜杠，`%dp0%` 不带：两者都归一成垫片所在目录
+  return raw.replace(/%~dp0/giu, `${shimDir}\\`).replace(/%dp0%/giu, shimDir).replace(/\//g, '\\')
+}
+
+/** 折成直接 spawn 目标可执行文件可绕开 cmd 吞引号与展开元字符；解析失败则退回 shell。 */
 export function resolveShimScript(shimPath: string): { command: string; args: string[] } | null {
   if (process.platform !== 'win32') return null
   if (!/\.(cmd|bat)$/iu.test(shimPath)) return null
@@ -44,14 +52,23 @@ export function resolveShimScript(shimPath: string): { command: string; args: st
     // 不是文件 / 没有权限：交给 shell 去试
     return null
   }
-  const found = [...text.matchAll(SHIM_SCRIPT_PATTERN)].at(-1)?.[1]
-  if (found === undefined) return null
-  // `%~dp0` 自带结尾反斜杠，`%dp0%` 不带：两者都归一成垫片所在目录
-  const script = found
-    .replace(/%~dp0/giu, `${dirname(shimPath)}\\`)
-    .replace(/%dp0%/giu, dirname(shimPath))
-  if (!/^[A-Za-z]:\\/u.test(script)) return null
-  return { command: shimNode(dirname(shimPath)), args: [script] }
+  const shimDir = dirname(shimPath)
+  // 先找 JS 脚本（`node.exe script.cjs` 型垫片必须带脚本一起折），找不到再找纯 `.exe` 垫片
+  const found = [...text.matchAll(SHIM_SCRIPT_PATTERN)]
+    .map(([, raw]) => expandShimPath(raw, shimDir))
+    .at(-1)
+  if (found !== undefined) {
+    return /^[A-Za-z]:\\/u.test(found) ? { command: shimNode(shimDir), args: [found] } : null
+  }
+  const exeMatch = [...text.matchAll(SHIM_EXE_LINE_PATTERN)].find(([, , rest]) => {
+    const tail = rest.trim()
+    return tail === '' || tail === '%*'
+  })
+  const exe = exeMatch?.[1]
+  if (exe === undefined) return null
+  const expandedExe = expandShimPath(exe, shimDir)
+  if (!/^[A-Za-z]:\\/u.test(expandedExe)) return null
+  return { command: expandedExe, args: [] }
 }
 
 /** 优先用垫片同目录 node.exe：与 CLI 安装时版本一致，不能直接用 process.execPath。 */

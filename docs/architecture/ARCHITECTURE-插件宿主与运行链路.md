@@ -57,8 +57,8 @@ status: active
 - **Windows `.cmd` / `.bat` 两条 spawn 路径**（外部承诺见
   [SPEC-plugins-接口-source与executor.md](../specs/SPEC-plugins-接口-source与executor.md)「接口」与
   [SPEC-plugins-接口-channel与app.md](../specs/SPEC-plugins-接口-channel与app.md)「接口」）：
-  - 宿主通用 spawn（`packages/host/host/src/process.ts`）：垫片文本解析出引号包裹的 JS 脚本绝对路径时，折回 `node` + 脚本路径 + 原 args
-    并以 `shell: false` 启动（不经 `cmd.exe`）；解析失败退回 `shell: true`。
+  - 宿主通用 spawn（`packages/host/host/src/process.ts`）：垫片文本解析出引号包裹的 JS 脚本绝对路径时折回 `node` + 脚本路径，
+    解析出纯 `.exe` 目标（如新版 `claude.cmd`）时直连该 `.exe`，均以 `shell: false` + 原 args 启动（不经 `cmd.exe`）；解析失败退回 `shell: true`。
   - `command` 执行器（`packages/plugins/executor-command/src/run.ts`）：不走 `shell: true`；参数模板 `argsTemplate` 展开后含 `{prompt}`
     的 `.cmd`/`.bat` 直接判失败（批处理会被 `cmd.exe` 二次解析参数）；其余用 `cmd.exe /c` + 独立 argv（`shell: false`）启动，
     提示词缺省经 stdin 传给第一步（细则见

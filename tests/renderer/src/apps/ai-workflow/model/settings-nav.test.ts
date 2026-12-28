@@ -59,6 +59,7 @@ describe('settingsNavEntriesOf', () => {
     expect(entries.map((entry) => entry.id)).toEqual([
       'general',
       'appearance',
+      'notifications',
       'agents',
       'workflows',
       'schedules',

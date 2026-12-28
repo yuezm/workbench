@@ -12,7 +12,7 @@ describe('SettingsNav', () => {
 
     expect(screen.getByRole('navigation', { name: '设置栏目' })).toBeInTheDocument()
     // 默认目录里「通用」带静态子项「插件」（页面按是否存在通用插件动态裁剪）
-    expect(screen.getAllByRole('button')).toHaveLength(11)
+    expect(screen.getAllByRole('button')).toHaveLength(12)
     expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '通用' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: '服务' })).not.toHaveAttribute('aria-current')
@@ -24,6 +24,7 @@ describe('SettingsNav', () => {
     for (const label of [
       '通用',
       '外观',
+      '通知',
       '智能体',
       '工作流',
       '定时任务',
@@ -40,6 +41,8 @@ describe('SettingsNav', () => {
     expect(onChange).toHaveBeenLastCalledWith({ section: 'general' })
     await user.click(screen.getByRole('button', { name: '外观' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'appearance' })
+    await user.click(screen.getByRole('button', { name: '通知' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'notifications' })
     await user.click(screen.getByRole('button', { name: '智能体' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'agents' })
     await user.click(screen.getByRole('button', { name: '工作流' }))
@@ -67,6 +70,12 @@ describe('SettingsNav', () => {
   it('定时任务栏选中时标记当前项', () => {
     render(<SettingsNav value={{ section: 'schedules' }} onChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: '定时任务' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('通知栏选中时标记当前项', () => {
+    render(<SettingsNav value={{ section: 'notifications' }} onChange={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '通知' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '外观' })).not.toHaveAttribute('aria-current')
   })
 
   it('目录默认结构：通用与连接是分组，插件不再是一级栏目', () => {

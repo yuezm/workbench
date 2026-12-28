@@ -23,7 +23,7 @@ import { nextCronTime, parseCron } from '../core/cron'
 import type { Actor, Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
 import { entryRunFacts, type RunTrigger } from './task-effects'
 import { grantFacts } from './mandate'
-import { chatPrompt } from './prompt'
+import { scheduledChatPrompt } from './prompt'
 import {
   unfinishedTasksOfThread,
   eventAttachedFacts,
@@ -293,7 +293,7 @@ function agentTargetRunFacts(
     threadContextRef: null,
     queueSeq: 0,
     status: 'queued',
-    prompt: chatPrompt(agent, [userMessage]),
+    prompt: scheduledChatPrompt(agent, [userMessage]),
     output: '',
     error: null,
     errorCode: null,

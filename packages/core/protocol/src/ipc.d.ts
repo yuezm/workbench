@@ -62,7 +62,7 @@ export interface CommandResults {
   'chat.archive': null
   'app.event': null
   'rules.replace': RuleSetView
-  'rule.trigger': Task
+  'rule.trigger': Task | null
   'rule.replay': { replayed: number; created: number }
   'plugins.replace': PluginSettingsView
   'plugin.set': PluginView

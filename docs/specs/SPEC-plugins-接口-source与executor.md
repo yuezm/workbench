@@ -100,11 +100,14 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
   非成功终态或异常丢弃暂存字段；任何终态都删除暂存文件。
 - **非托管会话保护**：MCP server 检测不到非空 `WORKBENCH_RUN_ID` 或 `WORKBENCH_MCP_STAGED_FILE` 时，
   `tools/list` 返回空数组，`tools/call` 一律回 `isError`（用户在普通终端开 `claude` / `codex` 不会看到或误调工作台工具）。
-- **按轮裁剪工具**：脚本轮（`agentId` 为 `null` 或配了 `script`）不开放工具；`run.access === 'read'` 隐藏
-  `schedule_recheck` / `emit_event` / `spawn_tasks`；挂线程的非 `chat` run 加 `add_note`；`stage` run 加 `report_deliverables`；
+- **按轮裁剪工具**：脚本轮（`agentId` 为 `null` 或配了 `script`）不开放工具；规则触发的聊天 run
+  （`purpose='chat'` 且 `ruleId` 非空，无人值守且无任务/界面落点）只读轮不开放工具、非只读轮只开放 `emit_event`
+  （不开放 `ask_user` / `create_notice` / `resolve_cards` / `schedule_recheck` / `spawn_tasks` / `add_note`）；
+  `run.access === 'read'` 隐藏 `schedule_recheck` / `emit_event` / `spawn_tasks`；
+  挂线程的非 `chat` run 加 `add_note`；`stage` run 加 `report_deliverables`；
   闸门阶段（`purpose === 'stage'` 且 `judge` 非空）加 `pass_gate` / `fail_gate` / `report_findings`；
   非闸门 `stage` 且存在打回本阶段的评审报告时加 `submit_addresses`；
-  补回执轮收敛为闸门 `pass_gate`/`fail_gate`/`ask_user` 或评审 `submit_addresses`/`ask_user`。
+  补回执轮收敛为闸门 `pass_gate`/`fail_gate`/`ask_user` 或评审 `submit_addresses`/`ask_user`（规则触发的聊天 run 不适用，仍按无人值守口径）。
 - **全局注册托管**：workbench 服务启动时把 MCP server 的 `command`/`args` 合并写入 `~/.claude.json` 的
   `mcpServers.workbench` 与 `~/.codex/config.toml` 的 `[mcp_servers.workbench]`（只改这一项，其余配置与注释保留；写失败只记日志不阻断启动）。
   全局配置不写 `env`，run 上下文靠子进程环境继承。`WORKBENCH_GLOBAL_MCP=0` 关闭全局写入，`WORKBENCH_RECEIPT_TOOL=0` 整体关闭 MCP 工具。

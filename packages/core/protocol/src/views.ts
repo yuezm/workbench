@@ -17,7 +17,7 @@ import type {
   WorkflowTier,
   WorkflowWithStages,
 } from './entities'
-import type { RuleNextFire, RulePreview, RuleSetView } from './rules'
+import type { RuleNextFire, RulePreview, RuleRuns, RuleSetView } from './rules'
 import type { PluginSettingsView, PluginView } from './plugins'
 import type { ThreadRow } from './thread'
 import type { ReviewReport } from './review'
@@ -72,6 +72,7 @@ export const VIEW_IDS = [
   'usage.byAgent',
   'rules.preview',
   'rules.next',
+  'rules.runs',
   'authority.current',
   'mandates.byTask',
   'system.dependencies',
@@ -344,6 +345,7 @@ export interface ViewResults {
   'usage.byAgent': UsageAgentRow[]
   'rules.preview': RulePreview
   'rules.next': RuleNextFire[]
+  'rules.runs': RuleRuns[]
   'authority.current': AuthorityView
   /** 任务未授予授权时为 null。 */
   'mandates.byTask': Mandate | null
@@ -354,3 +356,5 @@ export interface ViewResults {
 export type ViewParams<T extends ViewId> = T extends keyof ViewArgs ? ViewArgs[T] : undefined
 
 export type ViewResult<T extends ViewId> = ViewResults[T]
+
+export type { RuleRunSummary, RuleRuns } from './rules'

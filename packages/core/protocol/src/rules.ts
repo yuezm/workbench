@@ -1,5 +1,6 @@
 /** 规则整批替换时非法输入整批拒绝，旧版继续生效；工作流目标建任务，cron 智能体目标直接跑一轮对话。 */
 import type { Authority } from './authority'
+import type { RunStatus } from './entities'
 
 /** 规则字段上限（renderer / 内核共用；超限拒收，不截断）。 */
 export const RULE_LIMITS = {
@@ -115,6 +116,31 @@ export interface RuleNextFire {
   ruleId: string
   enabled: boolean
   nextAt: string | null
+}
+
+/** 规则最近运行摘要的文件输出上限（`rules.runs` 视图按码点截断后加省略号）。 */
+export const RULE_RUN_OUTPUT_MAX = 400
+
+/** 单条规则最近一次运行的摘要（`rules.runs` 视图）；不含提示词与事件流。 */
+export interface RuleRunSummary {
+  id: string
+  status: RunStatus
+  taskId: string | null
+  conversationId: string | null
+  /** 输出原文按 `RULE_RUN_OUTPUT_MAX` 截断；超长时末尾加 `…`。 */
+  output: string
+  error: string | null
+  createdAt: string
+  startedAt: string | null
+  endedAt: string | null
+}
+
+/** 当前规则集中有运行记录的规则（`rules.runs` 视图，按 ruleId 升序）。 */
+export interface RuleRuns {
+  ruleId: string
+  lastRun: RuleRunSummary
+  /** 仍存在的关联对话（按创建时间升序去重），供清理对话后删除智能体。 */
+  conversationIds: string[]
 }
 /** `id` 为 `<ruleId>:<eventId>`；补跑只标 `replayedAt`，保留审计行。 */
 export interface EventSkipRow {

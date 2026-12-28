@@ -28,7 +28,13 @@ import type {
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
-import type { RuleSetRow, RuleSetView } from '@workbench/protocol/rules'
+import {
+  RULE_RUN_OUTPUT_MAX,
+  type RuleRunSummary,
+  type RuleRuns,
+  type RuleSetRow,
+  type RuleSetView,
+} from '@workbench/protocol/rules'
 import type { PluginSettingsRow, PluginSettingsView } from '@workbench/protocol/plugins'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import type { TaskComment } from '@workbench/protocol/task-comment'
@@ -473,6 +479,64 @@ const readRuleSetView = (db: DatabaseSync): RuleSetView => {
   return ruleSet === null
     ? { version: 0, rules: [] }
     : { version: ruleSet.version, rules: ruleSet.rules }
+}
+
+const truncateRuleOutput = (output: string): string => {
+  const chars = Array.from(output)
+  return chars.length <= RULE_RUN_OUTPUT_MAX
+    ? output
+    : `${chars.slice(0, RULE_RUN_OUTPUT_MAX).join('')}…`
+}
+
+/** 当前规则集中有运行记录的规则：最近 run 摘要 + 仍存在的关联对话（新→旧去重）。 */
+const readRuleRuns = (db: DatabaseSync): RuleRuns[] => {
+  const current = new Set(readRuleSetView(db).rules.map((rule) => rule.id))
+  if (current.size === 0) return []
+  const rows = db
+    .prepare(
+      `SELECT ${columnsOf('runs')} FROM runs
+       WHERE rule_id IS NOT NULL
+       ORDER BY rule_id, created_at DESC, rowid DESC`,
+    )
+    .all() as unknown as object[]
+  const lastByRule = new Map<string, RuleRunSummary>()
+  for (const row of rows) {
+    const run = mapRun(row)
+    if (run.ruleId === null || !current.has(run.ruleId) || lastByRule.has(run.ruleId)) continue
+    lastByRule.set(run.ruleId, {
+      id: run.id,
+      status: run.status,
+      taskId: run.taskId,
+      conversationId: run.conversationId,
+      output: truncateRuleOutput(run.output),
+      error: run.error,
+      createdAt: run.createdAt,
+      startedAt: run.startedAt,
+      endedAt: run.endedAt,
+    })
+  }
+  const conversationsByRule = new Map<string, string[]>()
+  const convRows = db
+    .prepare(
+      `SELECT DISTINCT r.rule_id AS rule_id, r.conversation_id AS conversation_id
+       FROM runs r JOIN conversations c ON c.id = r.conversation_id
+       WHERE r.rule_id IS NOT NULL AND r.conversation_id IS NOT NULL
+       ORDER BY r.rule_id, r.created_at, r.rowid`,
+    )
+    .all() as unknown as Array<{ rule_id: string; conversation_id: string }>
+  for (const row of convRows) {
+    if (!current.has(row.rule_id)) continue
+    const ids = conversationsByRule.get(row.rule_id) ?? []
+    ids.push(row.conversation_id)
+    conversationsByRule.set(row.rule_id, ids)
+  }
+  return [...lastByRule.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([ruleId, lastRun]) => ({
+      ruleId,
+      lastRun,
+      conversationIds: conversationsByRule.get(ruleId) ?? [],
+    }))
 }
 
 const readPluginSettings = (db: DatabaseSync): PluginSettingsRow | null => {
@@ -1028,6 +1092,8 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
       const view = loadView(db, ['rule_sets'])
       return nextRuleFires(view, now, timezone)
     }
+    case 'rules.runs':
+      return readRuleRuns(db)
     case 'agents.all':
       return readAgents(db)
     case 'runtimes.all':

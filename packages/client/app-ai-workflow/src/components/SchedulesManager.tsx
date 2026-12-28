@@ -1,4 +1,4 @@
-import { useState, type ReactElement } from 'react'
+import { useEffect, useState, type ReactElement } from 'react'
 import { PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import {
   isAgentTarget,
@@ -6,6 +6,7 @@ import {
   type AutomationRule,
   type RuleCronWhen,
   type RuleNextFire,
+  type RuleRuns,
 } from '@workbench/protocol/rules'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
@@ -21,11 +22,17 @@ import { replaceCronRules } from '../model/schedule-rules'
 import { scheduleLabel } from '../model/schedule-time'
 import { ScheduleDialog } from './ScheduleDialog'
 import { EditIcon, ScheduleIcon } from './icons'
+import { STATUS_LABEL } from './TaskActivity'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 const EMPTY_RULES: AutomationRule[] = []
 const EMPTY_NEXT_FIRES: RuleNextFire[] = []
+const EMPTY_RULE_RUNS: RuleRuns[] = []
+
+/** 让下次触发参数的 `now` 严格前进，避免同一毫秒内操作仍命中旧查询键。 */
+const nextNowValue = (prev: string): string =>
+  new Date(Math.max(Date.now(), Date.parse(prev) + 1)).toISOString()
 
 type CronRule = AutomationRule & { when: RuleCronWhen }
 
@@ -34,22 +41,38 @@ export function SchedulesManager(): ReactElement {
   const workflows = useKernelView('workflows.all') ?? []
   const agents = useKernelView('agents.all') ?? []
   const projects = useKernelView('projects.all') ?? []
+  const runs = useKernelView('rules.runs') ?? EMPTY_RULE_RUNS
   const rules = rulesState.data?.rules ?? EMPTY_RULES
   const version = rulesState.data?.version ?? 0
   const [actionError, setActionError] = useState<string | null>(null)
   const [editing, setEditing] = useState<CronRule | null>(null)
   const [isNew, setIsNew] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [cleaning, setCleaning] = useState(false)
   const [runningId, setRunningId] = useState<string | null>(null)
   const [pendingRemove, setPendingRemove] = useState<CronRule | null>(null)
-  const [nowForNext] = useState(() => new Date().toISOString())
+  const [pendingClean, setPendingClean] = useState<{
+    rule: CronRule
+    conversationIds: string[]
+  } | null>(null)
+  const [nowForNext, setNowForNext] = useState(() => new Date().toISOString())
   const nextFires = useKernelView('rules.next', { now: nowForNext }) ?? EMPTY_NEXT_FIRES
+
+  const refreshNow = (): void => setNowForNext(nextNowValue)
+  useEffect(() => {
+    const timer = setInterval(() => setNowForNext(nextNowValue), 60_000)
+    return () => clearInterval(timer)
+  }, [])
 
   const cronRules = rules.filter(isCronRule)
   const error = actionError ?? rulesState.error
   const noTargets = workflows.length === 0 && agents.length === 0
   const firstWorkflow = workflows[0]
   const firstAgent = agents[0]
+  const locked = busy || cleaning
+  const activityByRule = new Map(runs.map((item) => [item.ruleId, item]))
+  const pendingRemoveConversations =
+    pendingRemove === null ? [] : (activityByRule.get(pendingRemove.id)?.conversationIds ?? [])
 
   const targetLabel = (rule: AutomationRule): string => {
     const target = rule.to
@@ -70,6 +93,13 @@ export function SchedulesManager(): ReactElement {
     return next === null ? null : formatLocalShort(next)
   }
 
+  const removeConversations = async (ids: readonly string[]): Promise<void> => {
+    const store = getKernelStore()
+    for (const conversationId of ids) {
+      await store.dispatch({ type: 'chat.remove', commandId: '', conversationId })
+    }
+  }
+
   const write = (nextCron: AutomationRule[]): void => {
     setBusy(true)
     setActionError(null)
@@ -80,6 +110,7 @@ export function SchedulesManager(): ReactElement {
           commandId: '',
           rules: replaceCronRules(rules, nextCron),
         })
+        refreshNow()
       } catch (e) {
         setActionError(errMsg(e))
       } finally {
@@ -94,8 +125,42 @@ export function SchedulesManager(): ReactElement {
     )
   }
 
-  const remove = (rule: CronRule): void => {
-    write(cronRules.filter((item) => item.id !== rule.id))
+  const remove = (rule: CronRule, conversationIds: readonly string[]): void => {
+    setBusy(true)
+    setActionError(null)
+    void (async () => {
+      try {
+        await removeConversations(conversationIds)
+        await getKernelStore().dispatch({
+          type: 'rules.replace',
+          commandId: '',
+          rules: replaceCronRules(
+            rules,
+            cronRules.filter((item) => item.id !== rule.id),
+          ),
+        })
+        refreshNow()
+      } catch (e) {
+        setActionError(errMsg(e))
+      } finally {
+        setBusy(false)
+      }
+    })()
+  }
+
+  const clean = (conversationIds: readonly string[]): void => {
+    setCleaning(true)
+    setActionError(null)
+    void (async () => {
+      try {
+        await removeConversations(conversationIds)
+        refreshNow()
+      } catch (e) {
+        setActionError(errMsg(e))
+      } finally {
+        setCleaning(false)
+      }
+    })()
   }
 
   const run = (rule: CronRule): void => {
@@ -104,6 +169,7 @@ export function SchedulesManager(): ReactElement {
     void (async () => {
       try {
         await getKernelStore().dispatch({ type: 'rule.trigger', commandId: '', ruleId: rule.id })
+        refreshNow()
       } catch (e) {
         setActionError(errMsg(e))
       } finally {
@@ -143,6 +209,7 @@ export function SchedulesManager(): ReactElement {
       commandId: '',
       rules: replaceCronRules(rules, next),
     })
+    refreshNow()
     setEditing(null)
   }
 
@@ -154,7 +221,7 @@ export function SchedulesManager(): ReactElement {
       />
 
       <div className="flex flex-wrap items-center justify-end gap-3">
-        <Button type="button" variant="default" size="sm" disabled={busy} onClick={openCreate}>
+        <Button type="button" variant="default" size="sm" disabled={locked} onClick={openCreate}>
           <PlusIcon className="size-4" aria-hidden="true" />
           新建定时任务
         </Button>
@@ -165,6 +232,7 @@ export function SchedulesManager(): ReactElement {
         <span className="text-xs text-faint-foreground">v{version}</span>
         {noTargets && <span className="text-sm text-warning">先建工作流或智能体</span>}
         {busy && <span className="text-xs text-faint-foreground">正在写入定时任务…</span>}
+        {cleaning && <span className="text-xs text-faint-foreground">正在清理执行对话…</span>}
       </div>
 
       {cronRules.length === 0 ? (
@@ -178,7 +246,7 @@ export function SchedulesManager(): ReactElement {
               定时任务到点自动执行工作流或智能体；先建一条，到点后会自动开始。
             </p>
           </div>
-          <Button type="button" variant="default" size="sm" disabled={busy} onClick={openCreate}>
+          <Button type="button" variant="default" size="sm" disabled={locked} onClick={openCreate}>
             创建第一条定时任务
           </Button>
         </div>
@@ -186,6 +254,9 @@ export function SchedulesManager(): ReactElement {
         <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
           {cronRules.map((rule) => {
             const running = runningId === rule.id
+            const activity = activityByRule.get(rule.id)
+            const last = activity?.lastRun
+            const conversationIds = activity?.conversationIds ?? []
             return (
               <li
                 key={rule.id}
@@ -217,6 +288,38 @@ export function SchedulesManager(): ReactElement {
                       下次触发 {nextFireLabel(rule)}
                     </span>
                   )}
+                  {last !== undefined && (
+                    <>
+                      <span className="truncate text-xs text-faint-foreground">
+                        最近运行 {STATUS_LABEL[last.status]} · {formatLocalShort(last.createdAt)}
+                      </span>
+                      {last.error !== null && (
+                        <span className="line-clamp-2 text-xs text-destructive">
+                          错误：{last.error}
+                        </span>
+                      )}
+                      {last.error === null && last.output !== '' && (
+                        <span className="line-clamp-2 text-xs text-faint-foreground">
+                          输出：{last.output}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  {conversationIds.length > 0 && (
+                    <span className="mt-1">
+                      <Button
+                        type="button"
+                        variant="quiet-destructive"
+                        size="sm"
+                        className="h-6 px-2 text-xs"
+                        aria-label={`清理执行对话 ${rule.name}`}
+                        disabled={locked}
+                        onClick={() => setPendingClean({ rule, conversationIds })}
+                      >
+                        清理执行对话
+                      </Button>
+                    </span>
+                  )}
                 </span>
 
                 <div className="flex shrink-0 items-center gap-1">
@@ -226,7 +329,7 @@ export function SchedulesManager(): ReactElement {
                       aria-label={`启用定时任务 ${rule.name}`}
                       className="size-4 accent-[var(--ring)]"
                       checked={rule.enabled}
-                      disabled={busy}
+                      disabled={locked}
                       onChange={() => toggle(rule)}
                     />
                     <span>启用</span>
@@ -238,7 +341,7 @@ export function SchedulesManager(): ReactElement {
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`立即运行 ${rule.name}`}
-                        disabled={busy || runningId !== null || !rule.enabled}
+                        disabled={locked || runningId !== null || !rule.enabled}
                         onClick={() => run(rule)}
                       >
                         <PlayIcon className="size-3.5" aria-hidden="true" />
@@ -252,7 +355,7 @@ export function SchedulesManager(): ReactElement {
                     variant="ghost"
                     size="icon-sm"
                     aria-label={`编辑定时任务 ${rule.name}`}
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() => open(rule, false)}
                   >
                     <EditIcon className="size-3.5" />
@@ -262,7 +365,7 @@ export function SchedulesManager(): ReactElement {
                     variant="ghost-destructive"
                     size="icon-sm"
                     aria-label={`删除定时任务 ${rule.name}`}
-                    disabled={busy}
+                    disabled={locked}
                     onClick={() => setPendingRemove(rule)}
                   >
                     <Trash2Icon className="size-3.5" aria-hidden="true" />
@@ -289,12 +392,30 @@ export function SchedulesManager(): ReactElement {
       {pendingRemove !== null && (
         <ConfirmDialog
           title="删除定时任务"
-          description={`定时任务「${pendingRemove.name}」删除后不可撤销，之后不再触发；已开始的执行不受影响。`}
+          description={`定时任务「${pendingRemove.name}」删除后不可撤销，之后不再触发；已开始的执行不受影响。${
+            pendingRemoveConversations.length > 0
+              ? `同时清理该任务的 ${pendingRemoveConversations.length} 个执行对话。`
+              : ''
+          }`}
           onCancel={() => setPendingRemove(null)}
           onConfirm={() => {
             const target = pendingRemove
+            const conversationIds = pendingRemoveConversations
             setPendingRemove(null)
-            remove(target)
+            remove(target, conversationIds)
+          }}
+        />
+      )}
+
+      {pendingClean !== null && (
+        <ConfirmDialog
+          title="清理执行对话"
+          description={`将删除定时任务「${pendingClean.rule.name}」的 ${pendingClean.conversationIds.length} 个执行对话（保留运行记录）；对话删除后不可恢复。`}
+          onCancel={() => setPendingClean(null)}
+          onConfirm={() => {
+            const conversationIds = pendingClean.conversationIds
+            setPendingClean(null)
+            clean(conversationIds)
           }}
         />
       )}

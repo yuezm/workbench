@@ -58,6 +58,7 @@ const RUN_VIEWS: readonly ViewId[] = [
   'runs.active-by-task',
   'runs.active-by-conversation',
   'run.approvals',
+  'rules.runs',
 ]
 
 const TASK_VIEWS: readonly ViewId[] = [
@@ -92,6 +93,7 @@ const INVALIDATION: ReadonlyArray<{ prefix: string; views: readonly ViewId[] }> 
       'conversations.byProject',
       'conversations.unassigned',
       'messages.byConversation',
+      'rules.runs',
     ],
   },
   {
@@ -103,8 +105,11 @@ const INVALIDATION: ReadonlyArray<{ prefix: string; views: readonly ViewId[] }> 
       'conversations.unassigned',
     ],
   },
-  { prefix: 'rules.replaced', views: ['rules.all', 'authority.current'] },
-  { prefix: 'rule.fired', views: ['rules.all'] },
+  {
+    prefix: 'rules.replaced',
+    views: ['rules.all', 'rules.next', 'rules.runs', 'authority.current'],
+  },
+  { prefix: 'rule.fired', views: ['rules.all', 'rules.next'] },
   { prefix: 'plugins.replaced', views: ['plugins.all', 'plugins.settings'] },
   { prefix: 'thread.', views: ['thread.byId'] },
   // 外部事件可能归入或重开线程，event. 也失效线程视图；未命中时多取一次无害。

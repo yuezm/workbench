@@ -308,7 +308,7 @@ const expected: Record<Input['type'], ProjectionTable[]> = {
     'cards',
     'task_comments',
   ],
-  'rules.replace': ['rule_sets', 'workflows', 'workflow_stages', 'projects'],
+  'rules.replace': ['rule_sets', 'workflows', 'workflow_stages', 'projects', 'agents'],
   'rule.trigger': [
     'rule_sets',
     'tasks',

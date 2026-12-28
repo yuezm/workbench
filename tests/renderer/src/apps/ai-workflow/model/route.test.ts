@@ -41,6 +41,9 @@ describe('parseLocation', () => {
       })
     }
     expect(parse('/settings/unknown')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/rules')).toEqual({ route: { view: 'board' } })
+    expect(SETTINGS_SECTIONS).toContain('schedules')
+    expect(SETTINGS_SECTIONS).not.toContain('rules')
   })
 
   it('未知路径、空值、坏编码和多余段都回看板，上下文原样保留', () => {
@@ -61,7 +64,9 @@ describe('urlOf', () => {
     expect(urlOf({ route: { view: 'board' } })).toBe('/')
     expect(urlOf({ route: { view: 'task', taskId: 't 1' } })).toBe('/tasks/t%201')
     expect(urlOf({ route: { view: 'thread', threadId: 'th/1' } })).toBe('/threads/th%2F1')
-    expect(urlOf({ route: { view: 'settings', section: 'rules' } })).toBe('/settings/rules')
+    expect(urlOf({ route: { view: 'settings', section: 'schedules' } })).toBe(
+      '/settings/schedules',
+    )
   })
 
   it('只带显式上下文，顺序固定为 project 再 workflow', () => {

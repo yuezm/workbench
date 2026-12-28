@@ -241,7 +241,7 @@ describe('RuleDialog', { timeout: 60_000 }, () => {
       prompt: '汇总昨日进展并给出今日计划',
     })
     // cron 规则不带 titleFrom：to.task 整块不出现
-    expect(onSubmit.mock.calls[0][0].to.task).toBeUndefined()
+    expect(onSubmit.mock.calls[0][0].to).not.toHaveProperty('task')
   })
 
   it('并行数越界：前端提示，不提交', async () => {

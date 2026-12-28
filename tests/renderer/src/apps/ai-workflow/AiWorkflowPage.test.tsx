@@ -323,18 +323,19 @@ describe('AiWorkflowPage', () => {
     const first = render(<AiWorkflowPage />)
     await screen.findByRole('heading', { name: '研发' })
 
-    await openSection(user, '规则')
-    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/settings/rules')
+    await openSection(user, '定时任务')
+    expect(await screen.findByRole('heading', { name: '定时任务' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/schedules')
 
     first.unmount()
     render(<AiWorkflowPage />)
-    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '定时任务' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    expect(within(nav).getByRole('button', { name: '规则' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: '定时任务' })).toHaveAttribute(
       'aria-current',
       'page',
     )
+    expect(within(nav).queryByRole('button', { name: '规则' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
@@ -589,21 +590,21 @@ describe('AiWorkflowPage', () => {
     expect(screen.getByRole('button', { name: '新建工作流' })).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '智能体' })).not.toBeInTheDocument()
 
-    await openSection(user, '规则')
-    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '新建规则' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '新建规则' })).toBeEnabled()
+    await openSection(user, '定时任务')
+    expect(await screen.findByRole('heading', { name: '定时任务' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '新建定时任务' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建规则' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '工作流' })).not.toBeInTheDocument()
 
     await openSection(user, '用量')
     expect(await screen.findByRole('heading', { name: '用量' })).toBeInTheDocument()
     expect(await screen.findByText('还没有已结束的轮次。')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '规则' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '定时任务' })).not.toBeInTheDocument()
 
     await openSection(user, '插件')
     expect(await screen.findByRole('heading', { name: '插件' })).toBeInTheDocument()
     expect(await screen.findByText('未发现插件')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '规则' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '定时任务' })).not.toBeInTheDocument()
   })
 
   it('配置页默认不显示新增表单，点击新建才弹出', async () => {
@@ -633,12 +634,11 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByLabelText('工作流名称')).not.toBeInTheDocument()
 
-    await openSection(user, '规则')
-    await user.click(await screen.findByRole('button', { name: '新建规则' }))
-    await user.click(await screen.findByRole('menuitem', { name: '从空白创建规则' }))
-    expect(await screen.findByLabelText('规则名称')).toBeInTheDocument()
+    await openSection(user, '定时任务')
+    await user.click(await screen.findByRole('button', { name: '新建定时任务' }))
+    expect(await screen.findByLabelText('定时任务名称')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '取消' }))
-    expect(screen.queryByLabelText('规则名称')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('定时任务名称')).not.toBeInTheDocument()
   })
 
   it('工作流视图加载失败展示错误', async () => {
@@ -2009,7 +2009,8 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     await user.click(screen.getByRole('button', { name: '搜索命令' }))
     const dialog = await screen.findByRole('dialog', { name: '命令面板' })
     expect(within(dialog).queryByRole('option', { name: /新建任务/ })).not.toBeInTheDocument()
-    expect(within(dialog).getByRole('option', { name: /设置：规则/ })).toBeInTheDocument()
+    expect(within(dialog).getByRole('option', { name: /设置：定时任务/ })).toBeInTheDocument()
+    expect(within(dialog).queryByRole('option', { name: /设置：规则/ })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
@@ -2041,7 +2042,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     )
     const nav = within(list).getByRole('group', { name: '导航' })
     expect(within(nav).getAllByRole('option')).toHaveLength(9)
-    for (const label of ['运行时', '智能体', '工作流', '规则', '用量', '插件', '依赖', '服务']) {
+    for (const label of ['运行时', '智能体', '工作流', '定时任务', '用量', '插件', '依赖', '服务']) {
       expect(
         within(nav).getByRole('option', { name: new RegExp(`^设置：${label}`) }),
       ).toBeInTheDocument()
@@ -2078,9 +2079,9 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
 
     // 导航：打开设置栏目，再回看板
     dialog = await openPalette()
-    await user.click(within(listOf(dialog)).getByRole('option', { name: /^设置：规则/ }))
-    expect(await screen.findByRole('heading', { name: '规则' })).toBeInTheDocument()
-    expect(window.location.pathname).toBe('/settings/rules')
+    await user.click(within(listOf(dialog)).getByRole('option', { name: /^设置：定时任务/ }))
+    expect(await screen.findByRole('heading', { name: '定时任务' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/schedules')
     dialog = await openPalette()
     await user.click(within(listOf(dialog)).getByRole('option', { name: /打开看板/ }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()

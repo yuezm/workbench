@@ -28,6 +28,8 @@ export function emptyStep(): ScriptStep {
 }
 
 /** 只留当前契约字段：残留旧 command/args 会成第二真相源，每次保存清掉 */
+export function cleanScript(script: StageScript): StageScript
+export function cleanScript(script: StageScript | null | undefined): StageScript | null
 export function cleanScript(script: StageScript | null | undefined): StageScript | null {
   if (!script) return null
   const legacy = script as StageScript & { args?: readonly string[] }

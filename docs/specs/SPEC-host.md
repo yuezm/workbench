@@ -12,7 +12,8 @@ status: active
 
 - **装配**：开库、结构兼容、校验指纹并按需重建、合并内置与用户目录插件、启动 sources/channels、挂单一定时器；无窗口与托盘。
 - **store（独占写库）**：每个输入按 `viewSpec` 装载切片 → `decide` → 单事务内追加事实、应用 `project` 变更并更新投影格式指纹与已应用序号 → 提交成功才应答。
-- **clock**：只挂一个定时器，按 `nextWakeAt` 到点发 `clock.tick`；页面可见性不影响定时器。
+- **clock**：只挂一个定时器，按 `nextWakeAt` 到点发 `clock.tick`；页面可见性不影响定时器。`rules.replace` 提交成功后先发布事实再立即重排时钟（不主动 tick），
+  新建 cron 规则无需等待其他事件即可到点触发。
 - **effects**：提交后分发——新 `run.queued` 唤醒调度器；`card.*` 交通道 hub（异步、异常隔离）；事实增量批量推 SSE。
 - **channels**：按注入清单启停（停用或未授权的不启动）；分发新卡/新版本与终态回写，启动补投未同步的 open 卡。
   每通道各写 `card.delivered` 并按 `(通道, 版本, 状态)` 去重（落 `cards.delivery_refs`），全部失败才回 `card.delivery_failed`；每条通道只拿自己的

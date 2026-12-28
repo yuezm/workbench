@@ -64,7 +64,8 @@ status: active
 - `event.merged`：`run: RunRow, eventId`（并入 queued run）
 - `event.skipped`：`eventId, ruleId, version, reason: 'rule-disabled'`
 - `rules.replaced`：`ruleSet`（`id='current'`、`version`、`replacedAt`、`rules`）
-- `rule.fired`：`fire`（`ruleId/version/scheduledFor/firedAt/taskId`，仅 cron 到点；智能体目标 `taskId=null` 并同批产对话与聊天 run）
+- `rule.fired`：`fire`（`ruleId/version/scheduledFor/firedAt/taskId`，仅 cron 到点；智能体目标 `taskId=null` 并同批产对话与聊天 run；
+  脚本目标 `taskId=null` 并同批产独立 `stage` run；目标不可用或非闸门危险阶段被跳过时仅记 `rule.fired` 且 `taskId=null`）
 - `rule.replayed`：`ruleId, eventId, taskId, skipped`（仅审计，不改业务视图）
 - `mandate.*` / `assess.decided`：见 authority「事实」分册（仅审计，不改业务视图）
 - `review.reported`：`report: ReviewReport`

@@ -62,6 +62,7 @@ import {
   withBuiltinStages,
   type NormalizedStage,
 } from '../model/stage-draft'
+import { ScriptLinesField } from './ScriptLinesField'
 import { WorkflowIcon } from './icons'
 
 type DraftWorkflow = { name: string; description?: string; stages: NormalizedStage[] }
@@ -79,37 +80,6 @@ interface WorkflowEditorProps {
 function indexOfId(workflow: WorkflowWithStages, id: string | null): number {
   if (!id) return -1
   return workflow.stages.findIndex((s) => s.id === id)
-}
-
-/** 多行输入保留原文：半截内容解析成空会把用户刚敲的字擦掉 */
-function ScriptLinesField({
-  label,
-  placeholder,
-  rows,
-  initial,
-  parse,
-  onCommit,
-}: {
-  label: string
-  placeholder: string
-  rows: number
-  initial: string
-  parse: (text: string) => unknown
-  onCommit: (parsed: unknown) => void
-}): ReactElement {
-  const [text, setText] = useState(initial)
-  return (
-    <Textarea
-      aria-label={label}
-      rows={rows}
-      value={text}
-      placeholder={placeholder}
-      onChange={(event) => {
-        setText(event.target.value)
-        onCommit(parse(event.target.value))
-      }}
-    />
-  )
 }
 
 /** 闸门在 UI 单列进入方式，与协议阶段类别是两件事 */

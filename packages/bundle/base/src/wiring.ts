@@ -1,5 +1,6 @@
 import type { NotifierFn } from '@workbench/api-http/notify'
 import type { Channels } from '@workbench/host/channels'
+import type { Clock } from '@workbench/host/clock'
 import type { FactFeed } from '@workbench/host/feed'
 import { noticesFromFacts } from '@workbench/host/notices'
 import type { ReconcileSummary } from '@workbench/host/reconcile'
@@ -12,6 +13,17 @@ export function passthroughDispatch(effects: {
   dispatch: (input: unknown) => DispatchResult
 }): (input: unknown) => DispatchResult {
   return (input) => effects.dispatch(input)
+}
+
+/** rules.replaced 变更 cron 规则后立即重排宿主时钟；其他事实不打扰睡眠。 */
+export function onFactsWithClockRearm(
+  holder: { current: Pick<Clock, 'rearm'> | null },
+  publish: (facts: readonly Fact[]) => void,
+): (facts: readonly Fact[]) => void {
+  return (facts) => {
+    publish(facts)
+    if (facts.some((fact) => fact.type === 'rules.replaced')) holder.current?.rearm()
+  }
 }
 
 /** holder 打破 clock 与 scheduler 的构造环：clock 先建，装配完成后填 scheduler。 */

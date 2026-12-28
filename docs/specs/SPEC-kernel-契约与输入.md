@@ -65,7 +65,9 @@ status: active
 - `workflow.*` / `agent.*` / `runtime.*`：引用完整、字段合法；有活跃 run 拒改阶段；被引用时拒删。`runtime.probe` 由宿主编排，进 `decide` 返回
   `unsupported`。
 - `project.create` / `update` / `remove`：名称与路径必填且唯一；有执行中任务拒删；删除把其余任务与会话改归默认目录（`projectId=null`）。
-- `rules.replace` / `rule.trigger` / `rule.replay`：规则整批校验（非法整批拒）；手动触发工作流目标建任务并返回 `Task`、智能体目标直接跑一轮对话并返回 `null`；规则事件回放。
+- `rules.replace` / `rule.trigger` / `rule.replay`：规则整批校验（目标三选一互斥、脚本运行时与工作区存在、
+  cron 规则不得经非闸门阶段绑定 `danger-full-access` 智能体，非法整批拒）；手动触发工作流目标建任务并返回 `Task`、
+  智能体目标直接跑一轮对话、脚本目标入队独立 `stage` 运行并返回 `null`；规则事件回放。
 - `plugins.replace`：整批校验非密钥插件设置，非法整批拒；secret 不在命令内。`plugin.set` 由宿主编排，`decide` 直接返回 `unsupported`。
 - `app.event`：`appId + eventType` 在白名单内、摘要 ≤200 字；产 `event.received`（`source='app'`）并走规则匹配。
 - `chat.create` / `send` / `remove` / `cancel` / `archive`：同一对话同时只跑一轮；`projectId` 可省；本模块界面不提供入口。

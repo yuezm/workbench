@@ -1,6 +1,6 @@
-/** 规则整批替换时非法输入整批拒绝，旧版继续生效；工作流目标建任务，cron 智能体目标直接跑一轮对话。 */
+/** 规则整批替换时非法输入整批拒绝，旧版继续生效；工作流目标建任务，cron 智能体 / 脚本目标直接执行。 */
 import type { Authority } from './authority'
-import type { RunStatus } from './entities'
+import type { RunStatus, StageScript } from './entities'
 
 /** 规则字段上限（renderer / 内核共用；超限拒收，不截断）。 */
 export const RULE_LIMITS = {
@@ -67,14 +67,25 @@ export interface RuleAgentTarget {
   projectId?: string
 }
 
-export type RuleTarget = RuleWorkflowTarget | RuleAgentTarget
+/** 定时任务直接执行一段脚本：到点按快照产独立脚本 run，不建任务 / 对话、不推进工作流。 */
+export interface RuleScriptTarget {
+  script: StageScript
+  projectId?: string
+}
+
+export type RuleTarget = RuleWorkflowTarget | RuleAgentTarget | RuleScriptTarget
 
 export const isAgentTarget = (target: RuleTarget): target is RuleAgentTarget => 'agentId' in target
+
+export const isScriptTarget = (target: RuleTarget): target is RuleScriptTarget => 'script' in target
+
+export const isWorkflowTarget = (target: RuleTarget): target is RuleWorkflowTarget =>
+  'workflowId' in target
 
 /**
  * 自动化规则（SPEC-kernel-流程与调度.md「规则」）。
  * `when` 二选一：事件条件或 cron；同一事件命中多条规则时全部建任务，不排序。
- * `to` 二选一：工作流目标（建任务）或智能体目标（仅 cron，直接跑对话）。
+ * `to` 三选一：工作流目标（建任务）、智能体目标或脚本目标（仅 cron，直接执行）。
  */
 export interface AutomationRule {
   id: string

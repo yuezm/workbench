@@ -1,18 +1,13 @@
-/** 工作流规则建任务；cron 智能体目标直接走对话运行，复用调度与回执链路。 */
-import {
-  ACCESS_BY_PERMISSION,
-  type Conversation,
-  type Message,
-  type RunRow,
-  type Task,
-} from '@workbench/protocol/entities'
+/** 工作流规则建任务；cron 智能体 / 脚本目标直接执行，复用调度与回执链路。 */
+import type { Task } from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
 import type { Input } from '@workbench/protocol/inputs'
 import {
   isCronRule,
   isAgentTarget,
+  isScriptTarget,
+  isWorkflowTarget,
   type AutomationRule,
-  type RuleAgentTarget,
   type RuleNextFire,
   type RulePreview,
   type RulePreviewMatch,
@@ -23,7 +18,12 @@ import { nextCronTime, parseCron } from '../core/cron'
 import type { Actor, Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
 import { entryRunFacts, type RunTrigger } from './task-effects'
 import { grantFacts } from './mandate'
-import { scheduledChatPrompt } from './prompt'
+import {
+  agentTargetRunFacts,
+  isDangerWorkflowTarget,
+  resolveTarget,
+  scriptTargetRunFacts,
+} from './rules-targets'
 import {
   unfinishedTasksOfThread,
   eventAttachedFacts,
@@ -119,23 +119,7 @@ export function externalRefOf(rule: AutomationRule, event: RuleEvent): string {
   return event.subject
 }
 
-/** 目标工作流 / 起始阶段解析；工作流已删或阶段不属于它时返回 null。 */
-export function resolveTarget(
-  view: View,
-  target: RuleWorkflowTarget,
-): { workflowId: Id; stageId: Id | null } | null {
-  const workflow = view.workflows.get(target.workflowId)
-  if (!workflow) return null
-  const stages = [...view.stages.values()]
-    .filter((stage) => stage.workflowId === workflow.id)
-    .sort((left, right) => left.position - right.position)
-  if (target.stageId === undefined) {
-    return { workflowId: workflow.id, stageId: stages[0]?.id ?? null }
-  }
-  const stage = stages.find((candidate) => candidate.id === target.stageId)
-  if (!stage) return null
-  return { workflowId: workflow.id, stageId: stage.id }
-}
+export { resolveTarget, ruleFireSkipReason } from './rules-targets'
 
 /** 已解析的目标（调用方先 `resolveTarget`，避免 buildTask 里再判空）。 */
 type ResolvedTarget = { workflowId: Id; stageId: Id | null }
@@ -237,97 +221,6 @@ function implicitThreadTaskFacts(
   return { task, facts }
 }
 
-/** 定时 / 手动触发的智能体目标：新建对话并投一轮聊天运行；目标不可用返回 null。 */
-function agentTargetRunFacts(
-  view: View,
-  env: Environment,
-  rule: AutomationRule,
-  target: RuleAgentTarget,
-  now: Iso,
-  actor: Actor,
-): FactDraft[] | null {
-  const agent = view.agents.get(target.agentId)
-  if (agent === undefined || agent.permissionMode === 'danger-full-access') return null
-  const runtime = view.runtimes.get(agent.runtimeId)
-  if (runtime === undefined || !runtime.enabled) return null
-  const conversationId = env.nextId('conversation')
-  const messageId = env.nextId('message')
-  const runId = env.nextId('run')
-  const content = rule.prompt?.trim() || rule.name
-  const conversation: Conversation = {
-    id: conversationId,
-    title: rule.name,
-    agentId: agent.id,
-    projectId: target.projectId ?? null,
-    threadId: null,
-    sessionId: null,
-    createdAt: now,
-    updatedAt: now,
-  }
-  const userMessage: Message = {
-    id: messageId,
-    conversationId,
-    role: 'user',
-    content,
-    error: null,
-    createdAt: now,
-  }
-  const project = target.projectId === undefined ? undefined : view.projects.get(target.projectId)
-  const run: RunRow = {
-    id: runId,
-    purpose: 'chat',
-    taskId: null,
-    conversationId,
-    stageId: null,
-    agentId: agent.id,
-    runtimeId: runtime.id,
-    ruleId: rule.id,
-    rulesVersion: view.rulesVersion,
-    executorKey: runtime.executorKey,
-    threadId: null,
-    cwd: project?.path ?? '',
-    access: ACCESS_BY_PERMISSION[agent.permissionMode],
-    skill: null,
-    promptRef: null,
-    eventIds: [],
-    hops: 0,
-    turn: 1,
-    resumeSessionId: null,
-    threadContextRef: null,
-    queueSeq: 0,
-    status: 'queued',
-    prompt: scheduledChatPrompt(agent, [userMessage]),
-    output: '',
-    error: null,
-    errorCode: null,
-    exitCode: null,
-    sessionId: null,
-    usage: null,
-    durationMs: null,
-    leaseId: null,
-    attempt: 0,
-    attempts: 0,
-    leaseUntil: null,
-    notBefore: null,
-    deadlineAt: null,
-    cancelRequested: false,
-    deliverables: null,
-    startedAt: null,
-    endedAt: null,
-    createdAt: now,
-  }
-  return [
-    { type: 'conversation.created', actor, at: now, payload: { conversation } },
-    {
-      type: 'message.appended',
-      actor,
-      at: now,
-      payload: { conversationId, messageId, role: 'user', content, runId },
-    },
-    { type: 'run.queued', actor, at: now, payload: { run } },
-  ]
-}
-
 export function eventThreadFacts(
   view: View,
   event: EventReceivedPayload,
@@ -365,7 +258,7 @@ export function eventThreadFacts(
     if (onlyRuleId !== undefined && rule.id !== onlyRuleId) continue
     if (!ruleMatchesEvent(rule, event)) continue
     const workflowTarget = rule.to
-    if (isAgentTarget(workflowTarget)) continue
+    if (!isWorkflowTarget(workflowTarget)) continue
     // 目标工作流 / 阶段已删：整条规则跳过（不建线程、不产任何事实）
     const taskTarget = resolveTarget(view, workflowTarget)
     if (taskTarget === null) continue
@@ -519,7 +412,10 @@ export function cronTaskFacts(
     if (isAgentTarget(target)) {
       const agentFacts = agentTargetRunFacts(view, env, rule, target, now, KERNEL_ACTOR)
       if (agentFacts !== null) facts.push(...agentFacts)
-    } else {
+    } else if (isScriptTarget(target)) {
+      const scriptFacts = scriptTargetRunFacts(view, env, rule, target, now, KERNEL_ACTOR)
+      if (scriptFacts !== null) facts.push(...scriptFacts)
+    } else if (!isDangerWorkflowTarget(view, target)) {
       const created = implicitThreadTaskFacts(
         view,
         env,
@@ -660,7 +556,7 @@ export function previewEvent(
   for (const rule of view.rules) {
     if (!matchesCondition(rule, sample)) continue
     const ruleTarget = rule.to
-    if (isAgentTarget(ruleTarget)) continue
+    if (!isWorkflowTarget(ruleTarget)) continue
     const target = resolveTarget(view, ruleTarget)
     const titleFrom = ruleTarget.task?.titleFrom ?? 'subject'
     const summary = (event.summary ?? '').trim()
@@ -679,40 +575,6 @@ export function previewEvent(
     matches,
     wouldCreate: matches.some((match) => match.enabled && match.workflowId !== null),
   }
-}
-
-/** 最近一次定时触发未执行的原因；已执行返回 null，仅在有运行记录的规则上展示。 */
-export interface RuleFireOutcome {
-  firedAt: Iso
-  taskId: Id | null
-  ran: boolean
-}
-
-export function ruleFireSkipReason(
-  view: View,
-  rule: AutomationRule,
-  fire: RuleFireOutcome,
-): string | null {
-  if (fire.ran) return null
-  const target = rule.to
-  if (isAgentTarget(target)) {
-    const agent = view.agents.get(target.agentId)
-    if (agent === undefined) return '目标智能体不存在'
-    if (agent.permissionMode === 'danger-full-access') {
-      return '目标智能体使用完全访问权限，不能由定时任务执行'
-    }
-    const runtime = view.runtimes.get(agent.runtimeId)
-    if (runtime === undefined) return '目标运行时不存在'
-    if (!runtime.enabled) return '目标运行时已停用'
-    return '目标智能体不可用'
-  }
-  const workflow = view.workflows.get(target.workflowId)
-  if (workflow === undefined) return '目标工作流不存在'
-  if (target.stageId !== undefined) {
-    const stage = view.stages.get(target.stageId)
-    if (stage === undefined || stage.workflowId !== workflow.id) return '起始阶段不属于目标工作流'
-  }
-  return '目标工作流不可用'
 }
 
 /** 定时规则的下一次触发：显示用；停用 / 表达式非法 / 已无未来时刻给 null。 */
@@ -739,6 +601,17 @@ export function manualTriggerFacts(view: View, ruleId: Id, now: Iso, env: Enviro
     const facts = agentTargetRunFacts(view, env, rule, target, now, OWNER_ACTOR)
     if (facts === null) return reject('conflict', '规则目标智能体或运行时不可用: ' + rule.name)
     return { facts }
+  }
+  if (isScriptTarget(target)) {
+    const facts = scriptTargetRunFacts(view, env, rule, target, now, OWNER_ACTOR)
+    if (facts === null) return reject('conflict', '规则目标脚本或运行时不可用: ' + rule.name)
+    return { facts }
+  }
+  if (isDangerWorkflowTarget(view, target)) {
+    return reject(
+      'conflict',
+      '规则目标阶段绑定了完全访问权限的智能体，不能由定时任务执行: ' + rule.name,
+    )
   }
   const created = implicitThreadTaskFacts(
     view,
@@ -787,6 +660,18 @@ export function validateRuleBatch(
       normalized.push({ ...rule, id, name })
       continue
     }
+    if (isScriptTarget(target)) {
+      if (!isCronRule(rule)) return { error: `规则「${name}」: 事件规则只能指向工作流` }
+      const runtime = view.runtimes.get(target.script.runtimeId)
+      if (runtime === undefined) {
+        return { error: `规则「${name}」: 运行时不存在: ${target.script.runtimeId}` }
+      }
+      if (target.projectId !== undefined && !view.projects.has(target.projectId)) {
+        return { error: `规则「${name}」: 工作区不存在: ${target.projectId}` }
+      }
+      normalized.push({ ...rule, id, name })
+      continue
+    }
     if (!view.workflows.has(target.workflowId)) {
       return { error: `规则「${name}」: 工作流不存在: ${target.workflowId}` }
     }
@@ -799,6 +684,11 @@ export function validateRuleBatch(
     // 规则任务的所属项目必须存在（老规则缺省 → 不校验，任务落在「未归属」）
     if (target.projectId !== undefined && !view.projects.has(target.projectId)) {
       return { error: `规则「${name}」: 工作区不存在: ${target.projectId}` }
+    }
+    if (isCronRule(rule) && isDangerWorkflowTarget(view, target)) {
+      return {
+        error: `规则「${name}」: 定时任务不能经非闸门阶段绑定 danger-full-access 权限的智能体`,
+      }
     }
     normalized.push({ ...rule, id, name })
   }

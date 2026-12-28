@@ -51,7 +51,8 @@ status: active
 - `Run`：`taskId`、`stageId`、`agentId`（脚本轮为 `null`）、`runtimeId`（运行时被删后置 `null`，历史 run 保留）、`status`（`queued` /
   `running` / `waiting` / `succeeded` / `failed` / `cancelled`）、`purpose`（`stage` / `chat` / `assess`）、`prompt`、
   `output`、`error`、`errorCode`、`exitCode`、`checks`、`sessionId`、`usage`、`durationMs`、`access`、`attempt` 与租约/调度字段。
-  `output` 等于 `text` 事件汇总。
+  规则脚本目标触发的独立脚本 run 带 `script` 快照，`purpose='stage'` 且
+  `taskId/stageId/conversationId/agentId=null`、`prompt=''`、`access='full'`。`output` 等于 `text` 事件汇总。
 - `RunEvent`：`runId`、`seq`（同 run 内单调递增）、`type`（`status` / `text` / `thinking` / `tool_call` / `tool_result`）与对应负载；
   `thinking` 与工具事件不并入 `output`。
 - `Card`：`runId`（停机卡可为 `null`）、`taskId`、`conversationId`、`kind`（`ask` / `notice` / `stall`）、`title`、`text`、
@@ -78,7 +79,8 @@ status: active
   `task.byId`（`taskId`）。
 - `tasks.executing` / `projects.executing`（无参）：执行中任务与执行中工作区；`tasks.byParent`（`taskId`）：直接子任务。
 - `runs.byTask`（`taskId`）/ `runs.active-by-task`（`taskId`）：任务运行记录；`run.byId`（`runId`）：单条运行；
-  `runs.waiting`（无参）：等待中的运行。
+  `runs.waiting`（无参）：等待中的运行。`runs.active-by-conversation`（`conversationId`）返回聊天活跃 run，并附来源字段
+  `purpose='chat'` 与 `ruleId`（非规则触发为 `null`）。
 - `run.events` / `run.last-event-seq`（`runId`）：运行事件流与最大 `seq`。
 - `run.approvals`（`runId`）：宿主只读：dsh 会话日志里的执行提权记录（审计用，详见运行时册「智能体执行配置」）。
 - `cards.open`（无参）/ `cards.byRun`（`runId`）：未关闭卡片查询。
@@ -89,8 +91,8 @@ status: active
 - `rules.all` / `rules.preview` / `rules.next` / `rules.runs`（参数见内核视图契约）：规则查询与预览。
   `rules.runs`（无参）返回当前规则集中有运行记录的规则（按 `ruleId` 升序），每条含最近一次运行摘要
   （`id`、`status`、`taskId`、`conversationId`、按 400 码点截断加 `…` 的 `output`、同样截断的 `error`、`createdAt`、`startedAt`、`endedAt`）
-  与仍存在的关联对话 id（按对话创建时间升序去重）；最近一次 `rule.fired` 未执行（运行时停用 / 智能体或工作流目标失效等）时附
-  可选字段 `lastFireSkippedReason`，已执行或尚无触发记录时省略该字段。
+  与仍存在的关联对话 id（按对话创建时间升序去重）；最近一次 `rule.fired` 未执行（运行时停用 / 智能体、脚本或工作流目标失效、
+  非闸门危险阶段等）时附可选字段 `lastFireSkippedReason`，已执行或尚无触发记录时省略该字段。
 
 完整视图清单以协议包 `VIEW_IDS` 为准。宿主视图只读、不写库、不发失效。
 

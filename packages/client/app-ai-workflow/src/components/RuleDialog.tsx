@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react'
 import type { Project, WorkflowWithStages } from '@workbench/protocol/entities'
 import {
   RULE_LIMITS,
-  isAgentTarget,
+  isWorkflowTarget,
   type AutomationRule,
   type RuleCronWhen,
   type RuleEventWhen,
@@ -73,7 +73,7 @@ export function RuleDialog({
 }: RuleDialogProps): ReactElement {
   const initialCron = 'cron' in initial.when
   const initialEvent = 'cron' in initial.when ? null : initial.when
-  const initialWorkflow = isAgentTarget(initial.to) ? null : initial.to
+  const initialWorkflow = isWorkflowTarget(initial.to) ? initial.to : null
   const [name, setName] = useState(initial.name)
   const [kind, setKind] = useState<'event' | 'cron'>(initialCron ? 'cron' : 'event')
   const [source, setSource] = useState(initialEvent?.source ?? '')

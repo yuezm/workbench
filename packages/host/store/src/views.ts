@@ -31,6 +31,7 @@ import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 import {
   RULE_RUN_OUTPUT_MAX,
   isAgentTarget,
+  isScriptTarget,
   type RuleRunSummary,
   type RuleRuns,
   type RuleSetRow,
@@ -66,6 +67,10 @@ interface ActiveRunRow {
   task_id: string | null
   stage_id: string | null
   status: string
+}
+
+interface ActiveChatRunRow extends ActiveRunRow {
+  rule_id: string | null
 }
 
 const mapWorkflow = (row: object): Workflow => rowOf<Workflow>('workflows', row)
@@ -579,9 +584,10 @@ const readRuleRuns = (db: DatabaseSync): RuleRuns[] => {
       result.push({ ruleId: rule.id, lastRun, conversationIds })
       continue
     }
-    const ran = isAgentTarget(rule.to)
-      ? runAtFire.get(rule.id, fire.firedAt) !== undefined
-      : fire.taskId !== null
+    const ran =
+      isAgentTarget(rule.to) || isScriptTarget(rule.to)
+        ? runAtFire.get(rule.id, fire.firedAt) !== undefined
+        : fire.taskId !== null
     const reason = ruleFireSkipReason(skipView, rule, {
       firedAt: fire.firedAt,
       taskId: fire.taskId,
@@ -900,13 +906,13 @@ const readActiveChatRuns = (db: DatabaseSync, conversationId: string): ActiveRun
   (
     db
       .prepare(
-        `SELECT id, task_id, stage_id, status FROM runs
+        `SELECT id, task_id, stage_id, status, rule_id FROM runs
          WHERE conversation_id = ? AND purpose = 'chat'
            AND status IN ('queued','running','waiting')
          ORDER BY created_at, rowid`,
       )
-      .all(conversationId) as unknown as ActiveRunRow[]
-  ).map(mapActiveRun)
+      .all(conversationId) as unknown as ActiveChatRunRow[]
+  ).map((row) => ({ ...mapActiveRun(row), purpose: 'chat' as const, ruleId: row.rule_id }))
 
 const readStringParam = (params: unknown, key: string): string => {
   if (typeof params !== 'object' || params === null) {

@@ -109,6 +109,9 @@ export interface ActiveRun {
   taskId: string | null
   stageId: string | null
   status: 'queued' | 'running' | 'waiting'
+  /** 聊天活跃 run 附带来源（定时 / 手动规则核对用）；任务阶段 run 不填。 */
+  purpose?: 'chat'
+  ruleId?: string | null
 }
 
 export interface RuntimeWorkload {

@@ -3,10 +3,13 @@ import { PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import {
   isAgentTarget,
   isCronRule,
+  isScriptTarget,
+  isWorkflowTarget,
   type AutomationRule,
   type RuleCronWhen,
   type RuleNextFire,
   type RuleRuns,
+  type RuleTarget,
 } from '@workbench/protocol/rules'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
@@ -19,7 +22,15 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { newRuleId } from '../model/rule-id'
 import { replaceCronRules } from '../model/schedule-rules'
+import {
+  DANGER_STAGE_NOTICE,
+  NON_EXECUTABLE_STAGE_NOTICE,
+  effectiveWorkflowStage,
+  isDangerAgentStage,
+  isExecutableStage,
+} from '../model/schedule-target'
 import { scheduleLabel } from '../model/schedule-time'
+import { defaultScript } from '../model/stage-script'
 import { ScheduleDialog } from './ScheduleDialog'
 import { EditIcon, ScheduleIcon } from './icons'
 import { STATUS_LABEL } from './TaskActivity'
@@ -41,6 +52,7 @@ export function SchedulesManager(): ReactElement {
   const workflows = useKernelView('workflows.all') ?? []
   const agents = useKernelView('agents.all') ?? []
   const projects = useKernelView('projects.all') ?? []
+  const runtimes = useKernelView('runtimes.all') ?? []
   const runs = useKernelView('rules.runs') ?? EMPTY_RULE_RUNS
   const rules = rulesState.data?.rules ?? EMPTY_RULES
   const version = rulesState.data?.version ?? 0
@@ -66,7 +78,10 @@ export function SchedulesManager(): ReactElement {
 
   const cronRules = rules.filter(isCronRule)
   const error = actionError ?? rulesState.error
-  const noTargets = workflows.length === 0 && agents.length === 0
+  const commandRuntimes = runtimes.filter(
+    (runtime) => runtime.enabled && runtime.executorKey === 'command',
+  )
+  const noTargets = workflows.length === 0 && agents.length === 0 && commandRuntimes.length === 0
   const firstWorkflow = workflows[0]
   const firstAgent = agents[0]
   const locked = busy || cleaning
@@ -76,6 +91,10 @@ export function SchedulesManager(): ReactElement {
 
   const targetLabel = (rule: AutomationRule): string => {
     const target = rule.to
+    if (isScriptTarget(target)) {
+      const runtime = runtimes.find((item) => item.id === target.script.runtimeId)
+      return `脚本 · ${runtime === undefined ? target.script.runtimeId : runtime.name}`
+    }
     if (isAgentTarget(target)) {
       const agent = agents.find((item) => item.id === target.agentId)
       return `智能体 · ${agent === undefined ? target.agentId : agent.name}`
@@ -87,6 +106,22 @@ export function SchedulesManager(): ReactElement {
     return stage.judge === null
       ? `工作流 · ${workflow.name} / ${stage.name}`
       : `工作流 · ${workflow.name} / ${stage.name}（闸门 · 完全访问）`
+  }
+
+  const stageWarning = (rule: AutomationRule): { text: string; destructive: boolean } | null => {
+    const target = rule.to
+    if (!isWorkflowTarget(target)) return null
+    const workflow = workflows.find((item) => item.id === target.workflowId)
+    if (workflow === undefined) return null
+    const stage = effectiveWorkflowStage(workflow, target.stageId ?? '')
+    if (stage === undefined) return null
+    if (!isExecutableStage(stage)) {
+      return { text: NON_EXECUTABLE_STAGE_NOTICE, destructive: false }
+    }
+    if (isDangerAgentStage(stage, agents)) {
+      return { text: DANGER_STAGE_NOTICE, destructive: true }
+    }
+    return null
   }
 
   const nextFireLabel = (rule: AutomationRule): string | null => {
@@ -179,16 +214,23 @@ export function SchedulesManager(): ReactElement {
     })()
   }
 
-  const blankSchedule = (): CronRule => ({
-    id: newRuleId(),
-    name: '',
-    when: { cron: '0 9 * * *' },
-    to:
-      firstWorkflow === undefined
-        ? { agentId: firstAgent === undefined ? '' : firstAgent.id }
-        : { workflowId: firstWorkflow.id },
-    enabled: true,
-  })
+  const blankSchedule = (): CronRule => {
+    const to: RuleTarget =
+      firstWorkflow !== undefined
+        ? { workflowId: firstWorkflow.id }
+        : firstAgent !== undefined
+          ? { agentId: firstAgent.id }
+          : commandRuntimes[0] !== undefined
+            ? { script: defaultScript(commandRuntimes[0].id) }
+            : { agentId: '' }
+    return {
+      id: newRuleId(),
+      name: '',
+      when: { cron: '0 9 * * *' },
+      to,
+      enabled: true,
+    }
+  }
 
   const open = (rule: CronRule, created: boolean): void => {
     setActionError(null)
@@ -244,7 +286,7 @@ export function SchedulesManager(): ReactElement {
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium text-foreground">暂无定时任务</p>
             <p className="text-xs text-faint-foreground">
-              定时任务到点自动执行工作流或智能体；先建一条，到点后会自动开始。
+              定时任务到点自动执行工作流、智能体或脚本；先建一条，到点后会自动开始。
             </p>
           </div>
           <Button type="button" variant="default" size="sm" disabled={locked} onClick={openCreate}>
@@ -259,6 +301,7 @@ export function SchedulesManager(): ReactElement {
             const last = activity?.lastRun
             const skippedReason = activity?.lastFireSkippedReason
             const conversationIds = activity?.conversationIds ?? []
+            const warning = stageWarning(rule)
             return (
               <li
                 key={rule.id}
@@ -285,6 +328,16 @@ export function SchedulesManager(): ReactElement {
                     → {targetLabel(rule)}
                     {rule.prompt ? ' · 含提示词' : ''}
                   </span>
+                  {warning !== null && (
+                    <span
+                      className={cn(
+                        'line-clamp-2 text-xs',
+                        warning.destructive ? 'text-destructive' : 'text-warning',
+                      )}
+                    >
+                      {warning.text}
+                    </span>
+                  )}
                   {nextFireLabel(rule) !== null && (
                     <span className="truncate text-xs text-faint-foreground">
                       下次触发 {nextFireLabel(rule)}
@@ -391,6 +444,7 @@ export function SchedulesManager(): ReactElement {
           workflows={workflows}
           agents={agents}
           projects={projects}
+          runtimes={runtimes}
           onSubmit={save}
           onCancel={() => setEditing(null)}
         />

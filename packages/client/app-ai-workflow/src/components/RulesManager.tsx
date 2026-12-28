@@ -1,7 +1,12 @@
 import { useState, type ReactElement } from 'react'
 import { PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
-import { isAgentTarget, type AutomationRule, type RuleNextFire } from '@workbench/protocol/rules'
+import {
+  isAgentTarget,
+  isScriptTarget,
+  type AutomationRule,
+  type RuleNextFire,
+} from '@workbench/protocol/rules'
 import type { Authority } from '@workbench/protocol/authority'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
@@ -81,6 +86,7 @@ export function RulesManager(): ReactElement {
 
   const targetLabel = (rule: AutomationRule): string => {
     const target = rule.to
+    if (isScriptTarget(target)) return `脚本 · ${target.script.runtimeId}`
     if (isAgentTarget(target)) {
       const agent = agents.find((item) => item.id === target.agentId)
       return agent === undefined ? target.agentId : `智能体 · ${agent.name}`

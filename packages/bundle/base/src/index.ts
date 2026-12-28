@@ -73,6 +73,7 @@ import {
   announceNoticesOf,
   chatStreamHooksOf,
   lazyChannelHub,
+  onFactsWithClockRearm,
   prefixedLog,
   reconcileLogLines,
   passthroughDispatch,
@@ -197,11 +198,12 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
   /** effects.dispatch 是唯一写路径；effects/channels/scheduler 构造互引，用 holder 惰性取，首次调用在装配完成后。 */
   const channelsHolder: { current: Channels | null } = { current: null }
   const schedulerHolder: { current: Scheduler | null } = { current: null }
+  const clockHolder: { current: Clock | null } = { current: null }
   const effects = createEffects({
     store,
     scheduler: schedulerRef(schedulerHolder),
     channels: lazyChannelHub(channelsHolder),
-    onFacts: (facts) => feed.publish(facts),
+    onFacts: onFactsWithClockRearm(clockHolder, (facts) => feed.publish(facts)),
     // 知会覆盖任务完成/运行失败；落点只带 taskId 等业务值，appId 由知会层补。
     announce: announceNoticesOf(notifier),
   })
@@ -246,6 +248,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     now: () => new Date().toISOString(),
     onTick: clockTickHook(schedulerHolder),
   })
+  clockHolder.current = clock
   const scheduler: Scheduler = createScheduler({
     dispatch: passthroughDispatch(effects),
     runtimes: () => store.query('runtimes.all'),

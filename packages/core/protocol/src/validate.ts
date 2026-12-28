@@ -280,7 +280,11 @@ const checkHandoffs = (value: unknown, label: string): Check => {
  * 步骤逐条校验（参数 / 验收序号），环境变量复用智能体口径、超时与阶段同范围；
  * 占位符一律拒绝（脚本没有提示词 / 模型 / 思考强度可展开）。
  */
-const checkScript = (value: unknown, label: string): Check => {
+const checkScript = (
+  value: unknown,
+  label: string,
+  timeoutMinMs: number = STAGE_TIMEOUT_LIMITS.minMs,
+): Check => {
   const script = asRecord(value)
   if (!script) return `${label} 必须是对象`
   return (
@@ -291,7 +295,7 @@ const checkScript = (value: unknown, label: string): Check => {
     optionalIntegerIn(
       script.timeoutMs,
       `${label}.timeoutMs`,
-      STAGE_TIMEOUT_LIMITS.minMs,
+      timeoutMinMs,
       STAGE_TIMEOUT_LIMITS.maxMs,
     ) ??
     optionalBoolean(script.runAll, `${label}.runAll`)
@@ -634,6 +638,20 @@ const checkRuleTarget = (value: unknown, label: string): Check => {
   if (!to) return `${label} 必须是对象`
   const hasWorkflow = to.workflowId !== undefined && to.workflowId !== null
   const hasAgent = to.agentId !== undefined && to.agentId !== null
+  const hasScript = to.script !== undefined && to.script !== null
+  if (hasScript) {
+    if (hasWorkflow || hasAgent) return `${label} 只能三选一：workflowId、agentId 或 script`
+    // 定时脚本允许短于阶段脚本的最小超时（1 分钟起，上限与阶段一致）。
+    const scriptError = checkScript(to.script, `${label}.script`, 60_000)
+    if (scriptError) return scriptError
+    const projectError = optionalId(to.projectId, `${label}.projectId`)
+    if (projectError) return projectError
+    if (to.stageId !== undefined && to.stageId !== null)
+      return `${label}.stageId 仅适用于工作流目标`
+    if (to.task !== undefined && to.task !== null) return `${label}.task 仅适用于工作流目标`
+    if (to.thread !== undefined && to.thread !== null) return `${label}.thread 仅适用于工作流目标`
+    return null
+  }
   if (hasWorkflow && hasAgent) return `${label} 只能二选一：workflowId 或 agentId`
   if (!hasWorkflow && !hasAgent) return `${label} 必须提供 workflowId 或 agentId`
 

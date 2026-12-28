@@ -30,12 +30,13 @@ describe('SettingsNav', () => {
       '定时任务',
       '用量',
       '连接',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+    expect(screen.queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '通用' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'general' })
@@ -53,8 +54,8 @@ describe('SettingsNav', () => {
     expect(onChange).toHaveBeenLastCalledWith({ section: 'usage' })
     await user.click(screen.getByRole('button', { name: '连接' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'connections' })
-    await user.click(screen.getByRole('button', { name: '运行时' }))
-    expect(onChange).toHaveBeenLastCalledWith({ section: 'runtimes' })
+    await user.click(screen.getByRole('button', { name: 'Harness' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'harness' })
     await user.click(screen.getByRole('button', { name: '依赖' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'dependencies' })
     await user.click(screen.getByRole('button', { name: '服务' }))
@@ -78,7 +79,7 @@ describe('SettingsNav', () => {
     expect(screen.getByRole('button', { name: '外观' })).not.toHaveAttribute('aria-current')
   })
 
-  it('目录默认结构：通用与连接是分组，插件不再是一级栏目', () => {
+  it('目录默认结构：通用与连接、Harness 是分组，插件/运行时不再是一级栏目', () => {
     expect(SETTINGS_NAV.find((entry) => entry.id === 'general')).toMatchObject({
       kind: 'group',
       items: [{ id: 'plugins', label: '插件' }],
@@ -86,7 +87,12 @@ describe('SettingsNav', () => {
     expect(SETTINGS_NAV.find((entry) => entry.id === 'connections')).toMatchObject({
       kind: 'group',
     })
-    expect(SETTINGS_NAV.map((entry) => entry.id as string)).not.toContain('plugins')
+    expect(SETTINGS_NAV.find((entry) => entry.id === 'harness')).toMatchObject({
+      kind: 'group',
+    })
+    const ids = SETTINGS_NAV.map((entry) => entry.id as string)
+    expect(ids).not.toContain('plugins')
+    expect(ids).not.toContain('runtimes')
   })
 
   it('分组展示子项：点分组标题进总览，点子项进子页，当前子项标记 aria-current', async () => {

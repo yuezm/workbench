@@ -23,8 +23,12 @@ export function generalPluginsOf<T extends SettingsPluginLike>(plugins: readonly
   return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'general')
 }
 
+export function harnessPluginsOf<T extends SettingsPluginLike>(plugins: readonly T[]): T[] {
+  return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'harness')
+}
+
 /**
- * 侧栏与命令面板用的导航目录：静态目录为骨架，连接子项来自插件分类，
+ * 侧栏与命令面板用的导航目录：静态目录为骨架，连接与 Harness 子项来自插件分类，
  * 「通用 → 插件」仅在存在通用类非 app 插件时出现。
  */
 export function settingsNavEntriesOf(
@@ -32,6 +36,10 @@ export function settingsNavEntriesOf(
 ): readonly (SettingsNavEntry & { id: SettingsSection })[] {
   const hasGeneralPlugins = generalPluginsOf(plugins).length > 0
   const connectionItems: SettingsNavItem[] = connectionPluginsOf(plugins).map((plugin) => ({
+    id: plugin.id,
+    label: plugin.name,
+  }))
+  const harnessItems: SettingsNavItem[] = harnessPluginsOf(plugins).map((plugin) => ({
     id: plugin.id,
     label: plugin.name,
   }))
@@ -46,6 +54,9 @@ export function settingsNavEntriesOf(
     }
     if (entry.id === 'connections') {
       return { kind: 'group', id: entry.id, label: entry.label, items: connectionItems }
+    }
+    if (entry.id === 'harness') {
+      return { kind: 'group', id: entry.id, label: entry.label, items: harnessItems }
     }
     return { kind: 'leaf', id: entry.id, label: entry.label }
   })

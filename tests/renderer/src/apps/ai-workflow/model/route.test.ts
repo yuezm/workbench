@@ -65,7 +65,7 @@ describe('parseLocation', () => {
     expect(parse('/settings/notifications/desktop')).toEqual({ route: { view: 'board' } })
   })
 
-  it('设置导航目录按约定顺序展示栏目：连接在用量之后、运行时（Harness）之前，插件栏目退役', () => {
+  it('设置导航目录按约定顺序展示栏目：连接、Harness 分组位于用量之后、依赖之前，旧插件/运行时栏目退役', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'appearance',
@@ -75,7 +75,7 @@ describe('parseLocation', () => {
       'schedules',
       'usage',
       'connections',
-      'runtimes',
+      'harness',
       'dependencies',
       'service',
     ])
@@ -88,7 +88,7 @@ describe('parseLocation', () => {
       '定时任务',
       '用量',
       '连接',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ])
@@ -101,10 +101,38 @@ describe('parseLocation', () => {
       schedules: '定时任务',
       usage: '用量',
       connections: '连接',
-      runtimes: '运行时',
+      harness: 'Harness',
       dependencies: '依赖',
       service: '服务',
     })
+    const harness = SETTINGS_NAV.find((entry) => entry.id === 'harness')
+    expect(harness?.kind).toBe('group')
+  })
+
+  it('Harness 分组路由：总览与动态子项', () => {
+    expect(parse('/settings/harness')).toEqual({
+      route: { view: 'settings', section: 'harness' },
+    })
+    expect(parse('/settings/harness/claude', '?project=p2&workflow=w2')).toEqual({
+      route: { view: 'settings', section: 'harness', item: 'claude' },
+      project: 'p2',
+      workflow: 'w2',
+    })
+    expect(parse('/settings/harness/claude/extra')).toEqual({ route: { view: 'board' } })
+  })
+
+  it('旧 /settings/runtimes 重定向到 Harness 并保留上下文参数', () => {
+    expect(parse('/settings/runtimes')).toEqual({
+      route: { view: 'settings', section: 'harness' },
+    })
+    const legacy = parse('/settings/runtimes', '?project=default&workflow=w2')
+    expect(legacy).toEqual({
+      route: { view: 'settings', section: 'harness' },
+      project: 'default',
+      workflow: 'w2',
+    })
+    expect(urlOf(legacy)).toBe('/settings/harness?project=default&workflow=w2')
+    expect(parse('/settings/runtimes/extra')).toEqual({ route: { view: 'board' } })
   })
 
   it('连接分组可进总览与插件子页；通用插件子项只接受 plugins', () => {

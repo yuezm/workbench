@@ -40,14 +40,19 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   await expect(page.getByRole('heading', { name: '通知', exact: true })).toBeVisible()
   await expect(page.getByText('桌面通知', { exact: true })).toBeVisible()
   await expect(page.getByText('应用内', { exact: true })).toBeVisible()
-  // 连接分组与运行时栏目仍在；独立「插件」栏目已退役
+  // 连接分组与 Harness 分组均在；独立「插件」「运行时」栏目已退役
   await expect(nav.getByRole('button', { name: '连接', exact: true })).toBeVisible()
-  await expect(nav.getByRole('button', { name: '运行时', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Harness', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: '插件', exact: true })).toHaveCount(0)
-  await nav.getByRole('button', { name: '运行时', exact: true }).click()
+  await expect(nav.getByRole('button', { name: '运行时', exact: true })).toHaveCount(0)
+  await nav.getByRole('button', { name: 'Harness', exact: true }).click()
 
-  // 运行时配置
-  await expect(page.getByRole('heading', { name: '运行时', exact: true })).toBeVisible()
+  // Harness 总览：执行器插件卡片，点卡片或侧栏子项进入子页
+  await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
+  await nav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+
+  // 子页：插件配置与运行时清单
+  await expect(page.getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '新建运行时' })).toBeVisible()
   await expect(page.getByLabel('运行时名称')).toBeHidden()
 
@@ -61,7 +66,7 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   // 智能体配置
   await page.getByRole('button', { name: '智能体', exact: true }).click()
   await expect(page.getByRole('heading', { name: '智能体', exact: true })).toBeVisible()
-  await expect(page.getByRole('heading', { name: '运行时' })).toBeHidden()
+  await expect(page.getByRole('heading', { name: 'Harness' })).toBeHidden()
 
   // 工作流配置
   await page.getByRole('button', { name: '工作流', exact: true }).click()

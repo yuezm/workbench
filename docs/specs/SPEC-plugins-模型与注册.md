@@ -64,6 +64,7 @@ CI/CD 不是第五类插件，而是自动化规则 + 智能体 + 项目配置�
 - `advanced: true` 只影响设置页折叠摆放，不影响校验与保存：隐藏的已存值照样提交、不清空。
 - 下拉空值写空串（清空旧值）；其余字段空值不写入以保留 manifest 缺省。
 - 执行器的 `config` 只声明连接字段（如 `command` / `profile` / `argsTemplate`），作为运行时表单字段与默认值来源，由宿主写入 `Runtime`；
+  Harness 子页新建运行时时执行器固定为该插件 id，并以 manifest 默认值预填命令/profile。
   模型、思考强度、并发、访问权限与环境变量是智能体设置，不在执行器 manifest 中声明（`permissionMode` / `model` /
   `reasoningEffort` 已从内置执行器 manifest 删除；已存旧配置键不迁移、不回显，运行时不读取）。
   `runtimes.create` 未指定 `executorKey` 时取注册表首项，缺省字段由服务端入口从 manifest 补齐。

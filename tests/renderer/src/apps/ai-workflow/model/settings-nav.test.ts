@@ -3,6 +3,7 @@ import type { PluginKind, PluginCategory } from '@workbench/protocol/manifest'
 import {
   connectionPluginsOf,
   generalPluginsOf,
+  harnessPluginsOf,
   isSettingsPlugin,
   settingsNavEntriesOf,
   type SettingsPluginLike,
@@ -54,7 +55,7 @@ describe('设置插件归位', () => {
 })
 
 describe('settingsNavEntriesOf', () => {
-  it('没有通用/连接插件时不展示两组的子项', () => {
+  it('没有通用/连接/Harness 插件时不展示分组子项', () => {
     const entries = settingsNavEntriesOf([])
     expect(entries.map((entry) => entry.id)).toEqual([
       'general',
@@ -65,7 +66,7 @@ describe('settingsNavEntriesOf', () => {
       'schedules',
       'usage',
       'connections',
-      'runtimes',
+      'harness',
       'dependencies',
       'service',
     ])
@@ -77,6 +78,11 @@ describe('settingsNavEntriesOf', () => {
     expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
       kind: 'group',
       label: '连接',
+      items: [],
+    })
+    expect(entries.find((entry) => entry.id === 'harness')).toMatchObject({
+      kind: 'group',
+      label: 'Harness',
       items: [],
     })
   })
@@ -104,6 +110,22 @@ describe('settingsNavEntriesOf', () => {
       items: [
         { id: 'feishu', label: '飞书' },
         { id: 'webhook', label: 'Webhook 来源' },
+      ],
+    })
+  })
+
+  it('Harness 分组的子项来自 harness 分类的非 app 执行器插件', () => {
+    const plugins = [
+      plugin('claude', 'harness', 'executor', 'Claude Code'),
+      plugin('desktop', 'notifications', 'channel', '桌面通知'),
+      plugin('dsh', 'harness', 'executor', 'DeepSeek Harness'),
+      plugin('ai-workflow', 'harness', 'app', '应用'),
+    ]
+    expect(harnessPluginsOf(plugins).map((item) => item.id)).toEqual(['claude', 'dsh'])
+    expect(settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness')).toMatchObject({
+      items: [
+        { id: 'claude', label: 'Claude Code' },
+        { id: 'dsh', label: 'DeepSeek Harness' },
       ],
     })
   })

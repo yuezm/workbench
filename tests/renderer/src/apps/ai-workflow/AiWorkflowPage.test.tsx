@@ -38,6 +38,30 @@ const runtime: Runtime = {
   lastProbe: null,
 }
 
+function harnessPlugin(over: Partial<PluginView> = {}): PluginView {
+  return {
+    id: 'dsh',
+    kind: 'executor',
+    category: 'harness',
+    name: 'DeepSeek Harness',
+    version: '1.0.0',
+    description: '用 DeepSeek Harness CLI 执行任务',
+    builtin: true,
+    enabled: true,
+    declared: ['spawn'],
+    granted: ['spawn'],
+    configFields: [
+      { key: 'command', label: '命令', type: 'text', required: true, default: 'dsh' },
+      { key: 'profile', label: 'Profile', type: 'text', default: 'multica' },
+    ],
+    config: {},
+    secretKeys: [],
+    status: 'ready',
+    error: null,
+    ...over,
+  }
+}
+
 const agent: Agent = {
   id: 'a1',
   name: 'coder',
@@ -293,7 +317,7 @@ async function openView(
   await user.click(screen.getByRole('button', { name: '返回工作台' }))
 }
 
-/** 打开设置并切到左侧二级栏目：运行时配置 / 智能体配置 / 工作流配置 */
+/** 打开设置并切到左侧二级栏目 */
 async function openSection(
   user: ReturnType<typeof userEvent.setup>,
   section: string,
@@ -553,7 +577,7 @@ describe('AiWorkflowPage', () => {
     ).toHaveAttribute('aria-current', 'page')
   })
 
-  it('设置侧栏按约定顺序列出入口：连接在用量之后、运行时之前，旧插件栏目消失', async () => {
+  it('设置侧栏按约定顺序列出入口：连接、Harness 分组在用量之后，旧插件/运行时栏目消失', async () => {
     seedBase()
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -574,11 +598,12 @@ describe('AiWorkflowPage', () => {
       '定时任务',
       '用量',
       '连接',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ])
     expect(within(nav).queryByRole('button', { name: '插件' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
   })
 
   it('设置侧栏动态展示连接与通用插件子项，app/通知类插件不混入；点击进入对应页面', async () => {
@@ -742,6 +767,107 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.pathname).toBe('/settings/connections'))
     expect(window.location.search).toBe('?project=p2&workflow=w2')
+  })
+
+  it('Harness 分组：子项来自执行器插件，总览列卡片/告警/无插件 CLI，子页按执行器展示', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [
+      harnessPlugin(),
+      harnessPlugin({
+        id: 'claude',
+        name: 'Claude Code',
+        description: '用 Claude Code CLI 执行任务',
+        configFields: [
+          { key: 'command', label: '命令', type: 'text', required: true, default: 'claude' },
+          { key: 'profile', label: 'Profile', type: 'text', default: '' },
+        ],
+      }),
+    ])
+    kernel.setView('runtimes.all', undefined, [
+      runtime,
+      {
+        ...runtime,
+        id: 'r2',
+        name: 'claude',
+        executorKey: 'claude',
+        command: 'claude',
+        profile: '',
+      },
+      { ...runtime, id: 'r3', name: '旧连接', executorKey: 'ghost' },
+    ])
+    kernel.setView('runtimes.detected', undefined, [
+      {
+        command: 'codex',
+        label: 'Codex CLI',
+        path: 'C:/tools/codex.exe',
+        executorKey: '',
+        supported: false,
+      },
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openView(user, '设置')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    const group = within(nav).getByRole('group', { name: 'Harness' })
+    expect(within(group).getByRole('button', { name: 'DeepSeek Harness' })).toBeInTheDocument()
+    expect(within(group).getByRole('button', { name: 'Claude Code' })).toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('button', { name: 'Harness' }))
+    expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/harness')
+    expect(await screen.findByText('本机已安装但无对应执行器插件的 CLI')).toBeInTheDocument()
+    expect(screen.getByText('Codex CLI')).toBeInTheDocument()
+    expect(await screen.findByText('未注册执行器的运行时')).toBeInTheDocument()
+    expect(screen.getByText('旧连接')).toBeInTheDocument()
+    expect(screen.getByText('ghost')).toBeInTheDocument()
+
+    const cards = screen.getByRole('region', { name: '执行器插件' })
+    expect(within(cards).getByText('DeepSeek Harness')).toBeInTheDocument()
+    expect(within(cards).getByText('Claude Code')).toBeInTheDocument()
+    await user.click(within(cards).getByRole('button', { name: /Claude Code/ }))
+    expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/harness/claude')
+    expect(await screen.findByLabelText('Claude Code 命令')).toHaveValue('claude')
+    expect(within(nav).getByRole('button', { name: 'Claude Code' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByRole('button', { name: '编辑运行时 claude' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '编辑运行时 ds' })).not.toBeInTheDocument()
+
+    await user.click(within(nav).getByRole('button', { name: 'DeepSeek Harness' }))
+    expect(window.location.pathname).toBe('/settings/harness/dsh')
+    expect(await screen.findByLabelText('DeepSeek Harness 命令')).toHaveValue('dsh')
+  })
+
+  it('旧 /settings/runtimes 自动重定向到 Harness 并保留 project/workflow 参数', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [harnessPlugin()])
+    window.history.replaceState(null, '', '/settings/runtimes?project=p1&workflow=w1')
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/harness'))
+    expect(window.location.search).toBe('?project=p1&workflow=w1')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: 'Harness' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(nav).queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
+  })
+
+  it('未知 Harness 子项回到看板并归一地址', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [harnessPlugin()])
+    window.history.replaceState(null, '', '/settings/harness/ghost')
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.queryByRole('heading', { name: 'Harness' })).not.toBeInTheDocument()
   })
 
   it('线程详情深链刷新恢复线程页，返回回看板', async () => {
@@ -1014,16 +1140,16 @@ describe('AiWorkflowPage', () => {
     // 工作台里没有设置栏目
     expect(screen.queryByRole('navigation', { name: '设置栏目' })).not.toBeInTheDocument()
 
-    await openSection(user, '运行时')
-    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '新建运行时' })).toBeInTheDocument()
+    await openSection(user, 'Harness')
+    expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '新建运行时' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '智能体' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '工作流' })).not.toBeInTheDocument()
 
     await openSection(user, '智能体')
     expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '新建智能体' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '运行时' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Harness' })).not.toBeInTheDocument()
 
     await openSection(user, '工作流')
     expect(await screen.findByRole('heading', { name: '工作流' })).toBeInTheDocument()
@@ -1049,10 +1175,13 @@ describe('AiWorkflowPage', () => {
 
   it('配置页默认不显示新增表单，点击新建才弹出', async () => {
     seedBase()
+    kernel.setView('plugins.all', undefined, [harnessPlugin()])
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
 
-    await openSection(user, '运行时')
+    await openSection(user, 'Harness')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    await user.click(within(nav).getByRole('button', { name: 'DeepSeek Harness' }))
     expect(await screen.findByRole('button', { name: '新建运行时' })).toBeInTheDocument()
     expect(screen.queryByLabelText('运行时名称')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '新建运行时' }))
@@ -1437,7 +1566,7 @@ describe('AiWorkflowPage', () => {
 
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '运行时' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Harness' })).not.toBeInTheDocument()
     expect(screen.queryByRole('navigation', { name: '设置栏目' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '设置' })).toBeInTheDocument()
   })
@@ -2097,7 +2226,7 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('region', { name: '任务详情' })).toBeInTheDocument()
 
     // 设置视图清空详情栈：回来时是看板，不是刚才那一页
-    await openSection(user, '运行时')
+    await openSection(user, 'Harness')
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: '任务详情' })).not.toBeInTheDocument()
@@ -2491,7 +2620,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
       '定时任务',
       '用量',
       '连接',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ]) {
@@ -2499,6 +2628,8 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
         within(nav).getByRole('option', { name: new RegExp(`^设置：${label}`) }),
       ).toBeInTheDocument()
     }
+    expect(within(nav).queryByRole('option', { name: /^设置：运行时/ })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('option', { name: /^设置：插件/ })).not.toBeInTheDocument()
     const projectGroup = within(list).getByRole('group', { name: '工作区' })
     expect(
       within(projectGroup).getByRole('option', { name: /切换到工作区：工作台/ }),

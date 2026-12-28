@@ -79,11 +79,15 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   // 4) 设置：逐个栏目量
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await expect(page.getByRole('navigation', { name: '设置栏目' })).toBeVisible()
-  await page
-    .getByRole('navigation', { name: '设置栏目' })
-    .getByRole('button', { name: '运行时', exact: true })
-    .click()
-  await audit('设置 / 运行时')
+  const settingsNav = page.getByRole('navigation', { name: '设置栏目' })
+  await settingsNav.getByRole('button', { name: 'Harness', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
+  await audit('设置 / Harness')
+
+  // Harness 子页（执行器插件配置 + 运行时清单）
+  await settingsNav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
+  await audit('设置 / Harness / Claude Code')
 
   // 运行时弹窗（字段最多的表单之一）
   await page.getByRole('button', { name: '新建运行时' }).click()

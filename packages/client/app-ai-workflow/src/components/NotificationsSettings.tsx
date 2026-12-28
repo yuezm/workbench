@@ -1,16 +1,10 @@
 import { useState, type ReactElement } from 'react'
-import type { PluginView } from '@workbench/protocol/plugins'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
-import { notificationPluginsOf } from '../model/settings-nav'
+import { EMPTY_PLUGINS, notificationPluginsOf } from '../model/settings-nav'
 import { EditIcon, NotificationIcon } from './icons'
-import { PluginDialog, PluginMeta, PluginSwitch } from './PluginEditor'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
-const EMPTY_PLUGINS: PluginView[] = []
+import { PluginDialog, PluginSummary, PluginSwitch, usePluginToggle } from './PluginEditor'
 
 /**
  * 通知设置：单页卡片列出归类为通知的通道插件（桌面通知、应用内）。
@@ -22,35 +16,15 @@ export function NotificationsSettings(): ReactElement {
   const error = pluginsState.error
   const loading = pluginsState.data === undefined && error === null
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  const [toggleError, setToggleError] = useState<string | null>(null)
-  const [busyId, setBusyId] = useState<string | null>(null)
+  const { busyId, error: toggleError, clearError, toggle } = usePluginToggle()
 
   const selected = plugins.find((plugin) => plugin.id === selectedId) ?? null
-
-  const toggle = (plugin: PluginView): void => {
-    setBusyId(plugin.id)
-    setToggleError(null)
-    void (async () => {
-      try {
-        await getKernelStore().dispatch({
-          type: 'plugin.set',
-          commandId: '',
-          pluginId: plugin.id,
-          enabled: !plugin.enabled,
-        })
-      } catch (e) {
-        setToggleError(errMsg(e))
-      } finally {
-        setBusyId(null)
-      }
-    })()
-  }
 
   return (
     <div className="flex flex-col gap-3">
       <FormError message={error} />
       {/* 启停失败是写命令的结果：可关掉；读视图错误是持续状态，不给关闭入口 */}
-      <FormError message={toggleError} onDismiss={() => setToggleError(null)} />
+      <FormError message={toggleError} onDismiss={clearError} />
 
       {loading ? (
         <p className="grid place-items-center rounded-xl border border-dashed border-border py-6 text-sm text-faint-foreground">
@@ -67,22 +41,17 @@ export function NotificationsSettings(): ReactElement {
               key={plugin.id}
               className="flex animate-rise flex-col gap-3 rounded-xl border border-border bg-card p-4"
             >
-              <div className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                  <NotificationIcon className="size-3.5" />
-                </span>
-                <div className="flex min-w-0 flex-1 flex-col gap-1">
-                  <PluginMeta plugin={plugin} />
-                  {plugin.description !== '' && (
-                    <p className="text-xs text-muted-foreground">{plugin.description}</p>
-                  )}
-                </div>
-                <PluginSwitch
-                  plugin={plugin}
-                  disabled={busyId === plugin.id}
-                  onToggle={() => toggle(plugin)}
-                />
-              </div>
+              <PluginSummary
+                plugin={plugin}
+                icon={<NotificationIcon className="size-3.5" />}
+                action={
+                  <PluginSwitch
+                    plugin={plugin}
+                    disabled={busyId === plugin.id}
+                    onToggle={() => toggle(plugin)}
+                  />
+                }
+              />
               <div className="flex items-center justify-end border-t border-border/70 pt-3">
                 <Button
                   type="button"

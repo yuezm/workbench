@@ -1,21 +1,16 @@
 import type { ReactElement } from 'react'
 import { RefreshCwIcon } from 'lucide-react'
-import type { SystemDependency, SystemDependencyStatus } from '@workbench/protocol/system-deps'
+import type { SystemDependency } from '@workbench/protocol/system-deps'
 import { Button } from '@workbench/client-ui-primitives/button'
-import { Badge, type BadgeTone } from '@workbench/client-ui-kit/badge'
+import { Badge } from '@workbench/client-ui-kit/badge'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
+import { DEPENDENCY_STATUS_META } from '../model/display'
 import { DependencyIcon } from './icons'
 import { useSystemDependencies } from './useSystemDependencies'
 
 const DEPENDENCY_IDS = ['node', 'git'] as const
-
-const STATUS: Record<SystemDependencyStatus, { label: string; tone: BadgeTone }> = {
-  ok: { label: '可用', tone: 'success' },
-  missing: { label: '未安装', tone: 'danger' },
-  needs_login: { label: '未登录', tone: 'danger' },
-}
 
 function authLabel(source: NonNullable<SystemDependency['authSource']>): string {
   return source === 'gh' ? 'gh 登录' : source
@@ -39,7 +34,9 @@ export function SystemDependencyList({
               {item.version !== null && (
                 <span className="text-xs text-faint-foreground">v{item.version}</span>
               )}
-              <Badge tone={STATUS[item.status].tone}>{STATUS[item.status].label}</Badge>
+              <Badge tone={DEPENDENCY_STATUS_META[item.status].tone}>
+                {DEPENDENCY_STATUS_META[item.status].label}
+              </Badge>
             </div>
             <span className="text-xs text-muted-foreground">{item.purpose}</span>
             {item.path !== null && (

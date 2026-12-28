@@ -20,15 +20,15 @@ export interface SettingsNavGroup {
 
 export type SettingsNavEntry = SettingsNavLeaf | SettingsNavGroup
 
-/** 「通用 → 插件」子项的静态目录项；页面按是否存在通用类插件决定侧栏是否展示。 */
+/** 「通用 → 插件」子项目录项：仅存在通用类非 app 插件时由 settings-nav 加入侧栏。 */
 export const GENERAL_PLUGINS_NAV_ITEM: SettingsNavItem = { id: 'plugins', label: '插件' }
 
 /**
  * 设置一级导航唯一目录：侧栏、命令面板与路由解析共用，顺序即显示顺序。
- * 「连接」子项由插件分类与内置条目动态决定；Harness 子项由执行器插件数据决定。
+ * 「通用 → 插件」按数据存在性展示；「连接」子项由插件分类与内置条目动态决定；Harness 子项由执行器插件数据决定。
  */
 export const SETTINGS_NAV = [
-  { kind: 'group', id: 'general', label: '通用', items: [GENERAL_PLUGINS_NAV_ITEM] },
+  { kind: 'group', id: 'general', label: '通用' },
   { kind: 'leaf', id: 'appearance', label: '外观' },
   { kind: 'leaf', id: 'notifications', label: '通知' },
   { kind: 'leaf', id: 'agents', label: '智能体' },
@@ -52,16 +52,22 @@ const SETTINGS_REDIRECTS: Readonly<Record<string, SettingsSection>> = {
 /** 设置页默认落点与 `/settings` 归一路径。 */
 export const SETTINGS_DEFAULT_SECTION: SettingsSection = 'agents'
 
-/** 设置栏目显示名唯一来源：侧栏导航与命令面板共用 */
-export const SETTINGS_SECTION_LABELS = Object.fromEntries(
-  SETTINGS_NAV.map((entry) => [entry.id, entry.label]),
-) as Record<SettingsSection, string>
-
-export const SETTINGS_SECTIONS = SETTINGS_NAV.map((entry) => entry.id) as readonly SettingsSection[]
+/** 路由层通用分组的可解析子项：是否展示由 settings-nav 按数据决定，深链地址固定可解析。 */
+const ROUTE_NAV: readonly (SettingsNavEntry & { id: SettingsSection })[] = SETTINGS_NAV.map(
+  (entry) =>
+    entry.id === 'general'
+      ? {
+          kind: 'group',
+          id: entry.id,
+          label: entry.label,
+          items: [GENERAL_PLUGINS_NAV_ITEM],
+        }
+      : entry,
+)
 
 /** 设置目的地：一级栏目（独立栏目或分组）与可选分组子项。 */
-export interface SettingsTarget<S extends string = SettingsSection> {
-  section: S
+export interface SettingsTarget {
+  section: SettingsSection
   item?: string
 }
 
@@ -92,10 +98,10 @@ function decodeSegment(value: string): string | null {
  * 把 `/settings/` 之后的路径段解析成设置目的地；目录决定合法栏目、子项与层级。
  * 独立栏目只接受一级路径；分组接受一级总览与 `分组/子项`，声明了静态子项的按清单校验。
  */
-export function resolveSettingsTarget<S extends string>(
+export function resolveSettingsTarget(
   segments: readonly string[],
-  entries: readonly (SettingsNavEntry & { id: S })[],
-): SettingsTarget<S> | null {
+  entries: readonly (SettingsNavEntry & { id: SettingsSection })[],
+): SettingsTarget | null {
   const [rawSection, rawItem, ...extra] = segments
   if (rawSection === undefined) return null
   const section = decodeSegment(rawSection)
@@ -131,7 +137,7 @@ export function parseLocation(location: { pathname: string; search: string }): A
     if (redirect !== undefined) {
       return { route: { view: 'settings', section: redirect }, ...context }
     }
-    const target = resolveSettingsTarget(rest, SETTINGS_NAV)
+    const target = resolveSettingsTarget(rest, ROUTE_NAV)
     if (target !== null) return { route: { view: 'settings', ...target }, ...context }
     return { route: { view: 'board' }, ...context }
   }

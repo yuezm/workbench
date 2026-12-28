@@ -4,6 +4,7 @@ import {
   connectionPluginsOf,
   generalPluginsOf,
   harnessPluginsOf,
+  isConnectionItem,
   isSettingsPlugin,
   notificationPluginsOf,
   settingsNavEntriesOf,
@@ -62,6 +63,46 @@ describe('设置插件归位', () => {
       plugin('feishu', 'connections', 'channel', '飞书'),
     ]
     expect(notificationPluginsOf(plugins).map((item) => item.id)).toEqual(['desktop', 'in-app'])
+  })
+
+  it('Harness 只按 kind=executor 判定：非执行器声明 harness 不算，执行器显式其它分类仍归 Harness', () => {
+    const plugins = [
+      plugin('exec-harness', 'harness', 'executor', '执行器 A'),
+      plugin('exec-connections', 'connections', 'executor', '执行器 B'),
+      plugin('exec-general', 'general', 'executor', '执行器 C'),
+      plugin('channel-harness', 'harness', 'channel', '伪执行器通道'),
+      plugin('source-harness', 'harness', 'source', '伪执行器来源'),
+      plugin('app-harness', 'harness', 'app', '应用外壳'),
+    ]
+    expect(harnessPluginsOf(plugins).map((item) => item.id)).toEqual([
+      'exec-harness',
+      'exec-connections',
+      'exec-general',
+    ])
+    expect(generalPluginsOf(plugins).map((item) => item.id)).toEqual([])
+    expect(connectionPluginsOf(plugins).map((item) => item.id)).toEqual([])
+    expect(settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness')).toMatchObject({
+      items: [
+        { id: 'exec-harness', label: '执行器 A' },
+        { id: 'exec-connections', label: '执行器 B' },
+        { id: 'exec-general', label: '执行器 C' },
+      ],
+    })
+  })
+
+  it('连接子项只认内置 GitHub 与连接类非执行器插件', () => {
+    const plugins = [
+      plugin('feishu', 'connections', 'channel', '飞书'),
+      plugin('notify', 'notifications', 'channel', '桌面通知'),
+      plugin('exec', 'connections', 'executor', '执行器'),
+      plugin('board', 'connections', 'app', '应用'),
+    ]
+    expect(isConnectionItem(plugins, 'github')).toBe(true)
+    expect(isConnectionItem(plugins, 'feishu')).toBe(true)
+    expect(isConnectionItem(plugins, 'notify')).toBe(false)
+    expect(isConnectionItem(plugins, 'exec')).toBe(false)
+    expect(isConnectionItem(plugins, 'board')).toBe(false)
+    expect(isConnectionItem(plugins, 'ghost')).toBe(false)
   })
 })
 
@@ -126,18 +167,25 @@ describe('settingsNavEntriesOf', () => {
     })
   })
 
-  it('Harness 分组的子项来自 harness 分类的非 app 执行器插件', () => {
+  it('Harness 分组的子项来自 kind=executor 的非 app 执行器插件', () => {
     const plugins = [
       plugin('claude', 'harness', 'executor', 'Claude Code'),
       plugin('desktop', 'notifications', 'channel', '桌面通知'),
       plugin('dsh', 'harness', 'executor', 'DeepSeek Harness'),
       plugin('ai-workflow', 'harness', 'app', '应用'),
+      plugin('fake-exec', 'harness', 'channel', '伪执行器通道'),
+      plugin('cross-exec', 'connections', 'executor', '跨分类执行器'),
     ]
-    expect(harnessPluginsOf(plugins).map((item) => item.id)).toEqual(['claude', 'dsh'])
+    expect(harnessPluginsOf(plugins).map((item) => item.id)).toEqual([
+      'claude',
+      'dsh',
+      'cross-exec',
+    ])
     expect(settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness')).toMatchObject({
       items: [
         { id: 'claude', label: 'Claude Code' },
         { id: 'dsh', label: 'DeepSeek Harness' },
+        { id: 'cross-exec', label: '跨分类执行器' },
       ],
     })
   })

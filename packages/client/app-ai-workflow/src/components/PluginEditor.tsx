@@ -1,6 +1,6 @@
-import { useState, type ReactElement } from 'react'
-import type { ConfigField, PluginKind } from '@workbench/protocol/manifest'
-import type { PluginStatus, PluginView } from '@workbench/protocol/plugins'
+import { useCallback, useState, type ReactElement, type ReactNode } from 'react'
+import type { ConfigField } from '@workbench/protocol/manifest'
+import type { PluginView } from '@workbench/protocol/plugins'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
   Dialog,
@@ -19,35 +19,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@workbench/client-ui-primitives/select'
+import { Badge } from '@workbench/client-ui-kit/badge'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
+import { PLUGIN_KIND_LABELS, PLUGIN_STATUS_META, errorMessage } from '../model/display'
 import { PluginIcon } from './icons'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
-export const STATUS_LABELS: Record<PluginStatus, string> = {
-  ready: '可用',
-  disabled: '已停用',
-  unauthorized: '未授权',
-  error: '异常',
-  manifest_error: '清单不合法',
-}
-
-export const STATUS_TONES: Record<PluginStatus, string> = {
-  ready: 'text-success',
-  disabled: 'text-faint-foreground',
-  unauthorized: 'text-warning',
-  error: 'text-destructive',
-  manifest_error: 'text-destructive',
-}
-
-export const KIND_LABELS: Record<PluginKind, string> = {
-  source: '来源',
-  executor: '执行器',
-  channel: '通道',
-  app: '应用',
-}
 
 interface ConfigDraft {
   text: Record<string, string>
@@ -118,6 +95,38 @@ export function choicesOf(
   }
 }
 
+export function PluginIconTile({
+  icon,
+  size = 'sm',
+  className,
+}: {
+  icon?: ReactElement
+  size?: 'sm' | 'md'
+  className?: string
+}): ReactElement {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'grid shrink-0 place-items-center bg-accent text-muted-foreground',
+        size === 'md' ? 'size-8 rounded-lg' : 'size-7 rounded-md',
+        className,
+      )}
+    >
+      {icon ?? <PluginIcon className={size === 'md' ? 'size-4' : 'size-3.5'} />}
+    </span>
+  )
+}
+
+export function PluginStatusBadge({ status }: { status: PluginView['status'] }): ReactElement {
+  const meta = PLUGIN_STATUS_META[status]
+  return <Badge tone={meta.tone}>{meta.label}</Badge>
+}
+
+export function PluginOriginBadge({ builtin }: { builtin: boolean }): ReactElement {
+  return <Badge>{builtin ? '内置' : '外部'}</Badge>
+}
+
 export function PluginSwitch({
   plugin,
   disabled,
@@ -142,17 +151,73 @@ export function PluginMeta({ plugin }: { plugin: PluginView }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="truncate text-sm font-medium text-foreground">{plugin.name}</span>
-      <span className={cn('rounded-sm px-1.5 py-0.5 text-xs', STATUS_TONES[plugin.status])}>
-        {STATUS_LABELS[plugin.status]}
-      </span>
-      <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
-        {plugin.builtin ? '内置' : '外部'}
-      </span>
+      <PluginStatusBadge status={plugin.status} />
+      <PluginOriginBadge builtin={plugin.builtin} />
       <span className="text-xs text-faint-foreground">
-        {KIND_LABELS[plugin.kind]} · v{plugin.version}
+        {PLUGIN_KIND_LABELS[plugin.kind]} · v{plugin.version}
       </span>
     </div>
   )
+}
+
+/** 插件卡片头部：图标块 + 元信息 + 一行描述 + 右侧动作，通知与各配置页共用 */
+export function PluginSummary({
+  plugin,
+  icon,
+  action,
+}: {
+  plugin: PluginView
+  icon?: ReactElement
+  action?: ReactNode
+}): ReactElement {
+  return (
+    <div className="flex items-start gap-3">
+      <PluginIconTile icon={icon} className="mt-0.5" />
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <PluginMeta plugin={plugin} />
+        {plugin.description !== '' && (
+          <p className="text-xs text-muted-foreground">{plugin.description}</p>
+        )}
+      </div>
+      {action}
+    </div>
+  )
+}
+
+export interface PluginToggleState {
+  busyId: string | null
+  error: string | null
+  clearError: () => void
+  toggle: (plugin: PluginView) => void
+}
+
+/** 列表页启停插件：统一走 plugin.set，失败文案可关闭、进行中禁用 */
+export function usePluginToggle(): PluginToggleState {
+  const [busyId, setBusyId] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(null)
+
+  const clearError = useCallback((): void => setError(null), [])
+
+  const toggle = useCallback((plugin: PluginView): void => {
+    setBusyId(plugin.id)
+    setError(null)
+    void (async () => {
+      try {
+        await getKernelStore().dispatch({
+          type: 'plugin.set',
+          commandId: '',
+          pluginId: plugin.id,
+          enabled: !plugin.enabled,
+        })
+      } catch (e) {
+        setError(errorMessage(e))
+      } finally {
+        setBusyId(null)
+      }
+    })()
+  }, [])
+
+  return { busyId, error, clearError, toggle }
 }
 
 export interface PluginEditorProps {
@@ -196,7 +261,7 @@ export function PluginEditor({
         await command()
         after?.()
       } catch (e) {
-        setActionError(errMsg(e))
+        setActionError(errorMessage(e))
       } finally {
         setBusy(false)
       }
@@ -368,18 +433,10 @@ export function PluginEditor({
 
   const body = (
     <>
-      <div className="flex items-start gap-3">
-        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-          <PluginIcon className="size-3.5" />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-1">
-          <PluginMeta plugin={plugin} />
-          {plugin.description !== '' && (
-            <p className="text-xs text-faint-foreground">{plugin.description}</p>
-          )}
-        </div>
-        <PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />
-      </div>
+      <PluginSummary
+        plugin={plugin}
+        action={<PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />}
+      />
 
       <FormError message={plugin.error} />
 

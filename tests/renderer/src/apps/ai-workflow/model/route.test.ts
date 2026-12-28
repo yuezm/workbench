@@ -5,8 +5,6 @@ import {
   resolveSettingsTarget,
   routeOfTrail,
   SETTINGS_NAV,
-  SETTINGS_SECTION_LABELS,
-  SETTINGS_SECTIONS,
   trailOfRoute,
   urlOf,
   type AppLocation,
@@ -18,6 +16,8 @@ import {
 function parse(pathname: string, search = ''): AppLocation {
   return parseLocation({ pathname, search })
 }
+
+const SETTINGS_SECTIONS = SETTINGS_NAV.map((entry) => entry.id)
 
 describe('parseLocation', () => {
   it('根路径是看板，并读取显式上下文', () => {
@@ -92,7 +92,7 @@ describe('parseLocation', () => {
       '依赖',
       '服务',
     ])
-    expect(SETTINGS_SECTION_LABELS).toEqual({
+    expect(Object.fromEntries(SETTINGS_NAV.map((entry) => [entry.id, entry.label]))).toEqual({
       general: '通用',
       appearance: '外观',
       notifications: '通知',
@@ -147,6 +147,10 @@ describe('parseLocation', () => {
     })
     expect(parse('/settings/connections/webhook')).toEqual({
       route: { view: 'settings', section: 'connections', item: 'webhook' },
+    })
+    // 动态子项由页面按插件清单校验存在性；路由层只要求非空且层级合法
+    expect(parse('/settings/connections/ghost')).toEqual({
+      route: { view: 'settings', section: 'connections', item: 'ghost' },
     })
     expect(parse('/settings/connections/feishu/extra')).toEqual({ route: { view: 'board' } })
     expect(parse('/settings/general/plugins')).toEqual({

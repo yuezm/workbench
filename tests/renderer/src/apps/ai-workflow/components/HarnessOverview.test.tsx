@@ -127,6 +127,40 @@ describe('HarnessOverview', () => {
     expect(onOpenExecutor).toHaveBeenCalledWith('claude')
   })
 
+  it('非执行器声明 harness 不算已注册执行器；executor 显式其它分类仍作为执行器', async () => {
+    setup({
+      plugins: [
+        makePlugin({ id: 'fake-exec', kind: 'channel', category: 'harness', name: '伪执行器通道' }),
+        makePlugin({
+          id: 'cross-exec',
+          kind: 'executor',
+          category: 'connections',
+          name: '跨分类执行器',
+        }),
+      ],
+      runtimes: [
+        makeRuntime({ id: 'r1', name: '伪执行器运行时', executorKey: 'fake-exec' }),
+        makeRuntime({ id: 'r2', name: '跨分类运行时', executorKey: 'cross-exec' }),
+      ],
+      detected: [
+        makeDetected({ command: 'fake', label: 'Fake CLI', executorKey: 'fake-exec' }),
+        makeDetected({ command: 'cross', label: 'Cross CLI', executorKey: 'cross-exec' }),
+      ],
+    })
+    render(<HarnessOverview onOpenExecutor={vi.fn()} />)
+
+    expect(await screen.findByText('跨分类执行器')).toBeInTheDocument()
+    expect(screen.queryByText('伪执行器通道')).not.toBeInTheDocument()
+    const warning = await screen.findByRole('region', { name: '未注册执行器的运行时' })
+    expect(within(warning).getByText('伪执行器运行时')).toBeInTheDocument()
+    expect(within(warning).queryByText('跨分类运行时')).not.toBeInTheDocument()
+    const unmatchedCli = await screen.findByRole('region', {
+      name: '本机已安装但无对应执行器插件的 CLI',
+    })
+    expect(within(unmatchedCli).getByText('Fake CLI')).toBeInTheDocument()
+    expect(within(unmatchedCli).queryByText('Cross CLI')).not.toBeInTheDocument()
+  })
+
   it('单列本机已安装但无对应执行器插件的 CLI 提示', async () => {
     setup({
       plugins: [makePlugin()],

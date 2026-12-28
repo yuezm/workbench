@@ -7,7 +7,6 @@ import {
   SettingsIcon,
 } from 'lucide-react'
 import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
-import type { PluginView } from '@workbench/protocol/plugins'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -59,10 +58,13 @@ import {
 } from './model/route'
 import { isEditableTarget, resolveGlobalShortcut } from './model/shortcuts'
 import { readSidebarCollapsed, writeSidebarCollapsed } from './model/sidebar'
-import { harnessPluginsOf, settingsNavEntriesOf } from './model/settings-nav'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-const EMPTY_PLUGINS: PluginView[] = []
+import { errorMessage } from './model/display'
+import {
+  EMPTY_PLUGINS,
+  harnessPluginsOf,
+  isConnectionItem,
+  settingsNavEntriesOf,
+} from './model/settings-nav'
 
 type View = 'workspace' | 'settings'
 
@@ -198,13 +200,23 @@ export function AiWorkflowPage(): ReactElement {
       go(normalized, trailRef.current, 'replace')
       return
     }
-    // Harness 子页只接受已注册的执行器插件；未知子项回到看板
     const plugins = pluginsState.data
+    // Harness 子页只接受已注册的执行器插件；未知子项回到看板
     if (
       section === 'harness' &&
       sectionItem !== undefined &&
       plugins !== undefined &&
       !harnessPluginsOf(plugins).some((plugin) => plugin.id === sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
+    // 连接子页只接受内置 GitHub 与连接类插件；未知子项回到看板
+    if (
+      section === 'connections' &&
+      sectionItem !== undefined &&
+      plugins !== undefined &&
+      !isConnectionItem(plugins, sectionItem)
     ) {
       go({ ...location, route: { view: 'board' } }, [], 'replace')
       return
@@ -351,7 +363,7 @@ export function AiWorkflowPage(): ReactElement {
         await getKernelStore().dispatch({ type: 'task.move', commandId: '', id, stageId })
         setError(null)
       } catch (e) {
-        setError(errMsg(e))
+        setError(errorMessage(e))
       }
     })()
   }
@@ -362,7 +374,7 @@ export function AiWorkflowPage(): ReactElement {
         await getKernelStore().dispatch({ type: 'task.archive', commandId: '', id, archived: true })
         setError(null)
       } catch (e) {
-        setError(errMsg(e))
+        setError(errorMessage(e))
       }
     })()
   }
@@ -379,7 +391,7 @@ export function AiWorkflowPage(): ReactElement {
       setError(null)
       setDialogOpen(false)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
       throw e instanceof Error ? e : new Error(String(e))
     }
   }
@@ -407,7 +419,7 @@ export function AiWorkflowPage(): ReactElement {
       setError(null)
       setProjectDialog(null)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
       throw e instanceof Error ? e : new Error(String(e))
     }
   }
@@ -418,7 +430,7 @@ export function AiWorkflowPage(): ReactElement {
       await getKernelStore().dispatch({ type: 'project.remove', commandId: '', id })
       setError(null)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
     }
   }
 
@@ -735,7 +747,7 @@ export function AiWorkflowPage(): ReactElement {
             {section === 'general' && sectionItem === 'plugins' && (
               <>
                 <SectionHeader title="插件" />
-                <PluginsManager category="general" />
+                <PluginsManager />
               </>
             )}
 

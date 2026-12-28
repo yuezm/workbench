@@ -21,7 +21,7 @@ status: active
 | `lastProbe`    | 最近一次探测结论 `RuntimeProbe`，从未探测为 `null`                             |
 
 - `RuntimeInput` 除 `name` 必填外均可省略，缺省 `argsTemplate=''`、`enabled=true`；内核不写产品名默认值，由宿主按执行器 manifest 补齐。
-- 命令解析：命令名扫 PATH 与常见全局目录；带路径分隔符按路径处理，找不到即失败（不模糊回退）。Windows 下 `.cmd` / `.bat` 经 `cmd.exe /c` 固定包装且 `shell:false`。
+- 命令解析：命令名扫 PATH 与常见全局目录；带路径分隔符按路径处理，找不到即失败（不模糊回退）。Windows 下 `.cmd` / `.bat` 由宿主优先折叠直连，真批处理退回 `cmd.exe /c` 且拒绝含元字符的参数。
 - 凭据沿用本机 CLI 登录态，token 不进数据库。
 
 `argsTemplate` 占位符白名单：`{model}` / `{effort}` / `{cwd}` / `{context}` / `{prompt}`。

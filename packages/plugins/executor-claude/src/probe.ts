@@ -59,11 +59,17 @@ export async function probeClaudeRuntime(
 
   if (collected.spawnError) {
     return unavailable(
-      withStderr(`启动探测失败：${errMsg(collected.spawnError)}`, collected.stderr),
+      withStderr(
+        `启动探测失败：${errMsg(collected.spawnError)}`,
+        collected.stderr,
+        'claude stderr',
+      ),
     )
   }
   if (collected.timedOut) {
-    return unavailable(withStderr(`探测超时（${helpTimeout}ms）`, collected.stderr))
+    return unavailable(
+      withStderr(`探测超时（${helpTimeout}ms）`, collected.stderr, 'claude stderr'),
+    )
   }
 
   const missing = REQUIRED_FLAGS.filter((flag) => !collected.stdout.includes(flag))
@@ -72,6 +78,7 @@ export async function probeClaudeRuntime(
       withStderr(
         `claude --help 未列出必需参数：${missing.join(' ')}（CLI 过旧或不是 Claude Code？）`,
         collected.stderr,
+        'claude stderr',
       ),
     )
   }

@@ -244,22 +244,42 @@ export async function executeDshRun(
       if (timedOut) return failureOutcome(base, 'timeout', `运行超时（${timeoutMs}ms）`)
       if (cancelRequested) return failureOutcome(base, 'cancelled', '已取消')
       if (spawnError) {
-        return failureOutcome(base, 'spawn_failed', withStderr(errMsg(spawnError), stderrText))
+        return failureOutcome(
+          base,
+          'spawn_failed',
+          withStderr(errMsg(spawnError), stderrText, 'dsh stderr'),
+        )
       }
       if (state.protocolError) {
-        return failureOutcome(base, 'protocol_error', withStderr(state.protocolError, stderrText))
+        return failureOutcome(
+          base,
+          'protocol_error',
+          withStderr(state.protocolError, stderrText, 'dsh stderr'),
+        )
       }
       if (!state.ready) {
         return failureOutcome(
           base,
           'protocol_error',
-          withStderr('运行时协议未就绪进程就退出了（profile 是否支持 --stdio？）', stderrText),
+          withStderr(
+            '运行时协议未就绪进程就退出了（profile 是否支持 --stdio？）',
+            stderrText,
+            'dsh stderr',
+          ),
         )
       }
       if (exitCode !== null && exitCode !== 0) {
-        return failureOutcome(base, 'exit_nonzero', withStderr(`退出码 ${exitCode}`, stderrText))
+        return failureOutcome(
+          base,
+          'exit_nonzero',
+          withStderr(`退出码 ${exitCode}`, stderrText, 'dsh stderr'),
+        )
       }
-      return failureOutcome(base, 'no_result', withStderr('进程结束但没有返回终态结果', stderrText))
+      return failureOutcome(
+        base,
+        'no_result',
+        withStderr('进程结束但没有返回终态结果', stderrText, 'dsh stderr'),
+      )
     }
 
     const finish = (): void => {

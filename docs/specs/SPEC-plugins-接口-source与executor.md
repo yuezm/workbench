@@ -130,7 +130,8 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
 - **Windows `.cmd` / `.bat` 拒绝 `{prompt}`**：可执行路径解析为 Windows 路径且后缀为 `.cmd` / `.bat` 时，若参数模板含 `{prompt}`，
   不 spawn 子进程，直接返回 `status='failed'`、`errorCode='run_failed'`，错误文案要求移除 `{prompt}` 让提示词改走 stdin
   （防 `cmd.exe` 二次解释提示词里的命令行元字符）。
-- **Windows `.cmd` / `.bat` 包装**：不含 `{prompt}`（或走 stdin）时，以 `cmd.exe /c <脚本绝对路径> <参数...>` 启动且 `shell: false`，
-  脚本路径与各参数作为独立 argv 元素传给 `cmd.exe`，不做字符串拼接。其它路径直接以 `shell: false` spawn 可执行文件。
+- **Windows `.cmd` / `.bat` 包装**：不含 `{prompt}`（或走 stdin）时，执行器以 `cmd.exe /c <脚本绝对路径> <参数...>`（`shell: false`）交给宿主；
+  宿主先尝试按垫片规则折叠直连（JS 脚本或 `.exe` 目标），折叠成功则不经过 `cmd.exe`；真批处理折叠失败时保留 `cmd.exe /c` 执行，
+  但参数若含 `"` `&` `|` `%` `^` `<` `>` 或换行会被宿主拒绝（抛错后归一为 `spawn_failed`），避免被 `cmd.exe` 二次解释或拼接执行。
 
 终态归一、`errorCode` 取值与取消时序见 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)。

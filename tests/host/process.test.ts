@@ -104,14 +104,20 @@ describe('defaultSpawn', () => {
       env: {},
       shell: true,
     })
-    expect(spawnMock).toHaveBeenCalledWith('dsh.cmd', ['--profile', 'multica'], {
-      cwd: 'C:/work',
-      env: {},
-      shell: true,
-      detached: process.platform !== 'win32',
-      windowsHide: true,
-      stdio: ['pipe', 'pipe', 'pipe'],
-    })
+    expect(spawnMock).toHaveBeenCalledWith(
+      process.platform === 'win32' ? 'cmd.exe' : 'dsh.cmd',
+      process.platform === 'win32'
+        ? ['/c', 'dsh.cmd', '--profile', 'multica']
+        : ['--profile', 'multica'],
+      {
+        cwd: 'C:/work',
+        env: {},
+        shell: false,
+        detached: process.platform !== 'win32',
+        windowsHide: true,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      },
+    )
     expect(wrapped.pid).toBe(123)
     expect(wrapped.stdout).toBe(child.stdout)
     expect(wrapped.stderr).toBe(child.stderr)
@@ -301,20 +307,27 @@ describe('defaultSpawn', () => {
     },
   )
 
-  it.skipIf(process.platform !== 'win32')('垫片解析不出绝对脚本：回退 shell（行为不变）', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'wb-shim-'))
-    try {
-      const shim = join(dir, 'tool.cmd')
-      writeFileSync(shim, '@ECHO off\r\necho hi\r\n')
-      spawnMock.mockReturnValue(fakeChild())
+  it.skipIf(process.platform !== 'win32')(
+    '真批处理脚本回退 cmd.exe /c 且 shell:false，不裸走 shell:true',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wb-shim-'))
+      try {
+        const shim = join(dir, 'tool.cmd')
+        writeFileSync(shim, '@ECHO off\r\necho hi\r\n')
+        spawnMock.mockReturnValue(fakeChild())
 
-      defaultSpawn(shim, ['x'], { shell: true, env: {} })
+        defaultSpawn(shim, ['x'], { shell: true, env: {} })
 
-      expect(spawnMock).toHaveBeenCalledWith(shim, ['x'], expect.objectContaining({ shell: true }))
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
-  })
+        expect(spawnMock).toHaveBeenCalledWith(
+          'cmd.exe',
+          ['/c', shim, 'x'],
+          expect.objectContaining({ shell: false }),
+        )
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
 })
 
 describe('resolveShimScript', () => {
@@ -383,7 +396,7 @@ describe('resolveShimScript', () => {
   )
 
   it.skipIf(process.platform !== 'win32')(
-    'resolveShimScript 支持正斜杠路径与 %~dp0 展开，拒绝带固定参数或无盘符的 exe',
+    'resolveShimScript 支持固定前缀参数与 %~dp0 展开，拒绝危险参数或无盘符路径',
     () => {
       const dir = mkdtempSync(join(tmpdir(), 'wb-shim-exe-'))
       try {
@@ -397,7 +410,10 @@ describe('resolveShimScript', () => {
 
         const argShim = join(dir, 'arg.cmd')
         writeFileSync(argShim, ['@ECHO off', '"%dp0%\\bin\\tool.exe" --fixed %*', ''].join('\r\n'))
-        expect(resolveShimScript(argShim)).toBeNull()
+        expect(resolveShimScript(argShim)).toEqual({
+          command: `${dir}\\bin\\tool.exe`,
+          args: ['--fixed'],
+        })
 
         const relExeShim = join(dir, 'rel.cmd')
         writeFileSync(relExeShim, ['@ECHO off', '"bin\\tool.exe" %*', ''].join('\r\n'))
@@ -477,4 +493,81 @@ describe('killProcessTree', () => {
       Object.defineProperty(process, 'platform', descriptor as PropertyDescriptor)
     }
   })
+})
+
+describe('defaultSpawn 批处理折叠与 PowerShell 包装', () => {
+  it.skipIf(process.platform !== 'win32')(
+    'cmd.exe /c 调用可折叠的 .cmd 时直连目标进程并保留固定参数与业务参数顺序',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wb-shim-wrap-'))
+      try {
+        const shim = join(dir, 'wrapper.cmd')
+        writeFileSync(shim, '@ECHO off\r\n"%dp0%\\py.exe" -I -c "print(1)" %*\r\n')
+        spawnMock.mockReturnValue(fakeChild())
+
+        defaultSpawn('C:\\WINDOWS\\system32\\cmd.exe', ['/C', shim, '{"a":1}', 'plain'], {
+          shell: false,
+          env: {},
+        })
+
+        expect(spawnMock).toHaveBeenCalledWith(
+          `${dir}\\py.exe`,
+          ['-I', '-c', 'print(1)', '{"a":1}', 'plain'],
+          expect.objectContaining({ shell: false }),
+        )
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it.skipIf(process.platform !== 'win32')(
+    'cmd.exe /c 不可折叠真批处理：安全参数原样透传，元字符参数抛错不执行',
+    () => {
+      const dir = mkdtempSync(join(tmpdir(), 'wb-shim-wrap-'))
+      try {
+        const script = join(dir, 'real.bat')
+        writeFileSync(script, '@ECHO off\r\nECHO %1 %2\r\n')
+        spawnMock.mockReturnValue(fakeChild())
+
+        defaultSpawn('cmd.exe', ['/c', script, 'ok-arg'], { shell: false, env: {} })
+        expect(spawnMock).toHaveBeenLastCalledWith(
+          'cmd.exe',
+          ['/c', script, 'ok-arg'],
+          expect.objectContaining({ shell: false }),
+        )
+
+        for (const bad of ['{"a":1}', 'a&b', '100%', 'a|b', 'a^b', 'a<b', 'a\nb']) {
+          expect(() =>
+            defaultSpawn('cmd.exe', ['/c', script, bad], { shell: false, env: {} }),
+          ).toThrow(/批处理参数含 cmd 元字符/)
+        }
+        expect(() => defaultSpawn(script, ['a&b'], { shell: false, env: {} })).toThrow(
+          /批处理参数含/,
+        )
+        expect(() => defaultSpawn('cmd.exe', ['/c'], { shell: false, env: {} })).not.toThrow()
+        expect(() =>
+          defaultSpawn('cmd.exe', ['/c', 'not-batch.txt'], { shell: false, env: {} }),
+        ).not.toThrow()
+        expect(() =>
+          defaultSpawn('cmd.exe', ['/d', script, 'x'], { shell: false, env: {} }),
+        ).not.toThrow()
+      } finally {
+        rmSync(dir, { recursive: true, force: true })
+      }
+    },
+  )
+
+  it.skipIf(process.platform !== 'win32')(
+    '.ps1 脚本通过 powershell.exe -File 启动且 shell:false',
+    () => {
+      spawnMock.mockReturnValue(fakeChild())
+      defaultSpawn('C:\\tools\\run.ps1', ['--flag'], { shell: false, env: {} })
+      expect(spawnMock).toHaveBeenCalledWith(
+        'powershell.exe',
+        ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'C:\\tools\\run.ps1', '--flag'],
+        expect.objectContaining({ shell: false }),
+      )
+    },
+  )
 })

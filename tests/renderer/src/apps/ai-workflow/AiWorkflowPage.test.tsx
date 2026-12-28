@@ -385,9 +385,19 @@ describe('AiWorkflowPage', () => {
     expect(window.location.pathname).toBe('/')
   })
 
-  it('设置 · 依赖：展示系统依赖体检结果，地址同步到 /settings/dependencies', async () => {
+  it('设置 · 依赖：只展示 Node.js 与 Git 体检结果，地址同步到 /settings/dependencies', async () => {
     seedBase()
     kernel.setView('system.dependencies', undefined, [
+      {
+        id: 'node',
+        label: 'Node.js',
+        purpose: '运行工作台服务与脚本',
+        status: 'ok',
+        version: '22.13.0',
+        path: 'C:/Program Files/nodejs/node.exe',
+        authSource: null,
+        hint: null,
+      },
       {
         id: 'git',
         label: 'Git',
@@ -396,6 +406,16 @@ describe('AiWorkflowPage', () => {
         version: '2.51.0',
         path: 'C:/Program Files/Git/cmd/git.exe',
         authSource: null,
+        hint: null,
+      },
+      {
+        id: 'gh',
+        label: 'GitHub CLI',
+        purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+        status: 'ok',
+        version: '2.108.0',
+        path: 'C:/Program Files/GitHub CLI/gh.exe',
+        authSource: 'gh',
         hint: null,
       },
     ])
@@ -407,6 +427,8 @@ describe('AiWorkflowPage', () => {
 
     expect(await screen.findByRole('heading', { name: '系统依赖' })).toBeInTheDocument()
     expect(await screen.findByText('Git')).toBeInTheDocument()
+    expect(screen.getByText('Node.js')).toBeInTheDocument()
+    expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/dependencies')
   })
 
@@ -574,6 +596,7 @@ describe('AiWorkflowPage', () => {
       '定时任务',
       '用量',
       '连接',
+      'GitHub',
       '运行时',
       '依赖',
       '服务',
@@ -629,7 +652,7 @@ describe('AiWorkflowPage', () => {
       within(connectionGroup)
         .getAllByRole('button')
         .map((button) => button.textContent),
-    ).toEqual(['飞书', 'Webhook 来源'])
+    ).toEqual(['GitHub', '飞书', 'Webhook 来源'])
     const generalGroup = within(nav).getByRole('group', { name: '通用' })
     expect(within(generalGroup).getByRole('button', { name: '插件' })).toBeInTheDocument()
     expect(within(nav).queryByRole('button', { name: 'AI 工作流' })).not.toBeInTheDocument()
@@ -733,7 +756,7 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.pathname).toBe('/settings/connections'))
     expect(window.location.search).toBe('?project=p2&workflow=w2')
-    expect(await screen.findByText('未发现连接插件')).toBeInTheDocument()
+    expect(await screen.findByText('未发现其他连接插件')).toBeInTheDocument()
 
     act(() => {
       window.history.replaceState(null, '', '/settings/plugins?project=p2&workflow=w2')
@@ -742,6 +765,58 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.pathname).toBe('/settings/connections'))
     expect(window.location.search).toBe('?project=p2&workflow=w2')
+  })
+
+  it('连接 → GitHub 内置条目：总览状态摘要，点击进 /settings/connections/github，只读展示 gh 检测', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [])
+    kernel.setView('system.dependencies', undefined, [
+      {
+        id: 'node',
+        label: 'Node.js',
+        purpose: '运行工作台服务与脚本',
+        status: 'ok',
+        version: '22.13.0',
+        path: 'C:/Program Files/nodejs/node.exe',
+        authSource: null,
+        hint: null,
+      },
+      {
+        id: 'gh',
+        label: 'GitHub CLI',
+        purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+        status: 'ok',
+        version: '2.108.0',
+        path: 'C:/Program Files/GitHub CLI/gh.exe',
+        authSource: 'gh',
+        hint: null,
+      },
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openSection(user, '连接')
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections')
+    const card = await screen.findByRole('button', { name: '打开连接 GitHub' })
+    expect(within(card).getByText('可用')).toBeInTheDocument()
+
+    await user.click(card)
+    expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections/github')
+    expect(await screen.findByText('GitHub CLI')).toBeInTheDocument()
+    expect(screen.getByText('v2.108.0')).toBeInTheDocument()
+    expect(screen.getByText('C:/Program Files/GitHub CLI/gh.exe')).toBeInTheDocument()
+    expect(screen.getByText('凭据来源：gh 登录')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '重新检查 GitHub 连接' })).toBeEnabled()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: 'GitHub' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
   })
 
   it('线程详情深链刷新恢复线程页，返回回看板', async () => {
@@ -1043,7 +1118,7 @@ describe('AiWorkflowPage', () => {
 
     await openSection(user, '连接')
     expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
-    expect(await screen.findByText('未发现连接插件')).toBeInTheDocument()
+    expect(await screen.findByText('未发现其他连接插件')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '定时任务' })).not.toBeInTheDocument()
   })
 

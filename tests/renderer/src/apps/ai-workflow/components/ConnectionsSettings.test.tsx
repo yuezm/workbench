@@ -1,8 +1,9 @@
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { LarkStatusView } from '@workbench/protocol/ipc'
 import type { PluginView } from '@workbench/protocol/plugins'
+import type { SystemDependency } from '@workbench/protocol/system-deps'
 import {
   ConnectionDetail,
   ConnectionsSettings,
@@ -52,6 +53,20 @@ function pluginOf(overrides: Partial<PluginView> = {}): PluginView {
   }
 }
 
+function ghDep(overrides: Partial<SystemDependency> = {}): SystemDependency {
+  return {
+    id: 'gh',
+    label: 'GitHub CLI',
+    purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+    status: 'ok',
+    version: '2.108.0',
+    path: 'C:/Program Files/GitHub CLI/gh.exe',
+    authSource: 'gh',
+    hint: null,
+    ...overrides,
+  }
+}
+
 const larkStatus: LarkStatusView = {
   ok: true,
   program: '/usr/local/bin/lark-cli',
@@ -75,7 +90,8 @@ function stubLark(): void {
 }
 
 describe('ConnectionsSettings（连接总览）', () => {
-  it('只列连接类非 app 插件卡片：名称、描述、状态摘要，点击进入对应子页', async () => {
+  it('列内置 GitHub 与连接类非 app 插件卡片：名称、描述、状态摘要，点击进入对应子页', async () => {
+    kernel.setView('system.dependencies', undefined, [ghDep()])
     kernel.setView('plugins.all', undefined, [
       pluginOf({
         id: 'feishu',
@@ -115,32 +131,81 @@ describe('ConnectionsSettings（连接总览）', () => {
     const user = userEvent.setup()
     render(<ConnectionsSettings onOpen={onOpen} />)
 
-    expect(await screen.findByRole('button', { name: '打开连接 飞书' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '打开连接 Webhook 来源' })).toBeInTheDocument()
-    expect(screen.getByText('可用')).toBeInTheDocument()
-    expect(screen.getByText('未授权')).toBeInTheDocument()
-    expect(screen.getByText('只把需要人拍板的事推到飞书')).toBeInTheDocument()
+    const githubCard = await screen.findByRole('button', { name: '打开连接 GitHub' })
+    expect(within(githubCard).getByText('GitHub')).toBeInTheDocument()
+    expect(await within(githubCard).findByText('可用')).toBeInTheDocument()
+    expect(within(githubCard).getByText('内置')).toBeInTheDocument()
+    expect(
+      within(githubCard).getByText('为 git:mr 自动创建 GitHub PR 提供凭据'),
+    ).toBeInTheDocument()
+    expect(within(githubCard).queryByRole('switch')).not.toBeInTheDocument()
+
+    const feishuCard = await screen.findByRole('button', { name: '打开连接 飞书' })
+    const webhookCard = screen.getByRole('button', { name: '打开连接 Webhook 来源' })
+    expect(within(feishuCard).getByText('可用')).toBeInTheDocument()
+    expect(within(webhookCard).getByText('未授权')).toBeInTheDocument()
+    expect(within(feishuCard).getByText('只把需要人拍板的事推到飞书')).toBeInTheDocument()
     expect(screen.queryByText('桌面通知')).not.toBeInTheDocument()
     expect(screen.queryByText('AI 工作流')).not.toBeInTheDocument()
     expect(screen.queryByText('看板应用')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '打开连接 飞书' }))
+    await user.click(githubCard)
+    expect(onOpen).toHaveBeenLastCalledWith('github')
+    await user.click(feishuCard)
     expect(onOpen).toHaveBeenLastCalledWith('feishu')
-    await user.click(screen.getByRole('button', { name: '打开连接 Webhook 来源' }))
+    await user.click(webhookCard)
     expect(onOpen).toHaveBeenLastCalledWith('webhook')
   })
 
+  it.each([
+    ['ok', '可用'],
+    ['missing', '未安装'],
+    ['needs_login', '未登录'],
+  ] as const)('GitHub 卡片状态摘要跟随 gh 项（%s → %s）', async (status, label) => {
+    kernel.setView('system.dependencies', undefined, [
+      ghDep({
+        status,
+        authSource: status === 'ok' ? 'gh' : null,
+        version: status === 'missing' ? null : '2.108.0',
+        path: status === 'missing' ? null : 'C:/Program Files/GitHub CLI/gh.exe',
+        hint: status === 'ok' ? null : '按指引修复凭据或安装 GitHub CLI。',
+      }),
+    ])
+    kernel.setView('plugins.all', undefined, [])
+    render(<ConnectionsSettings onOpen={vi.fn()} />)
+
+    const card = await screen.findByRole('button', { name: '打开连接 GitHub' })
+    expect(await within(card).findByText(label)).toBeInTheDocument()
+    expect(screen.getByText('未发现其他连接插件')).toBeInTheDocument()
+  })
+
   it('加载中、空清单与读取失败都有明确展示', async () => {
+    kernel.setView('system.dependencies', undefined, [])
     const first = render(<ConnectionsSettings onOpen={vi.fn()} />)
     expect(await screen.findByText('正在读取插件清单…')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '打开连接 GitHub' })).toBeInTheDocument()
 
     kernel.setView('plugins.all', undefined, [])
-    expect(await screen.findByText('未发现连接插件')).toBeInTheDocument()
+    expect(await screen.findByText('未发现其他连接插件')).toBeInTheDocument()
     first.unmount()
 
     kernel.failView('plugins.all', undefined, '插件视图不可用')
     render(<ConnectionsSettings onOpen={vi.fn()} />)
     expect(await screen.findByText('插件视图不可用')).toBeInTheDocument()
+  })
+
+  it('gh 检测失败时 GitHub 卡片显示检查失败并展示错误，仍可进入子页', async () => {
+    kernel.setView('plugins.all', undefined, [])
+    kernel.failView('system.dependencies', undefined, '依赖检测失败')
+    const onOpen = vi.fn()
+    const user = userEvent.setup()
+    render(<ConnectionsSettings onOpen={onOpen} />)
+
+    expect(await screen.findByText('依赖检测失败')).toBeInTheDocument()
+    const card = screen.getByRole('button', { name: '打开连接 GitHub' })
+    expect(await within(card).findByText('检查失败')).toBeInTheDocument()
+    await user.click(card)
+    expect(onOpen).toHaveBeenLastCalledWith('github')
   })
 })
 

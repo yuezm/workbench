@@ -44,6 +44,22 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   await expect(nav.getByRole('button', { name: '连接', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: '运行时', exact: true })).toBeVisible()
   await expect(nav.getByRole('button', { name: '插件', exact: true })).toHaveCount(0)
+
+  // 连接总览含内置 GitHub，可深入子页且刷新保持；侧栏标记当前项
+  await nav.getByRole('button', { name: '连接', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/connections$/)
+  await expect(page.getByRole('heading', { name: '连接', exact: true })).toBeVisible()
+  await page.getByRole('button', { name: '打开连接 GitHub' }).click()
+  await expect(page).toHaveURL(/\/settings\/connections\/github$/)
+  await expect(page.getByRole('heading', { name: 'GitHub', exact: true })).toBeVisible()
+  await page.reload()
+  await expect(page.getByRole('heading', { name: 'GitHub', exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole('navigation', { name: '设置栏目' })
+      .getByRole('button', { name: 'GitHub', exact: true }),
+  ).toHaveAttribute('aria-current', 'page')
+
   await nav.getByRole('button', { name: '运行时', exact: true }).click()
 
   // 运行时配置

@@ -449,7 +449,7 @@ describe('AiWorkflowPage', () => {
 
     await openSection(user, '依赖')
 
-    expect(await screen.findByRole('heading', { name: '系统依赖' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '依赖' })).toBeInTheDocument()
     expect(await screen.findByText('Git')).toBeInTheDocument()
     expect(screen.getByText('Node.js')).toBeInTheDocument()
     expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
@@ -934,9 +934,12 @@ describe('AiWorkflowPage', () => {
     expect(within(nav).queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
   })
 
-  it('未知 Harness 子项回到看板并归一地址', async () => {
+  it('未知 Harness 子项回到看板并归一地址，app 插件不充作执行器', async () => {
     seedBase()
-    kernel.setView('plugins.all', undefined, [harnessPlugin()])
+    kernel.setView('plugins.all', undefined, [
+      harnessPlugin(),
+      harnessPlugin({ id: 'ghost', kind: 'app', name: '应用外壳' }),
+    ])
     window.history.replaceState(null, '', '/settings/harness/ghost')
     render(<AiWorkflowPage />)
 

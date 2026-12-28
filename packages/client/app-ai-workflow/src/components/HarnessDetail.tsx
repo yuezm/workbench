@@ -2,6 +2,7 @@ import type { ReactElement } from 'react'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel } from '@workbench/client-ui-kit/panel'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { harnessPluginsOf } from '../model/settings-nav'
 import { PluginEditor } from './PluginEditor'
 import { RuntimeManager } from './RuntimeManager'
 
@@ -14,8 +15,9 @@ export function HarnessDetail({ executorId }: HarnessDetailProps): ReactElement 
   const pluginsState = useKernelViewState('plugins.all')
   const plugins = pluginsState.data
   const plugin =
-    plugins?.find((candidate) => candidate.category === 'harness' && candidate.id === executorId) ??
-    null
+    plugins === undefined
+      ? null
+      : (harnessPluginsOf(plugins).find((candidate) => candidate.id === executorId) ?? null)
 
   if (plugin === null) {
     return (

@@ -7,6 +7,7 @@ import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { harnessPluginsOf } from '../model/settings-nav'
 import { RuntimeIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -58,7 +59,7 @@ export function HarnessOverview({ onOpenExecutor }: HarnessOverviewProps): React
 
   const plugins = pluginsState.data
   const loading = plugins === undefined && pluginsState.error === null
-  const harnessPlugins = (plugins ?? []).filter((plugin) => plugin.category === 'harness')
+  const harnessPlugins = harnessPluginsOf(plugins ?? [])
   const runtimes = runtimesState.data ?? []
   const registeredKeys = new Set(
     harnessPlugins

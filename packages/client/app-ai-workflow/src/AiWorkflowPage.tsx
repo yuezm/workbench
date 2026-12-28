@@ -59,7 +59,7 @@ import {
 } from './model/route'
 import { isEditableTarget, resolveGlobalShortcut } from './model/shortcuts'
 import { readSidebarCollapsed, writeSidebarCollapsed } from './model/sidebar'
-import { settingsNavEntriesOf } from './model/settings-nav'
+import { harnessPluginsOf, settingsNavEntriesOf } from './model/settings-nav'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 const EMPTY_PLUGINS: PluginView[] = []
@@ -204,7 +204,7 @@ export function AiWorkflowPage(): ReactElement {
       section === 'harness' &&
       sectionItem !== undefined &&
       plugins !== undefined &&
-      !plugins.some((plugin) => plugin.category === 'harness' && plugin.id === sectionItem)
+      !harnessPluginsOf(plugins).some((plugin) => plugin.id === sectionItem)
     ) {
       go({ ...location, route: { view: 'board' } }, [], 'replace')
       return
@@ -810,7 +810,7 @@ export function AiWorkflowPage(): ReactElement {
             )}
             {section === 'dependencies' && (
               <>
-                <SectionHeader title="系统依赖" />
+                <SectionHeader title="依赖" />
                 <SystemDependencyPanel />
               </>
             )}

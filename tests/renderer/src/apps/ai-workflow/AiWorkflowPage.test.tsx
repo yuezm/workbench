@@ -434,6 +434,109 @@ describe('AiWorkflowPage', () => {
     expect(screen.getByRole('button', { name: '亮色' })).toHaveAttribute('aria-pressed', 'true')
   })
 
+  it('设置 · 通知：命令面板可进入，只列通知通道卡片并支持启停与配置授权，深链刷新保持', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [
+      {
+        id: 'desktop',
+        kind: 'channel',
+        category: 'notifications',
+        name: '桌面通知',
+        version: '1.0.0',
+        description: '用系统通知提醒需要你拍板的卡片',
+        builtin: true,
+        enabled: true,
+        declared: ['notify'],
+        granted: ['notify'],
+        configFields: [],
+        config: {},
+        secretKeys: [],
+        status: 'ready',
+        error: null,
+      },
+      {
+        id: 'in-app',
+        kind: 'channel',
+        category: 'notifications',
+        name: '应用内',
+        version: '1.0.0',
+        description: '在应用内接收需要你拍板的卡片',
+        builtin: true,
+        enabled: false,
+        declared: [],
+        granted: [],
+        configFields: [],
+        config: {},
+        secretKeys: [],
+        status: 'disabled',
+        error: null,
+      },
+      {
+        id: 'feishu',
+        kind: 'channel',
+        category: 'connections',
+        name: '飞书',
+        version: '1.0.0',
+        description: '外部连接',
+        builtin: true,
+        enabled: true,
+        declared: ['spawn'],
+        granted: ['spawn'],
+        configFields: [],
+        config: {},
+        secretKeys: [],
+        status: 'ready',
+        error: null,
+      },
+    ])
+    const user = userEvent.setup()
+    const first = render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await user.click(screen.getByRole('button', { name: '搜索命令' }))
+    const dialog = await screen.findByRole('dialog', { name: '命令面板' })
+    await user.click(within(dialog).getByRole('option', { name: /^设置：通知/ }))
+    expect(await screen.findByRole('heading', { name: '通知' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/notifications')
+
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: '通知' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(screen.getByText('桌面通知')).toBeInTheDocument()
+    expect(screen.getByText('应用内')).toBeInTheDocument()
+    expect(screen.queryByText('飞书')).not.toBeInTheDocument()
+    expect(screen.getAllByRole('switch')).toHaveLength(2)
+    expect(screen.queryByText(/软件更新/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('switch', { name: '启用插件 桌面通知' }))
+    await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
+    expect(kernel.dispatched[0]).toMatchObject({
+      type: 'plugin.set',
+      pluginId: 'desktop',
+      enabled: false,
+    })
+
+    await user.click(screen.getByRole('button', { name: '配置与授权：桌面通知' }))
+    expect(await screen.findByRole('dialog', { name: '编辑插件' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '桌面通知 授权 notify' })).toBeChecked()
+    await user.click(screen.getByRole('button', { name: '取消' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+
+    // 深链刷新保持通知页与当前栏目标记
+    first.unmount()
+    window.history.replaceState(null, '', '/settings/notifications')
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '通知' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/notifications')
+    expect(
+      within(screen.getByRole('navigation', { name: '设置栏目' })).getByRole('button', {
+        name: '通知',
+      }),
+    ).toHaveAttribute('aria-current', 'page')
+  })
+
   it('设置侧栏按约定顺序列出入口，Harness 分组替换旧运行时栏目', async () => {
     seedBase()
     const user = userEvent.setup()
@@ -449,6 +552,7 @@ describe('AiWorkflowPage', () => {
     ).toEqual([
       '通用',
       '外观',
+      '通知',
       '智能体',
       '工作流',
       '定时任务',
@@ -2302,10 +2406,11 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
       '在当前工作区创建任务',
     )
     const nav = within(list).getByRole('group', { name: '导航' })
-    expect(within(nav).getAllByRole('option')).toHaveLength(11)
+    expect(within(nav).getAllByRole('option')).toHaveLength(12)
     for (const label of [
       '通用',
       '外观',
+      '通知',
       '智能体',
       '工作流',
       '定时任务',

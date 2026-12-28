@@ -83,9 +83,10 @@ export function SchedulesManager(): ReactElement {
     const workflow = workflows.find((item) => item.id === target.workflowId)
     if (workflow === undefined) return `工作流 · ${target.workflowId}`
     const stage = workflow.stages.find((item) => item.id === target.stageId)
-    return stage === undefined
-      ? `工作流 · ${workflow.name}`
-      : `工作流 · ${workflow.name} / ${stage.name}`
+    if (stage === undefined) return `工作流 · ${workflow.name}`
+    return stage.judge === null
+      ? `工作流 · ${workflow.name} / ${stage.name}`
+      : `工作流 · ${workflow.name} / ${stage.name}（闸门 · 完全访问）`
   }
 
   const nextFireLabel = (rule: AutomationRule): string | null => {
@@ -256,6 +257,7 @@ export function SchedulesManager(): ReactElement {
             const running = runningId === rule.id
             const activity = activityByRule.get(rule.id)
             const last = activity?.lastRun
+            const skippedReason = activity?.lastFireSkippedReason
             const conversationIds = activity?.conversationIds ?? []
             return (
               <li
@@ -304,6 +306,11 @@ export function SchedulesManager(): ReactElement {
                         </span>
                       )}
                     </>
+                  )}
+                  {skippedReason !== undefined && (
+                    <span className="line-clamp-2 text-xs text-warning">
+                      最近一次定时触发未执行：{skippedReason}
+                    </span>
                   )}
                   {conversationIds.length > 0 && (
                     <span className="mt-1">

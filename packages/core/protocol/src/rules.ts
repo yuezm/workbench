@@ -127,7 +127,7 @@ export interface RuleRunSummary {
   status: RunStatus
   taskId: string | null
   conversationId: string | null
-  /** 输出原文按 `RULE_RUN_OUTPUT_MAX` 截断；超长时末尾加 `…`。 */
+  /** 输出原文按 `RULE_RUN_OUTPUT_MAX` 截断；超长时末尾加 `…`。错误文案同样截断。 */
   output: string
   error: string | null
   createdAt: string
@@ -141,6 +141,8 @@ export interface RuleRuns {
   lastRun: RuleRunSummary
   /** 仍存在的关联对话（按创建时间升序去重），供清理对话后删除智能体。 */
   conversationIds: string[]
+  /** 最近一次定时触发未执行时的原因；最近触发已执行或还没有触发记录时省略。 */
+  lastFireSkippedReason?: string
 }
 /** `id` 为 `<ruleId>:<eventId>`；补跑只标 `replayedAt`，保留审计行。 */
 export interface EventSkipRow {

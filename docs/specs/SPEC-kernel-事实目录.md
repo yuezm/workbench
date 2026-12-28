@@ -85,7 +85,8 @@ status: active
 - `snapshot.imported`：`table, rows[], importedFrom`（按表分批导入）
 
 派生事件：回执 `events[]` 每条写一条 `event.received`（`hops = 父 run.hops + 1`、`detailRef` 恒为 `null`（正文不落资料文件）、
-`originRunId` 指向父 run，不携带 `identity`）；同一批内只对派生事件做线程归并与规则匹配（`eventThreadFacts`），
+`originRunId` 指向父 run，不携带 `identity`；定时任务聊天 run（`purpose='chat'` 且 `ruleId` 非空）派生的 `source` 强制加 `derived:` 前缀，
+默认不命中外部来源规则）；同一批内只对派生事件做线程归并与规则匹配（`eventThreadFacts`），
 不再走准入判定（不产 `event.admitted` / `event.denied`、不据此授予 `mandate`）；准入只在外部 `event.received` 与 `app.event`
 共用的入账入口进行（见 [SPEC-authority.md](./SPEC-authority.md)「准入表」）；派生事件的线程与派生任务的父任务由内核按 `originRunId` 推导，不取 Agent 自报。
 

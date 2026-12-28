@@ -1,6 +1,6 @@
 /** 按 viewSpec 装载只读切片供内核决策；不查询 run_events，读路径列清单由描述符生成。 */
 import type { DatabaseSync } from 'node:sqlite'
-import { nextRuleFires, previewEvent } from '@workbench/kernel/scopes/rules'
+import { nextRuleFires, previewEvent, ruleFireSkipReason } from '@workbench/kernel/scopes/rules'
 import type {
   AuthorityView,
   UsageAgentRow,
@@ -30,6 +30,7 @@ import type {
 import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 import {
   RULE_RUN_OUTPUT_MAX,
+  isAgentTarget,
   type RuleRunSummary,
   type RuleRuns,
   type RuleSetRow,
@@ -481,47 +482,64 @@ const readRuleSetView = (db: DatabaseSync): RuleSetView => {
     : { version: ruleSet.version, rules: ruleSet.rules }
 }
 
-const truncateRuleOutput = (output: string): string => {
-  const chars = Array.from(output)
-  return chars.length <= RULE_RUN_OUTPUT_MAX
-    ? output
-    : `${chars.slice(0, RULE_RUN_OUTPUT_MAX).join('')}…`
+/** 按码点截断，不把代理对拆成孤立代理；不展开整段字符串为字符数组。 */
+const truncateRuleOutput = (value: string): string => {
+  let codePoints = 0
+  let end = 0
+  for (const char of value) {
+    if (codePoints === RULE_RUN_OUTPUT_MAX) return `${value.slice(0, end)}…`
+    codePoints += 1
+    end += char.length
+  }
+  return value
 }
 
-/** 当前规则集中有运行记录的规则：最近 run 摘要 + 仍存在的关联对话（新→旧去重）。 */
+/** 当前规则集中有运行记录的规则：最近 run 摘要 + 仍存在的关联对话（按对话创建时间升序去重）。 */
 const readRuleRuns = (db: DatabaseSync): RuleRuns[] => {
-  const current = new Set(readRuleSetView(db).rules.map((rule) => rule.id))
-  if (current.size === 0) return []
+  const rules = readRuleSetView(db).rules
+  if (rules.length === 0) return []
+  const current = new Set(rules.map((rule) => rule.id))
   const rows = db
     .prepare(
-      `SELECT ${columnsOf('runs')} FROM runs
-       WHERE rule_id IS NOT NULL
-       ORDER BY rule_id, created_at DESC, rowid DESC`,
+      `SELECT id, rule_id, status, task_id, conversation_id, output, error,
+              created_at, started_at, ended_at
+       FROM (
+         SELECT id, rule_id, status, task_id, conversation_id, output, error,
+                created_at, started_at, ended_at,
+                ROW_NUMBER() OVER (
+                  PARTITION BY rule_id ORDER BY created_at DESC, rowid DESC
+                ) AS rn
+         FROM runs
+         WHERE rule_id IS NOT NULL
+       )
+       WHERE rn = 1`,
     )
-    .all() as unknown as object[]
+    .all() as unknown as Array<Record<string, unknown>>
   const lastByRule = new Map<string, RuleRunSummary>()
   for (const row of rows) {
-    const run = mapRun(row)
-    if (run.ruleId === null || !current.has(run.ruleId) || lastByRule.has(run.ruleId)) continue
-    lastByRule.set(run.ruleId, {
-      id: run.id,
-      status: run.status,
-      taskId: run.taskId,
-      conversationId: run.conversationId,
-      output: truncateRuleOutput(run.output),
-      error: run.error,
-      createdAt: run.createdAt,
-      startedAt: run.startedAt,
-      endedAt: run.endedAt,
+    const ruleId = String(row['rule_id'])
+    if (!current.has(ruleId)) continue
+    const error = row['error']
+    lastByRule.set(ruleId, {
+      id: String(row['id']),
+      status: String(row['status']) as RuleRunSummary['status'],
+      taskId: row['task_id'] as string | null,
+      conversationId: row['conversation_id'] as string | null,
+      output: truncateRuleOutput(String(row['output'])),
+      error: typeof error === 'string' ? truncateRuleOutput(error) : null,
+      createdAt: String(row['created_at']),
+      startedAt: row['started_at'] as string | null,
+      endedAt: row['ended_at'] as string | null,
     })
   }
   const conversationsByRule = new Map<string, string[]>()
   const convRows = db
     .prepare(
-      `SELECT DISTINCT r.rule_id AS rule_id, r.conversation_id AS conversation_id
+      `SELECT r.rule_id AS rule_id, r.conversation_id AS conversation_id
        FROM runs r JOIN conversations c ON c.id = r.conversation_id
        WHERE r.rule_id IS NOT NULL AND r.conversation_id IS NOT NULL
-       ORDER BY r.rule_id, r.created_at, r.rowid`,
+       GROUP BY r.rule_id, r.conversation_id
+       ORDER BY r.rule_id, MIN(c.created_at), r.conversation_id`,
     )
     .all() as unknown as Array<{ rule_id: string; conversation_id: string }>
   for (const row of convRows) {
@@ -530,13 +548,53 @@ const readRuleRuns = (db: DatabaseSync): RuleRuns[] => {
     ids.push(row.conversation_id)
     conversationsByRule.set(row.rule_id, ids)
   }
-  return [...lastByRule.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([ruleId, lastRun]) => ({
-      ruleId,
+  const fireByRule = new Map<string, { firedAt: string; taskId: string | null }>()
+  const fireRows = db
+    .prepare(
+      `SELECT rule_id, fired_at, task_id FROM (
+         SELECT rule_id, fired_at, task_id,
+                ROW_NUMBER() OVER (
+                  PARTITION BY rule_id
+                  ORDER BY fired_at DESC, scheduled_for DESC, rowid DESC
+                ) AS rn
+         FROM rule_fires
+       )
+       WHERE rn = 1`,
+    )
+    .all() as unknown as Array<{ rule_id: string; fired_at: string; task_id: string | null }>
+  for (const row of fireRows) {
+    fireByRule.set(row.rule_id, { firedAt: row.fired_at, taskId: row.task_id })
+  }
+  const skipView = loadView(db, ['rule_sets', 'workflows', 'workflow_stages', 'agents', 'runtimes'])
+  const runAtFire = db.prepare(
+    'SELECT 1 AS hit FROM runs WHERE rule_id = ? AND created_at = ? LIMIT 1',
+  )
+  const result: RuleRuns[] = []
+  for (const rule of [...rules].sort((a, b) => a.id.localeCompare(b.id))) {
+    const lastRun = lastByRule.get(rule.id)
+    if (lastRun === undefined) continue
+    const conversationIds = conversationsByRule.get(rule.id) ?? []
+    const fire = fireByRule.get(rule.id)
+    if (fire === undefined) {
+      result.push({ ruleId: rule.id, lastRun, conversationIds })
+      continue
+    }
+    const ran = isAgentTarget(rule.to)
+      ? runAtFire.get(rule.id, fire.firedAt) !== undefined
+      : fire.taskId !== null
+    const reason = ruleFireSkipReason(skipView, rule, {
+      firedAt: fire.firedAt,
+      taskId: fire.taskId,
+      ran,
+    })
+    result.push({
+      ruleId: rule.id,
       lastRun,
-      conversationIds: conversationsByRule.get(ruleId) ?? [],
-    }))
+      conversationIds,
+      ...(reason === null ? {} : { lastFireSkippedReason: reason }),
+    })
+  }
+  return result
 }
 
 const readPluginSettings = (db: DatabaseSync): PluginSettingsRow | null => {

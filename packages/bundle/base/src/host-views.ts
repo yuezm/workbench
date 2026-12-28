@@ -1,4 +1,4 @@
-import { chatPrompt } from '@workbench/kernel/scopes/prompt'
+import { chatPrompt, scheduledChatPrompt } from '@workbench/kernel/scopes/prompt'
 import { locateReport, reportTargetsStage } from '@workbench/kernel/scopes/review'
 import type { McpToolName } from '@workbench/plugins-kit/mcp-tools'
 import { receiptToolNamesForRun } from '@workbench/host/receipt-tools'
@@ -139,5 +139,6 @@ export function chatFallbackPromptOf(store: StoreReader, run: RunRow): string | 
   const messages = store.query('messages.byConversation', {
     conversationId: run.conversationId,
   })
-  return agent && messages.length > 0 ? chatPrompt(agent, messages) : null
+  if (!agent || messages.length === 0) return null
+  return run.ruleId !== null ? scheduledChatPrompt(agent, messages) : chatPrompt(agent, messages)
 }

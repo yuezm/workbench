@@ -43,6 +43,9 @@ import {
 /** 规则引擎产生的自动事实：actor 标为内核（规则是内核逻辑，不是某个插件）。 */
 const KERNEL_ACTOR: Actor = { kind: 'kernel' }
 
+/** 定时聊天 run 派生的外部事件 source 命名空间前缀，默认不命中外部来源规则。 */
+export const UNATTENDED_DERIVED_SOURCE_PREFIX = 'derived:'
+
 /** 手动触发（规则页「立即运行」）由 owner 发起。 */
 const OWNER_ACTOR: Actor = { kind: 'owner', via: 'ui' }
 
@@ -244,7 +247,7 @@ function agentTargetRunFacts(
   actor: Actor,
 ): FactDraft[] | null {
   const agent = view.agents.get(target.agentId)
-  if (agent === undefined) return null
+  if (agent === undefined || agent.permissionMode === 'danger-full-access') return null
   const runtime = view.runtimes.get(agent.runtimeId)
   if (runtime === undefined || !runtime.enabled) return null
   const conversationId = env.nextId('conversation')
@@ -678,6 +681,40 @@ export function previewEvent(
   }
 }
 
+/** 最近一次定时触发未执行的原因；已执行返回 null，仅在有运行记录的规则上展示。 */
+export interface RuleFireOutcome {
+  firedAt: Iso
+  taskId: Id | null
+  ran: boolean
+}
+
+export function ruleFireSkipReason(
+  view: View,
+  rule: AutomationRule,
+  fire: RuleFireOutcome,
+): string | null {
+  if (fire.ran) return null
+  const target = rule.to
+  if (isAgentTarget(target)) {
+    const agent = view.agents.get(target.agentId)
+    if (agent === undefined) return '目标智能体不存在'
+    if (agent.permissionMode === 'danger-full-access') {
+      return '目标智能体使用完全访问权限，不能由定时任务执行'
+    }
+    const runtime = view.runtimes.get(agent.runtimeId)
+    if (runtime === undefined) return '目标运行时不存在'
+    if (!runtime.enabled) return '目标运行时已停用'
+    return '目标智能体不可用'
+  }
+  const workflow = view.workflows.get(target.workflowId)
+  if (workflow === undefined) return '目标工作流不存在'
+  if (target.stageId !== undefined) {
+    const stage = view.stages.get(target.stageId)
+    if (stage === undefined || stage.workflowId !== workflow.id) return '起始阶段不属于目标工作流'
+  }
+  return '目标工作流不可用'
+}
+
 /** 定时规则的下一次触发：显示用；停用 / 表达式非法 / 已无未来时刻给 null。 */
 export function nextRuleFires(view: View, now: Iso, timezone: string): RuleNextFire[] {
   return view.rules.map((rule) => {
@@ -737,8 +774,12 @@ export function validateRuleBatch(
     const target = rule.to
     if (isAgentTarget(target)) {
       if (!isCronRule(rule)) return { error: `规则「${name}」: 事件规则只能指向工作流` }
-      if (!view.agents.has(target.agentId)) {
+      const agent = view.agents.get(target.agentId)
+      if (agent === undefined) {
         return { error: `规则「${name}」: 智能体不存在: ${target.agentId}` }
+      }
+      if (agent.permissionMode === 'danger-full-access') {
+        return { error: `规则「${name}」: 定时任务不能绑定 danger-full-access 权限的智能体` }
       }
       if (target.projectId !== undefined && !view.projects.has(target.projectId)) {
         return { error: `规则「${name}」: 工作区不存在: ${target.projectId}` }

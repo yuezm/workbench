@@ -398,6 +398,11 @@ CREATE INDEX IF NOT EXISTS idx_review_reports_task ON review_reports(task_id, st
 CREATE INDEX IF NOT EXISTS idx_review_reports_run ON review_reports(run_id);
 `
 
+/** 引用旧库迁移后才补齐的列的索引：必须在旧表升级之后创建。 */
+export const POST_MIGRATION_INDEX_SQL = `
+CREATE INDEX IF NOT EXISTS idx_runs_rule ON runs(rule_id, created_at);
+`
+
 export const SCHEMA_SQL = [
   runtimesTable(),
   agentsTable(),

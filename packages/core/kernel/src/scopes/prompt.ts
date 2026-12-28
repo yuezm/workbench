@@ -348,7 +348,7 @@ export function chatPrompt(agent: Agent, messages: readonly Message[]): string {
 
 /** 定时任务触发的聊天 run 无人值守：固定边界说明，不拼规则名以外的外部文字。 */
 export const UNATTENDED_BOUNDARY = `### 无人值守边界
-本轮由定时任务自动触发，无人值守：直接完成并给出最终结果；不要向人提问，也不要等待回答。`
+本轮由定时任务自动触发，无人值守：直接完成并给出最终结果；不要向人提问，也不要等待回答；不要输出 ask / later 等回执字段（会被忽略）。`
 
 export function scheduledChatPrompt(agent: Agent, messages: readonly Message[]): string {
   return [chatPrompt(agent, messages), UNATTENDED_BOUNDARY].join(SECTION_SEPARATOR)

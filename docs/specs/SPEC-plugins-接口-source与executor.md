@@ -102,7 +102,8 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
   `tools/list` 返回空数组，`tools/call` 一律回 `isError`（用户在普通终端开 `claude` / `codex` 不会看到或误调工作台工具）。
 - **按轮裁剪工具**：脚本轮（`agentId` 为 `null` 或配了 `script`）不开放工具；规则触发的聊天 run
   （`purpose='chat'` 且 `ruleId` 非空，无人值守且无任务/界面落点）只读轮不开放工具、非只读轮只开放 `emit_event`
-  （不开放 `ask_user` / `create_notice` / `resolve_cards` / `schedule_recheck` / `spawn_tasks` / `add_note`）；
+  （不开放 `ask_user` / `create_notice` / `resolve_cards` / `schedule_recheck` / `spawn_tasks` / `add_note`；
+  即使走脚本围栏通道带回这些字段，内核也剥离并强制按 `status` 落终态，`emit_event` 派生的 `source` 加 `derived:` 前缀）；
   `run.access === 'read'` 隐藏 `schedule_recheck` / `emit_event` / `spawn_tasks`；
   挂线程的非 `chat` run 加 `add_note`；`stage` run 加 `report_deliverables`；
   闸门阶段（`purpose === 'stage'` 且 `judge` 非空）加 `pass_gate` / `fail_gate` / `report_findings`；

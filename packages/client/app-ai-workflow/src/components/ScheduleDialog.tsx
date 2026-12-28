@@ -91,6 +91,12 @@ export function ScheduleDialog({
   const [error, setError] = useState<string | null>(null)
 
   const workflow = workflows.find((item) => item.id === workflowId)
+  const selectedAgent = agents.find((item) => item.id === agentId)
+  const dangerAgent =
+    selectedAgent !== undefined && selectedAgent.permissionMode === 'danger-full-access'
+  const selectedStage =
+    kind === 'workflow' ? workflow?.stages.find((item) => item.id === stageId) : undefined
+  const gateStage = selectedStage !== undefined && selectedStage.judge !== null
   const stageOptions = [
     { value: '', label: '首阶段' },
     ...(workflow?.stages ?? []).map((stage) => ({ value: stage.id, label: stage.name })),
@@ -131,6 +137,13 @@ export function ScheduleDialog({
     }
     if (kind === 'agent' && agentId === '') {
       return { field: 'target', label: '执行目标智能体', message: '请选择目标智能体' }
+    }
+    if (kind === 'agent' && dangerAgent) {
+      return {
+        field: 'target',
+        label: '执行目标智能体',
+        message: '完全访问权限的智能体不能用于定时任务',
+      }
     }
     if (form.mode === 'custom') {
       if (cronFromScheduleForm(form).split(/\s+/).filter(Boolean).length !== 5) {
@@ -365,14 +378,28 @@ export function ScheduleDialog({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="">选择智能体</SelectItem>
-                  {agents.map((item) => (
-                    <SelectItem key={item.id} value={item.id}>
-                      {item.name}
-                    </SelectItem>
-                  ))}
+                  {agents.map((item) => {
+                    const danger = item.permissionMode === 'danger-full-access'
+                    return (
+                      <SelectItem key={item.id} value={item.id} disabled={danger}>
+                        {danger ? `${item.name}（完全访问，不可用于定时任务）` : item.name}
+                      </SelectItem>
+                    )
+                  })}
                 </SelectContent>
               </Select>
             </Field>
+          )}
+
+          {kind === 'agent' && dangerAgent && (
+            <p className="rounded-lg border border-destructive/40 px-3 py-2 text-xs text-destructive">
+              该智能体使用完全访问权限，不能作为定时任务目标。
+            </p>
+          )}
+          {gateStage && (
+            <p className="rounded-lg border border-warning/40 px-3 py-2 text-xs text-warning">
+              闸门阶段运行使用完全访问权限：请确认该工作流与阶段可信。
+            </p>
           )}
 
           <Field label="工作区（可选）">

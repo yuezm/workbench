@@ -31,7 +31,7 @@ import {
   waitingFacts,
   waitingRun,
 } from '../run'
-import { cronTaskFacts, eventThreadFacts } from '../rules'
+import { cronTaskFacts, eventThreadFacts, UNATTENDED_DERIVED_SOURCE_PREFIX } from '../rules'
 import { childrenSettledFacts, spawnFacts } from '../spawn'
 import { entryRunFacts } from '../task-effects'
 import { reviewFactsOf } from '../review'
@@ -103,10 +103,25 @@ function gateFailDigest(value: string): string {
   ].join('\n')
 }
 
+/** 定时任务触发的聊天 run 无人值守：不允许回执挂起、重排或建无落点卡。 */
+const isUnattendedChat = (run: RunRow): boolean => run.purpose === 'chat' && run.ruleId !== null
+
+/** 剥离依赖人工应答 / 线程 / 任务落点的回执字段，强制按 status 落终态。 */
+function unattendedReceipt(receipt: Receipt): Receipt {
+  const normalized = { ...receipt }
+  delete normalized.ask
+  delete normalized.later
+  delete normalized.notices
+  delete normalized.resolves
+  delete normalized.spawn
+  return normalized
+}
+
 function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): FactDraft[] {
   const events = receipt.events ?? []
   if (events.length === 0) return []
   const hops = run.hops + 1
+  const unattended = isUnattendedChat(run)
   return events.map((event) => {
     const eventId = env.nextId('event')
     if (hops > env.limits.maxHops) {
@@ -123,7 +138,7 @@ function eventFacts(run: RunRow, receipt: Receipt, now: Iso, env: Environment): 
       at: now,
       payload: {
         eventId,
-        source: event.source,
+        source: unattended ? `${UNATTENDED_DERIVED_SOURCE_PREFIX}${event.source}` : event.source,
         type: event.type,
         subject: event.subject,
         summary: truncateSummary(event.summary ?? ''),
@@ -517,16 +532,10 @@ export function receiveRun(
   if (rejection !== null) {
     return done(rejectedReceiptFacts(run, input.receipt, rejection, now, HOST_SCHEDULER))
   }
-  const receiptCards = cardsFromReceipt(view, run, input.receipt, now, env)
-  const review = reviewFactsOf(
-    view,
-    run,
-    input.receipt,
-    input.receipt.artifact ?? null,
-    HOST_SCHEDULER,
-    now,
-  )
-  const derivedEvents = eventFacts(run, input.receipt, now, env)
+  const receipt = isUnattendedChat(run) ? unattendedReceipt(input.receipt) : input.receipt
+  const receiptCards = cardsFromReceipt(view, run, receipt, now, env)
+  const review = reviewFactsOf(view, run, receipt, receipt.artifact ?? null, HOST_SCHEDULER, now)
+  const derivedEvents = eventFacts(run, receipt, now, env)
   const facts: FactDraft[] = [...receiptCards.facts, ...review.facts, ...derivedEvents]
   for (const derived of derivedEvents) {
     if (derived.type !== 'event.received') continue
@@ -541,10 +550,10 @@ export function receiveRun(
     )
   }
   // 回执 spawn[] 的子任务父 id 由内核从 run.taskId 推导，不采信 Agent 自报。
-  if (input.receipt.spawn !== undefined && input.receipt.spawn.length > 0) {
-    facts.push(...spawnFacts(view, run, input.receipt.spawn, now, env, HOST_SCHEDULER))
+  if (receipt.spawn !== undefined && receipt.spawn.length > 0) {
+    facts.push(...spawnFacts(view, run, receipt.spawn, now, env, HOST_SCHEDULER))
   }
-  const receiptNotes = input.receipt.notes
+  const receiptNotes = receipt.notes
   if (run.threadId !== null && receiptNotes !== undefined && receiptNotes.length > 0) {
     const thread = view.threads.get(run.threadId)
     if (thread !== undefined) {
@@ -557,28 +566,24 @@ export function receiveRun(
     }
   }
   // 回执带 ask：先建卡再挂起等待，释放租约与并发位，不落终态。
-  if ((input.receipt.ask?.length ?? 0) > 0) {
-    facts.push(
-      ...waitingFacts(waitingRun(run, input.receipt), receiptCards.cardIds, now, HOST_SCHEDULER),
-    )
+  if ((receipt.ask?.length ?? 0) > 0) {
+    facts.push(...waitingFacts(waitingRun(run, receipt), receiptCards.cardIds, now, HOST_SCHEDULER))
     return done(facts)
   }
   // 只有 later（无 ask/notices）时不落终态：回 queued 到点复查，不重建会话。
-  if (input.receipt.later && (input.receipt.notices?.length ?? 0) === 0) {
-    facts.push(
-      hostDraft('run.queued', { run: resumedRun(run, laterPrompt(), input.receipt.later) }, now),
-    )
+  if (receipt.later && (receipt.notices?.length ?? 0) === 0) {
+    facts.push(hostDraft('run.queued', { run: resumedRun(run, laterPrompt(), receipt.later) }, now))
     return done(facts)
   }
   // 闸门脚本「跑完但没过」按 succeeded 落，否则 failed 边永远走不到；业务结论交给 verdict。
   const stage = run.stageId === null ? undefined : view.stages.get(run.stageId)
-  const settled = scriptGateSettled(run, input.receipt, stage, now)
+  const settled = scriptGateSettled(run, receipt, stage, now)
   facts.push(...settlementFacts(settled, now, HOST_SCHEDULER))
   if (run.purpose === 'stage') {
     const outcome =
       stage === undefined || stage.judge === null
         ? undefined
-        : gateVerdictOf(input.receipt, stage, settled)
+        : gateVerdictOf(receipt, stage, settled)
     const transition: StageTransition = review.blocked
       ? blockedTransition(view, run, review, now, env)
       : stageTransitionFacts(view, settled, outcome, now, env)
@@ -591,7 +596,7 @@ export function receiveRun(
           roundSession: 'fresh',
           review: review.report,
           // 本批交付 worktree 传入紧随的脚本阶段，让自测在真正有改动的树上执行。
-          worktree: input.receipt.deliverables?.worktree ?? null,
+          worktree: receipt.deliverables?.worktree ?? null,
         }),
       )
     }

@@ -21,6 +21,7 @@ import {
   FACTS_SQL,
   INDEX_SQL,
   PLUGIN_SECRETS_SQL,
+  POST_MIGRATION_INDEX_SQL,
   PROCESS_REGISTRY_SQL,
   RUN_M2_ADDED_COLUMNS,
   RUNTIMES_M3_ADDED_COLUMNS,
@@ -550,6 +551,7 @@ export function openDatabase(filePath: string): DatabaseSync {
     withTx(db, () => {
       // 升级可能删掉旧索引，这里统一补齐（新建库同样幂等）。
       db.exec(INDEX_SQL)
+      db.exec(POST_MIGRATION_INDEX_SQL)
       db.exec(FACTS_SQL)
       db.exec(PROCESS_REGISTRY_SQL)
       db.exec(COMMANDS_SQL)

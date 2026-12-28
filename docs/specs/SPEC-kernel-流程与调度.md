@@ -72,9 +72,14 @@ status: active
   `ruleId`、`rulesVersion`、`eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
 - 智能体目标到点（`clock.tick`）新建对话（标题取规则名）、追加用户消息（内容取 `prompt`，为空取规则名）并入队 `purpose='chat'` 运行
   （带 `ruleId` / `rulesVersion`、`turn=1`），不建任务，`rule.fired.taskId` 为 `null`；每次触发新建独立对话，不续接上一轮会话。
-  提示词在普通聊天提示词末尾附固定「无人值守边界」段（直接完成并给出最终结果，不向人提问、不等待回答）；该 run 的 MCP 工具按无人值守口径裁剪（见
+  提示词在普通聊天提示词末尾附固定「无人值守边界」段（直接完成并给出最终结果，不向人提问、不等待回答，且不要输出
+  `ask` / `later` 等回执字段）；该 run 的 MCP 工具按无人值守口径裁剪（见
   [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「按轮裁剪工具」）。
-  目标智能体不存在、运行时不存在或停用时只记 `rule.fired{taskId:null}`。`rules.replace` 校验智能体与工作区必须存在。
+  无论走哪种回执通道，内核收到该 run 的回执都剥离 `ask` / `later` / `notices` / `resolves` / `spawn`，强制按
+  `receipt.status` 落终态并写 `output`，不挂起、不重排、不建卡或子任务；派生事件 `source` 强制加 `derived:` 前缀，默认不命中外部来源规则。
+  目标智能体不存在、使用 `danger-full-access` 权限、运行时不存在或停用时只记 `rule.fired{taskId:null}`。`rules.replace` 校验智能体与工作区必须存在，
+  并拒绝绑定 `danger-full-access` 权限智能体的定时规则；`rule.trigger` 目标不可用时 reject `conflict`。
+  `rules.runs` 对最近一次 `rule.fired` 未执行且仍有历史 run 的规则附带 `lastFireSkippedReason` 说明原因（见数据与接口分册）。
 - 入口键取 `to.thread.keyFrom`（缺省 `subject`）：为 `subject` 时恒取事件 `subject`；为 `externalRef` 时取 `dedupeKey ?? subject`。
   同一规则 + 同一入口键已有未结束任务时不再新建（事件仍入账）；任务结束后可再建。
 - 规则集的 `authority` 准入配置块见 [SPEC-authority.md](./SPEC-authority.md)「Authority 配置与版本」。

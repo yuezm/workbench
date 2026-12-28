@@ -79,7 +79,9 @@ status: active
 - `run.claim`：运行时已配置且启用、`capacity` 1–8；领取前做授权重校验（见 [SPEC-authority.md](./SPEC-authority.md)「恢复前重校验」），
   再按窗口放行产 `run.claimed`。
 - `run.heartbeat`：`leaseId` 匹配当前租约 → `run.lease_extended`（只延 `leaseUntil`）。
-- `run.receipt`：run 匹配、`leaseId` 与 `turn` 对应当前轮 → 终态事实 + 回执字段效果 + 阶段流转；不匹配产 `run.receipt_rejected`（不重复推进）。
+- `run.receipt`：run 匹配、`leaseId` 与 `turn` 对应当前轮 → 终态事实 + 回执字段效果 + 阶段流转；
+  不匹配产 `run.receipt_rejected`（不重复推进）。定时任务触发的聊天 run（`purpose='chat'` 且 `ruleId` 非空）剥离
+  `ask` / `later` / `notices` / `resolves` / `spawn` 后按 `status` 落终态写 `output`；其派生事件 `source` 强制加 `derived:` 前缀。
 - `run.frames`：批量协议帧入账（超单批 500 上限分包，不丢弃）。`run.cancel`：run 为 `queued`/`running`/`waiting` → `run.cancel_requested`。
 - `run.host_settled`：宿主兜底终态（`run.failed` / `run.cancelled`）。`card.delivered` / `card.delivery_failed`：投递回报。
 - `clock.tick`：处理重试到期、cron 到点、租约过期、超时、线程闲置与静默巡检；带 `downtimeMs`（0–86400000）时只给在跑 run 补 `deadlineAt`。

@@ -58,8 +58,10 @@ const RUN_VIEWS: readonly ViewId[] = [
   'runs.active-by-task',
   'runs.active-by-conversation',
   'run.approvals',
-  'rules.runs',
 ]
+
+/** 规则运行摘要随 run 生命周期事实失效；流帧 / 租约续期 / 用量不触发。 */
+const RUN_RULE_VIEWS: readonly ViewId[] = [...RUN_VIEWS, 'rules.runs']
 
 const TASK_VIEWS: readonly ViewId[] = [
   'tasks.byWorkflow',
@@ -82,7 +84,14 @@ const INVALIDATION: ReadonlyArray<{ prefix: string; views: readonly ViewId[] }> 
   { prefix: 'task.removed', views: [...TASK_VIEWS, 'cards.open', 'cards.byRun'] },
   { prefix: 'task.', views: TASK_VIEWS },
   // run.removed 必须排在 run. 前并失效卡片视图，否则通知条会留下无关闭入口的死条目。
-  { prefix: 'run.removed', views: [...RUN_VIEWS, 'cards.open', 'cards.byRun'] },
+  { prefix: 'run.removed', views: [...RUN_RULE_VIEWS, 'cards.open', 'cards.byRun'] },
+  { prefix: 'run.queued', views: RUN_RULE_VIEWS },
+  { prefix: 'run.claimed', views: RUN_RULE_VIEWS },
+  { prefix: 'run.waiting', views: RUN_RULE_VIEWS },
+  { prefix: 'run.succeeded', views: RUN_RULE_VIEWS },
+  { prefix: 'run.failed', views: RUN_RULE_VIEWS },
+  { prefix: 'run.cancelled', views: RUN_RULE_VIEWS },
+  { prefix: 'run.abandoned', views: RUN_RULE_VIEWS },
   { prefix: 'run.', views: RUN_VIEWS },
   { prefix: 'card.', views: ['cards.open', 'cards.byRun'] },
   { prefix: 'mandate.', views: ['mandates.byTask'] },

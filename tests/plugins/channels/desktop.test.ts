@@ -36,6 +36,8 @@ describe('desktop 通道 manifest 与注册', () => {
     expect(desktopManifest.kind).toBe('channel')
     expect(desktopManifest.name).toBe('桌面通知')
     expect(desktopManifest.version).toBe('1.0.0')
+    // 桌面通知显式归「通知」，覆盖 channel → connections 兜底
+    expect(desktopManifest.category).toBe('notifications')
     // 桌面通道只声明 notify：通知文案只作参数，不落日志
     expect(desktopManifest.capabilities).toEqual(['notify'])
   })

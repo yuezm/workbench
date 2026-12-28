@@ -1,9 +1,15 @@
+/**
+ * Hermes Agent 执行器 manifest。
+ *
+ * config 只声明连接字段（command/profile），由宿主写入 Runtime；
+ * 模型、推理强度与权限模式属于智能体设置，不在执行器 manifest 中声明（旧配置键不读取、不展示）。
+ */
 import type { PluginManifest } from '@workbench/protocol/manifest'
-import { PERMISSION_MODES } from '@workbench/protocol/entities'
 
 export const hermesManifest: PluginManifest = {
   id: 'hermes',
   kind: 'executor',
+  category: 'harness',
   name: 'Hermes Agent',
   version: '1.0.0',
   description: '用 Hermes Agent CLI 执行任务：能探测本机安装、列出模型、运行并随时终止',
@@ -18,20 +24,5 @@ export const hermesManifest: PluginManifest = {
       default: '',
       help: 'Hermes Agent 不使用 profile，可留空',
     },
-    {
-      key: 'permissionMode',
-      label: '权限模式',
-      type: 'select',
-      options: PERMISSION_MODES,
-      default: 'workspace-write',
-      help: '映射到 ACP session mode（read-only→default / workspace-write→accept_edits / danger-full-access→dont_ask）',
-    },
-    {
-      key: 'model',
-      label: '模型',
-      type: 'text',
-      help: 'provider/model 形式；留空用 hermes 配置的默认模型',
-    },
-    { key: 'reasoningEffort', label: '推理强度', type: 'text', help: 'ACP 暂不支持，留空' },
   ],
 }

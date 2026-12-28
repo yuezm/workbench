@@ -76,6 +76,7 @@ const runRow = (patch: Partial<RunRow> = {}): RunRow =>
 const pluginView = (id: string): PluginView => ({
   id,
   kind: 'source',
+  category: 'connections',
   name: id,
   version: '1.0.0',
   description: '',

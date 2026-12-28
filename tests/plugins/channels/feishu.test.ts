@@ -202,6 +202,7 @@ describe('飞书通道 manifest 与注册', () => {
     expect(feishuManifest.kind).toBe('channel')
     expect(feishuManifest.name).toBe('飞书')
     expect(feishuManifest.capabilities).toEqual(['spawn'])
+    expect(feishuManifest.category).toBe('connections')
     // 由设置页的「飞书连接」面板独占（两边写同一个键会互相覆盖，留着只会让人以为填了也生效）。
     expect(feishuManifest.config ?? []).toEqual([])
     expect(channelById('feishu').plugin.start).toBeTypeOf('function')

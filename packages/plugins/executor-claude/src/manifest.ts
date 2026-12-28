@@ -1,10 +1,15 @@
-/** profile 是运行时公共列，Claude 无对应概念，默认空串且不进 argv；其余配置由宿主写入 Runtime。 */
+/**
+ * Claude Code 执行器 manifest。
+ *
+ * config 只声明连接字段（command/profile），由宿主写入 Runtime；
+ * 模型、推理强度与权限模式属于智能体设置，不在执行器 manifest 中声明（旧配置键不读取、不展示）。
+ */
 import type { PluginManifest } from '@workbench/protocol/manifest'
-import { PERMISSION_MODES } from '@workbench/protocol/entities'
 
 export const claudeManifest: PluginManifest = {
   id: 'claude',
   kind: 'executor',
+  category: 'harness',
   name: 'Claude Code',
   version: '1.0.0',
   description: '用 Claude Code CLI 执行任务：能探测本机安装、运行并随时终止',
@@ -17,25 +22,6 @@ export const claudeManifest: PluginManifest = {
       type: 'text',
       default: '',
       help: 'Claude Code 不使用 profile，可留空',
-    },
-    {
-      key: 'permissionMode',
-      label: '权限模式',
-      type: 'select',
-      options: PERMISSION_MODES,
-      default: 'workspace-write',
-    },
-    {
-      key: 'model',
-      label: '模型',
-      type: 'text',
-      help: 'provider/model 形式；只取斜杠后的模型名交给 --model；留空用 CLI 默认模型',
-    },
-    {
-      key: 'reasoningEffort',
-      label: '推理强度',
-      type: 'text',
-      help: '透传给 --effort（claude 支持 low/medium/high/xhigh/max）；留空用模型默认强度',
     },
   ],
 }

@@ -39,9 +39,9 @@ export function AppearanceSettings(): ReactElement {
               aria-pressed={active}
               className={cn(
                 'flex items-start gap-2.5 rounded-lg border px-3 py-3 text-left transition-colors duration-200 outline-none',
-                'focus-visible:ring-2 focus-visible:ring-ring/60',
+                'focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 active
-                  ? 'border-border bg-accent text-foreground'
+                  ? 'border-primary/40 bg-accent text-accent-foreground'
                   : 'border-border bg-background/60 text-muted-foreground hover:bg-accent hover:text-foreground',
               )}
               onClick={() => setPreference(value)}

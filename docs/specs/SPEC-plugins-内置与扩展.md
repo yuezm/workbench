@@ -82,14 +82,14 @@ status: active
   授权是信任门而非 OS 沙箱：只控制启停与 config/secret 下发。非密钥设置存 `plugin_settings`（`plugins.replaced`），secret 用 AES-256-GCM 加密存
   `plugin_secrets`（不进事实、视图或快照）；
   密钥不可用时写入口拒绝，不落明文。端口、地址、secret 等运行期配置在启动时装配，修改后需重启服务生效。
-- **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位（不按插件 id 特判分类）；`kind=app` 不出现，不再有全局插件总览页。
-  `category=connections` 进「连接」分组：总览卡片列状态摘要，子页含插件状态、启停、能力授权与 config 表单；飞书等专属面板由客户端按插件 id 注册，
-  通用编辑弹窗不再嵌入飞书面板。`category=general` 的非 app 插件收在「通用 → 插件」（`/settings/general/plugins`），仅存在时显示子项；
-  旧 `/settings/plugins` 客户端重定向 `/settings/connections` 并保留上下文。
-  `category=harness` 执行器插件归 Harness 分组：总览以卡片给概览（名称、状态、版本、一行描述与运行时数量），
+- **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位（不按插件 id 特判分类）；`kind=app` 不出现，没有全局插件总览页；
+  设置分组路由见 [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)「设置界面」。
+  非执行器的 `category=connections` 插件进「连接」分组：总览卡片列状态摘要，子页含插件状态、启停、能力授权与 config 表单；飞书等专属面板由客户端按插件 id 注册，
+  通用编辑弹窗不嵌入飞书面板。`category=general` 的非 app 非执行器插件收在「通用 → 插件」，仅存在时显示子项。
+  `kind=executor` 的执行器插件归 Harness 分组（显式其它 `category` 也归此）：总览以卡片给概览（名称、状态、版本、一行描述与运行时数量），
   并在有则提示无对应插件的本机 CLI 与未注册执行器的历史运行时；
   子页内联同一通用配置表单（启停、逐项能力授权、manifest config 含 secret 只写与错误原因），并在同页管理该 `executorKey` 的运行时；
-  旧 `/settings/runtimes` 重定向 `/settings/harness`。
+  非执行器声明 `category=harness` 不算执行器、不进 Harness 分组。
   其他分类列表只给概览（名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写、advanced 折叠）与错误原因在编辑界面内。
 
 ## 插件安全与权限不变量

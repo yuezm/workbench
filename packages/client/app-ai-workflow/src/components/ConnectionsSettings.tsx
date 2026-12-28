@@ -5,16 +5,16 @@ import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
-import { GITHUB_CONNECTION_ID, connectionPluginsOf } from '../model/settings-nav'
+import { PLUGIN_KIND_LABELS } from '../model/display'
+import { EMPTY_PLUGINS, GITHUB_CONNECTION_ID, connectionPluginsOf } from '../model/settings-nav'
 import { FeishuConnections } from './FeishuConnections'
-import { GitHubConnectionCard, GitHubConnectionDetail } from './GitHubConnection'
-import { KIND_LABELS, PluginEditor, STATUS_LABELS, STATUS_TONES } from './PluginEditor'
-import { PluginIcon } from './icons'
+import {
+  GITHUB_DEPENDENCY_IDS,
+  GitHubConnectionCard,
+  GitHubConnectionDetail,
+} from './GitHubConnection'
+import { PluginEditor, PluginIconTile, PluginOriginBadge, PluginStatusBadge } from './PluginEditor'
 import { useSystemDependencies } from './useSystemDependencies'
-
-const EMPTY_PLUGINS: PluginView[] = []
-
-const GITHUB_DEPENDENCY_IDS = ['gh'] as const
 
 /** 专属连接面板按插件 id 注册；没有专属面板的连接插件走通用 config 表单。 */
 const DEDICATED_PANELS: Readonly<Record<string, ComponentType<{ plugin: PluginView }>>> = {
@@ -34,33 +34,22 @@ function ConnectionCard({
       aria-label={`打开连接 ${plugin.name}`}
       className={cn(
         'flex items-start gap-3 rounded-xl border border-border bg-card p-4 text-left transition-colors duration-200 outline-none',
-        'hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60',
+        'hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50',
       )}
       onClick={onOpen}
     >
-      <span
-        aria-hidden="true"
-        className="mt-0.5 grid size-8 shrink-0 place-items-center rounded-lg bg-accent text-muted-foreground"
-      >
-        <PluginIcon className="size-4" />
-      </span>
+      <PluginIconTile size="md" className="mt-0.5" />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex flex-wrap items-center gap-2">
           <span className="truncate text-sm font-semibold text-foreground">{plugin.name}</span>
-          <span className={cn('rounded-sm px-1.5 py-0.5 text-xs', STATUS_TONES[plugin.status])}>
-            {STATUS_LABELS[plugin.status]}
-          </span>
-          {plugin.builtin && (
-            <span className="rounded-sm bg-accent px-1.5 py-0.5 text-xs text-faint-foreground">
-              内置
-            </span>
-          )}
+          <PluginStatusBadge status={plugin.status} />
+          {plugin.builtin && <PluginOriginBadge builtin />}
         </span>
         {plugin.description !== '' && (
           <span className="text-xs text-faint-foreground">{plugin.description}</span>
         )}
         <span className="text-xs text-faint-foreground">
-          {KIND_LABELS[plugin.kind]} · v{plugin.version}
+          {PLUGIN_KIND_LABELS[plugin.kind]} · v{plugin.version}
         </span>
       </span>
       <ChevronRightIcon

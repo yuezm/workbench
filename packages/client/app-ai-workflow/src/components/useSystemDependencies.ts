@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { SystemDependency, SystemDependencyId } from '@workbench/protocol/system-deps'
 import { getKernelStore } from '@workbench/client-kernel-store'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+import { errorMessage } from '../model/display'
 
 export interface SystemDependenciesState {
   items: SystemDependency[] | null
@@ -17,20 +16,19 @@ export function useSystemDependencies(ids: readonly SystemDependencyId[]): Syste
   const [items, setItems] = useState<SystemDependency[] | null>(null)
   const [checking, setChecking] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const idsKey = ids.join(',')
 
   const check = useCallback(async (): Promise<void> => {
     try {
       const list = await getKernelStore().query('system.dependencies')
-      const wanted = new Set<SystemDependencyId>(idsKey.split(',') as SystemDependencyId[])
+      const wanted = new Set(ids)
       setItems(list.filter((item) => wanted.has(item.id)))
       setError(null)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
     } finally {
       setChecking(false)
     }
-  }, [idsKey])
+  }, [ids])
 
   // 探测会起子进程：放下个宏任务再发；卸载时清掉还没触发的定时器
   useEffect(() => {

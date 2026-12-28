@@ -52,12 +52,18 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   // 0) 审计器自检（防假绿）：注入四个**已知缺陷**的探针，审计器必须都能报出来。
   //    没有这一步，`findings = []` 既可能是界面干净，也可能是检测逻辑失效。
   await page.evaluate(GEOMETRY_PROBE_SCRIPT)
-  const probeKinds = new Set((await auditGeometry(page)).map((item) => item.kind))
+  const probeFindings = await auditGeometry(page)
+  const probeKinds = new Set(probeFindings.map((item) => item.kind))
   await page.evaluate(`document.getElementById('__audit_probe')?.remove()`)
   expect(
     [...probeKinds].sort(),
     `审计器自检失败：注入的已知缺陷没被全部识别（识别到 ${[...probeKinds].join(',') || '无'}）`,
   ).toEqual(expect.arrayContaining(['clipped', 'overlap', 'row-misaligned', 'tiny-target']))
+  // 滚出滚动容器的按钮不可见也不可点，不能被当成 tiny-target / overlap 目标
+  expect(
+    probeFindings.filter((item) => item.selector.includes('scrolled-out-probe')),
+    '审计器把滚出滚动容器的按钮当成可点目标',
+  ).toEqual([])
 
   // 1) 首屏：默认 app 是看板，侧栏工作区列表可见
   await expect(page.getByRole('region', { name: '工作区列表' })).toBeVisible()

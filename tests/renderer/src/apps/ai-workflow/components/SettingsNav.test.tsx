@@ -11,15 +11,14 @@ describe('SettingsNav', () => {
     render(<SettingsNav value={{ section: 'agents' }} onChange={onChange} />)
 
     expect(screen.getByRole('navigation', { name: '设置栏目' })).toBeInTheDocument()
-    // 默认目录里「通用」带静态子项「插件」（页面按是否存在通用插件动态裁剪）
-    expect(screen.getAllByRole('button')).toHaveLength(12)
+    // 静态目录不包含条件子项；通用插件子项由页面按存在性动态追加
+    expect(screen.getAllByRole('button')).toHaveLength(11)
     expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '通用' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: '服务' })).not.toHaveAttribute('aria-current')
     expect(screen.queryByRole('button', { name: '规则' })).not.toBeInTheDocument()
-    expect(
-      within(screen.getByRole('group', { name: '通用' })).getByRole('button', { name: '插件' }),
-    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '插件' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '通用' })).not.toBeInTheDocument()
 
     for (const label of [
       '通用',
@@ -80,10 +79,9 @@ describe('SettingsNav', () => {
   })
 
   it('目录默认结构：通用与连接、Harness 是分组，插件/运行时不再是一级栏目', () => {
-    expect(SETTINGS_NAV.find((entry) => entry.id === 'general')).toMatchObject({
-      kind: 'group',
-      items: [{ id: 'plugins', label: '插件' }],
-    })
+    const general = SETTINGS_NAV.find((entry) => entry.id === 'general')
+    expect(general).toMatchObject({ kind: 'group', label: '通用' })
+    expect(general).not.toHaveProperty('items')
     expect(SETTINGS_NAV.find((entry) => entry.id === 'connections')).toMatchObject({
       kind: 'group',
     })
@@ -108,7 +106,7 @@ describe('SettingsNav', () => {
         ],
       },
       { kind: 'group', id: 'harness', label: 'Harness' },
-      { kind: 'group', id: 'empty', label: '空分组', items: [] },
+      { kind: 'group', id: 'service', label: '空分组', items: [] },
     ] as const satisfies readonly SettingsNavEntry[]
     const onChange = vi.fn()
     const user = userEvent.setup()

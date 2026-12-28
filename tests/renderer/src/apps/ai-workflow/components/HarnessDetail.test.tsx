@@ -148,13 +148,24 @@ describe('HarnessDetail', () => {
     expect(screen.getByLabelText('运行时命令')).toHaveValue('claude')
   })
 
-  it('app 插件即使分类为 harness 也不当作执行器展示', async () => {
+  it('app 与非执行器插件即使分类为 harness 也不当作执行器展示', async () => {
     kernel.setView('plugins.all', undefined, [
       makePlugin({ id: 'shell-app', kind: 'app', name: '应用外壳' }),
+      makePlugin({ id: 'harness-channel', kind: 'channel', name: '通道插件' }),
     ])
-    render(<HarnessDetail executorId="shell-app" />)
-
+    const appView = render(<HarnessDetail executorId="shell-app" />)
     expect(await screen.findByText('未找到执行器插件「shell-app」')).toBeInTheDocument()
+    appView.unmount()
+    render(<HarnessDetail executorId="harness-channel" />)
+    expect(await screen.findByText('未找到执行器插件「harness-channel」')).toBeInTheDocument()
+  })
+
+  it('executor 插件显式声明其它分类时仍按执行器展示', async () => {
+    setup(makePlugin({ id: 'cross-exec', category: 'connections', name: '跨分类执行器' }))
+    render(<HarnessDetail executorId="cross-exec" />)
+
+    expect(await screen.findByText('跨分类执行器')).toBeInTheDocument()
+    expect(screen.getByLabelText('跨分类执行器 命令')).toHaveValue('claude')
   })
 
   it('未找到执行器插件时给出说明；插件读取失败展示错误', async () => {

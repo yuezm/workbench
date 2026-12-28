@@ -342,6 +342,11 @@ export const GEOMETRY_PROBE_SCRIPT = String.raw`
     '</div>',
     // 12x12 按钮 → tiny-target
     '<button type="button" style="width:12px;height:12px">x</button>',
+    // 滚出滚动容器的 12x12 按钮 → 不是可点目标，不应报 tiny-target / overlap
+    '<div style="width:80px;height:30px;overflow:auto">',
+    '<div style="height:120px"></div>',
+    '<button type="button" aria-label="scrolled-out-probe" style="width:12px;height:12px"></button>',
+    '</div>',
   ].join('')
   // 插到最前面：保证探针在视口内（放 body 末尾会被挤到视口外，量不到重叠）
   document.body.prepend(host)

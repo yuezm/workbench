@@ -1,32 +1,15 @@
 import { useEffect, useState, type ReactElement } from 'react'
 import type { DetectedRuntime } from '@workbench/protocol/entities'
-import type { PluginStatus } from '@workbench/protocol/plugins'
-import { Badge, type BadgeTone } from '@workbench/client-ui-kit/badge'
+import { Badge } from '@workbench/client-ui-kit/badge'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { errorMessage } from '../model/display'
 import { harnessPluginsOf } from '../model/settings-nav'
 import { RuntimeIcon } from './icons'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
-
-const STATUS_LABELS: Record<PluginStatus, string> = {
-  ready: '可用',
-  disabled: '已停用',
-  unauthorized: '未授权',
-  error: '异常',
-  manifest_error: '清单不合法',
-}
-
-const STATUS_TONES: Record<PluginStatus, BadgeTone> = {
-  ready: 'success',
-  disabled: 'neutral',
-  unauthorized: 'info',
-  error: 'danger',
-  manifest_error: 'danger',
-}
+import { PluginIconTile, PluginStatusBadge } from './PluginEditor'
 
 interface HarnessOverviewProps {
   onOpenExecutor: (executorId: string) => void
@@ -48,7 +31,7 @@ export function HarnessOverview({ onOpenExecutor }: HarnessOverviewProps): React
           if (alive) setDetected(list ?? [])
         })
         .catch((e: unknown) => {
-          if (alive) setDetectError(errMsg(e))
+          if (alive) setDetectError(errorMessage(e))
         })
     }, 0)
     return () => {
@@ -107,19 +90,15 @@ export function HarnessOverview({ onOpenExecutor }: HarnessOverviewProps): React
                 <li key={plugin.id}>
                   <button
                     type="button"
-                    className="flex w-full animate-rise flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-200 outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring/60"
+                    className="flex w-full animate-rise flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3.5 text-left transition-colors duration-200 outline-none hover:bg-accent focus-visible:ring-[3px] focus-visible:ring-ring/50"
                     onClick={() => onOpenExecutor(plugin.id)}
                   >
                     <span className="flex min-w-0 flex-wrap items-center gap-2">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                        <RuntimeIcon className="size-3.5" />
-                      </span>
+                      <PluginIconTile icon={<RuntimeIcon className="size-3.5" />} />
                       <span className="truncate text-sm font-semibold text-foreground">
                         {plugin.name}
                       </span>
-                      <Badge tone={STATUS_TONES[plugin.status]}>
-                        {STATUS_LABELS[plugin.status]}
-                      </Badge>
+                      <PluginStatusBadge status={plugin.status} />
                       <span className="text-xs text-faint-foreground">v{plugin.version}</span>
                       <span className="ml-auto text-xs text-muted-foreground">
                         {runtimeCount} 个运行时

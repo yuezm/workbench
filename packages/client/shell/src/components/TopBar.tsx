@@ -55,8 +55,6 @@ export function TopBar({ apps, activeId, onSelect }: TopBarProps): ReactElement 
           )
         })}
       </nav>
-
-      {/* 版本号属于服务信息，只在「服务」页展示；主题入口唯一在 设置 → 外观，顶栏不摆切换器 */}
     </header>
   )
 }

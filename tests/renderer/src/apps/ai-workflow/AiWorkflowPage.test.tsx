@@ -735,6 +735,56 @@ describe('AiWorkflowPage', () => {
     expect(screen.queryByText('AI 工作流')).not.toBeInTheDocument()
   })
 
+  it('未知或非连接插件子项回到看板并归一地址；内置 GitHub 与动态连接子项仍可访问', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [
+      pluginView({ id: 'feishu', name: '飞书', kind: 'channel', status: 'ready' }),
+      pluginView({
+        id: 'notify',
+        category: 'notifications',
+        name: '桌面通知',
+        kind: 'channel',
+        status: 'ready',
+      }),
+      pluginView({
+        id: 'cross-exec',
+        category: 'connections',
+        name: '连接执行器',
+        kind: 'executor',
+        status: 'ready',
+      }),
+    ])
+    window.history.replaceState(null, '', '/settings/connections/ghost')
+    const first = render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(screen.queryByRole('heading', { name: '连接' })).not.toBeInTheDocument()
+    expect(screen.queryByText('未找到连接插件')).not.toBeInTheDocument()
+    first.unmount()
+
+    for (const invalid of ['notify', 'cross-exec']) {
+      window.history.replaceState(null, '', `/settings/connections/${invalid}`)
+      const view = render(<AiWorkflowPage />)
+      expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+      await waitFor(() => expect(window.location.pathname).toBe('/'))
+      expect(screen.queryByText('未找到连接插件')).not.toBeInTheDocument()
+      view.unmount()
+    }
+
+    window.history.replaceState(null, '', '/settings/connections/feishu')
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '飞书' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections/feishu')
+
+    act(() => {
+      window.history.replaceState(null, '', '/settings/connections/github')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: 'GitHub' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections/github')
+  })
+
   it('连接 → 飞书子页含插件启停/授权与原飞书连接面板', async () => {
     seedBase()
     window.workbench = {

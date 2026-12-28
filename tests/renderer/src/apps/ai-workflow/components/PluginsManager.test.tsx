@@ -7,8 +7,8 @@ import type { PluginView } from '@workbench/protocol/plugins'
 import {
   choicesOf,
   numberFieldErrors,
-  PluginsManager,
-} from '@workbench/client-app-ai-workflow/components/PluginsManager'
+} from '@workbench/client-app-ai-workflow/components/PluginEditor'
+import { PluginsManager } from '@workbench/client-app-ai-workflow/components/PluginsManager'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 /** webhook 来源插件的 config 字段：覆盖 text / number / boolean / select / secret 五种 */
@@ -86,6 +86,7 @@ describe('PluginsManager（通用 → 插件）', () => {
         id: 'notify',
         kind: 'channel',
         name: 'notify',
+        builtin: true,
         status: 'manifest_error',
         error: '清单缺少入口文件',
         declared: [],
@@ -140,17 +141,17 @@ describe('PluginsManager（通用 → 插件）', () => {
 
     expect(await screen.findByText('webhook')).toBeInTheDocument()
     expect(screen.getByText('未授权')).toBeInTheDocument()
-    expect(screen.getAllByText('外部')).toHaveLength(3)
+    expect(screen.getAllByText('外部')).toHaveLength(2)
     expect(screen.getByText('来源 · v1.0.0')).toBeInTheDocument()
-    expect(await screen.findByText('remote')).toBeInTheDocument()
-    expect(screen.getAllByText('已停用')).toHaveLength(2)
-    expect(screen.getByText('执行器 · v0.2.0')).toBeInTheDocument()
+    expect(screen.getAllByText('已停用')).toHaveLength(1)
     expect(screen.getByText('通道 · v1.0.0')).toBeInTheDocument()
     expect(screen.getByText('清单不合法')).toBeInTheDocument()
-    expect(screen.getAllByText('内置').length).toBeGreaterThan(0)
+    expect(screen.getByText('内置')).toBeInTheDocument()
     expect(screen.getAllByText('接收本机 POST 事件').length).toBeGreaterThan(0)
-    expect(screen.getByText('共 4 个')).toBeInTheDocument()
-    // app 插件与其它分类的插件不出现在「通用 → 插件」列表
+    expect(screen.getByText('共 3 个')).toBeInTheDocument()
+    // app、其它分类与执行器（即使显式 general）都不出现在「通用 → 插件」列表
+    expect(screen.queryByText('remote')).toBeNull()
+    expect(screen.queryByText('执行器 · v0.2.0')).toBeNull()
     expect(screen.queryByText('board')).toBeNull()
     expect(screen.queryByText('飞书')).toBeNull()
     expect(screen.queryByText('应用 · v1.0.0')).toBeNull()
@@ -167,7 +168,7 @@ describe('PluginsManager（通用 → 插件）', () => {
     expect(screen.queryByRole('button', { name: '返回插件列表' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('共 4 个')).toBeInTheDocument()
+    expect(screen.getByText('共 3 个')).toBeInTheDocument()
 
     await openDetail(user, 'webhook')
     expect(screen.getByRole('checkbox', { name: 'webhook 授权 net' })).toBeInTheDocument()

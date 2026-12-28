@@ -121,7 +121,8 @@ export function ensureGlobalMcpServers(
   if (env[GLOBAL_MCP_ENV_KEY] === '0') return
   if (tool === null || tool.args.length === 0) return
   const fs = options.fs ?? nodeGlobalMcpFs
-  const home = options.home ?? homedir()
+  // 优先用调用方传入 env 的 home，避免测试/多实例传了自定义 env 却写到真实用户目录。
+  const home = options.home ?? (env['USERPROFILE']?.trim() || env['HOME']?.trim() || homedir())
   const log = options.log ?? (() => undefined)
   const entry: GlobalMcpEntry = { command: tool.command, args: tool.args }
 

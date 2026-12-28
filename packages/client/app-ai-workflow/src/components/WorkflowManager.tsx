@@ -281,7 +281,7 @@ export function WorkflowManager(): ReactElement {
       {measured.length > 0 && (
         <section className="rounded-xl border border-border">
           <div className="flex items-baseline justify-between gap-3 border-b border-border px-4 py-2">
-            <h3 className="text-xs font-medium text-foreground">阶段指标</h3>
+            <h3 className="text-base font-semibold text-foreground">阶段指标</h3>
             <p className="text-xs text-faint-foreground">累计值</p>
           </div>
           <table className="w-full text-xs">

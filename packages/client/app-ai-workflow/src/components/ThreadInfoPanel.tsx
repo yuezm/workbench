@@ -16,7 +16,7 @@ export function ThreadInfoPanel({ thread }: ThreadInfoPanelProps): ReactElement 
       aria-label="线程信息"
       className="flex flex-col gap-2 rounded-xl border border-border bg-card px-4 py-3"
     >
-      <h3 className="text-sm font-medium text-foreground">线程信息</h3>
+      <h3 className="text-base font-semibold text-foreground">线程信息</h3>
       <dl className="flex flex-col gap-1.5">
         <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}

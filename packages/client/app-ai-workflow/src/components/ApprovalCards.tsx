@@ -143,7 +143,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
     <section aria-label="待处理卡" className="flex flex-col gap-5">
       {pending.length > 0 && (
         <section aria-label="待审批" className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+          <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
             待审批
             <span className={badgeCls}>{pending.length}</span>
             <span className="ml-auto text-xs font-normal text-faint-foreground">
@@ -184,7 +184,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                     </div>
 
                     <div className="px-4 pt-3 pb-3.5">
-                      <p className="text-base font-medium text-foreground">{card.title}</p>
+                      <p className="text-sm font-semibold text-foreground">{card.title}</p>
                       {card.text !== '' && (
                         <p className="mt-1.5 text-sm whitespace-pre-wrap text-muted-foreground">
                           {card.text}
@@ -301,7 +301,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
 
       {notices.length > 0 && (
         <section aria-label="通知" className="flex flex-col gap-2">
-          <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+          <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
             通知
             <span className={badgeCls}>{notices.length}</span>
           </h3>
@@ -323,7 +323,7 @@ export function ApprovalCards({ cards, focusCardId }: ApprovalCardsProps): React
                       className="mt-1.5 size-1.5 shrink-0 rounded-full bg-muted-foreground"
                     />
                     <div className="min-w-0 flex-1">
-                      <p className="flex items-center gap-2 text-sm font-medium text-foreground">
+                      <p className="flex items-center gap-2 text-sm font-semibold text-foreground">
                         <span className="min-w-0 break-words">{group.notice.title}</span>
                         {group.cards.length > 1 && (
                           <span className={cn(badgeCls, 'shrink-0')} aria-hidden="true">

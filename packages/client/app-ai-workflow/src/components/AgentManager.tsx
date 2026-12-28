@@ -100,7 +100,7 @@ export function AgentManager(): ReactElement {
       <Panel className="flex animate-rise flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-5 py-3.5">
           <AgentIcon className="size-3.5 translate-y-px text-faint-foreground" />
-          <h3 className="text-base font-medium text-foreground">已配置智能体</h3>
+          <h3 className="text-base font-semibold text-foreground">已配置智能体</h3>
           <span className={cn(badgeCls)}>{agents.length}</span>
           {/* 顺序是本地偏好（不进事实日志）：给一句话说明，否则空手去拖没人知道能拖 */}
           <Button

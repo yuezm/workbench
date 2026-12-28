@@ -30,7 +30,9 @@ describe('Dialog（shadcn 基座）', () => {
       </Dialog>,
     )
     expect(screen.getByRole('dialog')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '新建运行时' })).toBeInTheDocument()
+    const title = screen.getByRole('heading', { name: '新建运行时' })
+    expect(title).toHaveClass('text-base', 'font-semibold')
+    expect(title).not.toHaveClass('text-lg')
     expect(screen.getByText('表单内容')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '关闭' }))
     expect(onOpenChange).toHaveBeenCalledWith(false)

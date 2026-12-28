@@ -185,7 +185,7 @@ export function AuthorityPanel({
     <Panel className="flex flex-col gap-3 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <h3 className="text-sm font-medium text-foreground">准入</h3>
+          <h3 className="text-base font-semibold text-foreground">准入</h3>
           <span className={cn(badgeCls)}>{configured ? modeLabel(view?.mode) : '兼容'}</span>
           {view !== null && (
             <span className="text-xs text-faint-foreground">策略 v{view.policyVersion}</span>

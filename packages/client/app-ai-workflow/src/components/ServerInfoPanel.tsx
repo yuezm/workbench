@@ -21,7 +21,7 @@ export function ServerInfoPanel(): ReactElement {
     <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto">
       <Panel>
         <div className="flex items-center justify-between px-4 py-3">
-          <span className="text-sm font-medium">服务</span>
+          <span className="text-base font-semibold">服务</span>
           <span className="text-xs text-muted-foreground">只读 · 改配置走环境变量</span>
         </div>
         {info === null ? (

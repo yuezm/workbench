@@ -474,7 +474,7 @@ function SectionTitle({
   children: ReactNode
   className?: string
 }): ReactElement {
-  return <p className={cn('text-xs font-medium text-muted-foreground', className)}>{children}</p>
+  return <p className={cn('text-sm font-semibold text-foreground', className)}>{children}</p>
 }
 
 export function WorkflowEditor({
@@ -675,7 +675,7 @@ export function WorkflowEditor({
         <div className="flex items-center gap-2">
           <WorkflowIcon className="size-3.5 translate-y-px text-brand" />
           <div className="flex flex-col">
-            <h3 className="text-base font-medium text-foreground">工作流定义</h3>
+            <h3 className="text-base font-semibold text-foreground">工作流定义</h3>
           </div>
         </div>
 

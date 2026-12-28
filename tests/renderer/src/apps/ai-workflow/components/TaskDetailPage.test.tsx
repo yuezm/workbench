@@ -1410,6 +1410,19 @@ describe('TaskDetailPage · 任务摘要与右栏', () => {
     // 右栏整块在审批卡之后、评审结论之前：窄屏先看要求与信息，再看过程
     expect(screen.getByRole('region', { name: '任务说明' })).toBeInTheDocument()
   })
+
+  it('详情标题与左右栏各节标题统一 16px semibold', async () => {
+    setup()
+    const title = await screen.findByRole('heading', { name: '任务A' })
+    expect(title).toHaveClass('text-base', 'font-semibold')
+    for (const name of ['任务说明', '任务信息', '最近一次执行', '授权', '评审结论']) {
+      expect(screen.getByRole('heading', { name })).toHaveClass('text-base', 'font-semibold')
+    }
+    expect(screen.getByRole('heading', { name: /执行记录/ })).toHaveClass(
+      'text-base',
+      'font-semibold',
+    )
+  })
 })
 
 describe('rerunStageLabel', () => {

@@ -32,7 +32,7 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
     return (
       <div role="alert" className="grid h-full place-items-center p-6">
         <div className="flex w-full max-w-md flex-col gap-2 rounded-xl border border-destructive/30 bg-destructive/10 p-5">
-          <h2 className="text-base font-medium text-foreground">
+          <h2 className="text-base font-semibold text-foreground">
             {this.props.title ?? '界面出错了'}
           </h2>
           <p className="text-sm break-words text-destructive">{error.message}</p>

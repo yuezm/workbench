@@ -54,7 +54,7 @@ describe('Markdown', () => {
     expect(container.textContent).toContain('<img src=x onerror=alert(1)>')
   })
 
-  it('1 到 6 级标题渲染为对应 h 标签', () => {
+  it('1 到 6 级标题渲染为对应 h 标签，段头统一 14px 并与正文用字重区分', () => {
     const source = Array.from({ length: 6 }, (_, i) => `${'#'.repeat(i + 1)} 标题${i + 1}`).join(
       '\n\n',
     )
@@ -62,6 +62,8 @@ describe('Markdown', () => {
     for (let level = 1; level <= 6; level += 1) {
       const heading = screen.getByRole('heading', { level, name: `标题${level}` })
       expect(heading.tagName).toBe(`H${level}`)
+      expect(heading).toHaveClass('text-sm')
+      expect(heading).toHaveClass(level <= 2 ? 'font-semibold' : 'font-medium')
     }
   })
 

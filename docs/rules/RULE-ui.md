@@ -48,20 +48,26 @@ status: active
 
 ## 3. 字阶与控件尺寸
 
-沿用 Tailwind 原生档位名并在 `global.css` 定义紧凑的偶数字阶，保证上游组件的 `text-sm` / `text-xs` 与本项目同号：
+沿用 Tailwind 原生档位名并在 `global.css` 定义紧凑的偶数字阶，保证上游组件的 `text-sm` / `text-xs` 与本项目同号。
+字阶同时用字号与字重分层：跨层级靠字号，同字号内靠字重（400 正文与元信息 / 500 操作与标签 / 600 标题）。
 
 <!-- prettier-ignore -->
-| 档 | 类名 | 字号 / 行高 | 字重 | 用在哪 |
+| 角色 | 类名 | 字号 / 行高 | 字重 | 用在哪 |
 |---|---|---|---|---|
 | 页面标题 | `text-lg` | 18 / 26 | `font-semibold` | 每页顶部唯一标题 |
-| 标题 | `text-base` | 16 / 22 | `font-medium`（卡片与区块标题可 `font-semibold`） | 区块、卡片、详情与弹窗标题 |
-| 正文 / 操作 | `text-sm` | 14 / 20 | 正文常规；操作（按钮/菜单项/可点行主文字）`font-medium` | 描述、活动流、输入值、错误条、按钮与 tab |
-| 元信息 / 徽标 | `text-xs` | 12 / 16 | 常规（分组小标题可 `font-medium`） | 字段标签、时间戳、计数、状态标签 |
+| 标题 | `text-base` | 16 / 22 | `font-semibold` | 详情页、弹窗、面板、卡片、区块与右栏各节标题 |
+| 条目 / 内容标题 | `text-sm` | 14 / 20 | `font-semibold` | 卡片条目、任务卡、任务说明内 Markdown `h1`/`h2` |
+| 正文 / 操作 | `text-sm` | 14 / 20 | 正文常规；操作与字段标签 `font-medium` | 描述、活动流、输入值、错误条、按钮、可点行、表单标签 |
+| 元信息 / 徽标 | `text-xs` | 12 / 16 | 常规；分组小标题 `font-medium` | 时间戳、计数、状态标签、字段提示与错误 |
 
-- 字号只取偶数刻度（12 / 14 / 16 / 18），不引入奇数档。
-- 同区域字号自内向外单调不增：标题 16 ≥ 正文/操作 14 > 元信息 12；同类元素在同一区块用同一档字重与字阶。
-- 禁止 `text-[Npx]`、`tracking-wide`、`leading-*` 覆盖、`font-bold` 及以上；`font-semibold` 只用于标题
-  （页面 / 区块 / 卡片 / 弹窗）。不写 `leading-relaxed`，中文不加字距。
+- 字号只取偶数刻度（12 / 14 / 16 / 18），字重只用 400 / 500 / 600，不引入奇数档或 `font-bold` 及以上。
+- 层级自外向内单调不增：页面标题 18 > 标题 16 > 条目/正文 14 > 元信息 12；同区域同类元素用同一组字号字重。
+- 16px 标题统一 `font-semibold`，不写 `text-base font-medium`（一档字重差不足以拉开 16px 标题层级）；
+  弹窗标题与详情标题同为 16px，页面标题 18 只用于页面级标题。
+- 内嵌 Markdown 标题降一档：`h1`/`h2` 为 `text-sm font-semibold`，`h3`–`h6` 为 `text-sm font-medium`，不与卡片标题抢 16px。
+- 统计大数字可用 `text-lg font-semibold`（配 `tabular-nums`）作数据强调，仅限非标题的指标值。
+- 禁止 `text-[Npx]`、`tracking-wide`、`leading-*` 覆盖；不写 `leading-relaxed`，中文不加字距。
+- 移动端 `Input` / `Textarea` 保留 `text-base`（防 iOS 缩放），`md:` 起回到 14px；`Select` 始终 14px。
 - 控件高度：`sm` 32 / `default` 36 / `lg` 40；输入框与下拉统一 `h-9`（36）。间距基数 4px，
   列表行纵向内边距 12–16px，面板内边距 12–20px。
 - 图标与文字同行时，文字墨迹中心比行盒中心低约 1px：图标加 `translate-y-px` 补正（`Button` 文字尺寸与

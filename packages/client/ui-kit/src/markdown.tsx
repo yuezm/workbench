@@ -12,8 +12,8 @@ type Block =
 
 const HEADING_TAGS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] as const
 const HEADING_CLASS = [
-  'text-base font-medium',
-  'text-base font-medium',
+  'text-sm font-semibold',
+  'text-sm font-semibold',
   'text-sm font-medium',
   'text-sm font-medium',
   'text-sm font-medium',

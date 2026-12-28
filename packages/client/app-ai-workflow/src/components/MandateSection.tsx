@@ -57,7 +57,7 @@ export function MandateSection({
   return (
     <section aria-label="授权" className="flex flex-col gap-2 px-4 py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <h3 className="text-sm font-semibold text-foreground">授权</h3>
+        <h3 className="text-base font-semibold text-foreground">授权</h3>
         {mandate !== null && (
           <>
             <span className={cn(badgeCls, revoked && 'text-warning')}>

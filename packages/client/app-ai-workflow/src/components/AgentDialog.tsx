@@ -507,7 +507,7 @@ export function AgentDialog({
           {permissionMode === 'danger-full-access' && (
             <div className="shrink-0 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2">
               <p className="text-xs text-destructive">{DANGER_NOTICE}</p>
-              <Label className="mt-1.5 flex items-center gap-2 text-xs font-normal text-muted-foreground">
+              <Label className="mt-1.5 flex items-center gap-2 text-sm font-normal text-muted-foreground">
                 <input
                   type="checkbox"
                   aria-label="已确认完全访问风险"

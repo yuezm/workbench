@@ -107,7 +107,7 @@ export function FeishuConnections({ plugin }: { plugin: PluginView }): ReactElem
   return (
     <section className="flex flex-col gap-4">
       <div className="flex flex-col gap-1">
-        <h3 className="text-base font-medium text-foreground">飞书连接</h3>
+        <h3 className="text-base font-semibold text-foreground">飞书连接</h3>
         <p className="text-xs text-faint-foreground">
           一条连接 = 一个飞书应用；拍板卡发到这里，点按钮就是答复。
         </p>

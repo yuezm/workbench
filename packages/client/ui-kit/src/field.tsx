@@ -1,7 +1,7 @@
 import type { ReactElement, ReactNode } from 'react'
 import { cn } from './cn'
 
-const labelCls = 'text-xs font-medium text-muted-foreground'
+const labelCls = 'text-sm font-medium text-muted-foreground'
 
 export interface FieldProps {
   label: string

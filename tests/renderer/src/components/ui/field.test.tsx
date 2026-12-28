@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { Field } from '@workbench/client-ui-kit/field'
 
 describe('Field', () => {
-  it('用 label 包裹控件并渲染小标签', () => {
+  it('用 label 包裹控件并渲染字段标签（14px 中等字重）', () => {
     render(
       <Field label="名称">
         <input aria-label="名称输入" />
@@ -11,7 +11,7 @@ describe('Field', () => {
     )
     const label = screen.getByText('名称')
     expect(label.tagName).toBe('SPAN')
-    expect(label).toHaveClass('text-xs', 'text-muted-foreground')
+    expect(label).toHaveClass('text-sm', 'font-medium', 'text-muted-foreground')
     expect(label.closest('label')).toContainElement(screen.getByLabelText('名称输入'))
   })
 

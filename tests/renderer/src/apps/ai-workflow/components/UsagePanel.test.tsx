@@ -69,6 +69,19 @@ describe('UsagePanel（M36-E）', () => {
     render(<UsagePanel now={() => AT} />)
 
     await waitFor(() => expect(screen.getByText('5')).toBeInTheDocument())
+    expect(screen.getByText('5')).toHaveClass('text-lg', 'font-semibold', 'tabular-nums')
+    expect(screen.getByRole('heading', { level: 3, name: '近 7 天' })).toHaveClass(
+      'text-base',
+      'font-semibold',
+    )
+    expect(screen.getByRole('heading', { level: 4, name: '每日 tokens' })).toHaveClass(
+      'text-sm',
+      'font-semibold',
+    )
+    expect(screen.getByRole('heading', { level: 4, name: '按智能体' })).toHaveClass(
+      'text-sm',
+      'font-semibold',
+    )
     expect(screen.getByText('1,860')).toBeInTheDocument()
     expect(screen.getByText('实现者')).toBeInTheDocument()
     expect(screen.getByText('未指定智能体')).toBeInTheDocument()

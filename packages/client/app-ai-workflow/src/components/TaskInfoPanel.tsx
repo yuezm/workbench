@@ -15,7 +15,7 @@ export interface TaskInfoPanelProps {
 export function TaskInfoPanel({ task }: TaskInfoPanelProps): ReactElement {
   return (
     <section aria-label="任务信息" className="flex flex-col gap-2 px-4 py-3">
-      <h3 className="text-sm font-semibold text-foreground">任务信息</h3>
+      <h3 className="text-base font-semibold text-foreground">任务信息</h3>
       <dl className="flex flex-col gap-1.5">
         <InfoMetaRow
           icon={<HandIcon className="size-3" aria-hidden="true" />}

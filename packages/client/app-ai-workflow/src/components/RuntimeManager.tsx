@@ -203,7 +203,7 @@ export function RuntimeManager(): ReactElement {
       <Panel className="flex animate-rise flex-col overflow-hidden">
         <div className="flex items-center gap-2 px-5 py-3.5">
           <ScanIcon className="translate-y-px text-faint-foreground" />
-          <h3 className="text-base font-medium text-foreground">已安装的运行时</h3>
+          <h3 className="text-base font-semibold text-foreground">已安装的运行时</h3>
           <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
           <Button
             type="button"
@@ -311,7 +311,7 @@ export function RuntimeManager(): ReactElement {
       <Panel className="flex animate-rise flex-col overflow-hidden [animation-delay:80ms]">
         <div className="flex items-center gap-2 px-5 py-3.5">
           <ListIcon className="translate-y-px text-faint-foreground" />
-          <h3 className="text-base font-medium text-foreground">已配置运行时</h3>
+          <h3 className="text-base font-semibold text-foreground">已配置运行时</h3>
           <span className={cn(badgeCls)}>{items.length}</span>
           <Button
             type="button"

@@ -59,7 +59,7 @@ describe('TaskBrief', () => {
     expect(screen.getByText('API').tagName).toBe('CODE')
   })
 
-  it('卡片标题字阶不低于说明内 Markdown 标题（标题 16px ≥ 正文内 h2 16px，不被内层标题压住）', () => {
+  it('卡片标题高于说明内 Markdown 段头（卡片标题 16px，内层 h2 14px 更高字重区分）', () => {
     render(
       <TaskBrief
         task={task({ description: '## 目标\n\n正文\n\n### 细节\n\n更多正文' })}
@@ -70,8 +70,9 @@ describe('TaskBrief', () => {
     const innerH2 = screen.getByRole('heading', { level: 2, name: '目标' })
     expect(cardTitle).toHaveClass('text-base', 'font-semibold')
     expect(cardTitle).not.toHaveClass('text-sm')
-    // Markdown 内 h1/h2 为 text-base font-medium，外层卡片标题同档字阶、更高字重
-    expect(innerH2).toHaveClass('text-base', 'font-medium')
+    // Markdown 内 h1/h2 为 text-sm font-semibold，低于卡片标题一档
+    expect(innerH2).toHaveClass('text-sm', 'font-semibold')
+    expect(innerH2).not.toHaveClass('text-base')
   })
 
   it('只读正文同样不把普通文本当空描述：多行普通内容照常渲染', () => {

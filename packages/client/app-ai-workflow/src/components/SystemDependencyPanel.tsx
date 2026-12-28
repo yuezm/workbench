@@ -58,7 +58,7 @@ export function SystemDependencyPanel(): ReactElement {
     <Panel className="flex animate-rise flex-col gap-3 p-5">
       <div className="flex items-center gap-2">
         <DependencyIcon className="translate-y-px text-faint-foreground" />
-        <h3 className="text-base font-medium text-foreground">检测结果</h3>
+        <h3 className="text-base font-semibold text-foreground">检测结果</h3>
         {items !== null && (
           <span className={badgeCls} aria-label={`可用 ${ready}/${items.length}`}>
             {ready}/{items.length}

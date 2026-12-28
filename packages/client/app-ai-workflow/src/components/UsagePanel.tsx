@@ -51,7 +51,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
   return (
     <Panel className="flex flex-col gap-4 p-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <h3 className="text-sm font-medium text-foreground">近 {DAYS} 天</h3>
+        <h3 className="text-base font-semibold text-foreground">近 {DAYS} 天</h3>
       </div>
 
       {dailyState.error !== null && (
@@ -90,7 +90,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
               aria-label="每日 tokens"
               className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3"
             >
-              <h4 className="text-sm font-medium text-foreground">每日 tokens</h4>
+              <h4 className="text-sm font-semibold text-foreground">每日 tokens</h4>
               <div
                 className="flex h-36 w-full items-end gap-2"
                 role="img"
@@ -129,7 +129,7 @@ export function UsagePanel({ now }: UsagePanelProps = {}): ReactElement {
               aria-label="按智能体"
               className="flex flex-col gap-3 rounded-lg bg-muted/50 p-3"
             >
-              <h4 className="text-sm font-medium text-foreground">按智能体</h4>
+              <h4 className="text-sm font-semibold text-foreground">按智能体</h4>
               <ul className="flex flex-col gap-3">
                 {byAgent.map((row) => (
                   <li key={row.agentId ?? 'none'} className="flex flex-col gap-1">
@@ -165,7 +165,7 @@ function Kpi({ label, value, sub }: { label: string; value: string; sub: string 
   return (
     <div className="flex min-w-0 flex-col gap-0.5 rounded-lg bg-muted px-3 py-2">
       <span className="text-xs text-faint-foreground">{label}</span>
-      <span className="text-lg font-medium text-foreground tabular-nums">{value}</span>
+      <span className="text-lg font-semibold text-foreground tabular-nums">{value}</span>
       <span className="truncate text-xs text-faint-foreground">{sub}</span>
     </div>
   )

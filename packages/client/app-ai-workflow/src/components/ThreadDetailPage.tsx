@@ -184,7 +184,7 @@ function NotesSection({
 }): ReactElement {
   return (
     <section aria-label="笔记" className="flex flex-col gap-1.5">
-      <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+      <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
         笔记
         <span className={badgeCls}>{thread.notes.length}</span>
         <Tooltip>
@@ -414,7 +414,7 @@ function ThreadContent({
               {busyNow && <p className="text-xs text-faint-foreground">正在提交…</p>}
 
               <section aria-label="任务列表" className="flex flex-col gap-1.5">
-                <h3 className="flex items-center gap-2 text-base font-medium text-foreground">
+                <h3 className="flex items-center gap-2 text-base font-semibold text-foreground">
                   任务列表
                   <span className={badgeCls}>{taskCount}</span>
                 </h3>

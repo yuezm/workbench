@@ -141,6 +141,37 @@ describe('ensureGlobalMcpServers 与 nodeGlobalMcpFs', () => {
     expect(codexAgain).toBe(readFileSync(codexFile, 'utf8'))
   })
 
+  it('未显式传 home 时优先按传入 env 的 USERPROFILE / HOME 定位，避免误写真实用户目录', () => {
+    const userProfileHome = makeTempDir()
+    const posixHome = makeTempDir()
+    const emptyHome = makeTempDir()
+    ensureGlobalMcpServers(ENTRY, {
+      env: { USERPROFILE: userProfileHome, HOME: posixHome },
+    })
+    expect(
+      JSON.parse(readFileSync(join(userProfileHome, '.claude.json'), 'utf8')).mcpServers,
+    ).toHaveProperty('workbench')
+    ensureGlobalMcpServers(ENTRY, {
+      env: { USERPROFILE: '   ', HOME: posixHome },
+    })
+    expect(
+      JSON.parse(readFileSync(join(posixHome, '.claude.json'), 'utf8')).mcpServers,
+    ).toHaveProperty('workbench')
+    ensureGlobalMcpServers(ENTRY, { env: {} })
+    // 兜底 homedir() 分支：Windows 下 os.homedir() 实时读 process.env.USERPROFILE，临时指向隔离目录
+    const saved = process.env['USERPROFILE']
+    try {
+      process.env['USERPROFILE'] = emptyHome
+      ensureGlobalMcpServers(ENTRY, { env: { USERPROFILE: '', HOME: '' } })
+      expect(
+        JSON.parse(readFileSync(join(emptyHome, '.claude.json'), 'utf8')).mcpServers,
+      ).toHaveProperty('workbench')
+    } finally {
+      if (saved === undefined) delete process.env['USERPROFILE']
+      else process.env['USERPROFILE'] = saved
+    }
+  })
+
   it('nodeGlobalMcpFs.read 对不存在文件返回 null，write 原子替换', () => {
     const home = makeTempDir()
     const f = join(home, 'sub', 'a.json')

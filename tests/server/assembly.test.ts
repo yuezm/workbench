@@ -112,18 +112,28 @@ describe('createWorkbench：MCP 脚本存在时（WORKBENCH_RECEIPT_TOOL_SERVER 
     const script = path.join(dataDir, 'dummy-server.cjs')
     writeFileSync(script, 'process.exit(0)\n', 'utf8')
     const logs: string[] = []
+    const isolatedHome = path.join(dataDir, 'isolated-home')
     const workbench = await createWorkbench({
       dataDir,
       env: {
         WORKBENCH_RECEIPT_TOOL_SERVER: script,
-        // 指向一个不存在的 home：写全局配置失败只记日志，不阻断启动（覆盖 index.ts ensureGlobalMcpServers 调用）
-        USERPROFILE: path.join(dataDir, 'no-such-home', '\0bad'),
+        // 显式打开全局注册并指向隔离 home：验证真实写入分支且不碰真实用户目录
+        WORKBENCH_GLOBAL_MCP: '1',
+        USERPROFILE: isolatedHome,
+        HOME: isolatedHome,
       },
       log: (line) => logs.push(line),
       publish: vi.fn(),
     })
     try {
       expect(workbench.info().dataDir).toBe(dataDir)
+      const claudeJson = JSON.parse(
+        readFileSync(path.join(isolatedHome, '.claude.json'), 'utf8'),
+      ) as { mcpServers: Record<string, { args: string[] }> }
+      expect(claudeJson.mcpServers['workbench']?.args).toEqual([script])
+      expect(readFileSync(path.join(isolatedHome, '.codex', 'config.toml'), 'utf8')).toContain(
+        'mcp_servers.workbench',
+      )
     } finally {
       await workbench.shutdown()
     }

@@ -82,9 +82,11 @@ status: active
   授权是信任门而非 OS 沙箱：只控制启停与 config/secret 下发。非密钥设置存 `plugin_settings`（`plugins.replaced`），secret 用 AES-256-GCM 加密存
   `plugin_secrets`（不进事实、视图或快照）；
   密钥不可用时写入口拒绝，不落明文。端口、地址、secret 等运行期配置在启动时装配，修改后需重启服务生效。
-- **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位到所属分类（按分类展示，不按插件 id 特判）。分类内列表只给概览
-  （名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、
-  config 表单（secret 只写）与错误原因放在编辑弹窗内。
+- **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位（不按插件 id 特判分类）；`kind=app` 不出现，不再有全局插件总览页。
+  `category=connections` 进「连接」分组：总览卡片列状态摘要，子页含插件状态、启停、能力授权与 config 表单；飞书等专属面板由客户端按插件 id 注册，
+  通用编辑弹窗不再嵌入飞书面板。`category=general` 的非 app 插件收在「通用 → 插件」（`/settings/general/plugins`），仅存在时显示子项；
+  旧 `/settings/plugins` 客户端重定向 `/settings/connections` 并保留上下文。列表概览含名称、可用性、启停、种类与版本、内置/外部标记与一行描述；
+  逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写、advanced 折叠）与错误原因在编辑界面内。
 
 ## 插件安全与权限不变量
 

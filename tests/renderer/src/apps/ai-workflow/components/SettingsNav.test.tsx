@@ -2,7 +2,7 @@ import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsNav } from '@workbench/client-app-ai-workflow/components/SettingsNav'
-import type { SettingsNavEntry } from '@workbench/client-app-ai-workflow/model/route'
+import { SETTINGS_NAV, type SettingsNavEntry } from '@workbench/client-app-ai-workflow/model/route'
 
 describe('SettingsNav', () => {
   it('按约定顺序列出设置入口并隐藏规则，标记当前项，点击回调目标', async () => {
@@ -11,11 +11,15 @@ describe('SettingsNav', () => {
     render(<SettingsNav value={{ section: 'agents' }} onChange={onChange} />)
 
     expect(screen.getByRole('navigation', { name: '设置栏目' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button')).toHaveLength(11)
+    // 默认目录里「通用」带静态子项「插件」（页面按是否存在通用插件动态裁剪）
+    expect(screen.getAllByRole('button')).toHaveLength(12)
     expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '通用' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: '服务' })).not.toHaveAttribute('aria-current')
     expect(screen.queryByRole('button', { name: '规则' })).not.toBeInTheDocument()
+    expect(
+      within(screen.getByRole('group', { name: '通用' })).getByRole('button', { name: '插件' }),
+    ).toBeInTheDocument()
 
     for (const label of [
       '通用',
@@ -25,7 +29,7 @@ describe('SettingsNav', () => {
       '工作流',
       '定时任务',
       '用量',
-      '插件',
+      '连接',
       '运行时',
       '依赖',
       '服务',
@@ -47,8 +51,8 @@ describe('SettingsNav', () => {
     expect(onChange).toHaveBeenLastCalledWith({ section: 'schedules' })
     await user.click(screen.getByRole('button', { name: '用量' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'usage' })
-    await user.click(screen.getByRole('button', { name: '插件' }))
-    expect(onChange).toHaveBeenLastCalledWith({ section: 'plugins' })
+    await user.click(screen.getByRole('button', { name: '连接' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'connections' })
     await user.click(screen.getByRole('button', { name: '运行时' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'runtimes' })
     await user.click(screen.getByRole('button', { name: '依赖' }))
@@ -72,6 +76,17 @@ describe('SettingsNav', () => {
     render(<SettingsNav value={{ section: 'notifications' }} onChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: '通知' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '外观' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('目录默认结构：通用与连接是分组，插件不再是一级栏目', () => {
+    expect(SETTINGS_NAV.find((entry) => entry.id === 'general')).toMatchObject({
+      kind: 'group',
+      items: [{ id: 'plugins', label: '插件' }],
+    })
+    expect(SETTINGS_NAV.find((entry) => entry.id === 'connections')).toMatchObject({
+      kind: 'group',
+    })
+    expect(SETTINGS_NAV.map((entry) => entry.id as string)).not.toContain('plugins')
   })
 
   it('分组展示子项：点分组标题进总览，点子项进子页，当前子项标记 aria-current', async () => {

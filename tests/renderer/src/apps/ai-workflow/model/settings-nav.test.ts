@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'vitest'
+import type { PluginKind, PluginCategory } from '@workbench/protocol/manifest'
+import {
+  connectionPluginsOf,
+  generalPluginsOf,
+  isSettingsPlugin,
+  settingsNavEntriesOf,
+  type SettingsPluginLike,
+} from '@workbench/client-app-ai-workflow/model/settings-nav'
+
+function plugin(
+  id: string,
+  category: PluginCategory,
+  kind: PluginKind = 'source',
+  name = id,
+): SettingsPluginLike {
+  return { id, name, category, kind }
+}
+
+describe('设置插件归位', () => {
+  it('app 插件不出现在设置里（即使分类是 general / connections）', () => {
+    expect(isSettingsPlugin({ kind: 'app' })).toBe(false)
+    expect(isSettingsPlugin({ kind: 'source' })).toBe(true)
+    expect(isSettingsPlugin({ kind: 'channel' })).toBe(true)
+    expect(isSettingsPlugin({ kind: 'executor' })).toBe(true)
+    expect(generalPluginsOf([plugin('ai-workflow', 'general', 'app')])).toEqual([])
+    expect(connectionPluginsOf([plugin('board', 'connections', 'app')])).toEqual([])
+  })
+
+  it('连接插件按解析分类归入 connections，non-app 且保持原顺序', () => {
+    const plugins = [
+      plugin('desktop', 'notifications', 'channel'),
+      plugin('feishu', 'connections', 'channel', '飞书'),
+      plugin('webhook', 'connections', 'source', 'Webhook 来源'),
+      plugin('claude', 'harness', 'executor'),
+      plugin('webhook-channel', 'connections', 'channel', 'Webhook 通道'),
+      plugin('ai-workflow', 'connections', 'app', '应用'),
+    ]
+    expect(connectionPluginsOf(plugins).map((item) => item.id)).toEqual([
+      'feishu',
+      'webhook',
+      'webhook-channel',
+    ])
+  })
+
+  it('通用插件只收 general 分类的非 app 插件', () => {
+    const plugins = [
+      plugin('ai-workflow', 'general', 'app', 'AI 工作流'),
+      plugin('misc', 'general', 'source', '杂项'),
+      plugin('feishu', 'connections', 'channel', '飞书'),
+    ]
+    expect(generalPluginsOf(plugins).map((item) => item.id)).toEqual(['misc'])
+  })
+})
+
+describe('settingsNavEntriesOf', () => {
+  it('没有通用/连接插件时不展示两组的子项', () => {
+    const entries = settingsNavEntriesOf([])
+    expect(entries.map((entry) => entry.id)).toEqual([
+      'general',
+      'appearance',
+      'notifications',
+      'agents',
+      'workflows',
+      'schedules',
+      'usage',
+      'connections',
+      'runtimes',
+      'dependencies',
+      'service',
+    ])
+    expect(entries.find((entry) => entry.id === 'general')).toMatchObject({
+      kind: 'group',
+      label: '通用',
+      items: [],
+    })
+    expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
+      kind: 'group',
+      label: '连接',
+      items: [],
+    })
+  })
+
+  it('通用插件子项仅在存在通用非 app 插件时出现，app 单独存在不算', () => {
+    expect(
+      settingsNavEntriesOf([plugin('ai-workflow', 'general', 'app')]).find(
+        (entry) => entry.id === 'general',
+      ),
+    ).toMatchObject({ items: [] })
+    expect(
+      settingsNavEntriesOf([plugin('misc', 'general', 'channel', '杂项')]).find(
+        (entry) => entry.id === 'general',
+      ),
+    ).toMatchObject({ items: [{ id: 'plugins', label: '插件' }] })
+  })
+
+  it('连接分组的子项来自连接类插件：id 为插件 id，显示名为插件名', () => {
+    const entries = settingsNavEntriesOf([
+      plugin('feishu', 'connections', 'channel', '飞书'),
+      plugin('desktop', 'notifications', 'channel', '桌面通知'),
+      plugin('webhook', 'connections', 'source', 'Webhook 来源'),
+    ])
+    expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
+      items: [
+        { id: 'feishu', label: '飞书' },
+        { id: 'webhook', label: 'Webhook 来源' },
+      ],
+    })
+  })
+})

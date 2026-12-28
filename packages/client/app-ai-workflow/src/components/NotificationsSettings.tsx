@@ -5,7 +5,7 @@ import { FormError } from '@workbench/client-ui-kit/form-error'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { EditIcon, NotificationIcon } from './icons'
-import { PluginDialog, PluginMeta, PluginSwitch } from './PluginsManager'
+import { PluginDialog, PluginMeta, PluginSwitch } from './PluginEditor'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 

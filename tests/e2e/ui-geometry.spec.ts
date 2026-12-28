@@ -92,7 +92,7 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('运行时名称')).toBeHidden()
 
-  for (const section of ['智能体', '工作流', '定时任务', '插件'] as const) {
+  for (const section of ['智能体', '工作流', '定时任务', '连接'] as const) {
     await page.getByRole('button', { name: section, exact: true }).click()
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
     await audit(`设置 / ${section}`)

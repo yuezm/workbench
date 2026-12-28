@@ -12,7 +12,8 @@ import type {
   WorkflowStage,
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
-import type { CommandDispatchResult } from '@workbench/protocol/ipc'
+import type { CommandDispatchResult, LarkStatusView } from '@workbench/protocol/ipc'
+import type { PluginView } from '@workbench/protocol/plugins'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import {
   AiWorkflowPage,
@@ -226,6 +227,46 @@ function seedBase(): void {
   kernel.setView('system.dependencies', undefined, [])
   kernel.setViewAnyParams('usage.daily', [])
   kernel.setViewAnyParams('usage.byAgent', [])
+}
+
+/** 设置页插件夹具：默认 webhook 连接，按需覆盖分类/字段 */
+function pluginView(overrides: Partial<PluginView> = {}): PluginView {
+  return {
+    id: 'webhook',
+    kind: 'source',
+    category: 'connections',
+    name: 'Webhook 来源',
+    version: '1.0.0',
+    description: '接收外部系统推来的事件',
+    builtin: true,
+    enabled: true,
+    declared: ['net'],
+    granted: [],
+    configFields: [
+      { key: 'port', label: '监听端口', type: 'number', default: 47615 },
+      { key: 'path', label: '请求路径', type: 'text', default: '/webhook' },
+    ],
+    config: { port: 47615, path: '/webhook' },
+    secretKeys: [],
+    status: 'unauthorized',
+    error: null,
+    ...overrides,
+  }
+}
+
+const larkStatus: LarkStatusView = {
+  ok: true,
+  program: '/usr/local/bin/lark-cli',
+  error: null,
+  workspace: 'local',
+  appId: 'cli_workbench',
+  identity: 'bot',
+  available: true,
+  tokenStatus: 'ready',
+  profiles: [],
+  foreign: null,
+  conflict: false,
+  hint: null,
 }
 
 /** dispatch 注入：默认零事实成功；覆盖时按命令返回实体/更新视图 */
@@ -481,7 +522,7 @@ describe('AiWorkflowPage', () => {
     )
     expect(screen.getByText('桌面通知')).toBeInTheDocument()
     expect(screen.getByText('应用内')).toBeInTheDocument()
-    expect(screen.queryByText('飞书')).not.toBeInTheDocument()
+    expect(screen.queryByText('外部连接')).not.toBeInTheDocument()
     expect(screen.getAllByRole('switch')).toHaveLength(2)
     expect(screen.queryByText(/软件更新/)).not.toBeInTheDocument()
 
@@ -512,7 +553,7 @@ describe('AiWorkflowPage', () => {
     ).toHaveAttribute('aria-current', 'page')
   })
 
-  it('设置侧栏按约定顺序列出入口且保留运行时与插件', async () => {
+  it('设置侧栏按约定顺序列出入口：连接在用量之后、运行时之前，旧插件栏目消失', async () => {
     seedBase()
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -532,11 +573,175 @@ describe('AiWorkflowPage', () => {
       '工作流',
       '定时任务',
       '用量',
-      '插件',
+      '连接',
       '运行时',
       '依赖',
       '服务',
     ])
+    expect(within(nav).queryByRole('button', { name: '插件' })).not.toBeInTheDocument()
+  })
+
+  it('设置侧栏动态展示连接与通用插件子项，app/通知类插件不混入；点击进入对应页面', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [
+      pluginView({
+        id: 'feishu',
+        kind: 'channel',
+        name: '飞书',
+        description: '只把需要人拍板的事推到飞书',
+        declared: ['spawn'],
+        granted: ['spawn'],
+        configFields: [],
+        config: {},
+        status: 'ready',
+      }),
+      pluginView(),
+      pluginView({
+        id: 'desktop',
+        kind: 'channel',
+        category: 'notifications',
+        name: '桌面通知',
+        status: 'ready',
+      }),
+      pluginView({
+        id: 'ai-workflow',
+        kind: 'app',
+        category: 'general',
+        name: 'AI 工作流',
+        status: 'ready',
+      }),
+      pluginView({
+        id: 'misc',
+        kind: 'source',
+        category: 'general',
+        name: '杂项插件',
+        status: 'ready',
+      }),
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openView(user, '设置')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    const connectionGroup = within(nav).getByRole('group', { name: '连接' })
+    expect(
+      within(connectionGroup)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['飞书', 'Webhook 来源'])
+    const generalGroup = within(nav).getByRole('group', { name: '通用' })
+    expect(within(generalGroup).getByRole('button', { name: '插件' })).toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: 'AI 工作流' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: '桌面通知' })).not.toBeInTheDocument()
+
+    // 通用 → 插件子页只列通用非 app 插件
+    await user.click(within(generalGroup).getByRole('button', { name: '插件' }))
+    expect(await screen.findByRole('heading', { name: '插件' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/general/plugins')
+    expect(await screen.findByText('杂项插件')).toBeInTheDocument()
+    expect(screen.queryByText('AI 工作流')).not.toBeInTheDocument()
+
+    // 连接总览卡片 → Webhook 子页通用表单；侧栏当前子项标记
+    await user.click(within(nav).getByRole('button', { name: '连接' }))
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections')
+    const webhookCard = await screen.findByRole('button', { name: '打开连接 Webhook 来源' })
+    await user.click(webhookCard)
+    expect(await screen.findByRole('heading', { name: 'Webhook 来源' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections/webhook')
+    expect(screen.getByLabelText('Webhook 来源 监听端口')).toHaveValue('47615')
+    expect(within(nav).getByRole('button', { name: 'Webhook 来源' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+    expect(within(nav).getByRole('button', { name: '连接' })).not.toHaveAttribute('aria-current')
+  })
+
+  it('只有 app 插件时通用不显示插件子项，直接访问 /settings/general/plugins 也不列 app', async () => {
+    seedBase()
+    kernel.setView('plugins.all', undefined, [
+      pluginView({
+        id: 'ai-workflow',
+        kind: 'app',
+        category: 'general',
+        name: 'AI 工作流',
+        status: 'ready',
+        description: '',
+      }),
+    ])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openView(user, '设置')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).queryByRole('button', { name: '插件' })).not.toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '/settings/general/plugins')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: '插件' })).toBeInTheDocument()
+    expect(await screen.findByText('未发现插件')).toBeInTheDocument()
+    expect(screen.queryByText('AI 工作流')).not.toBeInTheDocument()
+  })
+
+  it('连接 → 飞书子页含插件启停/授权与原飞书连接面板', async () => {
+    seedBase()
+    window.workbench = {
+      ...window.workbench,
+      lark: (() => Promise.resolve(larkStatus)) as unknown as typeof window.workbench.lark,
+    }
+    kernel.setView('plugins.all', undefined, [
+      pluginView({
+        id: 'feishu',
+        kind: 'channel',
+        name: '飞书',
+        description: '只把需要人拍板的事推到飞书',
+        declared: ['spawn'],
+        granted: ['spawn'],
+        configFields: [],
+        config: {},
+        status: 'ready',
+      }),
+    ])
+    window.history.replaceState(null, '', '/settings/connections/feishu')
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '飞书' })).toBeInTheDocument()
+    expect(screen.getByRole('switch', { name: '启用插件 飞书' })).toBeInTheDocument()
+    expect(screen.getByRole('checkbox', { name: '飞书 授权 spawn' })).toBeChecked()
+    expect(screen.getByRole('heading', { name: '飞书连接' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '添加连接' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '管理本机应用' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: '飞书' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('旧 /settings/plugins 客户端重定向到 /settings/connections 并保留 project / workflow', async () => {
+    seedBase()
+    kernel.setView('projects.all', undefined, [project, otherProject])
+    kernel.setView('workflows.all', undefined, [wf, secondWorkflow])
+    kernel.setView('tasks.byProject', { projectId: 'p2' }, [])
+    window.history.replaceState(null, '', '/settings/plugins?project=p2&workflow=w2')
+    render(<AiWorkflowPage />)
+
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/connections'))
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
+    expect(await screen.findByText('未发现连接插件')).toBeInTheDocument()
+
+    act(() => {
+      window.history.replaceState(null, '', '/settings/plugins?project=p2&workflow=w2')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/connections'))
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
   })
 
   it('线程详情深链刷新恢复线程页，返回回看板', async () => {
@@ -836,9 +1041,9 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByText('还没有已结束的轮次。')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '定时任务' })).not.toBeInTheDocument()
 
-    await openSection(user, '插件')
-    expect(await screen.findByRole('heading', { name: '插件' })).toBeInTheDocument()
-    expect(await screen.findByText('未发现插件')).toBeInTheDocument()
+    await openSection(user, '连接')
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    expect(await screen.findByText('未发现连接插件')).toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: '定时任务' })).not.toBeInTheDocument()
   })
 
@@ -2285,7 +2490,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
       '工作流',
       '定时任务',
       '用量',
-      '插件',
+      '连接',
       '运行时',
       '依赖',
       '服务',

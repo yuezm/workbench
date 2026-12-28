@@ -632,6 +632,23 @@ const checkRuleWhen = (value: unknown, label: string): Check => {
 const checkRuleTarget = (value: unknown, label: string): Check => {
   const to = asRecord(value)
   if (!to) return `${label} 必须是对象`
+  const hasWorkflow = to.workflowId !== undefined && to.workflowId !== null
+  const hasAgent = to.agentId !== undefined && to.agentId !== null
+  if (hasWorkflow && hasAgent) return `${label} 只能二选一：workflowId 或 agentId`
+  if (!hasWorkflow && !hasAgent) return `${label} 必须提供 workflowId 或 agentId`
+
+  if (hasAgent) {
+    const agentError = requiredId(to.agentId, `${label}.agentId`)
+    if (agentError) return agentError
+    const projectError = optionalId(to.projectId, `${label}.projectId`)
+    if (projectError) return projectError
+    if (to.stageId !== undefined && to.stageId !== null)
+      return `${label}.stageId 仅适用于工作流目标`
+    if (to.task !== undefined && to.task !== null) return `${label}.task 仅适用于工作流目标`
+    if (to.thread !== undefined && to.thread !== null) return `${label}.thread 仅适用于工作流目标`
+    return null
+  }
+
   const workflowError = requiredId(to.workflowId, `${label}.workflowId`)
   if (workflowError) return workflowError
   // M10：任务落在哪个项目（存在性由内核按视图判）

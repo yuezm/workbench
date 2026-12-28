@@ -252,8 +252,8 @@ export function viewSpec(input: Input): ProjectionTable[] {
         'task_comments',
       ]
     case 'rules.replace':
-      // 整批校验：当前版本（+1）、规则引用的工作流与阶段必须存在且从属、项目必须存在
-      return ['rule_sets', 'workflows', 'workflow_stages', 'projects']
+      // 整批校验：当前版本（+1）、规则引用的工作流 / 阶段或智能体必须存在、项目必须存在
+      return ['rule_sets', 'workflows', 'workflow_stages', 'projects', 'agents']
     case 'plugins.replace':
     case 'plugin.set':
       // 插件设置整批替换：当前版本（+1）与整批形状；授权与声明能力的匹配由宿主视图判

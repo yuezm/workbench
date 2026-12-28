@@ -25,7 +25,7 @@ import { KanbanBoard } from './components/KanbanBoard'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
 import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitcher'
-import { RulesManager } from './components/RulesManager'
+import { SchedulesManager } from './components/SchedulesManager'
 import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
 import { SettingsNav } from './components/SettingsNav'
@@ -711,10 +711,10 @@ export function AiWorkflowPage(): ReactElement {
               </>
             )}
 
-            {section === 'rules' && (
+            {section === 'schedules' && (
               <>
-                <SectionHeader title="规则" />
-                <RulesManager />
+                <SectionHeader title="定时任务" />
+                <SchedulesManager />
               </>
             )}
 

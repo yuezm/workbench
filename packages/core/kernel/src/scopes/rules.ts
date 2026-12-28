@@ -1,20 +1,29 @@
-/** 规则只建任务、不直接派活；事件或手工触发与其它任务共用工作流入口，保证目标阶段统一决定执行方式。 */
-import type { Task } from '@workbench/protocol/entities'
+/** 工作流规则建任务；cron 智能体目标直接走对话运行，复用调度与回执链路。 */
+import {
+  ACCESS_BY_PERMISSION,
+  type Conversation,
+  type Message,
+  type RunRow,
+  type Task,
+} from '@workbench/protocol/entities'
 import type { EventReceivedPayload } from '@workbench/protocol/facts'
 import type { Input } from '@workbench/protocol/inputs'
 import {
   isCronRule,
+  isAgentTarget,
   type AutomationRule,
+  type RuleAgentTarget,
   type RuleNextFire,
   type RulePreview,
   type RulePreviewMatch,
-  type RuleTarget,
+  type RuleWorkflowTarget,
 } from '@workbench/protocol/rules'
 import type { ThreadRow } from '@workbench/protocol/thread'
 import { nextCronTime, parseCron } from '../core/cron'
 import type { Actor, Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
 import { entryRunFacts, type RunTrigger } from './task-effects'
 import { grantFacts } from './mandate'
+import { chatPrompt } from './prompt'
 import {
   unfinishedTasksOfThread,
   eventAttachedFacts,
@@ -101,7 +110,8 @@ export function skippedRuleFacts(
 
 /** 规则入口键：`to.thread.keyFrom`（缺省 subject）。 */
 export function externalRefOf(rule: AutomationRule, event: RuleEvent): string {
-  const keyFrom = rule.to.thread?.keyFrom ?? 'subject'
+  const target = rule.to as RuleWorkflowTarget
+  const keyFrom = target.thread?.keyFrom ?? 'subject'
   if (keyFrom === 'externalRef') return event.dedupeKey ?? event.subject
   return event.subject
 }
@@ -109,7 +119,7 @@ export function externalRefOf(rule: AutomationRule, event: RuleEvent): string {
 /** 目标工作流 / 起始阶段解析；工作流已删或阶段不属于它时返回 null。 */
 export function resolveTarget(
   view: View,
-  target: RuleTarget,
+  target: RuleWorkflowTarget,
 ): { workflowId: Id; stageId: Id | null } | null {
   const workflow = view.workflows.get(target.workflowId)
   if (!workflow) return null
@@ -138,19 +148,20 @@ function buildTask(
   threadId: Id | null,
   parentTaskId: Id | null,
 ): Task {
+  const to = rule.to as RuleWorkflowTarget
   return {
     id: env.nextId('task'),
     title: truncate(title.trim() || rule.name, 200),
     description: truncate(description, 2_000),
     workflowId: target.workflowId,
     // 规则声明的项目（老规则没有 → null，界面归入「未归属」）
-    projectId: rule.to.projectId ?? null,
+    projectId: to.projectId ?? null,
     currentStageId: target.stageId,
     archivedAt: null,
     origin: 'rule',
     ruleId: rule.id,
     externalRef,
-    labels: [...(rule.to.task?.labels ?? [])],
+    labels: [...(to.task?.labels ?? [])],
     threadId,
     parentTaskId,
     spawnedByRunId: null,
@@ -184,7 +195,7 @@ function implicitThreadTaskFacts(
   actor: Actor,
   rulesVersion: number,
 ): { task: Task; facts: FactDraft[] } | null {
-  const target = resolveTarget(view, rule.to)
+  const target = resolveTarget(view, rule.to as RuleWorkflowTarget)
   if (target === null) return null
   const thread = openThreadRow(env, { source: 'manual', externalRef: null, title, now })
   const task = buildTask(env, rule, target, title, '', null, now, thread.id, null)
@@ -223,6 +234,97 @@ function implicitThreadTaskFacts(
   return { task, facts }
 }
 
+/** 定时 / 手动触发的智能体目标：新建对话并投一轮聊天运行；目标不可用返回 null。 */
+function agentTargetRunFacts(
+  view: View,
+  env: Environment,
+  rule: AutomationRule,
+  target: RuleAgentTarget,
+  now: Iso,
+  actor: Actor,
+): FactDraft[] | null {
+  const agent = view.agents.get(target.agentId)
+  if (agent === undefined) return null
+  const runtime = view.runtimes.get(agent.runtimeId)
+  if (runtime === undefined || !runtime.enabled) return null
+  const conversationId = env.nextId('conversation')
+  const messageId = env.nextId('message')
+  const runId = env.nextId('run')
+  const content = rule.prompt?.trim() || rule.name
+  const conversation: Conversation = {
+    id: conversationId,
+    title: rule.name,
+    agentId: agent.id,
+    projectId: target.projectId ?? null,
+    threadId: null,
+    sessionId: null,
+    createdAt: now,
+    updatedAt: now,
+  }
+  const userMessage: Message = {
+    id: messageId,
+    conversationId,
+    role: 'user',
+    content,
+    error: null,
+    createdAt: now,
+  }
+  const project = target.projectId === undefined ? undefined : view.projects.get(target.projectId)
+  const run: RunRow = {
+    id: runId,
+    purpose: 'chat',
+    taskId: null,
+    conversationId,
+    stageId: null,
+    agentId: agent.id,
+    runtimeId: runtime.id,
+    ruleId: rule.id,
+    rulesVersion: view.rulesVersion,
+    executorKey: runtime.executorKey,
+    threadId: null,
+    cwd: project?.path ?? '',
+    access: ACCESS_BY_PERMISSION[agent.permissionMode],
+    skill: null,
+    promptRef: null,
+    eventIds: [],
+    hops: 0,
+    turn: 1,
+    resumeSessionId: null,
+    threadContextRef: null,
+    queueSeq: 0,
+    status: 'queued',
+    prompt: chatPrompt(agent, [userMessage]),
+    output: '',
+    error: null,
+    errorCode: null,
+    exitCode: null,
+    sessionId: null,
+    usage: null,
+    durationMs: null,
+    leaseId: null,
+    attempt: 0,
+    attempts: 0,
+    leaseUntil: null,
+    notBefore: null,
+    deadlineAt: null,
+    cancelRequested: false,
+    deliverables: null,
+    startedAt: null,
+    endedAt: null,
+    createdAt: now,
+  }
+  return [
+    { type: 'conversation.created', actor, at: now, payload: { conversation } },
+    {
+      type: 'message.appended',
+      actor,
+      at: now,
+      payload: { conversationId, messageId, role: 'user', content, runId },
+    },
+    { type: 'run.queued', actor, at: now, payload: { run } },
+  ]
+}
+
 export function eventThreadFacts(
   view: View,
   event: EventReceivedPayload,
@@ -259,8 +361,10 @@ export function eventThreadFacts(
   for (const rule of view.rules) {
     if (onlyRuleId !== undefined && rule.id !== onlyRuleId) continue
     if (!ruleMatchesEvent(rule, event)) continue
+    const workflowTarget = rule.to
+    if (isAgentTarget(workflowTarget)) continue
     // 目标工作流 / 阶段已删：整条规则跳过（不建线程、不产任何事实）
-    const taskTarget = resolveTarget(view, rule.to)
+    const taskTarget = resolveTarget(view, workflowTarget)
     if (taskTarget === null) continue
     const externalRef = externalRefOf(rule, event)
 
@@ -293,7 +397,7 @@ export function eventThreadFacts(
     // 复用判定：只看视图里既有的 active 任务（排除本批新建），策略缺省 reuse-task。
     // 话题统一后一条话题里会有别的工作流的卡（派单产物），所以候选再收窄两层——
     // 只认同工作流的任务、且不认派单产物；否则同一入口的新消息会给「审查卡」加一轮 run。
-    const policy = rule.to.thread?.onExisting ?? 'reuse-task'
+    const policy = workflowTarget.thread?.onExisting ?? 'reuse-task'
     const reusable =
       parentTask === undefined && policy === 'reuse-task'
         ? unfinishedTasksOfThread(view, thread).filter(
@@ -338,7 +442,7 @@ export function eventThreadFacts(
     }
 
     // 新建任务（跨线程；派生事件的父任务写入 parentTaskId）。
-    const titleFrom = rule.to.task?.titleFrom ?? 'subject'
+    const titleFrom = workflowTarget.task?.titleFrom ?? 'subject'
     const title = titleFrom === 'summary' ? event.summary.trim() || event.subject : event.subject
     const task = buildTask(
       env,
@@ -407,16 +511,26 @@ export function cronTaskFacts(
 ): FactDraft[] {
   const facts: FactDraft[] = []
   for (const { rule, scheduledFor } of cronDue(view, now, timezone)) {
-    const created = implicitThreadTaskFacts(
-      view,
-      env,
-      rule,
-      rule.name,
-      now,
-      KERNEL_ACTOR,
-      view.rulesVersion,
-    )
-    if (created !== null) facts.push(...created.facts)
+    let taskId: string | null = null
+    const target = rule.to
+    if (isAgentTarget(target)) {
+      const agentFacts = agentTargetRunFacts(view, env, rule, target, now, KERNEL_ACTOR)
+      if (agentFacts !== null) facts.push(...agentFacts)
+    } else {
+      const created = implicitThreadTaskFacts(
+        view,
+        env,
+        rule,
+        rule.name,
+        now,
+        KERNEL_ACTOR,
+        view.rulesVersion,
+      )
+      if (created !== null) {
+        facts.push(...created.facts)
+        taskId = created.task.id
+      }
+    }
     facts.push({
       type: 'rule.fired',
       actor: KERNEL_ACTOR,
@@ -428,7 +542,7 @@ export function cronTaskFacts(
           version: view.rulesVersion,
           scheduledFor,
           firedAt: now,
-          taskId: created?.task.id ?? null,
+          taskId,
         },
       },
     })
@@ -542,8 +656,10 @@ export function previewEvent(
   const matches: RulePreviewMatch[] = []
   for (const rule of view.rules) {
     if (!matchesCondition(rule, sample)) continue
-    const target = resolveTarget(view, rule.to)
-    const titleFrom = rule.to.task?.titleFrom ?? 'subject'
+    const ruleTarget = rule.to
+    if (isAgentTarget(ruleTarget)) continue
+    const target = resolveTarget(view, ruleTarget)
+    const titleFrom = ruleTarget.task?.titleFrom ?? 'subject'
     const summary = (event.summary ?? '').trim()
     const title = titleFrom === 'summary' && summary !== '' ? summary : event.subject
     matches.push({
@@ -581,6 +697,12 @@ export function manualTriggerFacts(view: View, ruleId: Id, now: Iso, env: Enviro
   const rule = view.rules.find((candidate) => candidate.id === ruleId)
   if (rule === undefined) return reject('not_found', '规则不存在: ' + ruleId)
   if (!rule.enabled) return reject('conflict', '规则已停用: ' + rule.name)
+  const target = rule.to
+  if (isAgentTarget(target)) {
+    const facts = agentTargetRunFacts(view, env, rule, target, now, OWNER_ACTOR)
+    if (facts === null) return reject('conflict', '规则目标智能体或运行时不可用: ' + rule.name)
+    return { facts }
+  }
   const created = implicitThreadTaskFacts(
     view,
     env,
@@ -612,18 +734,30 @@ export function validateRuleBatch(
     if (name === '') return { error: `规则 ${index + 1}: 名称必填` }
     const whenError = validateWhen(rule, name)
     if (whenError !== null) return { error: whenError }
-    if (!view.workflows.has(rule.to.workflowId)) {
-      return { error: `规则「${name}」: 工作流不存在: ${rule.to.workflowId}` }
+    const target = rule.to
+    if (isAgentTarget(target)) {
+      if (!isCronRule(rule)) return { error: `规则「${name}」: 事件规则只能指向工作流` }
+      if (!view.agents.has(target.agentId)) {
+        return { error: `规则「${name}」: 智能体不存在: ${target.agentId}` }
+      }
+      if (target.projectId !== undefined && !view.projects.has(target.projectId)) {
+        return { error: `规则「${name}」: 工作区不存在: ${target.projectId}` }
+      }
+      normalized.push({ ...rule, id, name })
+      continue
     }
-    if (rule.to.stageId !== undefined) {
-      const stage = view.stages.get(rule.to.stageId)
-      if (!stage || stage.workflowId !== rule.to.workflowId) {
-        return { error: `规则「${name}」: 起始阶段不属于该工作流: ${rule.to.stageId}` }
+    if (!view.workflows.has(target.workflowId)) {
+      return { error: `规则「${name}」: 工作流不存在: ${target.workflowId}` }
+    }
+    if (target.stageId !== undefined) {
+      const stage = view.stages.get(target.stageId)
+      if (!stage || stage.workflowId !== target.workflowId) {
+        return { error: `规则「${name}」: 起始阶段不属于该工作流: ${target.stageId}` }
       }
     }
     // 规则任务的所属项目必须存在（老规则缺省 → 不校验，任务落在「未归属」）
-    if (rule.to.projectId !== undefined && !view.projects.has(rule.to.projectId)) {
-      return { error: `规则「${name}」: 工作区不存在: ${rule.to.projectId}` }
+    if (target.projectId !== undefined && !view.projects.has(target.projectId)) {
+      return { error: `规则「${name}」: 工作区不存在: ${target.projectId}` }
     }
     normalized.push({ ...rule, id, name })
   }

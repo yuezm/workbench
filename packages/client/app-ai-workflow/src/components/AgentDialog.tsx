@@ -218,7 +218,7 @@ export function AgentDialog({
   ]
 
   /** 按钮禁用必须伴随可见原因：点不动又不说为什么，和静默 return 是同一个毛病 */
-  const disabledHint = runtimeId === '' ? '先到「运行时」新建并测试通过。' : null
+  const disabledHint = runtimeId === '' ? '先到「设置 → Harness」新建并测试通过。' : null
   const dangerHint =
     permissionMode === 'danger-full-access' && !dangerAck
       ? '先勾选「我明白风险，仍要选完全访问」。'
@@ -241,7 +241,7 @@ export function AgentDialog({
       return
     }
     if (runtimeId === '') {
-      setRuntimeError('先到「运行时」新建并测试通过。')
+      setRuntimeError('先到「设置 → Harness」新建并测试通过。')
       focusControl(ev.currentTarget, '智能体运行时')
       return
     }
@@ -313,7 +313,7 @@ export function AgentDialog({
 
             {runtimes.length > 0 && usable.length === 0 && (
               <p className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2 text-sm text-warning">
-                没有可用运行时，先到「运行时」测试通过。
+                没有可用运行时，先到「设置 → Harness」测试通过。
               </p>
             )}
 

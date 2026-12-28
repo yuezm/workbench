@@ -85,8 +85,12 @@ status: active
 - **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位（不按插件 id 特判分类）；`kind=app` 不出现，不再有全局插件总览页。
   `category=connections` 进「连接」分组：总览卡片列状态摘要，子页含插件状态、启停、能力授权与 config 表单；飞书等专属面板由客户端按插件 id 注册，
   通用编辑弹窗不再嵌入飞书面板。`category=general` 的非 app 插件收在「通用 → 插件」（`/settings/general/plugins`），仅存在时显示子项；
-  旧 `/settings/plugins` 客户端重定向 `/settings/connections` 并保留上下文。列表概览含名称、可用性、启停、种类与版本、内置/外部标记与一行描述；
-  逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写、advanced 折叠）与错误原因在编辑界面内。
+  旧 `/settings/plugins` 客户端重定向 `/settings/connections` 并保留上下文。
+  `category=harness` 执行器插件归 Harness 分组：总览以卡片给概览（名称、状态、版本、一行描述与运行时数量），
+  并在有则提示无对应插件的本机 CLI 与未注册执行器的历史运行时；
+  子页内联同一通用配置表单（启停、逐项能力授权、manifest config 含 secret 只写与错误原因），并在同页管理该 `executorKey` 的运行时；
+  旧 `/settings/runtimes` 重定向 `/settings/harness`。
+  其他分类列表只给概览（名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写、advanced 折叠）与错误原因在编辑界面内。
 
 ## 插件安全与权限不变量
 

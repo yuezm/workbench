@@ -25,13 +25,14 @@ import { AppearanceSettings } from './components/AppearanceSettings'
 import { CommandPalette } from './components/CommandPalette'
 import { ConnectionDetail, ConnectionsSettings } from './components/ConnectionsSettings'
 import { GeneralSettings } from './components/GeneralSettings'
+import { HarnessDetail } from './components/HarnessDetail'
+import { HarnessOverview } from './components/HarnessOverview'
 import { KanbanBoard } from './components/KanbanBoard'
 import { NotificationsSettings } from './components/NotificationsSettings'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
 import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitcher'
 import { SchedulesManager } from './components/SchedulesManager'
-import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
 import { SettingsNav } from './components/SettingsNav'
 import { SystemDependencyPanel } from './components/SystemDependencyPanel'
@@ -197,11 +198,30 @@ export function AiWorkflowPage(): ReactElement {
       go(normalized, trailRef.current, 'replace')
       return
     }
+    // Harness 子页只接受已注册的执行器插件；未知子项回到看板
+    const plugins = pluginsState.data
+    if (
+      section === 'harness' &&
+      sectionItem !== undefined &&
+      plugins !== undefined &&
+      !plugins.some((plugin) => plugin.category === 'harness' && plugin.id === sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
     const canonical = urlOf(location)
     if (window.location.pathname + window.location.search !== canonical) {
       window.history.replaceState(null, '', canonical)
     }
-  }, [location, projectsState.data, workflowsState.data, go])
+  }, [
+    location,
+    projectsState.data,
+    workflowsState.data,
+    pluginsState.data,
+    section,
+    sectionItem,
+    go,
+  ])
 
   const openTask = (taskId: string): void => {
     setFocusCardId(null)
@@ -733,10 +753,18 @@ export function AiWorkflowPage(): ReactElement {
               </>
             )}
 
-            {section === 'runtimes' && (
+            {section === 'harness' && (
               <>
-                <SectionHeader title="运行时" />
-                <RuntimeManager />
+                <SectionHeader title="Harness" />
+                {sectionItem === undefined ? (
+                  <HarnessOverview
+                    onOpenExecutor={(executorId) =>
+                      changeSection({ section: 'harness', item: executorId })
+                    }
+                  />
+                ) : (
+                  <HarnessDetail executorId={sectionItem} />
+                )}
               </>
             )}
 

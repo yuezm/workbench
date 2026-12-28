@@ -26,7 +26,7 @@ import type {
 } from '@workbench/plugins-registry'
 import { channelById, sourceById } from '@workbench/plugins-registry'
 import type { Capability, PluginKind, PluginManifest } from '@workbench/protocol/manifest'
-import { PLUGIN_KINDS } from '@workbench/protocol/manifest'
+import { PLUGIN_KINDS, resolvePluginCategory } from '@workbench/protocol/manifest'
 import type { PluginSetting, PluginStatus, PluginView } from '@workbench/protocol/plugins'
 import type { PluginCommandDeps } from '@workbench/host/commands'
 
@@ -256,6 +256,7 @@ export function pluginViewsOf(options: PluginViewsOptions): PluginView[] {
     return {
       id: entry.id,
       kind: entry.kind,
+      category: resolvePluginCategory(entry.kind, entry.manifest.category),
       name: entry.manifest.name,
       version: entry.manifest.version,
       description: entry.manifest.description ?? '',
@@ -271,11 +272,13 @@ export function pluginViewsOf(options: PluginViewsOptions): PluginView[] {
     }
   })
   for (const rejection of rejections) {
+    const kind: PluginKind = (PLUGIN_KINDS as readonly string[]).includes(rejection.kind ?? '')
+      ? (rejection.kind as PluginKind)
+      : 'source'
     views.push({
       id: rejection.id ?? rejection.path,
-      kind: (PLUGIN_KINDS as readonly string[]).includes(rejection.kind ?? '')
-        ? (rejection.kind as PluginKind)
-        : 'source',
+      kind,
+      category: resolvePluginCategory(kind),
       name: rejection.path || '插件目录',
       version: '',
       description: '',

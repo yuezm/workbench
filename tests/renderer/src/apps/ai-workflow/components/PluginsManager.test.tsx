@@ -24,6 +24,7 @@ function makePlugin(overrides: Partial<PluginView> = {}): PluginView {
   return {
     id: 'webhook',
     kind: 'source',
+    category: 'connections',
     name: 'webhook',
     version: '1.0.0',
     description: '接收本机 POST 事件',
@@ -519,6 +520,7 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
     return makePlugin({
       id: 'feishu',
       kind: 'channel',
+      category: 'connections',
       name: '飞书',
       builtin: true,
       declared: ['spawn'],

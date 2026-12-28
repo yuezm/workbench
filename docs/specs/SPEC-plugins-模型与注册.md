@@ -48,8 +48,13 @@ CI/CD 不是第五类插件，而是自动化规则 + 智能体 + 项目配置�
 
 ## Manifest
 
-`PluginManifest`：`id`（kebab-case、跨插件全局唯一）、`kind: 'source'|'executor'|'channel'|'app'`、`name`、`version`、
-`description?`、`capabilities`、`config?: ConfigField[]`。
+`PluginManifest`：`id`（kebab-case、跨插件全局唯一）、`kind: 'source'|'executor'|'channel'|'app'`、`category?`、`name`、
+`version`、`description?`、`capabilities`、`config?: ConfigField[]`。
+
+- `category`（可选）：取值为 `general | appearance | notifications | connections | harness`，与设置分组一一对应。
+  生效分类显式 `category` 优先，未声明按 `kind` 兜底：`channel → connections`、`executor → harness`、`source → connections`、
+  `app → general`。枚举外值按非法 manifest 拒绝（外部插件进入非法清单并给出原因，内置清单静态校验失败）。
+  插件视图 `PluginView.category` 回填解析后的分类，设置界面据此分组，不按插件 id 特判。
 
 `ConfigField` 支持 `text` / `secret` / `select`（字符串值）与 `number` / `boolean`，通用属性
 `key, label, required?, advanced?, default?, help?`：
@@ -59,5 +64,7 @@ CI/CD 不是第五类插件，而是自动化规则 + 智能体 + 项目配置�
 - `advanced: true` 只影响设置页折叠摆放，不影响校验与保存：隐藏的已存值照样提交、不清空。
 - 下拉空值写空串（清空旧值）；其余字段空值不写入以保留 manifest 缺省。
 - 执行器的 `config` 只声明连接字段（如 `command` / `profile` / `argsTemplate`），作为运行时表单字段与默认值来源，由宿主写入 `Runtime`；
-  模型、思考强度、并发、访问权限与环境变量是智能体设置。`runtimes.create` 未指定 `executorKey` 时取注册表首项，缺省字段由服务端入口从 manifest 补齐。
+  模型、思考强度、并发、访问权限与环境变量是智能体设置，不在执行器 manifest 中声明（`permissionMode` / `model` /
+  `reasoningEffort` 已从内置执行器 manifest 删除；已存旧配置键不迁移、不回显，运行时不读取）。
+  `runtimes.create` 未指定 `executorKey` 时取注册表首项，缺省字段由服务端入口从 manifest 补齐。
 - 插件非密钥配置存 `plugin_settings` 投影；`secret` 字段加密存宿主私有表 `plugin_secrets`，只写不读明文（视图只回 `secretKeys`）。

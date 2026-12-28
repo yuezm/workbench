@@ -11,7 +11,7 @@ import {
   parsePluginFrame,
   secretFieldKeys,
 } from '@workbench/protocol/plugin-host'
-import type { PluginManifest } from '@workbench/protocol/manifest'
+import { PLUGIN_CATEGORIES, type PluginManifest } from '@workbench/protocol/manifest'
 
 const manifest = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   id: 'my-plugin',
@@ -244,6 +244,20 @@ describe('parseExternalManifest（M7 外部插件清单）', () => {
         manifest({ config: [{ key: 'k', label: 'l', type: 'number', optionsFrom: 'agents' }] }),
       ),
     ).toContain('仅 select 可用')
+  })
+
+  it('category：可选，枚举内值保留，缺省不补字段', () => {
+    const minimal = okManifest(manifest())
+    expect('category' in minimal).toBe(false)
+    for (const category of PLUGIN_CATEGORIES) {
+      expect(okManifest(manifest({ category })).category).toBe(category)
+    }
+  })
+
+  it('category 非法（枚举外 / 非字符串）拒绝', () => {
+    expect(rejectReason(manifest({ category: 'appearance-ish' }))).toContain('category')
+    expect(rejectReason(manifest({ category: 42 }))).toContain('category')
+    expect(rejectReason(manifest({ category: null }))).toContain('category')
   })
 
   it('config 键重复拒绝', () => {

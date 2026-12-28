@@ -437,6 +437,11 @@ describe('pluginViewsOf：plugins.all 视图', () => {
       sourceStatuses: statuses,
     })
 
+    expect(views.map((view) => [view.id, view.category])).toEqual([
+      ['dsh', 'harness'],
+      ['demo', 'connections'],
+      ['lazy', 'connections'],
+    ])
     expect(views.map((view) => [view.id, view.status])).toEqual([
       ['dsh', 'ready'],
       ['demo', 'error'],
@@ -506,6 +511,57 @@ describe('pluginViewsOf：plugins.all 视图', () => {
     expect(missing[1]?.status).toBe('ready')
   })
 
+  it('显式 category 优先，未声明按 kind 兜底（通知、通用、外观）', () => {
+    const explicitCatalog: CatalogEntry[] = [
+      {
+        id: 'desktop',
+        kind: 'channel',
+        builtin: true,
+        manifest: manifestOf({
+          id: 'desktop',
+          kind: 'channel',
+          category: 'notifications',
+        }),
+        external: null,
+      },
+      {
+        id: 'notes',
+        kind: 'source',
+        builtin: true,
+        manifest: manifestOf({ id: 'notes', kind: 'source', category: 'general' }),
+        external: null,
+      },
+      {
+        id: 'theme',
+        kind: 'channel',
+        builtin: true,
+        manifest: manifestOf({ id: 'theme', kind: 'channel', category: 'appearance' }),
+        external: null,
+      },
+      {
+        id: 'feed',
+        kind: 'app',
+        builtin: true,
+        manifest: manifestOf({ id: 'feed', kind: 'app' }),
+        external: null,
+      },
+    ]
+
+    const views = pluginViewsOf({
+      catalog: explicitCatalog,
+      rejections: [],
+      runtime: runtimeOf({}),
+      sourceStatuses: [],
+    })
+
+    expect(views.map((view) => [view.id, view.category])).toEqual([
+      ['desktop', 'notifications'],
+      ['notes', 'general'],
+      ['theme', 'appearance'],
+      ['feed', 'general'],
+    ])
+  })
+
   it('拒绝项排到末尾：合法 kind 原样、未知 kind 退成 source、缺 id 用路径、空路径给兜底名', () => {
     const rejections: ExternalPluginRejection[] = [
       {
@@ -545,6 +601,12 @@ describe('pluginViewsOf：plugins.all 视图', () => {
       ['weird/dir', 'source', 'manifest_error', 'weird/dir'],
       ['', 'source', 'manifest_error', '插件目录'],
     ])
+    expect(views.map((view) => [view.id, view.category])).toEqual([
+      ['broken', 'connections'],
+      ['unknown', 'harness'],
+      ['weird/dir', 'connections'],
+      ['', 'connections'],
+    ])
     expect(views[0]?.error).toBe('缺少入口文件 plugin.mjs')
     expect(views[0]?.builtin).toBe(false)
     expect(views[0]?.version).toBe('')
@@ -568,6 +630,7 @@ describe('pluginCommandDepsOf / secretWriterOf：命令路由的插件侧', () =
       {
         id: 'demo',
         kind: 'source' as const,
+        category: 'connections' as const,
         name: 'demo',
         version: '1.0.0',
         description: '',

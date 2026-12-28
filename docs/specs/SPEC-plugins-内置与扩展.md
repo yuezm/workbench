@@ -9,6 +9,12 @@ status: active
 
 ## 内置插件清单
 
+内置插件均显式声明 `category`：执行器（`dsh` / `claude` / `hermes` / `command` / `remote`）与 Harness 分组对应；
+飞书、Webhook 来源与 Webhook 通道归 `connections`；桌面通知与应用内通道显式归 `notifications`（覆盖 channel 兜底）。
+`ai-workflow` 为 app 插件，兜底分类 `general`，不在设置里展示。
+
+执行器 manifest 只声明连接字段（命令、profile、参数模板等），不声明权限模式、模型、推理强度（属于智能体设置）。
+
 ### 执行器（`executors` 注册表顺序）
 
 <!-- prettier-ignore -->
@@ -51,6 +57,7 @@ status: active
 - **开放范围**：只开放 `source` / `channel` 两类；外部 `executor` 或 `app` 的 manifest 即便形状合法也以 `kind_unsupported` 拒绝并在界面展示原因。
 - **合并与唯一性**：同 `(kind, id)` 时用户目录覆盖内置（只保留一份）；跨 kind 撞 id 或外部目录内重复 id 判 `duplicate_id` 拒绝；
   manifest 非法、目录名与 id 不符或缺 `plugin.mjs` 时不装载、记日志并在 `plugins.all` 里给出拒绝原因（`detail` 不拼插件运行输出），不静默降级。目录不可读时降级为空清单不抛错。
+  manifest 可声明可选 `category`（枚举与兜底见 [SPEC-plugins-模型与注册.md](./SPEC-plugins-模型与注册.md)「Manifest」），枚举外值按非法 manifest 拒绝。
 - **子进程协议**：独立子进程运行，stdio JSONL 帧，协议版本 `v: 1`（每帧必带 `v` 与 `type` 判别字段，非 `v=1` 或形状非法的帧记警告丢弃）：
   - 握手：子进程先发 `{ v:1, type:'hello', id, kind, version, capabilities }`（四项自报值须与磁盘 manifest 完全一致）。
     宿主校验通过后发 `welcome`；自报字段与 manifest 不一致或 `hello` 超时 5 s 判协议失败：终止进程、置 `error` 且不重拉（重复 `hello` 忽略）。
@@ -75,7 +82,9 @@ status: active
   授权是信任门而非 OS 沙箱：只控制启停与 config/secret 下发。非密钥设置存 `plugin_settings`（`plugins.replaced`），secret 用 AES-256-GCM 加密存
   `plugin_secrets`（不进事实、视图或快照）；
   密钥不可用时写入口拒绝，不落明文。端口、地址、secret 等运行期配置在启动时装配，修改后需重启服务生效。
-- **设置页「插件」**：列表只给概览（名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、config 表单（secret 只写）与错误原因放在编辑弹窗内。
+- **设置页插件**：插件视图携带解析后的 `category`，设置界面据此归位到所属分类（按分类展示，不按插件 id 特判）。分类内列表只给概览
+  （名称、可用性、启停、种类与版本、内置/外部标记、一行描述）和「编辑」；逐项授权勾选（只能选 manifest 声明能力）、
+  config 表单（secret 只写）与错误原因放在编辑弹窗内。
 
 ## 插件安全与权限不变量
 

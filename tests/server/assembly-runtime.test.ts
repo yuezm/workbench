@@ -371,12 +371,20 @@ describe('用户目录插件：装载与视图', () => {
     kind: 'source' | 'channel',
     id: string,
     behavior: 'ready' | 'crash',
+    category?: string,
   ): void {
     const dir = path.join(dataDir, 'plugins', kind, id)
     mkdirSync(dir, { recursive: true })
     writeFileSync(
       path.join(dir, 'manifest.json'),
-      JSON.stringify({ id, kind, name: `${id} 插件`, version: '1.0.0', capabilities: [] }),
+      JSON.stringify({
+        id,
+        kind,
+        name: `${id} 插件`,
+        version: '1.0.0',
+        capabilities: [],
+        ...(category === undefined ? {} : { category }),
+      }),
       'utf8',
     )
     const script =
@@ -409,7 +417,7 @@ describe('用户目录插件：装载与视图', () => {
 
   it('外部来源插件被装载并启用；启动失败的来源在视图里是 error', async () => {
     const dataDir = tempDir('plugins')
-    writeExternalPlugin(dataDir, 'source', 'demo', 'ready')
+    writeExternalPlugin(dataDir, 'source', 'demo', 'ready', 'appearance')
     writeExternalPlugin(dataDir, 'source', 'broken', 'crash')
     // 启动前先把两个插件标记为启用（幂等事实：hub 只在 startAll 时读一次启用状态）
     seedPluginSettings(path.join(dataDir, 'ai-workflow.db'), ['demo', 'broken'])
@@ -424,7 +432,16 @@ describe('用户目录插件：装载与视图', () => {
 
     const rows = (await wb.router.query('plugins.all')) as PluginView[]
     const demo = rows.find((row) => row.id === 'demo')
-    expect(demo).toMatchObject({ kind: 'source', builtin: false, enabled: true, status: 'ready' })
+    expect(demo).toMatchObject({
+      kind: 'source',
+      category: 'appearance',
+      builtin: false,
+      enabled: true,
+      status: 'ready',
+    })
+    // 外部插件未声明 category：视图按 kind 兜底（source → connections）
+    const broken = rows.find((row) => row.id === 'broken')
+    expect(broken).toMatchObject({ kind: 'source', category: 'connections' })
 
     // 真起了子进程：插件的 log 帧与崩溃插件的 stderr 都经宿主日志出来
     await until(() => logs.some((line) => line.includes('外部插件已就绪')) || undefined, 30_000)

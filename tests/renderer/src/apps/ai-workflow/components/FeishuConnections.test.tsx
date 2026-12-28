@@ -56,6 +56,7 @@ function pluginOf(overrides: Partial<PluginView> = {}): PluginView {
   return {
     id: 'feishu',
     kind: 'channel',
+    category: 'connections',
     name: '飞书',
     version: '1.1.0',
     description: '经本机 lark-cli 收发',

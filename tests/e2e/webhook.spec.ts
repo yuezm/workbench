@@ -82,6 +82,7 @@ test('webhook 来源：应用内配置 + 重启生效 → 合法 POST 产事件�
   )) as PluginView | null
   expect(saved).toMatchObject({
     id: 'webhook',
+    category: 'connections',
     enabled: true,
     secretKeys: ['secret'],
   })

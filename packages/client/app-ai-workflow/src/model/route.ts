@@ -20,24 +20,32 @@ export interface SettingsNavGroup {
 
 export type SettingsNavEntry = SettingsNavLeaf | SettingsNavGroup
 
+/** 「通用 → 插件」子项的静态目录项；页面按是否存在通用类插件决定侧栏是否展示。 */
+export const GENERAL_PLUGINS_NAV_ITEM: SettingsNavItem = { id: 'plugins', label: '插件' }
+
 /**
  * 设置一级导航唯一目录：侧栏、命令面板与路由解析共用，顺序即显示顺序。
- * 过渡期保留「插件」「运行时」，之后分别由连接与 Harness 分组替换。
+ * 「连接」子项由插件分类与内置条目动态决定；「运行时」仍为独立栏目，待 Harness 分组替换。
  */
 export const SETTINGS_NAV = [
-  { kind: 'leaf', id: 'general', label: '通用' },
+  { kind: 'group', id: 'general', label: '通用', items: [GENERAL_PLUGINS_NAV_ITEM] },
   { kind: 'leaf', id: 'appearance', label: '外观' },
   { kind: 'leaf', id: 'agents', label: '智能体' },
   { kind: 'leaf', id: 'workflows', label: '工作流' },
   { kind: 'leaf', id: 'schedules', label: '定时任务' },
   { kind: 'leaf', id: 'usage', label: '用量' },
-  { kind: 'leaf', id: 'plugins', label: '插件' },
+  { kind: 'group', id: 'connections', label: '连接' },
   { kind: 'leaf', id: 'runtimes', label: '运行时' },
   { kind: 'leaf', id: 'dependencies', label: '依赖' },
   { kind: 'leaf', id: 'service', label: '服务' },
 ] as const satisfies readonly SettingsNavEntry[]
 
 export type SettingsSection = (typeof SETTINGS_NAV)[number]['id']
+
+/** 旧栏目路径的客户端重定向目标（保留查询上下文）。 */
+const SETTINGS_LEGACY_SECTIONS: Readonly<Record<string, SettingsSection>> = {
+  plugins: 'connections',
+}
 
 /** 设置页默认落点与 `/settings` 归一路径。 */
 export const SETTINGS_DEFAULT_SECTION: SettingsSection = 'agents'
@@ -116,6 +124,10 @@ export function parseLocation(location: { pathname: string; search: string }): A
   if (head === 'settings') {
     if (rest.length === 0) {
       return { route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION }, ...context }
+    }
+    if (rest.length === 1) {
+      const legacy = SETTINGS_LEGACY_SECTIONS[rest[0]]
+      if (legacy !== undefined) return { route: { view: 'settings', section: legacy }, ...context }
     }
     const target = resolveSettingsTarget(rest, SETTINGS_NAV)
     if (target !== null) return { route: { view: 'settings', ...target }, ...context }

@@ -1,0 +1,52 @@
+import type { PluginKind } from '@workbench/protocol/manifest'
+import type { PluginView } from '@workbench/protocol/plugins'
+import {
+  GENERAL_PLUGINS_NAV_ITEM,
+  SETTINGS_NAV,
+  type SettingsNavEntry,
+  type SettingsNavItem,
+  type SettingsSection,
+} from './route'
+
+export type SettingsPluginLike = Pick<PluginView, 'id' | 'name' | 'category' | 'kind'>
+
+/** `kind=app` 插件本体不出现在设置里。 */
+export function isSettingsPlugin(plugin: Pick<PluginView, 'kind'> | { kind: PluginKind }): boolean {
+  return plugin.kind !== 'app'
+}
+
+export function connectionPluginsOf<T extends SettingsPluginLike>(plugins: readonly T[]): T[] {
+  return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'connections')
+}
+
+export function generalPluginsOf<T extends SettingsPluginLike>(plugins: readonly T[]): T[] {
+  return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'general')
+}
+
+/**
+ * 侧栏与命令面板用的导航目录：静态目录为骨架，连接子项来自插件分类，
+ * 「通用 → 插件」仅在存在通用类非 app 插件时出现。
+ */
+export function settingsNavEntriesOf(
+  plugins: readonly SettingsPluginLike[],
+): readonly (SettingsNavEntry & { id: SettingsSection })[] {
+  const hasGeneralPlugins = generalPluginsOf(plugins).length > 0
+  const connectionItems: SettingsNavItem[] = connectionPluginsOf(plugins).map((plugin) => ({
+    id: plugin.id,
+    label: plugin.name,
+  }))
+  return SETTINGS_NAV.map((entry): SettingsNavEntry & { id: SettingsSection } => {
+    if (entry.id === 'general') {
+      return {
+        kind: 'group',
+        id: entry.id,
+        label: entry.label,
+        items: hasGeneralPlugins ? [GENERAL_PLUGINS_NAV_ITEM] : [],
+      }
+    }
+    if (entry.id === 'connections') {
+      return { kind: 'group', id: entry.id, label: entry.label, items: connectionItems }
+    }
+    return { kind: 'leaf', id: entry.id, label: entry.label }
+  })
+}

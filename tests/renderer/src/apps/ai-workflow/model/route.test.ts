@@ -53,11 +53,13 @@ describe('parseLocation', () => {
     expect(parse('/settings/agents/extra')).toEqual({ route: { view: 'board' } })
     expect(SETTINGS_SECTIONS).toContain('general')
     expect(SETTINGS_SECTIONS).toContain('appearance')
+    expect(SETTINGS_SECTIONS).toContain('connections')
     expect(SETTINGS_SECTIONS).toContain('schedules')
     expect(SETTINGS_SECTIONS).not.toContain('rules')
+    expect(SETTINGS_SECTIONS).not.toContain('plugins')
   })
 
-  it('设置导航目录按约定顺序展示核心栏目，并过渡期保留运行时与插件', () => {
+  it('设置导航目录按约定顺序展示栏目：连接在用量之后、运行时（Harness）之前，插件栏目退役', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'appearance',
@@ -65,7 +67,7 @@ describe('parseLocation', () => {
       'workflows',
       'schedules',
       'usage',
-      'plugins',
+      'connections',
       'runtimes',
       'dependencies',
       'service',
@@ -77,7 +79,7 @@ describe('parseLocation', () => {
       '工作流',
       '定时任务',
       '用量',
-      '插件',
+      '连接',
       '运行时',
       '依赖',
       '服务',
@@ -89,11 +91,41 @@ describe('parseLocation', () => {
       workflows: '工作流',
       schedules: '定时任务',
       usage: '用量',
-      plugins: '插件',
+      connections: '连接',
       runtimes: '运行时',
       dependencies: '依赖',
       service: '服务',
     })
+  })
+
+  it('连接分组可进总览与插件子页；通用插件子项只接受 plugins', () => {
+    expect(parse('/settings/connections')).toEqual({
+      route: { view: 'settings', section: 'connections' },
+    })
+    expect(parse('/settings/connections/feishu')).toEqual({
+      route: { view: 'settings', section: 'connections', item: 'feishu' },
+    })
+    expect(parse('/settings/connections/webhook')).toEqual({
+      route: { view: 'settings', section: 'connections', item: 'webhook' },
+    })
+    expect(parse('/settings/connections/feishu/extra')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/general/plugins')).toEqual({
+      route: { view: 'settings', section: 'general', item: 'plugins' },
+    })
+    expect(parse('/settings/general/unknown')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/general/plugins/extra')).toEqual({ route: { view: 'board' } })
+  })
+
+  it('旧插件路径客户端重定向到连接总览并保留 project / workflow 上下文', () => {
+    expect(parse('/settings/plugins')).toEqual({
+      route: { view: 'settings', section: 'connections' },
+    })
+    expect(parse('/settings/plugins/', '?project=p2&workflow=w2')).toEqual({
+      route: { view: 'settings', section: 'connections' },
+      project: 'p2',
+      workflow: 'w2',
+    })
+    expect(parse('/settings/plugins/extra')).toEqual({ route: { view: 'board' } })
   })
 
   it('未知路径、空值、坏编码和多余段都回看板，上下文原样保留', () => {
@@ -115,6 +147,12 @@ describe('urlOf', () => {
     expect(urlOf({ route: { view: 'task', taskId: 't 1' } })).toBe('/tasks/t%201')
     expect(urlOf({ route: { view: 'thread', threadId: 'th/1' } })).toBe('/threads/th%2F1')
     expect(urlOf({ route: { view: 'settings', section: 'schedules' } })).toBe('/settings/schedules')
+    expect(urlOf({ route: { view: 'settings', section: 'connections', item: 'feishu' } })).toBe(
+      '/settings/connections/feishu',
+    )
+    expect(urlOf({ route: { view: 'settings', section: 'general', item: 'plugins' } })).toBe(
+      '/settings/general/plugins',
+    )
     expect(urlOf({ route: { view: 'settings', section: 'agents', item: 'a b' } })).toBe(
       '/settings/agents/a%20b',
     )

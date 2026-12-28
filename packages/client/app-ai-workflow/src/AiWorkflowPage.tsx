@@ -7,6 +7,7 @@ import {
   SettingsIcon,
 } from 'lucide-react'
 import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
+import type { PluginView } from '@workbench/protocol/plugins'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Button } from '@workbench/client-ui-primitives/button'
@@ -22,6 +23,7 @@ import { ApprovalBar } from './components/ApprovalBar'
 import { AgentManager } from './components/AgentManager'
 import { AppearanceSettings } from './components/AppearanceSettings'
 import { CommandPalette } from './components/CommandPalette'
+import { ConnectionDetail, ConnectionsSettings } from './components/ConnectionsSettings'
 import { GeneralSettings } from './components/GeneralSettings'
 import { KanbanBoard } from './components/KanbanBoard'
 import { PluginsManager } from './components/PluginsManager'
@@ -55,8 +57,10 @@ import {
 } from './model/route'
 import { isEditableTarget, resolveGlobalShortcut } from './model/shortcuts'
 import { readSidebarCollapsed, writeSidebarCollapsed } from './model/sidebar'
+import { settingsNavEntriesOf } from './model/settings-nav'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+const EMPTY_PLUGINS: PluginView[] = []
 
 type View = 'workspace' | 'settings'
 
@@ -94,6 +98,8 @@ export function AiWorkflowPage(): ReactElement {
   const executingProjectIds = new Set(executingProjects?.projectIds ?? [])
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
+  const pluginsState = useKernelViewState('plugins.all')
+  const settingsNavEntries = settingsNavEntriesOf(pluginsState.data ?? EMPTY_PLUGINS)
   const [location, setLocation] = useState<AppLocation>(() => parseLocation(window.location))
   const locationRef = useRef(location)
   const [trail, setTrail] = useState<TaskRoute[]>(() => trailOfRoute(location.route))
@@ -589,7 +595,11 @@ export function AiWorkflowPage(): ReactElement {
                   返回工作台
                 </Button>
                 <div className="h-px shrink-0 bg-border" />
-                <SettingsNav value={{ section, item: sectionItem }} onChange={changeSection} />
+                <SettingsNav
+                  entries={settingsNavEntries}
+                  value={{ section, item: sectionItem }}
+                  onChange={changeSection}
+                />
               </div>
             )}
 
@@ -694,10 +704,17 @@ export function AiWorkflowPage(): ReactElement {
 
         {view === 'settings' && (
           <div className="flex min-h-0 flex-1 flex-col overflow-auto p-6">
-            {section === 'general' && (
+            {section === 'general' && sectionItem === undefined && (
               <>
                 <SectionHeader title="通用" />
                 <GeneralSettings />
+              </>
+            )}
+
+            {section === 'general' && sectionItem === 'plugins' && (
+              <>
+                <SectionHeader title="插件" />
+                <PluginsManager category="general" />
               </>
             )}
 
@@ -743,11 +760,17 @@ export function AiWorkflowPage(): ReactElement {
               </>
             )}
 
-            {section === 'plugins' && (
+            {section === 'connections' && sectionItem === undefined && (
               <>
-                <SectionHeader title="插件" />
-                <PluginsManager />
+                <SectionHeader title="连接" />
+                <ConnectionsSettings
+                  onOpen={(pluginId) => changeSection({ section: 'connections', item: pluginId })}
+                />
               </>
+            )}
+
+            {section === 'connections' && sectionItem !== undefined && (
+              <ConnectionDetail pluginId={sectionItem} />
             )}
             {section === 'dependencies' && (
               <>

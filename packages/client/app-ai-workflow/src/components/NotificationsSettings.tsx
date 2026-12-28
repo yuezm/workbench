@@ -4,6 +4,7 @@ import { Button } from '@workbench/client-ui-primitives/button'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
+import { notificationPluginsOf } from '../model/settings-nav'
 import { EditIcon, NotificationIcon } from './icons'
 import { PluginDialog, PluginMeta, PluginSwitch } from './PluginEditor'
 
@@ -17,9 +18,7 @@ const EMPTY_PLUGINS: PluginView[] = []
  */
 export function NotificationsSettings(): ReactElement {
   const pluginsState = useKernelViewState('plugins.all')
-  const plugins = (pluginsState.data ?? EMPTY_PLUGINS).filter(
-    (plugin) => plugin.category === 'notifications',
-  )
+  const plugins = notificationPluginsOf(pluginsState.data ?? EMPTY_PLUGINS)
   const error = pluginsState.error
   const loading = pluginsState.data === undefined && error === null
   const [selectedId, setSelectedId] = useState<string | null>(null)

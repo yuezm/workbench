@@ -55,6 +55,7 @@ describe('NotificationsSettings', () => {
       makePlugin({ id: 'feishu', category: 'connections', name: '飞书' }),
       makePlugin({ id: 'claude', kind: 'executor', category: 'harness', name: 'Claude Code' }),
       makePlugin({ id: 'misc', kind: 'app', category: 'general', name: '通用插件' }),
+      makePlugin({ id: 'notify-app', kind: 'app', category: 'notifications', name: '应用通知' }),
     ])
     render(<NotificationsSettings />)
 
@@ -86,6 +87,7 @@ describe('NotificationsSettings', () => {
     expect(screen.queryByText('飞书')).not.toBeInTheDocument()
     expect(screen.queryByText('Claude Code')).not.toBeInTheDocument()
     expect(screen.queryByText('通用插件')).not.toBeInTheDocument()
+    expect(screen.queryByText('应用通知')).not.toBeInTheDocument()
 
     // 不设假开关：开关数等于通知通道数，也没有事件偏好或软件更新占位
     expect(screen.getAllByRole('switch')).toHaveLength(2)

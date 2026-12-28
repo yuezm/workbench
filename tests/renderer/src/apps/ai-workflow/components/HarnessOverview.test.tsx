@@ -97,6 +97,13 @@ describe('HarnessOverview', () => {
           name: '飞书',
           description: '连接飞书',
         }),
+        makePlugin({
+          id: 'harness-app',
+          kind: 'app',
+          category: 'harness',
+          name: '应用外壳',
+          description: '不应出现',
+        }),
       ],
       runtimes: [
         makeRuntime({ id: 'r1', executorKey: 'claude' }),
@@ -108,6 +115,7 @@ describe('HarnessOverview', () => {
     expect(await screen.findByText('Claude Code')).toBeInTheDocument()
     expect(screen.getByText('DeepSeek Harness')).toBeInTheDocument()
     expect(screen.queryByText('飞书')).not.toBeInTheDocument()
+    expect(screen.queryByText('应用外壳')).not.toBeInTheDocument()
     expect(screen.getByText('可用')).toBeInTheDocument()
     expect(screen.getByText('已停用')).toBeInTheDocument()
     expect(screen.getByText('v1.0.0')).toBeInTheDocument()

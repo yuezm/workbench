@@ -5,6 +5,7 @@ import {
   generalPluginsOf,
   harnessPluginsOf,
   isSettingsPlugin,
+  notificationPluginsOf,
   settingsNavEntriesOf,
   type SettingsPluginLike,
 } from '@workbench/client-app-ai-workflow/model/settings-nav'
@@ -51,6 +52,16 @@ describe('设置插件归位', () => {
       plugin('feishu', 'connections', 'channel', '飞书'),
     ]
     expect(generalPluginsOf(plugins).map((item) => item.id)).toEqual(['misc'])
+  })
+
+  it('通知插件只收非 app 的 notifications 分类', () => {
+    const plugins = [
+      plugin('desktop', 'notifications', 'channel', '桌面通知'),
+      plugin('in-app', 'notifications', 'channel', '应用内'),
+      plugin('notify-app', 'notifications', 'app', '应用通知'),
+      plugin('feishu', 'connections', 'channel', '飞书'),
+    ]
+    expect(notificationPluginsOf(plugins).map((item) => item.id)).toEqual(['desktop', 'in-app'])
   })
 })
 

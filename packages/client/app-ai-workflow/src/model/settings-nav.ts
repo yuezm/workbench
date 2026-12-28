@@ -31,6 +31,10 @@ export function generalPluginsOf<T extends SettingsPluginLike>(plugins: readonly
   return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'general')
 }
 
+export function notificationPluginsOf<T extends SettingsPluginLike>(plugins: readonly T[]): T[] {
+  return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'notifications')
+}
+
 export function harnessPluginsOf<T extends SettingsPluginLike>(plugins: readonly T[]): T[] {
   return plugins.filter((plugin) => isSettingsPlugin(plugin) && plugin.category === 'harness')
 }

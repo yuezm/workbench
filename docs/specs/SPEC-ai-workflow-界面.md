@@ -232,12 +232,12 @@ status: active
 
 - 设置侧栏顶部「返回工作台」，栏目依次为：通用、外观、通知、智能体、工作流、定时任务、用量、连接、Harness、依赖、服务；无独立「插件」「运行时」栏目。
 - 侧栏与命令面板共用导航目录；路由 `/settings/<栏目>`，`/settings` 与 `/settings/` 归一到 `/settings/agents`；切换栏目保留 `project`、`workflow` 上下文。
-- 导航支持分组：分组标题进总览 `/settings/<分组>`，子项 `/settings/<分组>/<子项>`；当前项 `aria-current="page"`；
-  `/settings/rules` 与未知栏目回看板；旧 `/settings/plugins` 重定向 `/settings/connections`、
-  旧 `/settings/runtimes` 重定向 `/settings/harness`（保留上下文）。
+- 分组标题进总览 `/settings/<分组>`、子项进 `/settings/<分组>/<子项>`；当前项 `aria-current="page"`；`/settings/rules` 与未知栏目回看板；
+  旧 `/settings/plugins` 重定向 `/settings/connections`、旧 `/settings/runtimes` 重定向 `/settings/harness`（保留上下文）。
+- 各页面头部标题使用栏目名；空态、错误展示、弹窗限高等延续既有设置页规范。
 - **通用**：空态说明「语言、开机启动等通用设置将在后续提供」，无禁用开关；存在 `category=general` 非 app 插件时才显示「插件」子项。
 - **外观**：主题三档（亮色 / 暗色 / 跟随系统）立即生效并写 localStorage `workbench.theme`；跟随系统实时切换、刷新不闪错；入口唯一在此，shell 顶栏无切换器。
-- **通知**：单页卡片列出解析分类为 `notifications` 的通道插件（当前桌面通知、应用内），每卡显示名称、状态、内置标记、说明、启停开关与「配置与授权」入口；
+- **通知**：单页卡片列出解析分类为 `notifications` 的非 app 插件（当前桌面通知、应用内通道），每卡显示名称、状态、内置标记、说明、启停开关与「配置与授权」入口；
   配置与授权入口打开插件弹窗，复用既有插件启停、能力授权与 config/secret 表单行为及失败展示规则；不设子页，也不提供事件级提醒偏好、软件更新通知或任何占位开关。
 - 配置表单只出现在对应栏目；新增配置点「新建…」打开居中模态，页面默认只列清单。弹窗限高并内部滚动、固定头尾只让字段区滚动（见 [RULE-ui.md](../rules/RULE-ui.md)）。
 - 表单提交失败错误留在弹窗内且弹窗保持打开；清单类操作（删除、测试、立即运行）失败错误显示在页面上。
@@ -287,7 +287,7 @@ status: active
 - **连接**：分组在「用量」之后，侧栏子项为内置 GitHub 加连接类非 app 插件；总览 `/settings/connections` 列出内置 GitHub 与连接插件卡片及状态摘要，点卡片进子页；
   内置 GitHub 非插件（无启停/授权/config），摘要取 `system.dependencies` 的 `gh` 项（可用/未安装/未登录）；GitHub 子页只读展示安装/登录状态、版本、路径、
   凭据来源（`gh` / `GH_TOKEN` / `GITHUB_TOKEN`）与修复指引，可重新检查、检查中禁用刷新，实时探测不落库不含 token；
-  插件子页含状态/启停/授权与通用表单（secret 只写、advanced 折叠、校验与保存失败提示）；专属面板按插件 id 注册（飞书），弹窗不嵌飞书面板；`/settings/plugins` 重定向连接保留上下文。
+  插件子页含状态/启停/授权与通用表单（secret 只写、advanced 折叠、校验与保存失败提示）；专属面板按插件 id 注册（飞书），弹窗不嵌飞书面板。
 - **飞书子页面板布局**：在插件状态、启停与授权下方，自上而下为状态卡（状态点与结论、`lark-cli` 路径、工作区、身份与 token 状态）→ 连接列表（连接名、健康状态、profile 与落点，
   可编辑、移除与「添加连接」）→ 「本机应用」入口 → 管理弹窗；编辑连接用弹窗表单，「本机应用」弹窗展示 profile 表、行内设备码「登录」「删除」（二次确认）及新建 profile 表单。
 - **依赖**：进入栏目或点「重新检查」时查 `system.dependencies`，只展示 Node.js 与 Git（`gh` 项归 GitHub 子页消费），逐项显示用途、版本、路径、可用状态与修复指引；

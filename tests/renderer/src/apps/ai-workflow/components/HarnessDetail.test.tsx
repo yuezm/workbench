@@ -148,6 +148,15 @@ describe('HarnessDetail', () => {
     expect(screen.getByLabelText('运行时命令')).toHaveValue('claude')
   })
 
+  it('app 插件即使分类为 harness 也不当作执行器展示', async () => {
+    kernel.setView('plugins.all', undefined, [
+      makePlugin({ id: 'shell-app', kind: 'app', name: '应用外壳' }),
+    ])
+    render(<HarnessDetail executorId="shell-app" />)
+
+    expect(await screen.findByText('未找到执行器插件「shell-app」')).toBeInTheDocument()
+  })
+
   it('未找到执行器插件时给出说明；插件读取失败展示错误', async () => {
     setup()
     const first = render(<HarnessDetail executorId="ghost" />)

@@ -208,6 +208,43 @@ const AUDIT_SCRIPT = String.raw`
   const INTERACTIVE = 'button,[role="button"],a[href],input,select,textarea'
   /** 原生隐藏控件（复选框 / 单选 / 隐藏域）不是点击目标：真实点击目标是它们的 label 或外壳 */
   const NATIVE_SKIP = /^(checkbox|radio|hidden)$/
+  /** 滚动/裁剪祖先内真正可见的矩形：滚出容器或裁掉的按钮不算可点目标（不参与遮挡/过小判定） */
+  const visibleRectOf = (el) => {
+    const base = el.getBoundingClientRect()
+    let left = base.left
+    let top = base.top
+    let right = base.right
+    let bottom = base.bottom
+    let cur = el.parentElement
+    while (cur && cur !== document.body && cur !== docEl) {
+      const st = getComputedStyle(cur)
+      if (st.position === 'fixed') break
+      const clipX = /(auto|scroll|overlay|hidden|clip)/.test(st.overflowX)
+      const clipY = /(auto|scroll|overlay|hidden|clip)/.test(st.overflowY)
+      if (clipX || clipY) {
+        const cr = cur.getBoundingClientRect()
+        if (clipX) {
+          const clipLeft = cr.left + cur.clientLeft
+          left = Math.max(left, clipLeft)
+          right = Math.min(right, clipLeft + cur.clientWidth)
+        }
+        if (clipY) {
+          const clipTop = cr.top + cur.clientTop
+          top = Math.max(top, clipTop)
+          bottom = Math.min(bottom, clipTop + cur.clientHeight)
+        }
+      }
+      cur = cur.parentElement
+    }
+    return {
+      left,
+      top,
+      right,
+      bottom,
+      width: Math.max(0, right - left),
+      height: Math.max(0, bottom - top),
+    }
+  }
   const targets = Array.from(document.querySelectorAll(INTERACTIVE)).filter((el) => {
     if (!isVisible(el)) return false
     // 无障碍隐藏的镜像控件（如 Radix Select 的原生 select）不参与
@@ -217,12 +254,12 @@ const AUDIT_SCRIPT = String.raw`
     if (el.tagName === 'INPUT' && NATIVE_SKIP.test((el.getAttribute('type') || 'text').toLowerCase())) {
       return false
     }
-    const r = el.getBoundingClientRect()
-    // 1x1 之类的量测桩 / 视觉隐藏控件
+    const r = visibleRectOf(el)
+    // 1x1 之类的量测桩 / 视觉隐藏控件 / 已滚出滚动容器的按钮
     if (r.width < 4 || r.height < 4) return false
     return true
   })
-  const rects = targets.map((el) => ({ el, r: el.getBoundingClientRect() }))
+  const rects = targets.map((el) => ({ el, r: el.getBoundingClientRect(), visible: visibleRectOf(el) }))
   /**
    * 只比较「都在文档流里」的元素：自身或任一祖先被绝对/固定定位，说明它是浮层里的元素
    * （hover 操作条、下拉菜单、弹窗），压在父行上属于设计，不参与遮挡判定。
@@ -252,11 +289,11 @@ const AUDIT_SCRIPT = String.raw`
       const b = rects[j]
       if (a.el.contains(b.el) || b.el.contains(a.el)) continue
       if (!inFlow(a.el) || !inFlow(b.el)) continue
-      const overlapW = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left)
-      const overlapH = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top)
+      const overlapW = Math.min(a.visible.right, b.visible.right) - Math.max(a.visible.left, b.visible.left)
+      const overlapH = Math.min(a.visible.bottom, b.visible.bottom) - Math.max(a.visible.top, b.visible.top)
       if (overlapW <= 1 || overlapH <= 1) continue
       const overlapArea = overlapW * overlapH
-      const minArea = Math.min(a.r.width * a.r.height, b.r.width * b.r.height)
+      const minArea = Math.min(a.visible.width * a.visible.height, b.visible.width * b.visible.height)
       if (minArea <= 0) continue
       if (overlapArea / minArea < 0.5) continue
       push(

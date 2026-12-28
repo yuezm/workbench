@@ -19,8 +19,9 @@ status: active
 - **运行时（Runtime）**：一条连接——`executorKey`、启动命令、profile、参数模板、启用开关、探测结论；不含执行配置。
 - **执行器插件（Executor）**：协议适配，无状态，按 `runtime.executorKey` 从注册表选，不是派活目标。
 
-派活链固定为：**规则 → 任务（工作流 + 阶段）→ 阶段 `entry_mode`（agent / script / user / none）→ 绑定的智能体或脚本 → 运行时 `executorKey`**。
-规则只建任务，不直接派 run；任务本身不携带「派给谁」的指令。内核只校验 `executorKey` 形状（`^[a-z][a-z0-9-]{0,63}$`），取值合法性由宿主按注册表判。
+派活链：**工作流规则或事件 → 任务（工作流 + 阶段）→ 阶段 `entry_mode`（agent / script / user / none）→ 绑定的智能体或脚本 →
+运行时 `executorKey`**；**cron 智能体规则 → 新对话 → `purpose='chat'` 运行 → 智能体 → 运行时 `executorKey`**。
+工作流规则只建任务，不直接派 run；任务本身不携带「派给谁」的指令。内核只校验 `executorKey` 形状（`^[a-z][a-z0-9-]{0,63}$`），取值合法性由宿主按注册表判。
 
 权限与工作目录折算：`permissionMode` 映射 `run.access`（闸门阶段至少 `full`，否则跑不了验收命令）；
 `run.cwd` 取项目文件夹，无项目时为空串（宿主换成默认工作目录）。并发窗口按智能体 `maxConcurrent`（1–8，默认 1），脚本按连接 1 条。
@@ -64,7 +65,7 @@ status: active
 - `workflow.*` / `agent.*` / `runtime.*`：引用完整、字段合法；有活跃 run 拒改阶段；被引用时拒删。`runtime.probe` 由宿主编排，进 `decide` 返回
   `unsupported`。
 - `project.create` / `update` / `remove`：名称与路径必填且唯一；有执行中任务拒删；删除把其余任务与会话改归默认目录（`projectId=null`）。
-- `rules.replace` / `rule.trigger` / `rule.replay`：规则整批校验（非法整批拒）；手动触发建任务；规则事件回放。
+- `rules.replace` / `rule.trigger` / `rule.replay`：规则整批校验（非法整批拒）；手动触发工作流目标建任务、智能体目标直接跑一轮对话；规则事件回放。
 - `plugins.replace`：整批校验非密钥插件设置，非法整批拒；secret 不在命令内。`plugin.set` 由宿主编排，`decide` 直接返回 `unsupported`。
 - `app.event`：`appId + eventType` 在白名单内、摘要 ≤200 字；产 `event.received`（`source='app'`）并走规则匹配。
 - `chat.create` / `send` / `remove` / `cancel` / `archive`：同一对话同时只跑一轮；`projectId` 可省；本模块界面不提供入口。

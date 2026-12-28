@@ -65,15 +65,20 @@ status: active
 没有 `defaultTier` 字段。
 
 - `when`：`{ source, types: string[] }`（`type` 支持精确、`*`、`x.*` 前缀）或 `{ cron }`。
-- `to`：`{ workflowId, stageId?, projectId?, task?, thread? }`；`task` 含 `titleFrom?: 'subject'|'summary'` 与 `labels?`；
-  `thread` 含 `keyFrom: 'subject'|'externalRef'` 与 `onExisting?: 'reuse-task'|'new-task'`。
-- 规则只建任务；同一事件命中多条启用规则全部匹配，不经过模型、不排序。`task.created` 记录 `ruleId` 与 `rulesVersion`，首轮 run 记录 `ruleId`、`rulesVersion`、
-  `eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
+- `to` 二选一：工作流目标 `{ workflowId, stageId?, projectId?, task?, thread? }`（`task` 含 `titleFrom?: 'subject'|'summary'` 与
+  `labels?`；`thread` 含 `keyFrom: 'subject'|'externalRef'` 与 `onExisting?: 'reuse-task'|'new-task'`），或智能体目标
+  `{ agentId, projectId? }`。智能体目标只允许 cron 规则，事件规则只能指向工作流；等价字段并存整批拒收。
+- 工作流目标只建任务；同一事件命中多条启用规则全部匹配，不经过模型、不排序。`task.created` 记录 `ruleId` 与 `rulesVersion`，首轮 run 记录
+  `ruleId`、`rulesVersion`、`eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
+- 智能体目标到点（`clock.tick`）新建对话（标题取规则名）、追加用户消息（内容取 `prompt`，为空取规则名）并入队 `purpose='chat'` 运行
+  （带 `ruleId` / `rulesVersion`、`turn=1`），不建任务，`rule.fired.taskId` 为 `null`；每次触发新建独立对话，不续接上一轮会话。
+  目标智能体不存在、运行时不存在或停用时只记 `rule.fired{taskId:null}`。`rules.replace` 校验智能体与工作区必须存在。
 - 入口键取 `to.thread.keyFrom`（缺省 `subject`）：为 `subject` 时恒取事件 `subject`；为 `externalRef` 时取 `dedupeKey ?? subject`。
   同一规则 + 同一入口键已有未结束任务时不再新建（事件仍入账）；任务结束后可再建。
 - 规则集的 `authority` 准入配置块见 [SPEC-authority.md](./SPEC-authority.md)「Authority 配置与版本」。
 - 规则集整批替换、版本 +1；cron 触发写 `rule.fired`（最大已触发 `scheduledFor` 是下一轮基线），夏令时跳过不补、重复只触发一次、停机错过只补最近一次。
-- `rule.trigger` 手动立即建任务（`externalRef=null`、标题取规则名），不写 `rule.fired`；规则停用或不存在时 reject。
+- `rule.trigger` 手动立即运行：工作流目标建任务（`externalRef=null`、标题取规则名）；智能体目标走同一对话运行路径且不写 `rule.fired`；
+  目标不可用时 reject `conflict`，规则停用或不存在时 reject。
 - 字段生效边界：`thread` 归并与 queued run 合并已生效；`merge` 只作用于 queued run 合并，`parallel` 只校验与存储（未实现同规则多并行）。
 
 ## Thread（线程：上下文容器）

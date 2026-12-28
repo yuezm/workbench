@@ -71,7 +71,7 @@ hub 用 `chat.create` + `chat.send` 落地，幂等键 `channel:<通道>:<平台
   旧字段只在 `connections` 为空时兜底读取，界面不暴露）。
   `sdk.config()` 合并时：manifest 声明字段按类型收；内置插件额外透传设置里未声明的标量键（如面板写的 `connections`），外部插件只认 manifest 声明字段；非标量值一律不下发。
 - **表单校验**：落点三选一（跟随登录人 / 私聊某人 `user` / 发到群 `chat`，`chat` 优先于 `user`）；选了落点没填地址、或连接名与 profile
-  同时为空时报错；无「派给哪个智能体」项。面板布局见 [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)「规则、插件与依赖」。
+  同时为空时报错；无「派给哪个智能体」项。面板布局见 [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)「定时任务、插件与依赖」。
 - **设备码登录与 CLI 操作结果**：`lark-cli` 子进程返回非零退出码时，仅设备码登录轮询会用 `whoami` 复查 profile token——能查到有效 token
   （`available` 为真且 `tokenStatus` 非空）仍判登录成功（容忍拿到 token 后写存储失败/抢锁超时）；其余操作非零退出即判失败。
   任何失败结果的原因文案都优先取 CLI JSON 失败信封里的错误信息；没有失败信封时返回剔除 `[lark-cli]` 进度日志行后的剩余文本；

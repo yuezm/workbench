@@ -63,6 +63,7 @@ hub 用 `chat.create` + `chat.send` 落地，幂等键 `channel:<通道>:<平台
 - **投递范围**：只投 `kind === 'ask'` 或 `kind === 'stall'` 且 `status === 'open'` 的卡（缺 `kind` 旧数据按有无 `options` 兜底）；`notice`
   卡一张不发、只 ack。
   同一 `(cardId, version)` 每连接只发一次；已答渲染为绿色结论并去按钮、已关切为灰色；点击监听退出后 30 s 重连。
+- **正文渲染**：卡片正文经飞书 `markdown` 组件展示；代码段（行内反引号与代码围栏）外的反斜杠转义为 `\\`，避免 Windows 路径中的 `\.` 被 Markdown 转义吞掉，代码段内原样保留。
 - **环境隔离**：用 `envPatch.unset` 剔除 `HERMES_HOME` / `OPENCLAW_HOME` 等可能指向其它 agent 工作区的变量，落回本机 `~/.lark-cli`，
   不与别的工具共用应用与登录态。
 - **发送目标与拍板人**：既没配接收人/群、也读不到 `lark-cli` 登录人的连接照常启用但不投递（只记一次提示日志）；配了群 `chat` 但 `answerers` 名单为空时禁用该连接（不允许群里任何人代答）。

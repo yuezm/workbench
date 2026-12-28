@@ -32,6 +32,7 @@ import {
 import { feishuManifest } from '@workbench/channel-feishu/manifest'
 import {
   contextLines,
+  escapeMarkdownBackslashes,
   FEISHU_CARD_TEMPLATES,
   optionButton,
   renderCard,
@@ -396,6 +397,24 @@ describe('飞书通道：卡片渲染', () => {
   it('渲染结果是可序列化对象（整串作为 CLI 参数）', () => {
     const json = JSON.stringify(renderCard(inst()))
     expect(JSON.parse(json)).toMatchObject<Partial<FeishuCard>>({ schema: '2.0' })
+  })
+
+  it('正文里的 Windows 路径反斜杠转义保留，反引号与围栏代码段内不重复转义', () => {
+    const text =
+      'D:\\Codes\\workbench\\.scratch\\verify\\brief-gate2\\report.html\n' +
+      '行内 `D:\\Codes\\workbench\\.scratch\\report.md` 保留\n' +
+      '```bash\nls D:\\Codes\\.scratch\n```\n' +
+      '尾部 `D:\\Codes\\workbench\\.scratch\\report.md'
+    const content = renderCard(inst({ text })).body.elements[0]
+    expect(content).toEqual({
+      tag: 'markdown',
+      content:
+        'D:\\\\Codes\\\\workbench\\\\.scratch\\\\verify\\\\brief-gate2\\\\report.html\n' +
+        '行内 `D:\\Codes\\workbench\\.scratch\\report.md` 保留\n' +
+        '```bash\nls D:\\Codes\\.scratch\n```\n' +
+        '尾部 `D:\\\\Codes\\\\workbench\\\\.scratch\\\\report.md',
+    })
+    expect(escapeMarkdownBackslashes('普通文字无路径')).toBe('普通文字无路径')
   })
 })
 

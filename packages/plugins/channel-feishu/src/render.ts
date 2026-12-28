@@ -93,6 +93,14 @@ function outcomeText(card: Card): string {
   return card.kind === 'notice' ? '**已处理**' : '**已关闭，不用再决定**'
 }
 
+/** 飞书 markdown 把 `\.` 等当转义吞掉反斜杠（Windows 路径变 `workbench.scratch`）；代码段内原样显示故跳过。 */
+export function escapeMarkdownBackslashes(text: string): string {
+  return text
+    .split(/(```[\s\S]*?```|`[^`\n]*`)/g)
+    .map((part) => (part.startsWith('`') ? part : part.replace(/\\/g, '\\\\')))
+    .join('')
+}
+
 /** 一律按宿主送回的最新卡片状态渲染；无上下文时按无归属展示。 */
 export function renderCard(card: Card, context: CardContext | null = null): FeishuCard {
   const elements: FeishuCardElement[] = []
@@ -100,7 +108,9 @@ export function renderCard(card: Card, context: CardContext | null = null): Feis
   const actionable = card.kind === 'ask' || card.kind === 'stall'
   const lines = contextLines(context)
   if (lines.length > 0) elements.push({ tag: 'markdown', content: lines.join('\n') })
-  if (card.text.trim() !== '') elements.push({ tag: 'markdown', content: card.text })
+  if (card.text.trim() !== '') {
+    elements.push({ tag: 'markdown', content: escapeMarkdownBackslashes(card.text) })
+  }
   if (!open) {
     elements.push({ tag: 'hr' })
     elements.push({ tag: 'markdown', content: outcomeText(card) })

@@ -11,6 +11,7 @@ const run = (over: Partial<ReceiptToolsContext['run']> = {}): ReceiptToolsContex
   threadId: null,
   promptRef: null,
   access: 'edit',
+  ruleId: null,
   ...over,
 })
 
@@ -102,5 +103,53 @@ describe('receiptToolNamesForRun 按轮裁剪', () => {
     )
     expect(fallback).toContain('create_notice')
     expect(fallback).toContain('report_deliverables')
+  })
+
+  it('定时任务触发的聊天 run 无人值守：只读不给工具，非只读只给 emit_event', () => {
+    const edit = receiptToolNamesForRun(
+      ctx({
+        run: run({ purpose: 'chat', ruleId: 'rule-1', threadId: 'th-1' }),
+        stage: { judge: { maxFails: 1 } },
+        reviewing: true,
+      }),
+    )
+    expect(edit).toEqual(['emit_event'])
+    for (const banned of [
+      'ask_user',
+      'create_notice',
+      'resolve_cards',
+      'schedule_recheck',
+      'spawn_tasks',
+      'add_note',
+    ]) {
+      expect(edit).not.toContain(banned)
+    }
+
+    expect(
+      receiptToolNamesForRun(
+        ctx({
+          run: run({ purpose: 'chat', ruleId: 'rule-1', access: 'read' }),
+        }),
+      ),
+    ).toEqual([])
+
+    // 补回执标记即使出现在定时聊天 run 上也不放开 ask_user
+    expect(
+      receiptToolNamesForRun(
+        ctx({
+          run: run({
+            purpose: 'chat',
+            ruleId: 'rule-1',
+            promptRef: RECEIPT_REPAIR_PROMPT_REF,
+          }),
+          reviewing: true,
+        }),
+      ),
+    ).toEqual(['emit_event'])
+
+    // 普通聊天 run（没有 ruleId）仍按原口径开放基础工具
+    const manualChat = receiptToolNamesForRun(ctx({ run: run({ purpose: 'chat', ruleId: null }) }))
+    expect(manualChat).toContain('ask_user')
+    expect(manualChat).toContain('spawn_tasks')
   })
 })

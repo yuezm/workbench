@@ -16,6 +16,7 @@ import {
   type ExecutingProjects,
   type RunApproval,
   type RuntimeWorkload,
+  type RuleRuns,
   type StaleChatRun,
   type ViewId,
   type ViewParams,
@@ -106,6 +107,7 @@ describe('protocol/views', () => {
       'usage.byAgent',
       'rules.preview',
       'rules.next',
+      'rules.runs',
       // A1：准入配置回显
       'authority.current',
       // A2：按任务取授权
@@ -218,6 +220,8 @@ const seqNoParams: Assert<Equal<ViewParams<'kernel.seq'>, undefined>> = true
 const executorsNoParams: Assert<Equal<ViewParams<'runtimes.executors'>, undefined>> = true
 const detectedNoParams: Assert<Equal<ViewParams<'runtimes.detected'>, undefined>> = true
 const modelsParams: Assert<Equal<ViewParams<'runtimes.models'>, { runtimeId: string }>> = true
+const ruleRunsNoParams: Assert<Equal<ViewParams<'rules.runs'>, undefined>> = true
+const ruleRunsResult: Assert<Equal<ViewResult<'rules.runs'>, RuleRuns[]>> = true
 const systemDepsNoParams: Assert<Equal<ViewParams<'system.dependencies'>, undefined>> = true
 const systemDepsResult: Assert<Equal<ViewResult<'system.dependencies'>, SystemDependency[]>> = true
 const approvalsParams: Assert<Equal<ViewParams<'run.approvals'>, { runId: string }>> = true
@@ -250,6 +254,8 @@ describe('protocol/views：M5 客户端视图', () => {
     expect(detectedNoParams).toBe(true)
     expect(modelsParams).toBe(true)
     expect(systemDepsNoParams).toBe(true)
+    expect(ruleRunsNoParams).toBe(true)
+    expect(ruleRunsResult).toBe(true)
     expect(systemDepsResult).toBe(true)
     expect(approvalsParams).toBe(true)
     expect(approvalsResult).toBe(true)

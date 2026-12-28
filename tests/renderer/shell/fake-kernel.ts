@@ -24,6 +24,8 @@ export interface FakeKernel {
   failViewAnyParams(view: ViewId, message: string): void
   /** 直接推一个事实批次（按 types 走失效表） */
   pushFacts(types: FactType[]): void
+  /** 记录的视图查询调用（按顺序），用于断言参数刷新与失效重取 */
+  queries: Array<{ view: ViewId; params: unknown }>
   /** 推一条聊天流事件 */
   pushStream(event: KernelEvent): void
   /** 注入 dispatch 行为；缺省零事实成功 */
@@ -44,6 +46,7 @@ export function installFakeKernel(): FakeKernel {
   const fallbackFailures = new Map<ViewId, string>()
   const failures = new Map<string, string>()
   const dispatched: Command[] = []
+  const queries: Array<{ view: ViewId; params: unknown }> = []
   let seq = 0
   let dispatchHandler:
     | (<C extends Command>(
@@ -63,6 +66,7 @@ export function installFakeKernel(): FakeKernel {
       return Promise.resolve(result) as Promise<CommandDispatchResult<C>>
     },
     query: <T extends ViewId>(view: T, params?: ViewParams<T>): Promise<ViewResult<T>> => {
+      queries.push({ view, params })
       const key = viewKey(view, params as ViewParams<ViewId> | undefined)
       const failure = failures.get(key)
       if (failure !== undefined) return Promise.reject(new Error(failure))
@@ -115,6 +119,7 @@ export function installFakeKernel(): FakeKernel {
       dispatchHandler = next
     },
     dispatched,
+    queries,
   }
 }
 

@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import type { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Card, RunRow, Runtime, RuntimeProbe, Task } from '@workbench/protocol/entities'
+import type { Agent, Card, RunRow, Runtime, RuntimeProbe, Task } from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import type { Command } from '@workbench/protocol/commands'
+import type { CommandValue } from '@workbench/protocol/ipc'
 import type { ExecutorPort } from '@workbench/protocol/executor'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'
@@ -20,6 +21,12 @@ import { createStore, StoreError } from '@workbench/host-store/index'
 import { createMemoryDb, sample } from './store/test-support'
 
 const NOW = '2026-01-01T00:00:00.000Z'
+
+type Equal<A, B> =
+  (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false
+type Assert<T extends true> = T
+/** 智能体目标触发不建任务，命令值类型必须是 Task | null。 */
+const ruleTriggerValueType: Assert<Equal<CommandValue<'rule.trigger'>, Task | null>> = true
 
 let openDbs: DatabaseSync[] = []
 
@@ -494,6 +501,78 @@ describe('host/commands：命令路由（M5）', () => {
     expect(replay.value).toEqual(fired.value)
     // workflow(6，含 3 条补建的内置阶段) + rules.replaced + thread 两行 + task.created
     expect(store.factsCount()).toBe(10)
+  })
+
+  it('rule.trigger：智能体目标返回 null（不建任务）；工作流目标返回 Task', async () => {
+    const { store, router } = setup()
+    await router.dispatch({
+      commandId: 'c-rt-agent',
+      type: 'runtime.create',
+      input: runtimeInput,
+    })
+    const runtime = store.query('runtimes.all')[0]
+    if (runtime === undefined) throw new Error('缺少运行时')
+    const agentResult = await router.dispatch({
+      commandId: 'c-ag-agent',
+      type: 'agent.create',
+      input: { name: '实现者', runtimeId: runtime.id },
+    })
+    const agent = agentResult.value as Agent
+    const workflowResult = await router.dispatch(workflowCommand())
+    const workflow = workflowResult.value as { id: string }
+    const rules: AutomationRule[] = [
+      {
+        id: 'rule-agent',
+        name: '晚间总结',
+        when: { cron: '0 9 * * *' },
+        to: { agentId: agent.id },
+        prompt: '总结今天',
+        enabled: true,
+      },
+      {
+        id: 'rule-workflow',
+        name: '每日巡检',
+        when: { cron: '0 10 * * *' },
+        to: { workflowId: workflow.id },
+        enabled: true,
+      },
+    ]
+    await router.dispatch({ commandId: 'c-rules-agent', type: 'rules.replace', rules })
+
+    const agentTrigger = await router.dispatch({
+      commandId: 'c-trigger-agent',
+      type: 'rule.trigger',
+      ruleId: 'rule-agent',
+    })
+    const agentValue = agentTrigger.value as Task | null
+    expect(agentValue).toBeNull()
+    expect(agentTrigger.facts.map((fact) => fact.type)).toEqual([
+      'conversation.created',
+      'message.appended',
+      'run.queued',
+    ])
+    const run = store.query('run.byId', {
+      runId:
+        store.query('runs.active-by-conversation', {
+          conversationId: store.query('conversations.all')[0]?.id ?? '',
+        })[0]?.id ?? '',
+    })
+    expect(run).toMatchObject({ purpose: 'chat', ruleId: 'rule-agent', taskId: null })
+    expect(store.query('conversations.all')).toHaveLength(1)
+
+    const workflowTrigger = await router.dispatch({
+      commandId: 'c-trigger-workflow',
+      type: 'rule.trigger',
+      ruleId: 'rule-workflow',
+    })
+    const workflowValue = workflowTrigger.value as Task | null
+    expect(workflowValue).toMatchObject({
+      title: '每日巡检',
+      workflowId: workflow.id,
+      origin: 'rule',
+      ruleId: 'rule-workflow',
+    })
+    expect(ruleTriggerValueType).toBe(true)
   })
 
   it('event.received 是宿主输入：不能经命令路由（renderer）提交', async () => {

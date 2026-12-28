@@ -242,6 +242,73 @@ describe('renderer/shell/kernelStore', () => {
     offAgents()
   })
 
+  it('规则事实失效 rules.next / rules.runs：replaced 两者都失效，fired 只失效 next；run/conversation 事实失效 runs', async () => {
+    const fake = fakeTransport({ 'rules.all': { version: 1, rules: [] }, 'agents.all': [] })
+    const store = createKernelStore(fake.transport)
+    await started(store)
+    const nextParams = { now: '2026-11-14T10:00:00.000Z' }
+    const offAll = store.watch('rules.all', undefined, () => {})
+    const offNext = store.watch('rules.next', nextParams, () => {})
+    const offRuns = store.watch('rules.runs', undefined, () => {})
+    const offAgents = store.watch('agents.all', undefined, () => {})
+    await Promise.resolve()
+    await Promise.resolve()
+
+    const countOf = (view: ViewId): number =>
+      fake.queries.filter((entry) => entry.view === view).length
+    const snapshot = (): Record<string, number> => ({
+      all: countOf('rules.all'),
+      next: countOf('rules.next'),
+      runs: countOf('rules.runs'),
+      agents: countOf('agents.all'),
+    })
+    const flush = async (): Promise<void> => {
+      await Promise.resolve()
+      await Promise.resolve()
+    }
+
+    const initial = snapshot()
+    fake.emit({ kind: 'facts', seq: 2, types: ['rules.replaced'] })
+    await flush()
+    expect(snapshot()).toEqual({
+      all: initial.all + 1,
+      next: initial.next + 1,
+      runs: initial.runs + 1,
+      agents: initial.agents,
+    })
+    // rules.next 按调用方传入的 now 参数重取
+    expect(fake.queries.filter((entry) => entry.view === 'rules.next').at(-1)?.params).toEqual(
+      nextParams,
+    )
+
+    const afterReplaced = snapshot()
+    fake.emit({ kind: 'facts', seq: 3, types: ['rule.fired'] })
+    await flush()
+    expect(snapshot()).toEqual({
+      all: afterReplaced.all + 1,
+      next: afterReplaced.next + 1,
+      runs: afterReplaced.runs,
+      agents: afterReplaced.agents,
+    })
+
+    const afterFired = snapshot()
+    fake.emit({ kind: 'facts', seq: 4, types: ['run.queued'] })
+    await flush()
+    expect(snapshot().runs).toBe(afterFired.runs + 1)
+    expect(snapshot().next).toBe(afterFired.next)
+
+    const afterRun = snapshot()
+    fake.emit({ kind: 'facts', seq: 5, types: ['conversation.removed'] })
+    await flush()
+    expect(snapshot().runs).toBe(afterRun.runs + 1)
+    expect(snapshot().agents).toBe(initial.agents)
+
+    offAll()
+    offNext()
+    offRuns()
+    offAgents()
+  })
+
   it('插件设置事实只失效 plugins.all / plugins.settings，不触发全量失效', async () => {
     const fake = fakeTransport({
       'plugins.all': [],

@@ -24,6 +24,7 @@ import { AppearanceSettings } from './components/AppearanceSettings'
 import { CommandPalette } from './components/CommandPalette'
 import { GeneralSettings } from './components/GeneralSettings'
 import { KanbanBoard } from './components/KanbanBoard'
+import { NotificationsSettings } from './components/NotificationsSettings'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
 import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitcher'
@@ -705,6 +706,13 @@ export function AiWorkflowPage(): ReactElement {
               <>
                 <SectionHeader title="外观" />
                 <AppearanceSettings />
+              </>
+            )}
+
+            {section === 'notifications' && (
+              <>
+                <SectionHeader title="通知" />
+                <NotificationsSettings />
               </>
             )}
 

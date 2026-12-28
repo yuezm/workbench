@@ -27,6 +27,7 @@ export type SettingsNavEntry = SettingsNavLeaf | SettingsNavGroup
 export const SETTINGS_NAV = [
   { kind: 'leaf', id: 'general', label: '通用' },
   { kind: 'leaf', id: 'appearance', label: '外观' },
+  { kind: 'leaf', id: 'notifications', label: '通知' },
   { kind: 'leaf', id: 'agents', label: '智能体' },
   { kind: 'leaf', id: 'workflows', label: '工作流' },
   { kind: 'leaf', id: 'schedules', label: '定时任务' },

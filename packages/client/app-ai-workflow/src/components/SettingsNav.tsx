@@ -11,6 +11,7 @@ import {
   AppearanceIcon,
   DependencyIcon,
   GeneralIcon,
+  NotificationIcon,
   PluginIcon,
   RuntimeIcon,
   ScheduleIcon,
@@ -26,6 +27,7 @@ interface IconComponent {
 const ICONS: Record<string, IconComponent> = {
   general: GeneralIcon,
   appearance: AppearanceIcon,
+  notifications: NotificationIcon,
   agents: AgentIcon,
   workflows: WorkflowIcon,
   schedules: ScheduleIcon,

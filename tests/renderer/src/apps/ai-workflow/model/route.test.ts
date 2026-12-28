@@ -53,14 +53,21 @@ describe('parseLocation', () => {
     expect(parse('/settings/agents/extra')).toEqual({ route: { view: 'board' } })
     expect(SETTINGS_SECTIONS).toContain('general')
     expect(SETTINGS_SECTIONS).toContain('appearance')
+    expect(SETTINGS_SECTIONS).toContain('notifications')
     expect(SETTINGS_SECTIONS).toContain('schedules')
     expect(SETTINGS_SECTIONS).not.toContain('rules')
+    expect(parse('/settings/notifications')).toEqual({
+      route: { view: 'settings', section: 'notifications' },
+    })
+    // 通知是独立栏目，不设子页
+    expect(parse('/settings/notifications/desktop')).toEqual({ route: { view: 'board' } })
   })
 
   it('设置导航目录按约定顺序展示核心栏目，并过渡期保留运行时与插件', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'appearance',
+      'notifications',
       'agents',
       'workflows',
       'schedules',
@@ -73,6 +80,7 @@ describe('parseLocation', () => {
     expect(SETTINGS_NAV.map((entry) => entry.label)).toEqual([
       '通用',
       '外观',
+      '通知',
       '智能体',
       '工作流',
       '定时任务',
@@ -85,6 +93,7 @@ describe('parseLocation', () => {
     expect(SETTINGS_SECTION_LABELS).toEqual({
       general: '通用',
       appearance: '外观',
+      notifications: '通知',
       agents: '智能体',
       workflows: '工作流',
       schedules: '定时任务',

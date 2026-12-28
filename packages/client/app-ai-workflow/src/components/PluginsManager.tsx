@@ -122,7 +122,7 @@ export function choicesOf(
   }
 }
 
-function PluginSwitch({
+export function PluginSwitch({
   plugin,
   disabled,
   onToggle,
@@ -142,7 +142,7 @@ function PluginSwitch({
   )
 }
 
-function PluginMeta({ plugin }: { plugin: PluginView }): ReactElement {
+export function PluginMeta({ plugin }: { plugin: PluginView }): ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <span className="truncate text-sm font-medium text-foreground">{plugin.name}</span>
@@ -198,7 +198,7 @@ function PluginSummaryRow({
   )
 }
 
-function PluginDialog({
+export function PluginDialog({
   plugin,
   onClose,
 }: {

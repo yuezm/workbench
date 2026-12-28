@@ -1,48 +1,123 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsNav } from '@workbench/client-app-ai-workflow/components/SettingsNav'
+import type { SettingsNavEntry } from '@workbench/client-app-ai-workflow/model/route'
 
 describe('SettingsNav', () => {
-  it('列出八个栏目并隐藏规则，标记当前项，点击回调', async () => {
+  it('按约定顺序列出设置入口并隐藏规则，标记当前项，点击回调目标', async () => {
     const onChange = vi.fn()
     const user = userEvent.setup()
-    render(<SettingsNav value="runtimes" onChange={onChange} />)
+    render(<SettingsNav value={{ section: 'agents' }} onChange={onChange} />)
 
     expect(screen.getByRole('navigation', { name: '设置栏目' })).toBeInTheDocument()
-    expect(screen.getAllByRole('button')).toHaveLength(8)
-    expect(screen.getByRole('button', { name: '运行时' })).toHaveAttribute('aria-current', 'page')
-    expect(screen.getByRole('button', { name: '智能体' })).not.toHaveAttribute('aria-current')
+    expect(screen.getAllByRole('button')).toHaveLength(10)
+    expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '通用' })).not.toHaveAttribute('aria-current')
     expect(screen.getByRole('button', { name: '服务' })).not.toHaveAttribute('aria-current')
     expect(screen.queryByRole('button', { name: '规则' })).not.toBeInTheDocument()
 
+    for (const label of [
+      '通用',
+      '外观',
+      '智能体',
+      '工作流',
+      '定时任务',
+      '用量',
+      '插件',
+      '运行时',
+      '依赖',
+      '服务',
+    ]) {
+      expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
+    }
+
+    await user.click(screen.getByRole('button', { name: '通用' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'general' })
+    await user.click(screen.getByRole('button', { name: '外观' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'appearance' })
     await user.click(screen.getByRole('button', { name: '智能体' }))
-    expect(onChange).toHaveBeenCalledWith('agents')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'agents' })
     await user.click(screen.getByRole('button', { name: '工作流' }))
-    expect(onChange).toHaveBeenCalledWith('workflows')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'workflows' })
     await user.click(screen.getByRole('button', { name: '定时任务' }))
-    expect(onChange).toHaveBeenCalledWith('schedules')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'schedules' })
     await user.click(screen.getByRole('button', { name: '用量' }))
-    expect(onChange).toHaveBeenCalledWith('usage')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'usage' })
     await user.click(screen.getByRole('button', { name: '插件' }))
-    expect(onChange).toHaveBeenCalledWith('plugins')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'plugins' })
+    await user.click(screen.getByRole('button', { name: '运行时' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'runtimes' })
     await user.click(screen.getByRole('button', { name: '依赖' }))
-    expect(onChange).toHaveBeenCalledWith('dependencies')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'dependencies' })
     await user.click(screen.getByRole('button', { name: '服务' }))
-    expect(onChange).toHaveBeenCalledWith('service')
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'service' })
   })
 
   it('服务栏选中时标记当前项', () => {
-    render(<SettingsNav value="service" onChange={vi.fn()} />)
+    render(<SettingsNav value={{ section: 'service' }} onChange={vi.fn()} />)
     expect(screen.getByRole('button', { name: '服务' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByRole('button', { name: '依赖' })).not.toHaveAttribute('aria-current')
   })
 
   it('定时任务栏选中时标记当前项', () => {
-    render(<SettingsNav value="schedules" onChange={vi.fn()} />)
-    expect(screen.getByRole('button', { name: '定时任务' })).toHaveAttribute(
-      'aria-current',
-      'page',
+    render(<SettingsNav value={{ section: 'schedules' }} onChange={vi.fn()} />)
+    expect(screen.getByRole('button', { name: '定时任务' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('分组展示子项：点分组标题进总览，点子项进子页，当前子项标记 aria-current', async () => {
+    const entries = [
+      { kind: 'leaf', id: 'agents', label: '智能体' },
+      {
+        kind: 'group',
+        id: 'connections',
+        label: '连接',
+        items: [
+          { id: 'feishu', label: '飞书' },
+          { id: 'webhook', label: 'Webhook 来源' },
+        ],
+      },
+      { kind: 'group', id: 'harness', label: 'Harness' },
+      { kind: 'group', id: 'empty', label: '空分组', items: [] },
+    ] as const satisfies readonly SettingsNavEntry[]
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    const view = render(
+      <SettingsNav
+        entries={entries}
+        value={{ section: 'connections', item: 'feishu' }}
+        onChange={onChange}
+      />,
     )
+
+    expect(screen.getByRole('button', { name: '连接' })).not.toHaveAttribute('aria-current')
+    expect(within(screen.getByRole('group', { name: '连接' })).getAllByRole('button')).toHaveLength(
+      2,
+    )
+    expect(screen.getByRole('button', { name: '飞书' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: 'Webhook 来源' })).not.toHaveAttribute('aria-current')
+    // 未声明静态子项/空子项的分组不渲染子项
+    expect(screen.queryByRole('group', { name: 'Harness' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '空分组' })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '连接' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'connections' })
+    await user.click(screen.getByRole('button', { name: 'Webhook 来源' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'connections', item: 'webhook' })
+    await user.click(screen.getByRole('button', { name: 'Harness' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'harness' })
+
+    // 分组总览选中：分组标题带 aria-current，子项不带
+    view.rerender(
+      <SettingsNav entries={entries} value={{ section: 'connections' }} onChange={onChange} />,
+    )
+    expect(screen.getByRole('button', { name: '连接' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '飞书' })).not.toHaveAttribute('aria-current')
+
+    // 独立栏目的 item 不匹配任何已注册子项时也不标当前项
+    view.rerender(
+      <SettingsNav entries={entries} value={{ section: 'agents' }} onChange={onChange} />,
+    )
+    expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
   })
 })

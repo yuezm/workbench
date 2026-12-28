@@ -30,6 +30,15 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await expect(page.getByRole('navigation', { name: '设置栏目' })).toBeVisible()
   await expect(page.getByRole('button', { name: '返回工作台' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: '智能体', exact: true })).toBeVisible()
+
+  const nav = page.getByRole('navigation', { name: '设置栏目' })
+  await expect(nav.getByRole('button', { name: '通用', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: '外观', exact: true })).toBeVisible()
+  // 过渡期保留旧入口
+  await expect(nav.getByRole('button', { name: '运行时', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: '插件', exact: true })).toBeVisible()
+  await nav.getByRole('button', { name: '运行时', exact: true }).click()
 
   // 运行时配置
   await expect(page.getByRole('heading', { name: '运行时', exact: true })).toBeVisible()

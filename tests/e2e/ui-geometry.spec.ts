@@ -79,6 +79,10 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   // 4) 设置：逐个栏目量
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await expect(page.getByRole('navigation', { name: '设置栏目' })).toBeVisible()
+  await page
+    .getByRole('navigation', { name: '设置栏目' })
+    .getByRole('button', { name: '运行时', exact: true })
+    .click()
   await audit('设置 / 运行时')
 
   // 运行时弹窗（字段最多的表单之一）
@@ -100,7 +104,7 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   await page.waitForFunction(`window.innerWidth <= ${NARROW.width}`, undefined, { timeout: 10_000 })
   await audit(`窄窗 ${NARROW.width}x${NARROW.height}：任务看板`)
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await audit(`窄窗 ${NARROW.width}x${NARROW.height}：设置 / 运行时`)
+  await audit(`窄窗 ${NARROW.width}x${NARROW.height}：设置 / 智能体`)
 
   // 报告先落盘：断言失败时也能直接打开看是哪一屏哪一行
   writeGeometryReport(scenes, GEOMETRY_REPORT_PATH)

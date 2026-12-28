@@ -21,6 +21,7 @@ import {
 } from '@workbench/client-app-ai-workflow/AiWorkflowPage'
 import { resetEntityOrderForTest } from '@workbench/client-app-ai-workflow/model/entity-order'
 import { SIDEBAR_COLLAPSED_KEY } from '@workbench/client-app-ai-workflow/model/sidebar'
+import { resetThemeForTest, THEME_STORAGE_KEY } from '@workbench/client-ui-kit/theme'
 import { pushOpenTarget, resetOpenTargetForTest } from '@workbench/client-shell/openTarget'
 import { installFakeKernel, type FakeKernel } from '../../../shell/fake-kernel'
 
@@ -203,6 +204,7 @@ beforeEach(() => {
   resetEntityOrderForTest()
   // 侧栏折叠同为渲染层偏好：每个用例从展开开始
   window.localStorage.removeItem(SIDEBAR_COLLAPSED_KEY)
+  resetThemeForTest()
 })
 
 /** 工作台基础数据：项目 / 工作流 / 智能体 / 任务 / 运行记录 / 设置区清单 */
@@ -367,6 +369,72 @@ describe('AiWorkflowPage', () => {
     expect(window.location.pathname).toBe('/settings/dependencies')
   })
 
+  it('设置 · 通用：展示空态说明且无禁用开关，路由 /settings/general', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openSection(user, '通用')
+    expect(await screen.findByRole('heading', { name: '通用' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/general')
+    expect(screen.getByText('语言、开机启动等通用设置将在后续提供')).toBeInTheDocument()
+    expect(screen.queryByRole('switch')).not.toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+  })
+
+  it('设置 · 外观：切换主题立即生效并持久化', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openSection(user, '外观')
+    expect(await screen.findByRole('heading', { name: '外观' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/appearance')
+    expect(screen.getByRole('group', { name: '主题' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '跟随系统' })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByRole('button', { name: /主题：/ })).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '暗色' }))
+    expect(document.documentElement.classList.contains('dark')).toBe(true)
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('dark')
+    expect(screen.getByRole('button', { name: '暗色' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByRole('button', { name: '亮色' }))
+    expect(document.documentElement.classList.contains('light')).toBe(true)
+    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe('light')
+    expect(screen.getByRole('button', { name: '亮色' })).toHaveAttribute('aria-pressed', 'true')
+  })
+
+  it('设置侧栏按约定顺序列出入口且保留运行时与插件', async () => {
+    seedBase()
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('heading', { name: '研发' })
+
+    await openView(user, '设置')
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(
+      within(nav)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual([
+      '通用',
+      '外观',
+      '智能体',
+      '工作流',
+      '定时任务',
+      '用量',
+      '插件',
+      '运行时',
+      '依赖',
+      '服务',
+    ])
+  })
+
   it('线程详情深链刷新恢复线程页，返回回看板', async () => {
     seedBase()
     const threadedTask: Task = { ...task, threadId: 'th1' }
@@ -423,8 +491,71 @@ describe('AiWorkflowPage', () => {
     first.unmount()
     window.history.replaceState(null, '', '/settings')
     render(<AiWorkflowPage />)
-    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
-    await waitFor(() => expect(window.location.pathname).toBe('/settings/runtimes'))
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/agents'))
+  })
+
+  it('设置根与末尾斜杠都归一到 /settings/agents，刷新与前进后退保持', async () => {
+    seedBase()
+    window.history.replaceState(null, '', '/settings/')
+    const first = render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/settings/agents'))
+
+    const travel = (url: string): void => {
+      act(() => {
+        window.history.replaceState(null, '', url)
+        window.dispatchEvent(new PopStateEvent('popstate'))
+      })
+    }
+    travel('/settings/general')
+    expect(await screen.findByRole('heading', { name: '通用' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/general')
+    travel('/settings/appearance')
+    expect(await screen.findByRole('heading', { name: '外观' })).toBeInTheDocument()
+
+    first.unmount()
+    window.history.replaceState(null, '', '/settings/appearance')
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '外观' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: '设置栏目' })
+    expect(within(nav).getByRole('button', { name: '外观' })).toHaveAttribute(
+      'aria-current',
+      'page',
+    )
+  })
+
+  it('设置切换栏目保留工作区与工作流上下文，/settings/rules 仍回看板', async () => {
+    seedBase()
+    kernel.setView('projects.all', undefined, [project, otherProject])
+    kernel.setView('workflows.all', undefined, [wf, secondWorkflow])
+    kernel.setView('tasks.byProject', { projectId: 'p2' }, [])
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: '工作区：另一个项目' }))
+    await user.click(screen.getByRole('combobox', { name: '选择工作流' }))
+    await user.click(await screen.findByRole('option', { name: '缺陷流程' }))
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
+
+    await user.click(screen.getByRole('button', { name: '设置' }))
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/agents')
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
+
+    await user.click(screen.getByRole('button', { name: '外观' }))
+    expect(await screen.findByRole('heading', { name: '外观' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/appearance')
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
+
+    act(() => {
+      window.history.replaceState(null, '', '/settings/rules?project=p2&workflow=w2')
+      window.dispatchEvent(new PopStateEvent('popstate'))
+    })
+    expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/'))
+    expect(window.location.search).toBe('?project=p2&workflow=w2')
   })
 
   it('未知的 project/workflow 参数在数据就绪后被归一化，界面保持默认项', async () => {
@@ -992,8 +1123,8 @@ describe('AiWorkflowPage', () => {
     const back = screen.getByRole('button', { name: '返回工作台' })
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
     expect(back.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // 默认设置栏目 = 运行时配置
-    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
+    // 默认设置栏目 = 智能体
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
     expect(await screen.findByRole('heading', { name: '研发' })).toBeInTheDocument()
@@ -1897,7 +2028,7 @@ describe('AiWorkflowPage：侧栏可收起与记忆', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 
     await user.click(screen.getByRole('button', { name: '设置' }))
-    expect(await screen.findByRole('heading', { name: '运行时' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '智能体' })).toBeInTheDocument()
     expect(aside).toHaveClass('w-14')
     expect(screen.queryByRole('navigation', { name: '设置栏目' })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '返回工作台' }))
@@ -2041,8 +2172,19 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
       '在当前工作区创建任务',
     )
     const nav = within(list).getByRole('group', { name: '导航' })
-    expect(within(nav).getAllByRole('option')).toHaveLength(9)
-    for (const label of ['运行时', '智能体', '工作流', '定时任务', '用量', '插件', '依赖', '服务']) {
+    expect(within(nav).getAllByRole('option')).toHaveLength(11)
+    for (const label of [
+      '通用',
+      '外观',
+      '智能体',
+      '工作流',
+      '定时任务',
+      '用量',
+      '插件',
+      '运行时',
+      '依赖',
+      '服务',
+    ]) {
       expect(
         within(nav).getByRole('option', { name: new RegExp(`^设置：${label}`) }),
       ).toBeInTheDocument()

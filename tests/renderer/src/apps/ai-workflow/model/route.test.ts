@@ -2,12 +2,16 @@ import { describe, expect, it } from 'vitest'
 import {
   normalizeContext,
   parseLocation,
+  resolveSettingsTarget,
   routeOfTrail,
+  SETTINGS_NAV,
+  SETTINGS_SECTION_LABELS,
   SETTINGS_SECTIONS,
   trailOfRoute,
   urlOf,
   type AppLocation,
   type PageRoute,
+  type SettingsNavEntry,
   type TrailEntry,
 } from '@workbench/client-app-ai-workflow/model/route'
 
@@ -30,9 +34,13 @@ describe('parseLocation', () => {
     expect(parse('/threads/th%2F1')).toEqual({ route: { view: 'thread', threadId: 'th/1' } })
   })
 
-  it('设置根落到运行时，带栏目则按栏目，未知栏目回看板', () => {
+  it('设置根与末尾斜杠都落到智能体，带栏目则按栏目，未知栏目回看板', () => {
     expect(parse('/settings', '?project=p2')).toEqual({
-      route: { view: 'settings', section: 'runtimes' },
+      route: { view: 'settings', section: 'agents' },
+      project: 'p2',
+    })
+    expect(parse('/settings/', '?project=p2')).toEqual({
+      route: { view: 'settings', section: 'agents' },
       project: 'p2',
     })
     for (const section of SETTINGS_SECTIONS) {
@@ -42,8 +50,50 @@ describe('parseLocation', () => {
     }
     expect(parse('/settings/unknown')).toEqual({ route: { view: 'board' } })
     expect(parse('/settings/rules')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/agents/extra')).toEqual({ route: { view: 'board' } })
+    expect(SETTINGS_SECTIONS).toContain('general')
+    expect(SETTINGS_SECTIONS).toContain('appearance')
     expect(SETTINGS_SECTIONS).toContain('schedules')
     expect(SETTINGS_SECTIONS).not.toContain('rules')
+  })
+
+  it('设置导航目录按约定顺序展示核心栏目，并过渡期保留运行时与插件', () => {
+    expect(SETTINGS_SECTIONS).toEqual([
+      'general',
+      'appearance',
+      'agents',
+      'workflows',
+      'schedules',
+      'usage',
+      'plugins',
+      'runtimes',
+      'dependencies',
+      'service',
+    ])
+    expect(SETTINGS_NAV.map((entry) => entry.label)).toEqual([
+      '通用',
+      '外观',
+      '智能体',
+      '工作流',
+      '定时任务',
+      '用量',
+      '插件',
+      '运行时',
+      '依赖',
+      '服务',
+    ])
+    expect(SETTINGS_SECTION_LABELS).toEqual({
+      general: '通用',
+      appearance: '外观',
+      agents: '智能体',
+      workflows: '工作流',
+      schedules: '定时任务',
+      usage: '用量',
+      plugins: '插件',
+      runtimes: '运行时',
+      dependencies: '依赖',
+      service: '服务',
+    })
   })
 
   it('未知路径、空值、坏编码和多余段都回看板，上下文原样保留', () => {
@@ -64,8 +114,9 @@ describe('urlOf', () => {
     expect(urlOf({ route: { view: 'board' } })).toBe('/')
     expect(urlOf({ route: { view: 'task', taskId: 't 1' } })).toBe('/tasks/t%201')
     expect(urlOf({ route: { view: 'thread', threadId: 'th/1' } })).toBe('/threads/th%2F1')
-    expect(urlOf({ route: { view: 'settings', section: 'schedules' } })).toBe(
-      '/settings/schedules',
+    expect(urlOf({ route: { view: 'settings', section: 'schedules' } })).toBe('/settings/schedules')
+    expect(urlOf({ route: { view: 'settings', section: 'agents', item: 'a b' } })).toBe(
+      '/settings/agents/a%20b',
     )
   })
 
@@ -78,6 +129,60 @@ describe('urlOf', () => {
       }),
     ).toBe('/tasks/t1?project=default&workflow=w2')
     expect(urlOf({ route: { view: 'board' }, workflow: 'w2' })).toBe('/?workflow=w2')
+  })
+})
+
+describe('resolveSettingsTarget（导航框架：独立栏目与分组子项）', () => {
+  const entries = [
+    { kind: 'leaf', id: 'agents', label: '智能体' },
+    {
+      kind: 'group',
+      id: 'connections',
+      label: '连接',
+      items: [
+        { id: 'feishu', label: '飞书' },
+        { id: 'webhook', label: 'Webhook 来源' },
+      ],
+    },
+    { kind: 'group', id: 'harness', label: 'Harness' },
+  ] as const satisfies readonly SettingsNavEntry[]
+
+  it('独立栏目只接受一级路径', () => {
+    expect(resolveSettingsTarget(['agents'], entries)).toEqual({
+      section: 'agents',
+    })
+    expect(resolveSettingsTarget(['agents', 'feishu'], entries)).toBeNull()
+  })
+
+  it('分组可进总览并按静态子项校验子页', () => {
+    expect(resolveSettingsTarget(['connections'], entries)).toEqual({
+      section: 'connections',
+    })
+    expect(resolveSettingsTarget(['connections', 'feishu'], entries)).toEqual({
+      section: 'connections',
+      item: 'feishu',
+    })
+    expect(resolveSettingsTarget(['connections', 'unknown'], entries)).toBeNull()
+    expect(resolveSettingsTarget(['connections', 'feishu', 'extra'], entries)).toBeNull()
+  })
+
+  it('未声明静态子项的分组由数据决定子项，只要求非空且编码合法', () => {
+    expect(resolveSettingsTarget(['harness', 'claude'], entries)).toEqual({
+      section: 'harness',
+      item: 'claude',
+    })
+    expect(resolveSettingsTarget(['harness', '%E0%A4%A'], entries)).toBeNull()
+    expect(resolveSettingsTarget(['harness', '%20'], entries)).toEqual({
+      section: 'harness',
+      item: ' ',
+    })
+    expect(resolveSettingsTarget(['harness', ''], entries)).toBeNull()
+  })
+
+  it('未知栏目、坏编码与空段返回 null', () => {
+    expect(resolveSettingsTarget([], entries)).toBeNull()
+    expect(resolveSettingsTarget(['unknown'], entries)).toBeNull()
+    expect(resolveSettingsTarget(['%E0%A4%A'], entries)).toBeNull()
   })
 })
 

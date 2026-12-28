@@ -58,14 +58,11 @@ describe('TopBar', () => {
     expect(screen.queryByText('v2.0.0')).toBeNull()
   })
 
-  it('右侧有主题切换器：全局入口，任何 app 都能切主题', async () => {
+  it('顶栏不再渲染主题切换器：主题入口唯一在 设置 → 外观', () => {
     render(<TopBar apps={appPlugins} activeId={appPlugins[0]!.id} onSelect={() => {}} />)
-    const trigger = screen.getByRole('button', { name: /主题：/ })
-    expect(trigger).toBeInTheDocument()
-    // hover 展开三个选项：亮色 / 暗色 / 跟随系统
-    await userEvent.hover(trigger)
-    expect(await screen.findByRole('group', { name: '主题' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '亮色' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '暗色' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /主题：/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '主题' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '亮色' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '暗色' })).not.toBeInTheDocument()
   })
 })

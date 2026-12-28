@@ -198,13 +198,14 @@ function PluginSummaryRow({
   )
 }
 
-function PluginDialog({
-  plugin,
-  onClose,
-}: {
+export interface PluginDialogProps {
   plugin: PluginView
-  onClose: () => void
-}): ReactElement {
+  onClose?: () => void
+  /** Harness 子页内联编辑：去掉模态外壳与取消按钮，保存后保持展开。 */
+  inline?: boolean
+}
+
+export function PluginDialog({ plugin, onClose, inline = false }: PluginDialogProps): ReactElement {
   const [granted, setGranted] = useState<string[]>(() => [...plugin.granted])
   const [config, setConfig] = useState<ConfigDraft>(() => initialConfig(plugin))
   /** 「高级」默认收起：只有改坏了才需要动的项不该和常用项平铺在一起 */
@@ -401,12 +402,127 @@ function PluginDialog({
     )
   }
 
+  const scrollContent = (
+    <>
+      <div className="flex items-start gap-3">
+        <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
+          <PluginIcon className="size-3.5" />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          <PluginMeta plugin={plugin} />
+          {plugin.description !== '' && (
+            <p className="text-xs text-faint-foreground">{plugin.description}</p>
+          )}
+        </div>
+        <PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />
+      </div>
+
+      <FormError message={plugin.error} />
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+        <span className="text-xs text-faint-foreground">声明能力</span>
+        {declared.length === 0 ? (
+          <span className="text-xs text-faint-foreground">无</span>
+        ) : (
+          declared.map((capability) => (
+            <label
+              key={capability}
+              className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
+            >
+              <input
+                type="checkbox"
+                aria-label={`${plugin.name} 授权 ${capability}`}
+                className="size-3.5 accent-[var(--ring)]"
+                checked={grantedSet.has(capability)}
+                disabled={busy}
+                onChange={(e) => toggleGranted(capability, e.target.checked)}
+              />
+              <span className="font-mono">{capability}</span>
+            </label>
+          ))
+        )}
+      </div>
+
+      {plugin.status === 'unauthorized' && (
+        <p className="text-xs text-faint-foreground">未授权：勾选能力并保存后启动。</p>
+      )}
+
+      {plugin.id === 'feishu' && (
+        <div className="border-t border-border pt-3">
+          <FeishuConnections plugin={plugin} />
+        </div>
+      )}
+
+      {(commonFields.length > 0 || advancedFields.length > 0) && (
+        <div
+          className={cn(
+            'flex flex-col gap-3',
+            plugin.id === 'feishu' && 'border-t border-border pt-3',
+          )}
+        >
+          {commonFields.length > 0 && (
+            <div className="grid grid-cols-2 gap-3">{commonFields.map(renderControl)}</div>
+          )}
+
+          {advancedFields.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <Button
+                type="button"
+                variant="quiet"
+                size="sm"
+                className="self-start"
+                aria-expanded={showAdvanced}
+                aria-label={`${plugin.name} 高级设置`}
+                onClick={() => setShowAdvanced((cur) => !cur)}
+              >
+                {showAdvanced ? '收起高级' : `高级（${advancedFields.length} 项）`}
+              </Button>
+              {showAdvanced && (
+                <div className="grid grid-cols-2 gap-3">{advancedFields.map(renderControl)}</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </>
+  )
+
+  const footer = (
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
+      {!inline && onClose !== undefined && (
+        <Button type="button" variant="quiet" size="sm" onClick={() => onClose?.()}>
+          取消
+        </Button>
+      )}
+      <Button
+        type="button"
+        variant="default"
+        size="sm"
+        aria-label={`保存插件 ${plugin.name}`}
+        disabled={busy}
+        onClick={save}
+      >
+        {busy ? '保存中…' : '保存'}
+      </Button>
+    </div>
+  )
+
+  if (inline) {
+    return (
+      <div className="flex flex-col gap-4">
+        <div className="-mx-1 flex flex-col gap-4 px-1">{scrollContent}</div>
+        <FormError message={actionError} />
+        {footer}
+      </div>
+    )
+  }
+
   return (
     <Dialog
       open
       onOpenChange={() => {
         // Radix 受控弹窗无 Trigger：dismiss 只会发 false，故直接收口
-        onClose()
+        onClose?.()
       }}
     >
       <DialogContent className="flex max-h-[85vh] flex-col gap-4 sm:max-w-2xl">
@@ -418,107 +534,12 @@ function PluginDialog({
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           {/* 水平内边距给焦点环留位：ring 向外绘制，滚动容器按 padding box 裁剪，否则左环被裁 */}
           <div className="-mx-1 flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-1">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                <PluginIcon className="size-3.5" />
-              </span>
-              <div className="flex min-w-0 flex-1 flex-col gap-1">
-                <PluginMeta plugin={plugin} />
-                {plugin.description !== '' && (
-                  <p className="text-xs text-faint-foreground">{plugin.description}</p>
-                )}
-              </div>
-              <PluginSwitch plugin={plugin} disabled={busy} onToggle={toggleEnabled} />
-            </div>
-
-            <FormError message={plugin.error} />
-
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-              <span className="text-xs text-faint-foreground">声明能力</span>
-              {declared.length === 0 ? (
-                <span className="text-xs text-faint-foreground">无</span>
-              ) : (
-                declared.map((capability) => (
-                  <label
-                    key={capability}
-                    className="flex items-center gap-1.5 rounded-md bg-muted px-2 py-1 text-xs text-muted-foreground"
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={`${plugin.name} 授权 ${capability}`}
-                      className="size-3.5 accent-[var(--ring)]"
-                      checked={grantedSet.has(capability)}
-                      disabled={busy}
-                      onChange={(e) => toggleGranted(capability, e.target.checked)}
-                    />
-                    <span className="font-mono">{capability}</span>
-                  </label>
-                ))
-              )}
-            </div>
-
-            {plugin.status === 'unauthorized' && (
-              <p className="text-xs text-faint-foreground">未授权：勾选能力并保存后启动。</p>
-            )}
-
-            {plugin.id === 'feishu' && (
-              <div className="border-t border-border pt-3">
-                <FeishuConnections plugin={plugin} />
-              </div>
-            )}
-
-            {(commonFields.length > 0 || advancedFields.length > 0) && (
-              <div
-                className={cn(
-                  'flex flex-col gap-3',
-                  plugin.id === 'feishu' && 'border-t border-border pt-3',
-                )}
-              >
-                {commonFields.length > 0 && (
-                  <div className="grid grid-cols-2 gap-3">{commonFields.map(renderControl)}</div>
-                )}
-
-                {advancedFields.length > 0 && (
-                  <div className="flex flex-col gap-2">
-                    <Button
-                      type="button"
-                      variant="quiet"
-                      size="sm"
-                      className="self-start"
-                      aria-expanded={showAdvanced}
-                      aria-label={`${plugin.name} 高级设置`}
-                      onClick={() => setShowAdvanced((cur) => !cur)}
-                    >
-                      {showAdvanced ? '收起高级' : `高级（${advancedFields.length} 项）`}
-                    </Button>
-                    {showAdvanced && (
-                      <div className="grid grid-cols-2 gap-3">
-                        {advancedFields.map(renderControl)}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-            )}
+            {scrollContent}
           </div>
 
           <FormError message={actionError} />
 
-          <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border pt-3">
-            <Button type="button" variant="quiet" size="sm" onClick={onClose}>
-              取消
-            </Button>
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              aria-label={`保存插件 ${plugin.name}`}
-              disabled={busy}
-              onClick={save}
-            >
-              {busy ? '保存中…' : '保存'}
-            </Button>
-          </div>
+          {footer}
         </div>
       </DialogContent>
     </Dialog>

@@ -22,7 +22,7 @@ export type SettingsNavEntry = SettingsNavLeaf | SettingsNavGroup
 
 /**
  * 设置一级导航唯一目录：侧栏、命令面板与路由解析共用，顺序即显示顺序。
- * 过渡期保留「插件」「运行时」，之后分别由连接与 Harness 分组替换。
+ * Harness 子项由执行器插件数据决定；插件栏目待连接分组接管。
  */
 export const SETTINGS_NAV = [
   { kind: 'leaf', id: 'general', label: '通用' },
@@ -32,10 +32,15 @@ export const SETTINGS_NAV = [
   { kind: 'leaf', id: 'schedules', label: '定时任务' },
   { kind: 'leaf', id: 'usage', label: '用量' },
   { kind: 'leaf', id: 'plugins', label: '插件' },
-  { kind: 'leaf', id: 'runtimes', label: '运行时' },
+  { kind: 'group', id: 'harness', label: 'Harness' },
   { kind: 'leaf', id: 'dependencies', label: '依赖' },
   { kind: 'leaf', id: 'service', label: '服务' },
 ] as const satisfies readonly SettingsNavEntry[]
+
+/** 已取消的旧设置路径到新落点的客户端重定向；查询上下文原样保留。 */
+const SETTINGS_REDIRECTS: Readonly<Record<string, SettingsSection>> = {
+  runtimes: 'harness',
+}
 
 export type SettingsSection = (typeof SETTINGS_NAV)[number]['id']
 
@@ -116,6 +121,10 @@ export function parseLocation(location: { pathname: string; search: string }): A
   if (head === 'settings') {
     if (rest.length === 0) {
       return { route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION }, ...context }
+    }
+    const redirect = rest.length === 1 ? SETTINGS_REDIRECTS[rest[0]] : undefined
+    if (redirect !== undefined) {
+      return { route: { view: 'settings', section: redirect }, ...context }
     }
     const target = resolveSettingsTarget(rest, SETTINGS_NAV)
     if (target !== null) return { route: { view: 'settings', ...target }, ...context }

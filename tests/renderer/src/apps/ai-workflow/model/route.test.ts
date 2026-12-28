@@ -57,7 +57,7 @@ describe('parseLocation', () => {
     expect(SETTINGS_SECTIONS).not.toContain('rules')
   })
 
-  it('设置导航目录按约定顺序展示核心栏目，并过渡期保留运行时与插件', () => {
+  it('设置导航目录按约定顺序展示栏目，Harness 分组位于依赖之前', () => {
     expect(SETTINGS_SECTIONS).toEqual([
       'general',
       'appearance',
@@ -66,7 +66,7 @@ describe('parseLocation', () => {
       'schedules',
       'usage',
       'plugins',
-      'runtimes',
+      'harness',
       'dependencies',
       'service',
     ])
@@ -78,7 +78,7 @@ describe('parseLocation', () => {
       '定时任务',
       '用量',
       '插件',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ])
@@ -90,10 +90,38 @@ describe('parseLocation', () => {
       schedules: '定时任务',
       usage: '用量',
       plugins: '插件',
-      runtimes: '运行时',
+      harness: 'Harness',
       dependencies: '依赖',
       service: '服务',
     })
+    const harness = SETTINGS_NAV.find((entry) => entry.id === 'harness')
+    expect(harness?.kind).toBe('group')
+  })
+
+  it('Harness 分组路由：总览与动态子项', () => {
+    expect(parse('/settings/harness')).toEqual({
+      route: { view: 'settings', section: 'harness' },
+    })
+    expect(parse('/settings/harness/claude', '?project=p2&workflow=w2')).toEqual({
+      route: { view: 'settings', section: 'harness', item: 'claude' },
+      project: 'p2',
+      workflow: 'w2',
+    })
+    expect(parse('/settings/harness/claude/extra')).toEqual({ route: { view: 'board' } })
+  })
+
+  it('旧 /settings/runtimes 重定向到 Harness 并保留上下文参数', () => {
+    expect(parse('/settings/runtimes')).toEqual({
+      route: { view: 'settings', section: 'harness' },
+    })
+    const legacy = parse('/settings/runtimes', '?project=default&workflow=w2')
+    expect(legacy).toEqual({
+      route: { view: 'settings', section: 'harness' },
+      project: 'default',
+      workflow: 'w2',
+    })
+    expect(urlOf(legacy)).toBe('/settings/harness?project=default&workflow=w2')
+    expect(parse('/settings/runtimes/extra')).toEqual({ route: { view: 'board' } })
   })
 
   it('未知路径、空值、坏编码和多余段都回看板，上下文原样保留', () => {

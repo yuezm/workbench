@@ -130,7 +130,7 @@ describe('RuntimeManager', () => {
       statuses: [makeStatus('r1', { running: 1 })],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByText('ds')).toBeInTheDocument()
     expect(await screen.findByText('DeepSeek Harness')).toBeInTheDocument()
@@ -158,7 +158,7 @@ describe('RuntimeManager', () => {
       statuses: [makeStatus('r1')],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="claude" />)
 
     expect((await screen.findAllByText('claude')).length).toBeGreaterThan(0)
     // 启动头只显示命令本身：没有 profile 就不该出现 --profile
@@ -167,17 +167,14 @@ describe('RuntimeManager', () => {
 
   it('执行器角标显示清单 label；清单映射不到时回退原始 key', async () => {
     setup({
-      runtimes: [
-        makeRuntime({ id: 'r1', name: 'ds', executorKey: 'dsh' }),
-        makeRuntime({ id: 'r2', name: 'legacy', executorKey: 'ghost' }),
-      ],
-      statuses: [makeStatus('r1'), makeStatus('r2')],
+      runtimes: [makeRuntime({ id: 'r1', name: 'ds', executorKey: 'dsh' })],
+      statuses: [makeStatus('r1')],
+      executors: [],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
-    expect(await screen.findByText('DeepSeek Harness')).toBeInTheDocument()
-    expect(screen.getByText('ghost')).toBeInTheDocument()
+    expect(await screen.findByText('dsh')).toBeInTheDocument()
   })
 
   it('未检测 / 不可用 / 停用 / 排队都按契约展示', async () => {
@@ -193,7 +190,7 @@ describe('RuntimeManager', () => {
       statuses: [makeStatus('r1'), makeStatus('r2', { queued: 2, running: 0 })],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByText('fresh')).toBeInTheDocument()
     expect(screen.getByText('未检测')).toBeInTheDocument()
@@ -208,7 +205,7 @@ describe('RuntimeManager', () => {
   it('statuses 缺该运行时：按 0 在跑处理，不显示运行中，也不猜并发上限', async () => {
     setup({ runtimes: [makeRuntime()], statuses: [] })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     expect(await screen.findByText('ds')).toBeInTheDocument()
     expect(screen.queryByText(/运行中/)).toBeNull()
     expect(screen.queryByText(/负载/)).not.toBeInTheDocument()
@@ -218,21 +215,37 @@ describe('RuntimeManager', () => {
     setup()
     kernel.failView('runtimes.all', undefined, 'boom')
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     expect(await screen.findByRole('alert')).toHaveTextContent('boom')
   })
 
-  it('检测清单区分可添加/已添加，并单独列出本机不支持项及原因', async () => {
+  it('只展示当前执行器的运行时与检测结果：已添加项标已添加且不重复添加', async () => {
     setup({
-      runtimes: [makeRuntime({ command: 'dsh' })],
+      runtimes: [
+        makeRuntime({ id: 'r1', executorKey: 'dsh', command: 'dsh' }),
+        makeRuntime({ id: 'r2', name: 'claude', executorKey: 'claude', command: 'claude' }),
+      ],
+      statuses: [makeStatus('r1'), makeStatus('r2')],
       detected: [
-        makeDetected({ command: 'dsh', label: 'DeepSeek Harness', supported: true }),
-        makeDetected({ command: 'codex', label: 'Codex CLI', supported: true }),
-        makeDetected({ command: 'claude', label: 'Claude Code', supported: false }),
+        makeDetected({ command: 'dsh', label: 'DeepSeek Harness', executorKey: 'dsh' }),
+        makeDetected({
+          command: 'codex',
+          label: 'Codex CLI',
+          path: 'C:/codex.exe',
+          executorKey: 'dsh',
+          supported: true,
+        }),
+        makeDetected({
+          command: 'claude',
+          label: 'Claude Code',
+          path: 'C:/claude.exe',
+          executorKey: 'claude',
+          supported: true,
+        }),
       ],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     const added = await screen.findByText('已添加')
     expect(added).toBeInTheDocument()
@@ -241,30 +254,37 @@ describe('RuntimeManager', () => {
     expect(added.className).not.toContain('h-8')
     expect(screen.queryByRole('button', { name: '已添加' })).toBeNull()
     expect(screen.getAllByRole('button', { name: '添加' })).toHaveLength(1)
-    const unsupported = screen.getByText('不支持')
-    expect(unsupported.tagName).toBe('SPAN')
-    expect(screen.queryByRole('button', { name: '不支持' })).toBeNull()
-    expect(
-      screen.getByText('本机还装了以下 CLI，但当前没有对应的执行器插件，暂不能添加：'),
-    ).toBeInTheDocument()
-    expect(screen.queryByText('仅支持 DSH 协议')).toBeNull()
+    expect(screen.getByText('Codex CLI')).toBeInTheDocument()
+    // 其它执行器的运行时与 CLI 不属于当前子页
+    expect(screen.queryByText('Claude Code')).toBeNull()
+    expect(screen.queryByText('claude')).toBeNull()
+    expect(screen.queryByText(/暂不能添加/)).toBeNull()
   })
 
-  it('检测到的 CLI 全都不支持时：主列表提示暂无可添加项，不支持项仍列出原因', async () => {
+  it('当前执行器没有检测结果时提示未检测到 CLI，不展示其它执行器的 CLI', async () => {
     setup({
       runtimes: [],
       detected: [
-        makeDetected({ command: 'codex', label: 'Codex CLI', supported: false }),
-        makeDetected({ command: 'opencode', label: 'OpenCode', supported: false }),
+        makeDetected({
+          command: 'claude',
+          label: 'Claude Code',
+          executorKey: 'claude',
+          supported: true,
+        }),
+        makeDetected({
+          command: 'codex',
+          label: 'Codex CLI',
+          executorKey: '',
+          supported: false,
+        }),
       ],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
-    expect(await screen.findByText('暂无可添加的 CLI')).toBeInTheDocument()
-    expect(screen.getByText('Codex CLI')).toBeInTheDocument()
-    expect(screen.getByText('OpenCode')).toBeInTheDocument()
-    expect(screen.getAllByText('不支持')).toHaveLength(2)
+    expect(await screen.findByText('未检测到 CLI')).toBeInTheDocument()
+    expect(screen.queryByText('Claude Code')).toBeNull()
+    expect(screen.queryByText('Codex CLI')).toBeNull()
     expect(screen.queryByRole('button', { name: '添加' })).toBeNull()
   })
 
@@ -277,7 +297,7 @@ describe('RuntimeManager', () => {
       statuses: [makeStatus('r1'), makeStatus('r2')],
     })
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByText('DeepSeek Harness')).toBeInTheDocument()
     await waitFor(() => expect(screen.getAllByText('DeepSeek Harness')).toHaveLength(2))
@@ -297,7 +317,7 @@ describe('RuntimeManager', () => {
       return original(view, params)
     }
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     expect(await screen.findByText('未检测到 CLI')).toBeInTheDocument()
     await act(async () => {
       executors.resolve(undefined)
@@ -317,7 +337,7 @@ describe('RuntimeManager', () => {
       return original(view, params)
     }
 
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByText('正在扫描…')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '扫描中…' })).toBeDisabled()
@@ -332,7 +352,7 @@ describe('RuntimeManager', () => {
     setup({ detected: [] })
     const queries = recordQueries()
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText(/未检测到 CLI/)
 
     kernel.setView('runtimes.detected', undefined, [
@@ -347,7 +367,7 @@ describe('RuntimeManager', () => {
     setup({ detected: [] })
     kernel.failView('runtimes.detected', undefined, 'detect-boom')
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('detect-boom')
     kernel.failView('runtimes.detected', undefined, 'rescan-boom')
@@ -362,26 +382,39 @@ describe('RuntimeManager', () => {
       if (view === 'runtimes.executors') return Promise.reject('executors-down')
       return original(view, params)
     }
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     expect(await screen.findByRole('alert')).toHaveTextContent('executors-down')
   })
 
-  it('检测结果缺执行器键：添加后按默认执行器预填', async () => {
+  it('新建运行时固定当前执行器并按其 manifest 默认值预填', async () => {
     setup({
-      detected: [
-        makeDetected({ command: 'weird', label: 'Weird CLI', executorKey: '', supported: true }),
-      ],
+      runtimes: [makeRuntime({ executorKey: 'command', command: 'my-cli', profile: '' })],
+      executors: EXECUTORS,
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="command" />)
 
-    await user.click(await screen.findByRole('button', { name: '添加' }))
-    expect(screen.getByLabelText('运行时名称')).toHaveValue('Weird CLI')
-    expect(screen.getByLabelText('运行时命令')).toHaveValue('weird')
-    expect(screen.getByRole('combobox', { name: '运行时执行器' })).toHaveTextContent(
-      'DeepSeek Harness',
-    )
+    await screen.findByText('ds')
+    await user.click(screen.getByRole('button', { name: '新建运行时' }))
+    const executor = screen.getByRole('combobox', { name: '运行时执行器' })
+    expect(executor).toBeDisabled()
+    await waitFor(() => expect(executor).toHaveTextContent('通用命令'))
+    expect(screen.getByLabelText('运行时命令')).toHaveValue('my-cli')
+    expect(screen.getByLabelText('运行时 profile')).toHaveValue('')
+
+    await user.type(screen.getByLabelText('运行时名称'), '命令连接')
+    await user.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
+    expect(kernel.dispatched[0]).toMatchObject({
+      type: 'runtime.create',
+      input: {
+        name: '命令连接',
+        executorKey: 'command',
+        command: 'my-cli',
+        profile: '',
+      },
+    })
   })
 
   it('检测结果「添加」预填新建表单（名称不冲突）', async () => {
@@ -390,7 +423,7 @@ describe('RuntimeManager', () => {
       detected: [makeDetected({ command: 'codex', label: 'Codex CLI', path: 'C:/codex.exe' })],
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     await user.click(await screen.findByRole('button', { name: '添加' }))
 
@@ -411,7 +444,7 @@ describe('RuntimeManager', () => {
       detected: [makeDetected({ command: 'dsh', label: 'DeepSeek Harness', executorKey: 'dsh' })],
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     await user.click(await screen.findByRole('button', { name: '添加' }))
     expect(await screen.findByRole('combobox', { name: '运行时执行器' })).toHaveTextContent(
@@ -438,7 +471,7 @@ describe('RuntimeManager', () => {
       detected: [makeDetected({ command: 'codex', label: 'Codex CLI', supported: true })],
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
 
     await user.click(await screen.findByRole('button', { name: '添加' }))
     expect(screen.getByLabelText('运行时名称')).toHaveValue('Codex CLI (codex)')
@@ -457,7 +490,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: null }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '新建运行时' }))
@@ -496,7 +529,7 @@ describe('RuntimeManager', () => {
         : { facts: [], value: null },
     )
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '新建运行时' }))
@@ -517,7 +550,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: updated }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '编辑运行时 ds' }))
@@ -563,7 +596,7 @@ describe('RuntimeManager', () => {
         : { facts: [], value: null },
     )
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '编辑运行时 ds' }))
@@ -592,7 +625,7 @@ describe('RuntimeManager', () => {
       })
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
@@ -625,7 +658,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: probe }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
@@ -657,7 +690,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: probe }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
@@ -673,7 +706,7 @@ describe('RuntimeManager', () => {
         : { facts: [], value: null },
     )
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '测试运行时 ds' }))
@@ -695,7 +728,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: null }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '探测详情：ds' }))
@@ -728,7 +761,7 @@ describe('RuntimeManager', () => {
       return { facts: [], value: null }
     })
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '探测详情：ds' }))
@@ -752,7 +785,7 @@ describe('RuntimeManager', () => {
         : { facts: [], value: null },
     )
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
@@ -771,7 +804,7 @@ describe('RuntimeManager', () => {
   it('删除运行时：先弹确认，取消不发命令', async () => {
     setup()
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
@@ -788,7 +821,7 @@ describe('RuntimeManager', () => {
     setup()
     handleDispatch(() => new Promise(() => {}))
     const user = userEvent.setup()
-    render(<RuntimeManager />)
+    render(<RuntimeManager executorKey="dsh" />)
     await screen.findByText('ds')
 
     await user.click(screen.getByRole('button', { name: '删除运行时 ds' }))
@@ -814,7 +847,7 @@ describe('RuntimeManager', () => {
       if (view === 'runtimes.executors') return slow.promise as Promise<ViewResult<T>>
       return original(view, params)
     }
-    const { unmount } = render(<RuntimeManager />)
+    const { unmount } = render(<RuntimeManager executorKey="dsh" />)
     unmount()
     await act(async () => {
       slow.resolve(EXECUTORS)
@@ -841,7 +874,7 @@ describe('RuntimeManager', () => {
       }
       return original(view, params)
     }
-    const { container, unmount } = render(<RuntimeManager />)
+    const { container, unmount } = render(<RuntimeManager executorKey="dsh" />)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })
@@ -871,7 +904,7 @@ describe('RuntimeManager', () => {
       }
       return original(view, params)
     }
-    const { container, unmount } = render(<RuntimeManager />)
+    const { container, unmount } = render(<RuntimeManager executorKey="dsh" />)
     await act(async () => {
       await new Promise((resolve) => setTimeout(resolve, 0))
     })

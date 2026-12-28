@@ -125,7 +125,7 @@ export function AgentManager(): ReactElement {
                 </p>
                 {runtimes.length === 0 && (
                   <p className="text-xs text-warning">
-                    还没有运行时，先到「设置 → 运行时」添加一个。
+                    还没有运行时，先到「设置 → Harness」添加一个。
                   </p>
                 )}
               </div>

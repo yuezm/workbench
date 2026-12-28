@@ -23,12 +23,13 @@ import { AgentManager } from './components/AgentManager'
 import { AppearanceSettings } from './components/AppearanceSettings'
 import { CommandPalette } from './components/CommandPalette'
 import { GeneralSettings } from './components/GeneralSettings'
+import { HarnessDetail } from './components/HarnessDetail'
+import { HarnessOverview } from './components/HarnessOverview'
 import { KanbanBoard } from './components/KanbanBoard'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
 import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitcher'
 import { SchedulesManager } from './components/SchedulesManager'
-import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
 import { SettingsNav } from './components/SettingsNav'
 import { SystemDependencyPanel } from './components/SystemDependencyPanel'
@@ -49,6 +50,7 @@ import {
   trailOfRoute,
   urlOf,
   type AppLocation,
+  type SettingsNavEntry,
   type SettingsSection,
   type SettingsTarget,
   type TrailEntry,
@@ -145,6 +147,17 @@ export function AiWorkflowPage(): ReactElement {
   const section: SettingsSection =
     location.route.view === 'settings' ? location.route.section : SETTINGS_DEFAULT_SECTION
   const sectionItem = location.route.view === 'settings' ? location.route.item : undefined
+  const pluginsState = useKernelViewState('plugins.all')
+  const settingsPlugins = pluginsState.data ?? []
+  const harnessPlugins = settingsPlugins
+    .filter((plugin) => plugin.category === 'harness')
+    .map((plugin) => ({ id: plugin.id, label: plugin.name }))
+  const settingsEntries: readonly (SettingsNavEntry & { id: SettingsSection })[] = SETTINGS_NAV.map(
+    (entry) =>
+      entry.kind === 'group' && entry.id === 'harness'
+        ? { ...entry, items: harnessPlugins }
+        : entry,
+  )
 
   const go = useCallback(
     (next: AppLocation, nextTrail: TaskRoute[], mode: 'push' | 'replace' = 'push'): void => {
@@ -190,11 +203,30 @@ export function AiWorkflowPage(): ReactElement {
       go(normalized, trailRef.current, 'replace')
       return
     }
+    // Harness 子页只接受已注册的执行器插件；未知子项回到看板
+    const plugins = pluginsState.data
+    if (
+      section === 'harness' &&
+      sectionItem !== undefined &&
+      plugins !== undefined &&
+      !plugins.some((plugin) => plugin.category === 'harness' && plugin.id === sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
     const canonical = urlOf(location)
     if (window.location.pathname + window.location.search !== canonical) {
       window.history.replaceState(null, '', canonical)
     }
-  }, [location, projectsState.data, workflowsState.data, go])
+  }, [
+    location,
+    projectsState.data,
+    workflowsState.data,
+    pluginsState.data,
+    section,
+    sectionItem,
+    go,
+  ])
 
   const openTask = (taskId: string): void => {
     setFocusCardId(null)
@@ -589,7 +621,11 @@ export function AiWorkflowPage(): ReactElement {
                   返回工作台
                 </Button>
                 <div className="h-px shrink-0 bg-border" />
-                <SettingsNav value={{ section, item: sectionItem }} onChange={changeSection} />
+                <SettingsNav
+                  entries={settingsEntries}
+                  value={{ section, item: sectionItem }}
+                  onChange={changeSection}
+                />
               </div>
             )}
 
@@ -708,10 +744,18 @@ export function AiWorkflowPage(): ReactElement {
               </>
             )}
 
-            {section === 'runtimes' && (
+            {section === 'harness' && (
               <>
-                <SectionHeader title="运行时" />
-                <RuntimeManager />
+                <SectionHeader title="Harness" />
+                {sectionItem === undefined ? (
+                  <HarnessOverview
+                    onOpenExecutor={(executorId) =>
+                      changeSection({ section: 'harness', item: executorId })
+                    }
+                  />
+                ) : (
+                  <HarnessDetail executorId={sectionItem} />
+                )}
               </>
             )}
 

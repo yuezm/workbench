@@ -25,12 +25,13 @@ describe('SettingsNav', () => {
       '定时任务',
       '用量',
       '插件',
-      '运行时',
+      'Harness',
       '依赖',
       '服务',
     ]) {
       expect(screen.getByRole('button', { name: label })).toBeInTheDocument()
     }
+    expect(screen.queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '通用' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'general' })
@@ -46,8 +47,8 @@ describe('SettingsNav', () => {
     expect(onChange).toHaveBeenLastCalledWith({ section: 'usage' })
     await user.click(screen.getByRole('button', { name: '插件' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'plugins' })
-    await user.click(screen.getByRole('button', { name: '运行时' }))
-    expect(onChange).toHaveBeenLastCalledWith({ section: 'runtimes' })
+    await user.click(screen.getByRole('button', { name: 'Harness' }))
+    expect(onChange).toHaveBeenLastCalledWith({ section: 'harness' })
     await user.click(screen.getByRole('button', { name: '依赖' }))
     expect(onChange).toHaveBeenLastCalledWith({ section: 'dependencies' })
     await user.click(screen.getByRole('button', { name: '服务' }))

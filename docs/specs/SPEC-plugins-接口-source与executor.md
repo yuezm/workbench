@@ -69,36 +69,58 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
 - **失败隔离**：单插件抛错或超时（默认 2 s）只跳过该插件并记日志，整体永不抛。
 - **同名去重与未认领**：同一 `command` 被多个插件声明时先到先得，冲突记 warn 不抛；本机装了但无插件认领的 CLI 仍列出（`supported: false`）。
 
-## 回执块解析与工具通道
+## 回执通道：MCP 语义工具与脚本围栏
 
-执行器最终输出里取**最后一个 ` ```json ` 围栏块**：解析为 JSON 对象且含回执键之一才算回执块；解析只填 `Receipt` 字段，不改 `output` 原文、不改执行终态、不抛错。
-
-回执键全集共 12 个（提示词、校验与解析共用同一份定义）：
+回执字段全集共 12 个（校验与合并共用同一份 `RECEIPT_KEYS`）：
 `ask, notices, resolves, later, events, spawn, notes, verdict, checks, deliverables, findings, addresses`。
 
-- **按键盘收**：整块非法（非 JSON、非对象、12 键全无）不成立；**单个键**校验不过只丢该键、其余键照常生效，丢弃原因记入 `dropped` 供工具通道回报。
-  空数组或 `null` 视为未提供（如 `checks: []` 不连累同块 `verdict`）。已废弃的 `acceptance` 键忽略、不影响其它键。
+- **按键盘收**：`receiptFromObject` 对合法块产出非空字段；**单个键**校验不过只丢该键并记入 `dropped`，
+  空数组或 `null` 视为未提供。已废弃的 `acceptance` 键忽略、不影响其它键。
 - **数量与长度上限**：`ask` / `notices` / `resolves` / `events` / `notes` 各 ≤100 项，`findings` / `addresses` 各 ≤200 项，
-  `spawn` ≤32 项，`checks` ≤32 条；
-  `deliverables` 的 `commits` ≤20、`files` ≤40、`gates` ≤32；`options` ≤20 项；`title` ≤200 字，`text` / `evidence` ≤2000
-  字，`summary` ≤200 字，
-  `claim` / `requiredAction` / `note` ≤500 字，`key` ≤32 字。`ask` 的 `title` 与 `options` 非空、`later` 须为 ISO 时间、`verdict`
-  只能是 `pass|fail`、
+  `spawn` ≤32 项，`checks` ≤32 条；`deliverables` 的 `commits` ≤20、`files` ≤40、`gates` ≤32；`options` ≤20 项；
+  `title` ≤200 字，`text` / `evidence` ≤2000 字，`summary` ≤200 字，`claim` / `requiredAction` / `note` ≤500 字，`key` ≤32 字。
+  `ask` 的 `title` 与 `options` 非空、`later` 须为可解析 ISO 时间、`verdict` 只能是 `pass|fail`、
   `checks[].exitCode` 为整数且 `acceptance` 为正整数、`findings[].key` 不重复、`severity` 取 `blocker|high|medium|low`、
   `addresses[].disposition` 为 `fixed` 须带 `checkRef`、为 `rejected`/`deferred` 须带 `note`。
-- 回执块解析来源：`dsh` 从 `result` 帧 `output` 解析，`command` 从 stdout 解析（内置执行器汇总见
-  [SPEC-plugins-内置与扩展.md](./SPEC-plugins-内置与扩展.md)「内置插件清单」）；解析规则共用本节口径。
-  回执字段映射见 [SPEC-kernel-事实目录.md](./SPEC-kernel-事实目录.md) 与 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 
-工具通道（结构化回执）：
+### MCP 语义工具（模型回执主通道）
 
-- 工具名白名单 `workbench.receipt` / `mcp__workbench__receipt`，其余名字不认；参数校验与文本围栏共用同一份逐键解析函数。
-- MCP server 是独立 stdio 进程（只暴露 `receipt` 工具，不读文件不联网），由宿主解析启动配置随 `sdk.paths.receiptTool` 下发；默认开启，
-  `WORKBENCH_RECEIPT_TOOL=0` 关闭。
-- 两种协议的 MCP 配置元素形状不同：ACP 用 `{ type:'stdio', name, command, args, env:[{name,value}] }`；`dsh` 的 `mcp_servers` 用
-  `{ transport:'stdio', name, command, args, env:{KEY:'value'} }`（键名 `transport` 而非 `type`，`env` 为对象而非数组）。
-- 文本围栏与工具回执同时存在时**工具通道优先**；`tool_call` 帧照常写 `run.frames` 入账。
+- **12 个语义工具**：一个工具只写一类回执字段，工具名固定为：
+  - `ask_user`（写 `ask`，本轮多次调用只留最后一次）、`create_notice`（`notices` 追加去重）、`resolve_cards`（`resolves` 追加去重）
+  - `schedule_recheck`（`later`，后写覆盖）、`emit_event`（`events` 按内容去重）、`spawn_tasks`（`spawn` 累加，超上限截断）
+  - `add_note`（`notes` 追加去重）、`pass_gate`（设 `verdict=pass` 并替换 `checks`）、`fail_gate`（设 `verdict=fail` 并清空 `checks`）
+  - `report_deliverables`（`deliverables` 覆盖）、`report_findings`（`findings` 覆盖）、
+    `submit_addresses`（`addresses` 按 `findingId` 后写覆盖）
+- **参数校验前置到 MCP server**：每次 `tools/call` 在 MCP server 进程内映射为回执键并调用完整校验；
+  `pass_gate` 额外强制 `checks` 非空数组且每条 `exitCode === 0`。不合法时不写文件，立即回 `isError=true` 与具体原因供模型本轮修正；
+  合法时原子合并写入本轮专属暂存 JSON 文件，回「已暂存，本轮正常结束时提交给工作台生效」。
+- **本轮暂存、宿主统一提交**：MCP server 不连数据库、不改内核状态。宿主给每轮子进程环境注入
+  `WORKBENCH_RUN_ID` / `WORKBENCH_LEASE_ID` / `WORKBENCH_MCP_TOOLS` / `WORKBENCH_MCP_STAGED_FILE`（覆盖智能体同名 env 防伪造）。
+  run 结束且回执 `status === 'succeeded'` 时，宿主读取暂存文件合并进 `Receipt` 走一次 `run.receipt` 事务提交；
+  非成功终态或异常丢弃暂存字段；任何终态都删除暂存文件。
+- **非托管会话保护**：MCP server 检测不到非空 `WORKBENCH_RUN_ID` 或 `WORKBENCH_MCP_STAGED_FILE` 时，
+  `tools/list` 返回空数组，`tools/call` 一律回 `isError`（用户在普通终端开 `claude` / `codex` 不会看到或误调工作台工具）。
+- **按轮裁剪工具**：脚本轮（`agentId` 为 `null` 或配了 `script`）不开放工具；`run.access === 'read'` 隐藏
+  `schedule_recheck` / `emit_event` / `spawn_tasks`；挂线程的非 `chat` run 加 `add_note`；`stage` run 加 `report_deliverables`；
+  闸门阶段（`purpose === 'stage'` 且 `judge` 非空）加 `pass_gate` / `fail_gate` / `report_findings`；
+  非闸门 `stage` 且存在打回本阶段的评审报告时加 `submit_addresses`；
+  补回执轮收敛为闸门 `pass_gate`/`fail_gate`/`ask_user` 或评审 `submit_addresses`/`ask_user`。
+- **全局注册托管**：workbench 服务启动时把 MCP server 的 `command`/`args` 合并写入 `~/.claude.json` 的
+  `mcpServers.workbench` 与 `~/.codex/config.toml` 的 `[mcp_servers.workbench]`（只改这一项，其余配置与注释保留；写失败只记日志不阻断启动）。
+  全局配置不写 `env`，run 上下文靠子进程环境继承。`WORKBENCH_GLOBAL_MCP=0` 关闭全局写入，`WORKBENCH_RECEIPT_TOOL=0` 整体关闭 MCP 工具。
+- **各执行器接入**：Claude 通过 `--mcp-config` 传入启动 JSON 并在 `--allowed-tools` 放行全部 `mcp__workbench__*` 工具；
+  `dsh` 在 `execute` 帧 `mcp_servers` 携带 `{ transport:'stdio', name, command, args, env }`（`env` 只透传 `tool.env` 与上下文键）；
+  `hermes` 在 ACP 建会话帧的 `mcpServers` 携带 `{ type:'stdio', name, command, args, env:[{name,value}] }`。
+  三者都**不再解析正文 ` ```json ` 围栏、不再从 `tool_call` 帧偷听回执参数**；`tool_call` 事件照常入账供审计。
+- **只读标注与 Plan 模式放行**：全部 12 个工具声明 `annotations: { readOnlyHint: true, destructiveHint: false }`，
+  描述注明只暂存回执、不改代码或外部系统，使 Claude `read-only`（映射 `--permission-mode plan`）轮也能调用回执工具。
+- **知会卡留存**：`create_notice` 产生的 `notice` 卡不随 run 落终态或任务完成自动收起，由人在界面手动关闭。
 
+### 文本围栏回执（仅 `command` 脚本执行器）
+
+仅 `command` 执行器保留从最终输出解析**最后一个 ` ```json ` 围栏块**的兼容通道：解析规则同上（按键盘收、单键容错），
+填入 `Receipt` 字段、不改 `output` 原文。`claude` / `dsh` / `hermes` 不解析正文围栏。
+字段映射见 [SPEC-kernel-事实目录.md](./SPEC-kernel-事实目录.md) 与 [SPEC-task-fanout.md](./SPEC-task-fanout.md)。
 `command` 执行器参数与提示词展开（`argsTemplate` 的 JSON 数组格式、项数/单项上限与占位符白名单见
 [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)「运行时模型」，未知占位符拒绝）：
 

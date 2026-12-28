@@ -14,7 +14,7 @@ status: active
 <!-- prettier-ignore -->
 | `executorKey` | 协议与能力 | 备注 |
 | --- | --- | --- |
-| `dsh` | `dsh --profile <p> --stdio` JSONL；探测、模型列表、执行、终止 | 从 `result` 帧 `output` 解析回执块 |
+| `dsh` | `dsh --profile <p> --stdio` JSONL；探测、模型列表、执行、终止 | 回执走 MCP 语义工具（`mcp_servers` 下发） |
 | `claude` | `claude --print --output-format stream-json`，提示词走 stdin；无审批往返 | 探测查 `--help` 含 `--print` 等；无 `models` |
 | `hermes` | `hermes acp`（ACP / JSON-RPC over stdio）会话与 prompt | 支持审批回帧与 `session/cancel` |
 | `command` | 通用 CLI：展开 `argsTemplate`；脚本阶段按步骤实测退出码 | `probe` 只解析命令与模板；无 `detect` |

@@ -99,11 +99,11 @@ status: active
 - 每条格式：`location` 非 `null` 时为 `- <完整 findingId> [<severity>] <location> — <claim> → 验收：<requiredAction>`，
   为 `null` 时省略位置段（`[<severity>]` 后直接跟 `—`）：`- <完整 findingId> [<severity>] — <claim> → 验收：<requiredAction>`；
   其中 `claim` 与 `requiredAction` 各按码点截断到 200 字符（`…` 结尾），`findingId` 永不截断。
-- 未列出的剩余阻断项写一行计数并指向正文引用；`medium` / `low` 的 open 建议项不逐条内联，只写一行「另有 N 条建议项（medium/low）：只留痕，不要求处置；可用 `addresses` 顺手回应，
-  不拦推进。」
+- 未列出的剩余阻断项写一行计数并指向正文引用；`medium` / `low` 的 open 建议项不逐条内联，只写一行
+  「另有 N 条建议项（medium/low）：只留痕，不要求处置；可用 `submit_addresses` 顺手回应，不拦推进。」
 - 正文引用取 `artifact.path`（为 `null` 时写报告 `id` 与 `runId`）。全部条目已处置时写「清单已全部处置」。
-- 定位到的报告满足打回当前阶段判定（即当前阶段正是被打回的修复目标）时，执行阶段提示词回执块打开 `addresses` 出口并把标题改为「回执块（必须给 `addresses` 或 ask）」；
-  否则回执块不含 `addresses`。
+- 定位到的报告满足打回当前阶段判定（即当前阶段正是被打回的修复目标）且本轮不是闸门阶段时，宿主给该轮开放 `submit_addresses` 工具；
+  否则不开放。缺处置自动补回执轮只暴露 `submit_addresses` 与 `ask_user`。
 
 ## 逐条处置规则
 

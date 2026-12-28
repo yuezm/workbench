@@ -12,8 +12,7 @@ import {
   type TestBackendOutcome,
   type TestBackendRequest,
 } from './plugin-support'
-import { chatPrompt, receiptBlockHint } from '@workbench/kernel/scopes/prompt'
-import { CHAT_RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
+import { chatPrompt } from '@workbench/kernel/scopes/prompt'
 import { createProcessRegistry } from '@workbench/host/process-registry'
 import { createScheduler, type Scheduler } from '@workbench/host/scheduler'
 import { createCommandRouter, type CommandRouter } from '@workbench/host/commands'
@@ -274,7 +273,7 @@ describe('chat：一轮执行（首轮 / 续接 / 错误文案）', () => {
     expect(conversationOf(conv.id).sessionId).toBe('sess-1')
     expect(chatRuns(conv.id)[0]?.status).toBe('succeeded')
     expect(script.requests[0]?.turn.prompt).toBe(
-      `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：你好\n\n### 回答要求\n请回答最后一条用户消息。\n\n${receiptBlockHint(CHAT_RECEIPT_KEYS, 2)}`,
+      `# 本轮对话\n\n## Instructions\n\n你是助手。\n\n## 对话记录\n\n用户：你好\n\n### 回答要求\n请回答最后一条用户消息。`,
     )
     expect(endsOf(conv.id)).toBe(1)
   })

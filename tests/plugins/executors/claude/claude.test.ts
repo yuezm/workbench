@@ -1316,3 +1316,68 @@ describe('manifest 与插件入口', () => {
     expect((await running).status).toBe('succeeded')
   })
 })
+
+describe('MCP 工具接入：--mcp-config 与 --allowed-tools 放行', () => {
+  it('claudeArgs 传 mcpConfigJson：三种权限模式都带 --mcp-config 与 MCP allowed-tools', () => {
+    const cfg = '{"mcpServers":{}}'
+    for (const mode of ['read-only', 'workspace-write', 'danger-full-access'] as const) {
+      const args = claudeArgs(mode, null, null, null, cfg)
+      expect(args).toContain('--mcp-config')
+      expect(args[args.indexOf('--mcp-config') + 1]).toBe(cfg)
+      expect(args).toContain('--allowed-tools')
+      expect(args).toContain('mcp__workbench__pass_gate')
+      expect(args).toContain('mcp__workbench__ask_user')
+      if (mode === 'workspace-write') {
+        const idx = args.indexOf('--allowed-tools')
+        expect(args[idx + 1]).toBe(WORKSPACE_ALLOWED_TOOLS[0])
+      }
+    }
+    const without = claudeArgs('workspace-write', null, null, null)
+    const withMcp = claudeArgs('workspace-write', null, null, null, cfg)
+    expect(without).not.toContain('--mcp-config')
+    expect(without).not.toContain('mcp__workbench__ask_user')
+    expect(withMcp.length).toBeGreaterThan(without.length)
+    expect(claudeArgs('read-only', null, null, null)).not.toContain('--allowed-tools')
+  })
+
+  it('executeClaudeRun：receiptTool 存在时拼 --mcp-config，不存在时走原参数；正文围栏不解析为回执', async () => {
+    const h1 = harness()
+    const run1 = startRun(h1, {
+      sdk: { receiptTool: { command: '/usr/bin/node', args: ['/srv/mcp.cjs'], env: [] } },
+    })
+    const args1 = h1.calls[0].args
+    expect(args1).toContain('--mcp-config')
+    expect(args1).toContain('mcp__workbench__ask_user')
+    const child1 = h1.children[0]
+    child1.emitStdout(initFrame())
+    const fenced = ['正文', '```json', JSON.stringify({ notices: ['偷渡'] }), '```'].join('\n')
+    child1.emitStdout(
+      frame({ type: 'result', subtype: 'success', is_error: false, result: fenced }),
+    )
+    child1.close(0)
+    const r1 = await run1.running
+    expect(r1.status).toBe('succeeded')
+    expect(r1.notices).toBeUndefined()
+
+    const h2 = harness()
+    const run2 = startRun(h2, { sdk: { receiptTool: null } })
+    expect(h2.calls[0].args).not.toContain('--mcp-config')
+    h2.children[0].emitStdout(initFrame())
+    h2.children[0].emitStdout(
+      frame({ type: 'result', subtype: 'success', is_error: false, result: 'ok' }),
+    )
+    h2.children[0].close(0)
+    expect((await run2.running).status).toBe('succeeded')
+
+    // sdk.paths.receiptTool 缺省（undefined）也回落到 null
+    const h3 = harness()
+    const run3 = startRun(h3, {})
+    expect(h3.calls[0].args).not.toContain('--mcp-config')
+    h3.children[0].emitStdout(initFrame())
+    h3.children[0].emitStdout(
+      frame({ type: 'result', subtype: 'success', is_error: false, result: 'ok' }),
+    )
+    h3.children[0].close(0)
+    expect((await run3.running).status).toBe('succeeded')
+  })
+})

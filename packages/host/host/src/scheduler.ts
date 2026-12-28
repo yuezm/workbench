@@ -19,6 +19,15 @@ import type {
 import type { Fact, Id, Iso } from '@workbench/kernel/core/types'
 import { parseModelId } from '@workbench/protocol/model-id'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
+import {
+  MCP_ENV_LEASE_ID,
+  MCP_ENV_RUN_ID,
+  MCP_ENV_STAGED_FILE,
+  MCP_ENV_TOOLS,
+  stagedFileNameForLease,
+} from '@workbench/plugins-kit/mcp-tools'
+import { applyReceiptFields } from '@workbench/plugins-kit/receipt-fields'
+import { readAndClearStagedReceipt } from './mcp-server'
 import { killPidTree, tail } from './process'
 import {
   archiveRunTerminal,
@@ -84,6 +93,11 @@ export interface SchedulerDeps {
   chatFallbackPrompt?: (run: RunRow) => string | null
   /** 写入口吞掉单次失败后必须从这里留痕，否则回执写不进去时外部完全看不到。 */
   log?: (line: string) => void
+  /** MCP 回执工具暂存配置：注入子进程 env，run 正常结束时把暂存块合并进 Receipt。 */
+  receiptMcp?: {
+    stagedDir: string | null
+    toolNamesOf: (run: RunRow) => readonly string[]
+  }
 }
 
 export interface Scheduler {
@@ -331,30 +345,68 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     }, limits.heartbeatMs)
   }
 
+  /** 本轮暂存路径与上下文 env；未配置暂存根（receiptMcp 未配或 stagedDir 为空）时返回 null。 */
+  const stagedMcpOf = (
+    run: RunRow,
+    leaseId: string,
+  ): { file: string; env: Record<string, string> } | null => {
+    const receiptMcp = deps.receiptMcp
+    const dir = receiptMcp?.stagedDir
+    if (receiptMcp === undefined || dir === null || dir === undefined || dir === '') return null
+    const file = `${dir.replace(/[\\\\/]+$/, '')}/${stagedFileNameForLease(leaseId)}`
+    return {
+      file,
+      env: {
+        [MCP_ENV_RUN_ID]: run.id,
+        [MCP_ENV_LEASE_ID]: leaseId,
+        [MCP_ENV_STAGED_FILE]: file,
+        [MCP_ENV_TOOLS]: receiptMcp.toolNamesOf(run).join(','),
+      },
+    }
+  }
+
   /** deadlineAt 是唯一超时口径；cwd/access 已由内核入队时写入 run，执行配置来自智能体。 */
   const turnOf = (
     run: RunRow,
+    leaseId: string,
     target: { kind: 'agent'; agent: Agent } | { kind: 'script'; script: StageScript },
     signal: AbortSignal,
-  ): Turn => ({
-    runId: run.id,
-    leaseId: run.leaseId ?? `${run.id}:${Math.max(1, run.attempt)}`,
-    turn: run.turn,
-    purpose: run.purpose,
-    prompt: run.prompt,
-    cwd: run.cwd,
-    steps: target.kind === 'script' ? turnStepsOf(target.script) : undefined,
-    runAll: target.kind === 'script' ? (target.script.runAll ?? true) : undefined,
-    access: run.access,
-    model: target.kind === 'agent' ? modelOf(target.agent) : null,
-    effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
-    env: target.kind === 'agent' ? target.agent.env : target.script.env,
-    resumeSessionId: run.resumeSessionId,
-    fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,
-    timeoutMs: remainingRunMs(run.deadlineAt, now(), limits.runTimeoutMs),
-    contextFile: run.promptRef,
-    signal,
-  })
+  ): Turn => {
+    const staged = stagedMcpOf(run, leaseId)
+    const baseEnv = target.kind === 'agent' ? target.agent.env : target.script.env
+    const mcpEnv = staged?.env ?? {}
+    return {
+      runId: run.id,
+      leaseId,
+      turn: run.turn,
+      purpose: run.purpose,
+      prompt: run.prompt,
+      cwd: run.cwd,
+      steps: target.kind === 'script' ? turnStepsOf(target.script) : undefined,
+      runAll: target.kind === 'script' ? (target.script.runAll ?? true) : undefined,
+      access: run.access,
+      model: target.kind === 'agent' ? modelOf(target.agent) : null,
+      effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
+      // MCP 上下文后写覆盖智能体同名变量，防止配置伪造 runId 串单。
+      env: { ...baseEnv, ...mcpEnv },
+      resumeSessionId: run.resumeSessionId,
+      fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,
+      timeoutMs: remainingRunMs(run.deadlineAt, now(), limits.runTimeoutMs),
+      contextFile: run.promptRef,
+      signal,
+    }
+  }
+
+  /** 工具暂存优先：仅成功终态合并本轮暂存字段；任何终态都清理暂存文件，避免下次重试读到旧值。 */
+  const withStagedReceipt = (run: RunRow, leaseId: string, receipt: Receipt): Receipt => {
+    const staged = stagedMcpOf(run, leaseId)
+    if (staged === null) return receipt
+    const block = readAndClearStagedReceipt(staged.file)
+    if (receipt.status !== 'succeeded' || block === null) return receipt
+    const next: Receipt = { ...receipt }
+    applyReceiptFields(next, block)
+    return next
+  }
 
   /** 逐项拷贝步骤，执行器改不动 run 行上的快照；acceptance 要原样带上供内核核对。 */
   const turnStepsOf = (script: StageScript): TurnStep[] =>
@@ -493,23 +545,26 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     // 领取已入投影后立即 rearm，否则新 run 的租约回收与超时永不触发。
     deps.rearmClock?.()
 
+    const leaseId = run.leaseId ?? `${run.id}:${Math.max(1, run.attempt)}`
     try {
       registry.begin(run.id, now())
       // 派发前先落本轮任务提示词（M16）：中途崩溃 / 失败也能回看「到底给了它什么」
       writeRunPrompt(deps.artifactsRoot, run, labelsOf(run), run.prompt, now())
-      const receipt = await port.run(turnOf(run, target, controller.signal), io)
+      const turn = turnOf(run, leaseId, target, controller.signal)
+      const receipt = await port.run(turn, io)
       if (finished) return
       // 终态前先关缓冲并 flush，保证 receipt 之前所有帧都已入账。
       framesClosed = true
       flushBuffered()
       // 执行器只经旁路报过 sessionId 时补进回执，让终态行仍可续接。
-      const finalReceipt: Receipt = withRunArtifacts(
+      const withArtifacts = withRunArtifacts(
         deps.artifactsRoot,
         run,
         receipt.sessionId === undefined && observedSession !== null
           ? { ...receipt, sessionId: observedSession }
           : receipt,
       )
+      const finalReceipt = withStagedReceipt(run, turn.leaseId, withArtifacts)
       // 归档必须在 output/review 之后：meta.json 只列已存在文件。
       archiveRunTerminal(deps.artifactsRoot, {
         run,
@@ -525,6 +580,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       })
       if ('error' in recorded) settleUnrecorded(run, finalReceipt, recorded.error)
     } catch (error) {
+      const staged = stagedMcpOf(run, leaseId)
+      if (staged !== null) readAndClearStagedReceipt(staged.file)
       if (finished) return
       framesClosed = true
       flushBuffered()

@@ -24,7 +24,13 @@ export interface ReviewOutcome {
 const EMPTY: ReviewOutcome = { facts: [], blocked: false }
 
 /** 该报告的所属阶段是否把任务打到 `stageId`：看出口表的 `failed` / `errored` 是不是指过去。 */
-export function reportTargetsStage(view: View, report: ReviewReport, stageId: Id): boolean {
+export type ReviewLocatorView = Pick<View, 'stages' | 'tasks' | 'reviewReports'>
+
+export function reportTargetsStage(
+  view: Pick<View, 'stages'>,
+  report: ReviewReport,
+  stageId: Id,
+): boolean {
   const stage = view.stages.get(report.stageId)
   if (stage === undefined) return false
   const failed = stage.exits.failed
@@ -84,7 +90,7 @@ const newerReport = (a: ReviewReport | undefined, b: ReviewReport): ReviewReport
 }
 
 /** 某任务名下被打回「当前阶段」的那份报告（没有则 undefined）。 */
-const reportForStage = (view: View, task: Task): ReviewReport | undefined => {
+const reportForStage = (view: ReviewLocatorView, task: Task): ReviewReport | undefined => {
   if (task.currentStageId === null) return undefined
   let found: ReviewReport | undefined
   for (const report of view.reviewReports.values()) {
@@ -96,9 +102,12 @@ const reportForStage = (view: View, task: Task): ReviewReport | undefined => {
 }
 
 /** 某任务名下最新的报告（不区分阶段）。 */
-const latestReportOf = (view: View, taskId: Id): ReviewReport | undefined => {
+const latestReportOf = (
+  _view: Pick<View, 'reviewReports'>,
+  taskId: Id,
+): ReviewReport | undefined => {
   let found: ReviewReport | undefined
-  for (const report of view.reviewReports.values()) {
+  for (const report of _view.reviewReports.values()) {
     if (report.taskId !== taskId) continue
     found = newerReport(found, report)
   }
@@ -106,7 +115,7 @@ const latestReportOf = (view: View, taskId: Id): ReviewReport | undefined => {
 }
 
 /** 定位依次找打回当前阶段的报告、本任务最新报告，再沿交接/父任务上溯；不读 runs.output。 */
-export function locateReport(view: View, task: Task): ReviewReport | undefined {
+export function locateReport(view: ReviewLocatorView, task: Task): ReviewReport | undefined {
   let current: Task | undefined = task
   for (let depth = 0; depth < 8 && current !== undefined; depth += 1) {
     const hit = reportForStage(view, current) ?? latestReportOf(view, current.id)
@@ -287,7 +296,7 @@ export function blockedCommentText(report: ReviewReport, open: readonly ReviewFi
   const advisory = advisoryFindings(report).length
   return (
     `评审清单（报告 rev ${report.rev}）还有未处置条目（阻断级）：${ids}${more}。` +
-    '在回执块 `addresses` 里逐条回应（`fixed` 需带 `checkRef`，`rejected` / `deferred` 需写理由）后才会进入下一阶段。' +
+    '调用 `submit_addresses` 工具逐条回应（`fixed` 需带 `checkRef`，`rejected` / `deferred` 需写 `note`）后才会进入下一阶段。' +
     (advisory === 0 ? '' : `另有 ${advisory} 条建议项（medium/low）只留痕，不拦推进。`)
   )
 }

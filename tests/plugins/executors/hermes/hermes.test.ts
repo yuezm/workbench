@@ -1786,74 +1786,17 @@ describe('createAcpClient（JSON-RPC 最小客户端）', () => {
   })
 })
 
-describe('工具通道（M24）：tool_call 里的回执', () => {
+describe('MCP 工具调用帧（审计面，不在执行器侧偷听回执）', () => {
   const stateOf = (): HermesRunState => ({
     sessionId: 'sess-1',
     text: '',
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     toolResults: new Set<string>(),
-    receipt: null,
-    receiptDrops: [],
     result: null,
     resumeRejected: false,
   })
 
-  const feed = (state: HermesRunState, update: Record<string, unknown>): void => {
-    handleSessionUpdate({ sessionId: 'sess-1', update }, state, () => undefined)
-  }
-
-  it('回执工具（mcp__workbench__receipt）：rawInput 写进 state.receipt', () => {
-    const state = stateOf()
-    feed(state, {
-      sessionUpdate: 'tool_call',
-      toolCallId: 'c1',
-      title: 'mcp__workbench__receipt',
-      kind: 'other',
-      status: 'pending',
-      rawInput: { verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0 }] },
-    })
-    expect(state.receipt).toEqual({ verdict: 'pass', checks: [{ cmd: 'pnpm check', exitCode: 0 }] })
-  })
-
-  it('回执工具带超长 checkRef：好键保留，被拒键记入 state.receiptDrops', () => {
-    const state = stateOf()
-    feed(state, {
-      sessionUpdate: 'tool_call',
-      toolCallId: 'c1',
-      title: 'mcp__workbench__receipt',
-      kind: 'other',
-      status: 'pending',
-      rawInput: {
-        notices: ['仍生效'],
-        addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: 'x'.repeat(501) }],
-      },
-    })
-    expect(state.receipt).toEqual({ notices: ['仍生效'] })
-    expect(state.receiptDrops.map((drop) => drop.key)).toEqual(['addresses'])
-    expect(state.receiptDrops[0]?.reason).toContain('500')
-  })
-
-  it('别的工具 / 参数非法 / 参数里没有回执键：state.receipt 保持 null', () => {
-    for (const [name, rawInput] of [
-      ['read file', { path: 'a.ts' }],
-      ['mcp__other__receipt', { notices: ['x'] }],
-      ['mcp__workbench__receipt', { ask: 1 }],
-      ['mcp__workbench__receipt', { foo: 1 }],
-    ] as const) {
-      const state = stateOf()
-      feed(state, {
-        sessionUpdate: 'tool_call',
-        toolCallId: 'c1',
-        title: name,
-        kind: 'other',
-        status: 'pending',
-        rawInput,
-      })
-      expect(state.receipt).toBeNull()
-    }
-  })
-
-  it('工具调用照常发 tool_call 事件（审计面不丢）', () => {
+  it('MCP 工具调用只发 tool_call 事件，不改写回执字段（回执由宿主暂存合并）', () => {
     const state = stateOf()
     const events: Array<Omit<RunEvent, 'seq'>> = []
     handleSessionUpdate(
@@ -1862,10 +1805,10 @@ describe('工具通道（M24）：tool_call 里的回执', () => {
         update: {
           sessionUpdate: 'tool_call',
           toolCallId: 'c1',
-          title: 'mcp__workbench__receipt',
+          title: 'mcp__workbench__ask_user',
           kind: 'other',
           status: 'pending',
-          rawInput: { notices: ['来自工具'] },
+          rawInput: { title: '选 A', options: ['A'] },
         },
       },
       state,
@@ -1874,25 +1817,24 @@ describe('工具通道（M24）：tool_call 里的回执', () => {
     expect(events).toEqual([
       {
         type: 'tool_call',
-        tool: 'mcp__workbench__receipt',
+        tool: 'mcp__workbench__ask_user',
         callId: 'c1',
-        input: '{"notices":["来自工具"]}',
+        input: '{"title":"选 A","options":["A"]}',
       },
     ])
   })
 
-  it('整轮执行：prompt 期间的工具调用写进回执（工具通道优先于文本）', async () => {
+  it('整轮执行：正文围栏与工具调用都不在执行器里转回执字段', async () => {
     const { receipt } = await runWith({
       'session/prompt': (_frame, child, id) => {
         update(child, 'sess-1', {
           sessionUpdate: 'tool_call',
           toolCallId: 'c1',
-          title: 'mcp__workbench__receipt',
+          title: 'mcp__workbench__create_notice',
           kind: 'other',
           status: 'pending',
-          rawInput: { notices: ['来自工具'] },
+          rawInput: { text: '来自工具' },
         })
-        // 正文里也写一份围栏块：工具通道应当赢
         update(child, 'sess-1', {
           sessionUpdate: 'agent_message_chunk',
           content: { type: 'text', text: '```json\n{"notices":["来自文本"]}\n```' },
@@ -1901,7 +1843,7 @@ describe('工具通道（M24）：tool_call 里的回执', () => {
       },
     })
 
-    expect(receipt.notices).toEqual(['来自工具'])
+    expect(receipt.notices).toBeUndefined()
     expect(receipt.status).toBe('succeeded')
   })
 })
@@ -1912,8 +1854,6 @@ describe('handleSessionUpdate / decidePermission（脏数据）', () => {
     text: '',
     usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
     toolResults: new Set<string>(),
-    receipt: null,
-    receiptDrops: [],
     result: null,
     resumeRejected: false,
   })
@@ -2252,5 +2192,58 @@ describe('executeHermesRun：条件分支补口', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('hermes MCP 上下文透传补充', () => {
+  it('handleSessionUpdate 对 tool_call_update 状态更新只发 tool_result，不产回执字段', () => {
+    const state: HermesRunState = {
+      sessionId: 'sess-1',
+      text: '',
+      usage: { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 },
+      toolResults: new Set<string>(),
+      result: null,
+      resumeRejected: false,
+    }
+    const events: Array<Omit<RunEvent, 'seq'>> = []
+    handleSessionUpdate(
+      {
+        sessionId: 'sess-1',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'c1',
+          status: 'failed',
+          rawOutput: { isError: true, content: [{ type: 'text', text: '校验失败' }] },
+        },
+      },
+      state,
+      (event) => events.push(event),
+    )
+    expect(events.length).toBeLessThanOrEqual(1)
+    expect(state.text).toBe('')
+    expect(state.result).toBeNull()
+    expect(state.toolResults.size).toBeLessThanOrEqual(1)
+  })
+
+  it('模型回复正文含 ask 围栏与 notices 围栏时，receipt 里 ask/notices 均为 undefined', async () => {
+    const body = [
+      '结论如下',
+      '```json',
+      JSON.stringify({ ask: [{ title: '不应弹卡', options: ['A'] }], notices: ['不应发通知'] }),
+      '```',
+    ].join('\n')
+    const { receipt } = await runWith({
+      'session/prompt': (_frame, child, id) => {
+        update(child, 'sess-1', {
+          sessionUpdate: 'agent_message_chunk',
+          content: { type: 'text', text: body },
+        })
+        replyResult(child, id, { stopReason: 'end_turn' })
+      },
+    })
+    expect(receipt.ask).toBeUndefined()
+    expect(receipt.notices).toBeUndefined()
+    expect(receipt.verdict).toBeUndefined()
+    expect(receipt.status).toBe('succeeded')
   })
 })

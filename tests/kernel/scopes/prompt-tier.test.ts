@@ -67,7 +67,7 @@ describe('kernel/prompt 本轮档位段（M58）', () => {
   it('文案要求智能体别自己当质检，并给出升档的正确出口', () => {
     const text = taskPrompt(agent(), task({ tier: 'full' }), stage())
     expect(text).toContain('别自己当质检')
-    expect(text).toContain('`key: "tier"`')
+    expect(text).toContain('`ask_user`')
   })
 
   it('段位置在阶段容器内、要做什么之前（先说明手续，再交代活）', () => {

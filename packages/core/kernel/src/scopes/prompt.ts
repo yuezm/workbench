@@ -8,16 +8,8 @@ import type {
   WorkflowStage,
   WorkflowTier,
 } from '@workbench/protocol/entities'
-import type { ReceiptKey } from '@workbench/protocol/receipt-keys'
 import type { ReceiptIssue } from '@workbench/protocol/inputs'
 import { numberedAcceptance } from '@workbench/protocol/acceptance'
-import {
-  BASE_RECEIPT_KEYS,
-  CHAT_RECEIPT_KEYS,
-  RECEIPT_KEYS,
-  RECEIPT_KEY_DOCS,
-  RECEIPT_LIMITS_LINE,
-} from '@workbench/protocol/receipt-keys'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { TASK_COMMENT_LIMITS } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
@@ -65,60 +57,7 @@ export function demoteHeadings(text: string, level: number): string {
     .join('\n')
 }
 
-/** 回执说明同时写工具与围栏两条路径；仅写其一会让无工具运行时或开着工具的模型漏回执。 */
-const RECEIPT_BLOCK_INTRO = `需要人拍板、留知会、给结论或自评时：工具列表里有回执工具（\`mcp__workbench__receipt\` 或 \`workbench.receipt\`）就直接调用它，参数就是下面的对象；没有这个工具时，在**最终回复末尾**放一个 \`\`\`json 围栏块。两种写法等价，执行器只取最后一份回执：不认识的键忽略；**单个键不合法只丢该键**（工具通道会回原因，改完把完整回执重发一次）。用哪个键写哪个，下面每项的缩进行是形状示例：`
-
-const GATE_RECEIPT_RULE = `本阶段是**闸门**：回执里必须有 \`verdict\`（\`pass\` / \`fail\`）。缺 \`verdict\` 会让任务停在闸门等人，不会自动放行。`
-
-/** keys 仅列本轮有出口的回执键；把无出口键写进阶段提示词会诱导模型乱填。 */
-export const receiptBlockHint = (
-  keys: readonly ReceiptKey[] = RECEIPT_KEYS,
-  level = 1,
-  options: { gate?: boolean; mustAddress?: boolean } = {},
-): string => {
-  const keyLines = keys.map((key) => {
-    const doc = RECEIPT_KEY_DOCS[key]
-    return `- \`${key}\` ${doc.text}\n  \`${doc.shape}\``
-  })
-  const gate = options.gate === true
-  // `addresses` 有出口且本轮确实要处置时不能写「可选」：阻断项漏回应会让任务停在当前阶段。
-  // 默认全量（文档 / 聊天）不算「必须」——那是键表参考，不是本轮要求。
-  const mustAddress = !gate && options.mustAddress === true && keys.includes('addresses')
-  return [
-    heading(
-      level,
-      gate
-        ? '回执块（闸门：必须给 verdict）'
-        : mustAddress
-          ? '回执块（必须给 addresses 或 ask）'
-          : '回执块（可选）',
-    ),
-    RECEIPT_BLOCK_INTRO,
-    ...(gate ? [GATE_RECEIPT_RULE] : []),
-    ...keyLines,
-    RECEIPT_LIMITS_LINE,
-  ].join('\n')
-}
-
-/** 只返回本轮有出口的回执键，并保持 RECEIPT_KEYS 顺序，保证同阶段同事实文本一致。 */
-export const taskReceiptKeys = (
-  stage: PromptStage | null,
-  task: Pick<Task, 'threadId'>,
-  options?: { reviewing?: boolean },
-): ReceiptKey[] => {
-  const enabled = new Set<ReceiptKey>(BASE_RECEIPT_KEYS)
-  if (task.threadId !== null) enabled.add('notes')
-  if (stage !== null) enabled.add('deliverables')
-  if (stage?.judge != null) {
-    enabled.add('verdict')
-    enabled.add('checks')
-    enabled.add('findings')
-  }
-  if (options?.reviewing === true) enabled.add('addresses')
-  return RECEIPT_KEYS.filter((key) => enabled.has(key))
-}
-
-/** 只补结论不重发评审；必须内联插件拒收的字段原因，且文案不放字面围栏，避免重写同错或破坏指令结构。 */
+/** 补回执只交结论不重做工作；字段校验失败原因内联给模型，具体参数 schema 由 MCP 工具定义承担。 */
 export const receiptRepairText = (
   stage: Pick<WorkflowStage, 'name' | 'acceptance'>,
   issues: readonly ReceiptIssue[] = [],
@@ -126,22 +65,20 @@ export const receiptRepairText = (
   const acceptance = stage.acceptance ?? []
   return [
     '# 补回执（只做这一件）',
-    `阶段「${stage.name}」上一轮没有给出闸门结论：回执里既没有 \`verdict\`，也没有被接收的 \`ask\`。这一轮不要重新评审、不要重复正文，只把结论交上来。`,
+    `阶段「${stage.name}」上一轮没有给出闸门结论：既没有通过/失败判定，也没有挂起等人拍板。这一轮不要重新评审、不要重复正文，只调用工具交结论。`,
     ...(issues.length === 0
       ? []
       : [
           '',
-          '## 上一轮被拒的字段（按这个口径重交）',
+          '## 上一轮被拒的原因（按这个口径修正）',
           ...issues.map((issue) => `- ${issue.reason}`),
         ]),
     '',
     '## 三条分支（选一条）',
-    '- **事实通过**：`verdict:"pass"`，并给 `checks`——每条验收一条 `{ cmd, exitCode: 0, acceptance: n }`，n 是下面的 1 基序号。',
-    '- **事实不过**：`verdict:"fail"`，正文写清哪条没过。`fail` 不需要 `checks`。',
-    '- **要人拍板**：发一张 `ask`（三档去向），这一轮不给 `verdict`。',
+    '- **事实通过**：调用 `pass_gate`，每条验收给一条 `exitCode` 为 0 的 `checks` 记录并填对应的 `acceptance`（1 基序号）。',
+    '- **事实不过**：调用 `fail_gate`，并在正文写清哪条没过。',
+    '- **要人拍板**：调用 `ask_user`（三档去向：同意按打回走 / 我要和你再讨论 / 情况有直接放行），这一轮不调 `pass_gate` 或 `fail_gate`。',
     ...(acceptance.length === 0 ? [] : ['', '## 验收', ...numberedAcceptance(acceptance)]),
-    '',
-    '用回执工具提交，或把回执对象放在最终回复末尾的 json 围栏块里。',
   ].join('\n')
 }
 
@@ -152,15 +89,13 @@ export const addressesRepairText = (
 ): string =>
   [
     '# 补回执（只做这一件）',
-    `阶段「${stage.name}」上一轮已经交付，但评审清单里还有阻断项（blocker / high）没有逐条回应。这一轮**不要改代码、不要重跑验证、不要重复上一轮正文**，只把 \`addresses\` 交上来。`,
+    `阶段「${stage.name}」上一轮已经交付，但评审清单里还有阻断项（blocker / high）没有逐条回应。这一轮**不要改代码、不要重跑验证、不要重复上一轮正文**，只调用 \`submit_addresses\` 交逐条处置。`,
     '',
     '## 逐条处置',
-    '每个阻断项一条：`fixed` 必须带 `checkRef`（指向退出码 0 的命令：本回执 `checks` 里的，或该报告此前入行的那条，字符串逐字相等）；`rejected` / `deferred` 必须写 `note` 理由。建议项（medium / low）可回可不回，不拦推进。',
-    '**别重跑门禁**：上一轮的退出码就是证据，把结论重贴一遍即可（`checks` 原样带上更稳）。',
+    '每个阻断项一条：`fixed` 带 `checkRef`（该报告历史检查或上一轮运行里已验证退出码为 0 的命令原文，逐字相等）；`rejected` / `deferred` 写 `note` 理由。建议项（medium / low）可回可不回，不拦推进。',
+    '**别重跑门禁**：上一轮的退出码就是证据。',
     '',
     findingsText(report, 2),
-    '',
-    '用回执工具提交，或把回执对象放在最终回复末尾的 json 围栏块里。',
   ].join('\n')
 
 export const CROSS_TASK_RULE = `### 跨任务按需取用
@@ -204,7 +139,7 @@ ${section('别问')}
 
 ${section('怎么问')}
 
-一次问完；每题给 2-4 个选项、标推荐、写代价；说清“没人回我按 X 走”。非阻塞的疑问记成清单，交付时一起给`
+调用 \`ask_user\` 工具发问：一次问完；每题给 2-4 个选项、标推荐、写代价；说明“没人回我按哪个走”。非阻塞的疑问记成清单，交付时一起给`
 }
 
 /** 修缺陷类任务的固定纪律：先复现再改，验收覆盖真实数据形态。 */
@@ -307,7 +242,7 @@ function tierText(stage: PromptStage | null, task: Pick<Task, 'tier'>, level: nu
     '',
     '别自己当质检：不要为了「看起来过了」补写验收条目或自评结论。',
     '如果你判断这单比当前档位更重（要动别人也依赖的东西、要发布、要改数据），',
-    '发一张 `ask` 卡（`key: "tier"`）让人决定要不要升档，不要自己扩大或缩小范围。',
+    '调用 `ask_user` 让人决定要不要升档，不要自己扩大或缩小范围。',
   ].join('\n')
 }
 
@@ -334,10 +269,6 @@ export const taskPrompt = (
     taskCommentsText(comments ?? [], 2),
     threadContext ?? '',
     threadContext ? CROSS_TASK_RULE : '',
-    receiptBlockHint(taskReceiptKeys(stage, task, options), 2, {
-      gate: stage?.judge != null,
-      mustAddress: stage?.judge == null && options?.reviewing === true,
-    }),
   ]
     .filter(Boolean)
     .join(SECTION_SEPARATOR)
@@ -377,19 +308,19 @@ export const outputContractText = (
 
 写法：先给结论再给依据；不复述过程（「我先读了…」「接下来准备…」这类句子删掉）；不贴整份文档，给路径与关键段落。`
 
-const GATE_ACCEPTANCE_RULE = `- 验收：每条验收一条 \`checks\`，写 \`acceptance: n\`（n 是上面的条目序号）且 \`exitCode\` 为 0；漏一条就等于没给结论，无法机检的那条在正文写清为什么，并按实际情况给 \`fail\` 或停下来问人`
+const GATE_ACCEPTANCE_RULE = `- 验收：调用 \`pass_gate\` 时每条验收给一条带 \`acceptance\`（1 基序号）且 \`exitCode\` 为 0 的记录；漏一条就等于没给结论，无法机检的那条在正文写清为什么，并按实际情况判 fail 或停下来问人`
 
-/** 闸门判定固定为指令，防止格式走样被当作无结论而卡住；声明验收时追加逐条证据要求。 */
+/** 闸门判定固定为业务指令（不教 JSON 格式，格式由 MCP 工具 schema 与描述承担）；声明验收时追加逐条证据要求。 */
 export const gateInstructionsText = (stage: PromptStage | null, level = 1): string => {
   const gate = stage?.judge ?? null
   if (gate === null) return ''
   const acceptanceRule = (stage?.acceptance ?? []).length > 0 ? `\n${GATE_ACCEPTANCE_RULE}` : ''
   return `${heading(level, '闸门判定（必须）')}
-闸门不实现东西：只对上一阶段的交付下结论，回执块里给 \`verdict\`，\`pass\` 时再给 \`checks\`。
-- \`pass\` = 确实达成：\`checks\` 至少一条，每条 \`exitCode\` 为 0（真跑过的命令，不许编造）
-- \`fail\` = 没达成：正文写清哪条没过，不需要 \`checks\`
-- 未通过会退回修复${gate.maxFails === null ? '' : `，最多允许 ${gate.maxFails} 次`}；不要为了让流程前进而填 pass
-- 要人定去向：这一轮不给 \`verdict\`，改发一张 \`ask\`（一轮只发一张）——正文写清哪条没过与证据，选项给「同意，按打回走」/「我要和你再讨论」/「情况有变，直接放行」；人可以附一段意见，答完后你在**同一会话**里逐条回应，谈清楚再给最终 \`verdict\` 与 \`checks\`，仍要人拍板就再发一张 \`ask\`${acceptanceRule}`
+闸门不实现东西：只对上一阶段的交付下结论，结束本轮前必须调用 \`pass_gate\` 或 \`fail_gate\` 之一（不给出结论会让任务停在闸门等人）。
+- 确实达成：调用 \`pass_gate\` 并给真跑过的 \`checks\`（退出码全为 0，不许编造）
+- 没达成：调用 \`fail_gate\`，在正文写清哪条没过
+- 未通过会退回修复${gate.maxFails === null ? '' : `，最多允许 ${gate.maxFails} 次`}；不要为了让流程前进而判 pass
+- 要人定去向：本轮改调 \`ask_user\`（不调 \`pass_gate\`/\`fail_gate\`）——正文写清哪条没过与证据，选项给「同意，按打回走」/「我要和你再讨论」/「情况有变，直接放行」；人可以附一段意见，答完后你在**同一会话**里逐条回应，谈清楚再给出最终判定${acceptanceRule}`
 }
 
 const ROLE_LABEL: Record<ChatRole, string> = { user: '用户', assistant: '助手' }
@@ -410,7 +341,6 @@ export function chatPrompt(agent: Agent, messages: readonly Message[]): string {
     heading(2, '对话记录'),
     messages.map((message) => `${ROLE_LABEL[message.role]}：${message.content}`).join('\n'),
     `${heading(3, '回答要求')}\n${ANSWER_HINT}`,
-    receiptBlockHint(CHAT_RECEIPT_KEYS, 2),
   ]
     .filter(Boolean)
     .join(SECTION_SEPARATOR)

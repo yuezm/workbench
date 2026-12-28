@@ -38,8 +38,8 @@ status: active
 <!-- prettier-ignore -->
 | 触发来源 | 打扰级别与通道口径 |
 | --- | --- |
-| 回执 `ask` → `kind='ask'` | 打断：系统通知一张卡一次不合并，desktop 投，点进去作答；飞书投 `open` 卡 |
-| 回执 `notices` → `kind='notice'` | 只知会：不发系统通知，应用内合并展示；IM 不投递只 ack |
+| 回执 `ask` 或工具 `ask_user` → `kind='ask'` | 打断：系统通知一张卡一次不合并，desktop 投，点进去作答；飞书投 `open` 卡 |
+| 回执 `notices` 或工具 `create_notice` → `kind='notice'` | 只知会：不发系统通知，应用内合并展示；IM 不投递只 ack |
 | 停机（`stage.errored` / 静默 ≥10 分钟 / 进入 `notifyOnPark` 非派活阶段）→ `kind='stall'` | 打断：desktop/飞书投；15min/1h/4h 重推 |
 | `task.finished`（非 owner 触发） | 查看级：一条结局知会（`onNotice` / 宿主 `notify`） |
 | `run.failed`（终态失败且 `taskId` 非空） | 查看级：结局知会，同批多任务失败合并带数量 |
@@ -49,8 +49,9 @@ status: active
 
 1. **卡片级去重，不按 run 合并**：desktop 通道对同一卡的同一 `version` 只弹一次系统通知（重启补投不重复打扰），`version+1` 照弹；跳过重弹的卡照常 ack `delivered`。
 2. **应用内合并只给 `notice`**：按「同落点 + 同标题 + 同正文」合并成一行整组关闭；`ask` 永远一张一条。
-3. **回执上游收敛**：提示词要求一轮只发一张承载全部待定项的 `ask` 卡，`notices` 只写会改变人判断的一句话。
+3. **回执上游收敛**：提示词与 `ask_user` / `create_notice` 工具描述要求一轮只发一张承载全部待定项的拍板卡、知会只写一句话。
 4. **结局知会不重复**：一批事实里同一任务只产一条；失败按任务去重后聚合，标题带数量。
-5. **卡随结束收起**：run 落终态或任务完成时按内核收尾规则收起非停机卡；`stall` 停机卡只随人回答「我去处理」、显式关闭或删任务而消失。
+5. **卡随结束收起**：run 落终态或任务完成时收起仍 `open` 的 `ask` 拍板卡；`notice` 与 `stall` 卡不随 run 结束或任务完成自动收起；
+   `notice` 等人看后在界面手动关闭，`stall` 只随人回答「我去处理」、显式关闭或删任务消失。
 6. **IM 通道只投 `ask` 与 `stall`**：飞书只投仍 `open` 的 `ask` 与 `stall` 卡；`notice` 任何状态只 ack `delivered`。终态只更新确实发过的 IM 消息，
    没发过的卡不补发新消息。飞书不订阅入站消息、不派活、不回帖进展（卡片按钮回调除外）。老数据缺 `kind` 时按 `options` 是否为空归一（空 → `notice`，非空 → `ask`），通道与渲染层同样兜底。

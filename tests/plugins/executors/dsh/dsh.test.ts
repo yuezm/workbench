@@ -1392,214 +1392,105 @@ describe('工作目录来自 Turn（内核按「项目文件夹 > 智能体工�
   })
 })
 
-describe('回执块解析（M4）', () => {
-  const outputWith = (value: unknown): string =>
-    ['执行完成。', '```json', JSON.stringify(value), '```'].join('\n')
-
-  /** 五字段齐全的合法回执块 */
-  const fullBlock = {
-    ask: [{ title: '选一个', text: '用哪个方案？', options: ['A', 'B'], key: 'plan' }],
-    notices: ['已完成依赖安装'],
-    resolves: ['card-0'],
-    later: '2026-11-06T09:00:00.000Z',
-    events: [{ source: 'agent', type: 'issues.opened', subject: 'issue-1', summary: '发现新问题' }],
-  }
-
-  it('result 帧 output 里的回执块：Receipt 五字段齐全，output 原文不变', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    const output = outputWith(fullBlock)
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output }))
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.status).toBe('succeeded')
-    expect(receipt.output).toBe(output)
-    expect(receipt.ask).toEqual(fullBlock.ask)
-    expect(receipt.notices).toEqual(fullBlock.notices)
-    expect(receipt.resolves).toEqual(fullBlock.resolves)
-    expect(receipt.later).toBe(fullBlock.later)
-    expect(receipt.events).toEqual(fullBlock.events)
-  })
-
-  it('闸门判定（M11）：result 帧里的 verdict / checks 写进回执', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    const checks = [
-      { cmd: 'git tag', exitCode: 0 },
-      { cmd: 'npm whoami', exitCode: 1 },
-    ]
-    const output = outputWith({ verdict: 'fail', checks, notices: ['三项量级缺两项'] })
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output }))
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.status).toBe('succeeded')
-    expect(receipt.verdict).toBe('fail')
-    expect(receipt.checks).toEqual(checks)
-    expect(receipt.notices).toEqual(['三项量级缺两项'])
-  })
-
-  it('回执块解析失败：五字段缺失，终态 / 错误 / output 不变', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    const output = outputWith({ ask: 1 })
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(
-      frame({
-        v: 1,
-        type: 'result',
-        status: 'failed',
-        output,
-        error: { code: 'model_error', message: '额度不足' },
-      }),
-    )
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.status).toBe('failed')
-    expect(receipt.errorCode).toBe('run_failed')
-    expect(receipt.error).toBe('model_error: 额度不足')
-    expect(receipt.output).toBe(output)
-    expect(receipt.ask).toBeUndefined()
-    expect(receipt.notices).toBeUndefined()
-    expect(receipt.resolves).toBeUndefined()
-    expect(receipt.later).toBeUndefined()
-    expect(receipt.events).toBeUndefined()
-  })
-})
-
-describe('工具通道（M24）：tool_call 带回执参数', () => {
-  /** 一条回执工具调用帧 */
-  const toolCall = (value: unknown, name = 'workbench.receipt'): string =>
+describe('dsh 回执边界：只透传 MCP 配置与审计帧，不解析正文围栏/偷听 tool_call', () => {
+  const toolCall = (value: unknown, name = 'mcp__workbench__create_notice'): string =>
     frame({ v: 1, type: 'tool_call', name, call_id: 'call-1', arguments: JSON.stringify(value) })
 
-  it('模型调了回执工具：结构化参数直接进回执，正文不需要围栏块', async () => {
+  it('模型工具调用与正文围栏都不在执行器侧转成回执字段，原文照常落 output', async () => {
     const h = harness()
-    const { running } = startRun(h)
+    const { running, events } = startRun(h)
     const child = h.children[0]
+    const output = [
+      '做完了。',
+      '```json',
+      JSON.stringify({ notices: ['正文围栏不再生效'] }),
+      '```',
+    ].join('\n')
     child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(
-      toolCall({
-        verdict: 'pass',
-        checks: [{ cmd: 'pnpm check', exitCode: 0 }],
-        notices: ['来自工具'],
-      }),
-    )
-    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: '做完了。' }))
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.status).toBe('succeeded')
-    expect(receipt.output).toBe('做完了。')
-    expect(receipt.verdict).toBe('pass')
-    expect(receipt.checks).toEqual([{ cmd: 'pnpm check', exitCode: 0 }])
-    expect(receipt.notices).toEqual(['来自工具'])
-  })
-
-  // R1 回归：一次真实事故——findings 的 severity 用了 Required/Optional/Nit（协议只认
-  // blocker/high/medium/low），旧口径把同块的 ask 与 deliverables 一起丢掉，闸门卡死。
-  it('findings 非法时：ask 与 deliverables 仍然进回执（逐键容错）', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(
-      toolCall({
-        ask: [{ title: '拍板', text: '选一个', options: ['A', 'B'], key: 'gate-verdict' }],
-        findings: [{ key: 'R1', severity: 'Required', claim: 'c', requiredAction: 'a' }],
-        deliverables: { branch: 'feat/x', commits: ['267a059'] },
-      }),
-    )
-    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: '评审完了。' }))
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.ask).toEqual([
-      { title: '拍板', text: '选一个', options: ['A', 'B'], key: 'gate-verdict' },
-    ])
-    expect(receipt.deliverables).toEqual({ branch: 'feat/x', commits: ['267a059'] })
-    expect(receipt.findings).toBeUndefined()
-    expect(receipt.verdict).toBeUndefined()
-  })
-
-  it('工具回执有超长字段：好键照收，整键被拒的原因进 receiptIssues（不再静默丢）', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    const long = 'x'.repeat(501)
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(
-      toolCall({
-        notices: ['仍生效'],
-        checks: [{ cmd: long, exitCode: 0 }],
-        addresses: [{ findingId: 'rpt-1#R1', disposition: 'fixed', checkRef: long }],
-      }),
-    )
-    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: '做完了。' }))
-    child.close(0)
-
-    const receipt = await running
-    expect(receipt.notices).toEqual(['仍生效'])
-    expect(receipt.checks).toBeUndefined()
-    expect(receipt.addresses).toBeUndefined()
-    expect(receipt.receiptIssues?.map((issue) => issue.key)).toEqual(['checks', 'addresses'])
-    for (const issue of receipt.receiptIssues ?? []) expect(issue.reason).toContain('500')
-  })
-
-  it('两条通道都有：工具通道优先（不吃「最后一块围栏块」的歧义）', async () => {
-    const h = harness()
-    const { running } = startRun(h)
-    const child = h.children[0]
-    const output = ['```json', JSON.stringify({ notices: ['来自文本'] }), '```'].join('\n')
-    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(toolCall({ notices: ['来自工具'] }))
+    child.emitStdout(toolCall({ text: '工具参数' }))
     child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output }))
     child.close(0)
 
     const receipt = await running
-    expect(receipt.notices).toEqual(['来自工具'])
+    expect(receipt.status).toBe('succeeded')
+    expect(receipt.output).toBe(output)
+    expect(receipt.notices).toBeUndefined()
+    expect(receipt.verdict).toBeUndefined()
+
+    const call = events.find((event) => event.type === 'tool_call')
+    expect(call).toMatchObject({ tool: 'mcp__workbench__create_notice', callId: 'call-1' })
   })
 
-  it('工具名不认 / 参数非法 / 参数里没有回执键：工具通道不生效，退回文本块', async () => {
-    const cases: Array<() => string> = [
-      () => toolCall({ notices: ['工具'] }, 'mcp__other__receipt'),
-      () => frame({ v: 1, type: 'tool_call', name: 'workbench.receipt', arguments: '{坏 JSON' }),
-      () => toolCall({ foo: 1 }),
-      () => toolCall({ ask: 1 }),
-    ]
-    for (const make of cases) {
-      const h = harness()
-      const { running } = startRun(h)
-      const child = h.children[0]
-      const output = ['```json', JSON.stringify({ notices: ['来自文本'] }), '```'].join('\n')
-      child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-      child.emitStdout(make())
-      child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output }))
-      child.close(0)
-
-      expect((await running).notices).toEqual(['来自文本'])
-    }
-  })
-
-  it('工具调用照常进事件流（run.frames 审计面不丢）', async () => {
+  it('坏参数与非法 JSON 的 tool_call 不抛错，也照常进事件流', async () => {
     const h = harness()
     const { running, events } = startRun(h)
     const child = h.children[0]
     child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
-    child.emitStdout(toolCall({ notices: ['来自工具'] }))
+    child.emitStdout(
+      frame({
+        v: 1,
+        type: 'tool_call',
+        name: 'mcp__workbench__ask_user',
+        call_id: 'c-bad',
+        arguments: '{坏 JSON',
+      }),
+    )
+    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
+    child.close(0)
+    expect((await running).status).toBe('succeeded')
+    expect(events.find((e) => e.type === 'tool_call')).toMatchObject({ callId: 'c-bad' })
+  })
+
+  it('execute 帧 mcp_servers 注入 server 并只透传本轮 MCP 上下文环境变量', async () => {
+    const h = harness()
+    const { running } = startRun(h, {
+      sdk: {
+        receiptTool: {
+          command: 'node',
+          args: ['/mcp/workbench-mcp-server.cjs'],
+          env: [{ name: 'BASE', value: '1' }],
+        },
+      },
+      turn: {
+        env: {
+          WORKBENCH_RUN_ID: 'run-9',
+          WORKBENCH_MCP_TOOLS: 'ask_user,create_notice',
+          OTHER_SECRET: 'should-not-leak',
+        },
+      },
+    })
+    const child = h.children[0]
+    const execute = child.frames().find((f) => f.type === 'execute') as {
+      mcp_servers: Array<{ name: string; env: Record<string, string> }>
+    }
+    expect(execute.mcp_servers).toHaveLength(1)
+    expect(execute.mcp_servers[0]).toMatchObject({
+      name: 'workbench',
+      args: ['/mcp/workbench-mcp-server.cjs'],
+      env: {
+        BASE: '1',
+        WORKBENCH_RUN_ID: 'run-9',
+        WORKBENCH_MCP_TOOLS: 'ask_user,create_notice',
+      },
+    })
+    expect(execute.mcp_servers[0]?.env.OTHER_SECRET).toBeUndefined()
+
+    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
     child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
     child.close(0)
     await running
+  })
 
-    const call = events.find((event) => event.type === 'tool_call')
-    expect(call).toMatchObject({ tool: 'workbench.receipt', callId: 'call-1' })
-    expect(call?.input).toContain('来自工具')
+  it('未配置 receiptTool 时 mcp_servers 为空数组', async () => {
+    const h = harness()
+    const { running } = startRun(h, { sdk: { receiptTool: null } })
+    const child = h.children[0]
+    const execute = child.frames().find((f) => f.type === 'execute') as { mcp_servers: unknown[] }
+    expect(execute.mcp_servers).toEqual([])
+    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
+    child.close(0)
+    await running
   })
 })
 
@@ -1635,5 +1526,130 @@ describe('启动失败的兜底文案（spawn 返回空）', () => {
     child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
     child.close(0)
     expect((await running).status).toBe('succeeded')
+  })
+})
+
+describe('dsh MCP 配置边界补充：工具环境隔离与白名单裁剪', () => {
+  const baseReceiptTool = {
+    command: 'node',
+    args: ['/srv/workbench-mcp-server.cjs'],
+    env: [{ name: 'NODE_ENV', value: 'production' }],
+  }
+
+  it('turn.env 里伪造的其它前缀变量不会经 mcp_servers 传给子进程，工具 env 原样保留', async () => {
+    const h = harness()
+    const { running } = startRun(h, {
+      sdk: { receiptTool: baseReceiptTool },
+      turn: {
+        env: {
+          WORKBENCH_RUN_ID: 'run-real',
+          WORKBENCH_LEASE_ID: 'run-real:2',
+          WORKBENCH_MCP_STAGED_FILE: '/tmp/run-real_2.json',
+          WORKBENCH_MCP_TOOLS: 'pass_gate,fail_gate',
+          DATABASE_URL: 'secret-url',
+          ANTHROPIC_API_KEY: 'secret-key',
+        },
+      },
+    })
+    const execute = h.children[0].frames().find((f) => f.type === 'execute') as {
+      mcp_servers: Array<{
+        name: string
+        command: string
+        transport: string
+        env: Record<string, string>
+      }>
+    }
+    const server = execute.mcp_servers[0]
+    expect(server?.name).toBe('workbench')
+    expect(server?.transport).toBe('stdio')
+    expect(server?.command).toBe('node')
+    expect(server?.env).toEqual({
+      NODE_ENV: 'production',
+      WORKBENCH_RUN_ID: 'run-real',
+      WORKBENCH_LEASE_ID: 'run-real:2',
+      WORKBENCH_MCP_STAGED_FILE: '/tmp/run-real_2.json',
+      WORKBENCH_MCP_TOOLS: 'pass_gate,fail_gate',
+    })
+    expect(Object.keys(server?.env ?? {})).toHaveLength(5)
+    expect(server?.env['DATABASE_URL']).toBeUndefined()
+    expect(server?.env['ANTHROPIC_API_KEY']).toBeUndefined()
+    expect(h.calls[0].options.env?.['WORKBENCH_RUN_ID']).toBe('run-real')
+
+    h.children[0].emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+    h.children[0].emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'done' }))
+    h.children[0].close(0)
+    const r = await running
+    expect(r.status).toBe('succeeded')
+    expect(r.notices).toBeUndefined()
+    expect(r.ask).toBeUndefined()
+    expect(r.verdict).toBeUndefined()
+  })
+
+  it('turn.env 为空对象时 mcp_servers 只带 tool.env，不多出 undefined 键', async () => {
+    const h = harness()
+    const { running } = startRun(h, { sdk: { receiptTool: baseReceiptTool }, turn: { env: {} } })
+    const execute = h.children[0].frames().find((f) => f.type === 'execute') as {
+      mcp_servers: Array<{ env: Record<string, string> }>
+    }
+    expect(execute.mcp_servers[0]?.env).toEqual({ NODE_ENV: 'production' })
+    expect(execute.mcp_servers[0]?.env['WORKBENCH_RUN_ID']).toBeUndefined()
+    h.children[0].emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+    h.children[0].emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
+    h.children[0].close(0)
+    expect((await running).status).toBe('succeeded')
+  })
+})
+
+describe('dsh 回执字段不污染执行器状态（MCP 迁移补充断言）', () => {
+  it('正文含 verdict/later/spawn/notes 全套围栏时 receipt 均不携带这些字段，output 原样保留', async () => {
+    const body = [
+      '执行完毕',
+      '```json',
+      JSON.stringify({
+        verdict: 'pass',
+        later: '2026-12-31T00:00:00.000Z',
+        spawn: [{ subject: '不应派生' }],
+        notes: ['不应写笔记'],
+        resolves: ['card-x'],
+        addresses: [],
+      }),
+      '```',
+    ].join('\n')
+    const h = harness()
+    const { running, events } = startRun(h)
+    const child = h.children[0]
+    child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
+    child.emitStdout(
+      frame({
+        v: 1,
+        type: 'tool_call',
+        name: 'mcp__workbench__pass_gate',
+        call_id: 'c-1',
+        arguments: JSON.stringify({ checks: [{ cmd: 'x', exitCode: 0 }] }),
+      }),
+    )
+    child.emitStdout(
+      frame({
+        v: 1,
+        type: 'tool_call',
+        name: 'mcp__workbench__schedule_recheck',
+        call_id: 'c-2',
+        arguments: JSON.stringify({ at: '2026-12-31T00:00:00.000Z' }),
+      }),
+    )
+    child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: body }))
+    child.close(0)
+    const r = await running
+    expect(r.status).toBe('succeeded')
+    expect(r.output).toBe(body)
+    expect(r.verdict).toBeUndefined()
+    expect(r.checks).toBeUndefined()
+    expect(r.later).toBeUndefined()
+    expect(r.spawn).toBeUndefined()
+    expect(r.notes).toBeUndefined()
+    expect(r.resolves).toBeUndefined()
+    expect(r.addresses).toBeUndefined()
+    expect(events.filter((e) => e.type === 'tool_call')).toHaveLength(2)
+    expect(h.calls[0].command).toBe(NODE)
   })
 })

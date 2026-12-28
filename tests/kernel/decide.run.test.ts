@@ -2370,8 +2370,8 @@ describe('kernel/decide run.receipt 评审结论（M14）', () => {
     expect(prompt).toContain('## 待修复清单（报告 rev 1，fail，阻断 1 条 / 建议 1 条）')
     expect(prompt).toContain('- run-1:1#R1 [high]')
     expect(prompt).toContain('run-1:1#R1')
-    expect(prompt).toContain('- `addresses`')
-    expect(prompt).toContain('## 回执块（必须给 addresses 或 ask）')
+    expect(prompt).toContain('submit_addresses')
+    expect(prompt).not.toContain('## 回执块')
   })
 
   it('打回轮带上本批新报告，而不是定位到的旧 rev（M55：findingId 必须能对上）', () => {

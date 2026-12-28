@@ -361,7 +361,7 @@ describe('kernel/decide task.reask', () => {
     })
     // 提示词是专用短文本：不重发整份任务提示词，也不重新评审
     expect(queued.run.prompt).toContain('补回执')
-    expect(queued.run.prompt).toContain('verdict')
+    expect(queued.run.prompt).toContain('pass_gate')
     expect(queued.run.prompt).not.toContain('本轮任务提示词')
   })
 

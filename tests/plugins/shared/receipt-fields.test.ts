@@ -3,12 +3,9 @@
 import { describe, expect, it } from 'vitest'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import { applyReceiptFields, receiptFromObject } from '@workbench/plugins-kit/receipt-fields'
-import { parseReceiptToolInput } from '@workbench/plugins-kit/receipt-tool'
 import type { Receipt } from '@workbench/protocol/inputs'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { DELIVERABLE_LIMITS } from '@workbench/protocol/entities'
-
-const toolCall = (value: unknown): string => JSON.stringify(value)
 
 /** 事故现场的最小复刻：合法 ask + 合法 deliverables + 7 条非法 severity 的 findings */
 const incident = {
@@ -108,18 +105,13 @@ describe('两条传输沿用同一份逐键口径', () => {
     })
   })
 
-  it('工具通道：坏 findings 不连坐 ask 与 deliverables', () => {
-    expect(parseReceiptToolInput('mcp__workbench__receipt', toolCall(incident))).toMatchObject({
+  it('对象入口：坏 findings 不连坐 ask 与 deliverables，且与文本入口给同一个块', () => {
+    const text = ['```json', JSON.stringify(incident), '```'].join('\n')
+    expect(receiptFromObject(incident).block).toMatchObject({
       ask: incident.ask,
       deliverables: incident.deliverables,
     })
-  })
-
-  it('两条通道对同一对象给同一个块', () => {
-    const text = ['```json', JSON.stringify(incident), '```'].join('\n')
-    expect(parseReceiptBlock(text)).toEqual(
-      parseReceiptToolInput('mcp__workbench__receipt', toolCall(incident)),
-    )
+    expect(receiptFromObject(incident).block).toEqual(parseReceiptBlock(text))
   })
 })
 

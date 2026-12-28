@@ -86,10 +86,10 @@ export function checkInvariants(db: DatabaseSync): Violation[] {
     violations.push({ rule: '事件跳数上限', detail: `hops=${event.hops} 条数=${event.n}` })
   }
 
-  // 8. 运行落终态后名下不留 open 卡（closeCardsOnFinish 的出口保证）
+  // 8. 运行落终态后名下不留 open 拍板卡（closeCardsOnFinish 的出口保证；知会与停机卡不随结束收起）
   for (const card of rows<{ id: string; run_id: string; status: string }>(
     db,
-    `SELECT c.id AS id, c.run_id AS run_id, r.status AS status FROM cards c JOIN runs r ON r.id = c.run_id WHERE c.status = 'open' AND r.status IN ${TERMINAL}`,
+    `SELECT c.id AS id, c.run_id AS run_id, r.status AS status FROM cards c JOIN runs r ON r.id = c.run_id WHERE c.status = 'open' AND c.kind = 'ask' AND r.status IN ${TERMINAL}`,
   )) {
     violations.push({
       rule: '终态卡收起',

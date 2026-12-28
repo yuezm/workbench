@@ -1,33 +1,65 @@
-export const SETTINGS_SECTIONS = [
-  'runtimes',
-  'agents',
-  'workflows',
-  'schedules',
-  'usage',
-  'plugins',
-  'dependencies',
-  'service',
-] as const
+/** 设置导航目录项：独立栏目或分组（分组有总览页，可带子项）。 */
+export interface SettingsNavItem {
+  id: string
+  label: string
+}
 
-export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]
+export interface SettingsNavLeaf {
+  kind: 'leaf'
+  id: string
+  label: string
+}
+
+export interface SettingsNavGroup {
+  kind: 'group'
+  id: string
+  label: string
+  /** 静态子项；省略表示子项由运行时数据决定（解析接受任意非空子项 id）。 */
+  items?: readonly SettingsNavItem[]
+}
+
+export type SettingsNavEntry = SettingsNavLeaf | SettingsNavGroup
+
+/**
+ * 设置一级导航唯一目录：侧栏、命令面板与路由解析共用，顺序即显示顺序。
+ * 过渡期保留「插件」「运行时」，之后分别由连接与 Harness 分组替换。
+ */
+export const SETTINGS_NAV = [
+  { kind: 'leaf', id: 'general', label: '通用' },
+  { kind: 'leaf', id: 'appearance', label: '外观' },
+  { kind: 'leaf', id: 'agents', label: '智能体' },
+  { kind: 'leaf', id: 'workflows', label: '工作流' },
+  { kind: 'leaf', id: 'schedules', label: '定时任务' },
+  { kind: 'leaf', id: 'usage', label: '用量' },
+  { kind: 'leaf', id: 'plugins', label: '插件' },
+  { kind: 'leaf', id: 'runtimes', label: '运行时' },
+  { kind: 'leaf', id: 'dependencies', label: '依赖' },
+  { kind: 'leaf', id: 'service', label: '服务' },
+] as const satisfies readonly SettingsNavEntry[]
+
+export type SettingsSection = (typeof SETTINGS_NAV)[number]['id']
+
+/** 设置页默认落点与 `/settings` 归一路径。 */
+export const SETTINGS_DEFAULT_SECTION: SettingsSection = 'agents'
 
 /** 设置栏目显示名唯一来源：侧栏导航与命令面板共用 */
-export const SETTINGS_SECTION_LABELS: Record<SettingsSection, string> = {
-  runtimes: '运行时',
-  agents: '智能体',
-  workflows: '工作流',
-  schedules: '定时任务',
-  usage: '用量',
-  plugins: '插件',
-  dependencies: '依赖',
-  service: '服务',
+export const SETTINGS_SECTION_LABELS = Object.fromEntries(
+  SETTINGS_NAV.map((entry) => [entry.id, entry.label]),
+) as Record<SettingsSection, string>
+
+export const SETTINGS_SECTIONS = SETTINGS_NAV.map((entry) => entry.id) as readonly SettingsSection[]
+
+/** 设置目的地：一级栏目（独立栏目或分组）与可选分组子项。 */
+export interface SettingsTarget<S extends string = SettingsSection> {
+  section: S
+  item?: string
 }
 
 export type PageRoute =
   | { view: 'board' }
   | { view: 'task'; taskId: string }
   | { view: 'thread'; threadId: string }
-  | { view: 'settings'; section: SettingsSection }
+  | ({ view: 'settings' } & SettingsTarget)
 
 export type TrailEntry = { kind: 'task'; taskId: string } | { kind: 'thread'; threadId: string }
 
@@ -38,18 +70,36 @@ export interface AppLocation {
   workflow?: string
 }
 
-function settingsSection(value: string): SettingsSection | null {
-  return (SETTINGS_SECTIONS as readonly string[]).includes(value)
-    ? (value as SettingsSection)
-    : null
-}
-
 function decodeSegment(value: string): string | null {
   try {
     return decodeURIComponent(value)
   } catch {
     return null
   }
+}
+
+/**
+ * 把 `/settings/` 之后的路径段解析成设置目的地；目录决定合法栏目、子项与层级。
+ * 独立栏目只接受一级路径；分组接受一级总览与 `分组/子项`，声明了静态子项的按清单校验。
+ */
+export function resolveSettingsTarget<S extends string>(
+  segments: readonly string[],
+  entries: readonly (SettingsNavEntry & { id: S })[],
+): SettingsTarget<S> | null {
+  const [rawSection, rawItem, ...extra] = segments
+  if (rawSection === undefined) return null
+  const section = decodeSegment(rawSection)
+  if (section === null) return null
+  const entry = entries.find((candidate) => candidate.id === section)
+  if (entry === undefined) return null
+  if (rawItem === undefined) return { section: entry.id }
+  if (entry.kind !== 'group' || extra.length > 0) return null
+  const item = decodeSegment(rawItem)
+  if (item === null || item === '') return null
+  if (entry.items !== undefined && !entry.items.some((candidate) => candidate.id === item)) {
+    return null
+  }
+  return { section: entry.id, item }
 }
 
 export function parseLocation(location: { pathname: string; search: string }): AppLocation {
@@ -62,19 +112,20 @@ export function parseLocation(location: { pathname: string; search: string }): A
     ...(workflow ? { workflow } : {}),
   }
   if (segments.length === 0) return { route: { view: 'board' }, ...context }
-  if (segments.length === 1 && segments[0] === 'settings') {
-    return { route: { view: 'settings', section: 'runtimes' }, ...context }
+  const [head, ...rest] = segments
+  if (head === 'settings') {
+    if (rest.length === 0) {
+      return { route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION }, ...context }
+    }
+    const target = resolveSettingsTarget(rest, SETTINGS_NAV)
+    if (target !== null) return { route: { view: 'settings', ...target }, ...context }
+    return { route: { view: 'board' }, ...context }
   }
-  if (segments.length !== 2) return { route: { view: 'board' }, ...context }
-  const [head, raw] = segments
-  const value = decodeSegment(raw)
+  if (rest.length !== 1) return { route: { view: 'board' }, ...context }
+  const value = decodeSegment(rest[0])
   if (value === null) return { route: { view: 'board' }, ...context }
   if (head === 'tasks') return { route: { view: 'task', taskId: value }, ...context }
   if (head === 'threads') return { route: { view: 'thread', threadId: value }, ...context }
-  if (head === 'settings') {
-    const section = settingsSection(value)
-    if (section !== null) return { route: { view: 'settings', section }, ...context }
-  }
   return { route: { view: 'board' }, ...context }
 }
 
@@ -84,7 +135,9 @@ export function urlOf(location: AppLocation): string {
   if (route.view === 'board') path = '/'
   else if (route.view === 'task') path = `/tasks/${encodeURIComponent(route.taskId)}`
   else if (route.view === 'thread') path = `/threads/${encodeURIComponent(route.threadId)}`
-  else path = `/settings/${route.section}`
+  else if (route.item !== undefined) {
+    path = `/settings/${encodeURIComponent(route.section)}/${encodeURIComponent(route.item)}`
+  } else path = `/settings/${route.section}`
   const params = new URLSearchParams()
   if (location.project !== undefined) params.set('project', location.project)
   if (location.workflow !== undefined) params.set('workflow', location.workflow)

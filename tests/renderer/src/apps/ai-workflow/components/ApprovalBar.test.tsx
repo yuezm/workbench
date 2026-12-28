@@ -109,6 +109,29 @@ describe('ApprovalBar', () => {
     expect(screen.queryByText(/事实：/)).toBeNull()
   })
 
+  it('行主文字（通知/待审批的可点行与无落点信息行）统一用 text-sm font-medium，不用 16px 的 text-base', () => {
+    const notice: Card = { ...card, id: 'n-1', kind: 'notice', options: [], title: '知会一条' }
+    const orphanNotice: Card = {
+      ...notice,
+      id: 'n-2',
+      title: '无落点知会',
+      taskId: null,
+      conversationId: 'c-9',
+    }
+    render(<ApprovalBar cards={[card, notice, orphanNotice]} onOpen={vi.fn()} />)
+
+    const noticeRegion = screen.getByRole('region', { name: '通知' })
+    const pendingRegion = screen.getByRole('region', { name: '待审批' })
+    for (const title of [
+      within(noticeRegion).getByText('知会一条'),
+      within(noticeRegion).getByText('无落点知会'),
+      within(pendingRegion).getByText('包名怎么定'),
+    ]) {
+      expect(title).toHaveClass('text-sm', 'font-medium')
+      expect(title).not.toHaveClass('text-base')
+    }
+  })
+
   it('只有一项选项时徽标写「1 项待选」', () => {
     render(<ApprovalBar cards={[{ ...card, options: ['采纳'] }]} onOpen={vi.fn()} />)
 

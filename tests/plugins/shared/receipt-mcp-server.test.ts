@@ -6,7 +6,14 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { MCP_TOOL_NAMES, MCP_SERVER_NAME } from '@workbench/plugins-kit/mcp-tools'
+import {
+  MCP_ENV_LEASE_ID,
+  MCP_ENV_RUN_ID,
+  MCP_ENV_STAGED_FILE,
+  MCP_ENV_TOOLS,
+  MCP_TOOL_NAMES,
+  MCP_SERVER_NAME,
+} from '@workbench/plugins-kit/mcp-tools'
 import { REVIEW_SEVERITIES } from '@workbench/protocol/review'
 import { build } from 'vite'
 import { workspaceAliases } from '../../../scripts/workspace-aliases.mjs'
@@ -52,8 +59,16 @@ const conversation = async (
   env: Record<string, string | undefined> = {},
   rawLines: readonly string[] = [],
 ): Promise<RpcResult[]> => {
-  const mergedEnv = { ...process.env, ...env }
+  const mergedEnv: Record<string, string | undefined> = { ...process.env }
+  // 子进程默认不继承宿主/测试运行器注入的托管会话变量，避免「非托管环境」用例被父进程环境污染。
+  for (const key of [MCP_ENV_RUN_ID, MCP_ENV_LEASE_ID, MCP_ENV_TOOLS, MCP_ENV_STAGED_FILE]) {
+    delete mergedEnv[key]
+  }
   delete mergedEnv['WORKBENCH_MCP_TOOLS_OVERRIDE_FOR_TEST']
+  for (const [key, value] of Object.entries(env)) {
+    if (value === undefined) delete mergedEnv[key]
+    else mergedEnv[key] = value
+  }
   const child = spawn(process.execPath, [serverPath], {
     stdio: ['pipe', 'pipe', 'pipe'],
     env: mergedEnv,

@@ -25,7 +25,7 @@ export function DetailHeader({ title, hint, onBack, actions }: DetailHeaderProps
         <ChevronLeftIcon className="size-4" aria-hidden="true" />
       </button>
       <div className="flex min-w-0 flex-1 flex-col">
-        <h2 className="truncate text-lg font-semibold text-foreground">{title}</h2>
+        <h2 className="truncate text-base font-semibold text-foreground">{title}</h2>
         <span className="truncate text-xs text-faint-foreground">{hint}</span>
       </div>
       {actions}

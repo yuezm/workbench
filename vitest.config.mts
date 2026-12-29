@@ -14,6 +14,8 @@ export default defineConfig({
     // 全量并发下个别用例会在 5s 默认超时边缘随机红（check:all 的 flake 源），给机器抖动留余量。
     testTimeout: 30_000,
     hookTimeout: 30_000,
+    // 测试 worker 会 import node:sqlite；实验特性告警每个 worker 刷两行，纯噪声。
+    execArgv: ['--disable-warning=ExperimentalWarning'],
     coverage: {
       thresholds: {
         statements: 100,

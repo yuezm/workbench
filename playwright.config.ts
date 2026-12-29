@@ -8,7 +8,7 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: 0,
-  reporter: [['list']],
+  reporter: [['dot']],
   use: {
     browserName: 'chromium',
     trace: 'retain-on-failure',

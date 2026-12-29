@@ -191,7 +191,7 @@ export function FeishuAppDialog({
             disabled={busy !== null}
             onClick={addProfile}
           >
-            {busy === 'add' ? '新建中…' : '创建 profile'}
+            {busy === 'add' ? '新建中…' : '确认新建'}
           </Button>
         </div>
       </div>

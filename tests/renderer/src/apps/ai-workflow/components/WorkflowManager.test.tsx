@@ -125,7 +125,7 @@ describe('WorkflowManager', () => {
     expect(window.localStorage.getItem(ENTITY_ORDER_STORAGE_KEYS.workflow)).toBe('["w1","w2","w3"]')
   })
 
-  it('空清单显示空态；新建工作流下拉里选「从空白创建」打开空表单', async () => {
+  it('空清单显示空态；新建工作流下拉里选「从空白新建」打开空表单', async () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
@@ -138,7 +138,7 @@ describe('WorkflowManager', () => {
     expect(trigger).toHaveAttribute('data-size', 'sm')
     expect(trigger).toHaveTextContent('新建工作流')
     await user.click(trigger)
-    await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
+    await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
     expect(screen.getByLabelText('工作流名称')).toHaveValue('')
     await user.click(screen.getByRole('button', { name: '取消' }))
@@ -160,7 +160,7 @@ describe('WorkflowManager', () => {
     await screen.findByText('研发')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
-    await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
+    await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     await user.type(screen.getByLabelText('工作流名称'), '新建流')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -183,7 +183,7 @@ describe('WorkflowManager', () => {
     await screen.findByText('研发')
 
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
-    await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
+    await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     await user.type(screen.getByLabelText('工作流名称'), '没有返回值的流')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -431,7 +431,7 @@ describe('WorkflowManager', () => {
     expect(await screen.findByText('还没有工作流')).toBeInTheDocument()
   })
 
-  it('新建工作流下拉：列出「从空白创建」与全部开箱模板（说明 + 阶段数）', async () => {
+  it('新建工作流下拉：列出「从空白新建」与全部开箱模板（说明 + 阶段数）', async () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
@@ -440,9 +440,9 @@ describe('WorkflowManager', () => {
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     const menu = screen.getByRole('menu', { name: '新建工作流' })
     expect(menu).toHaveTextContent('SOP 模板')
-    expect(screen.getByRole('menuitem', { name: '从空白创建工作流' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '从空白新建工作流' })).toBeInTheDocument()
     // 空白起手的说明与「内置阶段恒在」的新模型一致
-    expect(screen.getByRole('menuitem', { name: '从空白创建工作流' })).toHaveTextContent(
+    expect(screen.getByRole('menuitem', { name: '从空白新建工作流' })).toHaveTextContent(
       '内置四列，中间可加阶段',
     )
     for (const template of SOP_TEMPLATES) {
@@ -653,13 +653,13 @@ describe('WorkflowManager', () => {
     expect(screen.getByRole('button', { name: '选择工作流 研发' })).toBeInTheDocument()
   })
 
-  it('空清单的「创建第一个工作流」直接打开空白编辑器', async () => {
+  it('空清单的「新建第一个工作流」直接打开空白编辑器', async () => {
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
     render(<WorkflowManager />)
 
     await screen.findByText('还没有工作流')
-    await user.click(screen.getByRole('button', { name: '创建第一个工作流' }))
+    await user.click(screen.getByRole('button', { name: '新建第一个工作流' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
     expect(screen.getByLabelText('工作流名称')).toHaveValue('')
   })

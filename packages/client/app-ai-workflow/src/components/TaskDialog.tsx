@@ -250,7 +250,7 @@ export function TaskDialog({
               disabled={saving}
               className="disabled:opacity-40"
             >
-              创建
+              新建
             </Button>
           </div>
         </form>

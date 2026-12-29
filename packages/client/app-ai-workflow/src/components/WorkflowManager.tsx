@@ -174,9 +174,9 @@ export function WorkflowManager(): ReactElement {
               items: [
                 {
                   id: 'blank',
-                  label: '从空白创建',
+                  label: '从空白新建',
                   description: '内置四列，中间可加阶段',
-                  ariaLabel: '从空白创建工作流',
+                  ariaLabel: '从空白新建工作流',
                   onSelect: () => openEditor(null),
                 },
               ],
@@ -208,7 +208,7 @@ export function WorkflowManager(): ReactElement {
             </p>
           </div>
           <Button type="button" variant="default" size="sm" onClick={() => openEditor(null)}>
-            创建第一个工作流
+            新建第一个工作流
           </Button>
         </div>
       ) : (

@@ -53,7 +53,7 @@ describe('FeishuAppDialog', () => {
     stubLark(() => Promise.resolve({ ok: false }))
     const { user } = setup([profile()])
     await user.click(screen.getByRole('button', { name: '新建 profile' }))
-    await user.click(screen.getByRole('button', { name: '创建 profile' }))
+    await user.click(screen.getByRole('button', { name: '确认新建' }))
     expect(await screen.findByText('新建 profile 失败')).toBeInTheDocument()
   })
 

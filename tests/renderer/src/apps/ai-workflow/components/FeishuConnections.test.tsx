@@ -575,7 +575,7 @@ describe('FeishuConnections：本机应用弹窗', () => {
     await user.type(screen.getByLabelText('新 profile 名'), 'workbench')
     await user.type(screen.getByLabelText('飞书 App ID'), 'cli_abc')
     await user.type(screen.getByLabelText('飞书 App Secret'), 'super-secret')
-    await user.click(screen.getByRole('button', { name: '创建 profile' }))
+    await user.click(screen.getByRole('button', { name: '确认新建' }))
 
     await waitFor(() => {
       expect(larkMock).toHaveBeenCalledWith({
@@ -606,7 +606,7 @@ describe('FeishuConnections：本机应用弹窗', () => {
     await openAppDialog(user)
     await user.click(screen.getByRole('button', { name: '新建 profile' }))
     await user.type(screen.getByLabelText('飞书 App ID'), 'cli_bad')
-    await user.click(screen.getByRole('button', { name: '创建 profile' }))
+    await user.click(screen.getByRole('button', { name: '确认新建' }))
     expect(await screen.findByText('App ID 形状不对')).toBeTruthy()
     expect(screen.getByLabelText('飞书 App ID')).toHaveValue('cli_bad')
   })
@@ -623,7 +623,7 @@ describe('FeishuConnections：本机应用弹窗', () => {
     await screen.findByText('cli_workbench')
     await openAppDialog(user)
     await user.click(screen.getByRole('button', { name: '新建 profile' }))
-    await user.click(screen.getByRole('button', { name: '创建 profile' }))
+    await user.click(screen.getByRole('button', { name: '确认新建' }))
     expect(await screen.findByText('IPC 断了')).toBeTruthy()
   })
 

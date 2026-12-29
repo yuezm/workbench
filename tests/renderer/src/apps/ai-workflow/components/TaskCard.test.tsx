@@ -328,7 +328,7 @@ describe('TaskCard', () => {
     expect(badge).toHaveTextContent('交接')
     expect(badge).not.toHaveAttribute('title')
     await user.hover(badge)
-    expect(await screen.findByRole('tooltip')).toHaveTextContent('由其它工作流阶段自动创建')
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('由其它工作流阶段自动新建')
     // 交接任务不再显示子任务徽标（parentTaskId 为 null）
     expect(screen.queryByText(/子任务/)).not.toBeInTheDocument()
 

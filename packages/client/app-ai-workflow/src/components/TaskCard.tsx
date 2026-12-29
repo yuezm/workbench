@@ -92,7 +92,7 @@ export function TaskCard({
             <TooltipTrigger asChild>
               <span>交接</span>
             </TooltipTrigger>
-            <TooltipContent>由其它工作流阶段自动创建</TooltipContent>
+            <TooltipContent>由其它工作流阶段自动新建</TooltipContent>
           </Tooltip>
         )}
         {!executing && stage.entryMode === 'user' && (

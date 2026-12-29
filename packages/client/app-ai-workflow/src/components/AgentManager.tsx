@@ -131,7 +131,7 @@ export function AgentManager(): ReactElement {
               </div>
               {runtimes.length > 0 && (
                 <Button type="button" variant="default" size="sm" onClick={openCreate}>
-                  创建第一个智能体
+                  新建第一个智能体
                 </Button>
               )}
             </li>

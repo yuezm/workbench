@@ -50,7 +50,7 @@ test('新建任务时可以换工作流：阶段跟着换、建成后看板跟�
   await page.getByRole('option', { name: seed.secondUserStageName }).click()
   await expect(inDialogStage).toContainText(seed.secondUserStageName)
   await dialog.getByLabel('任务描述').fill('背景：登录页偶发白屏')
-  await dialog.getByRole('button', { name: '创建' }).click()
+  await dialog.getByRole('button', { name: '新建' }).click()
 
   await expect(dialog).toBeHidden()
   // 建成后看板自动切到任务所属的工作流：不切就看不到刚建的卡

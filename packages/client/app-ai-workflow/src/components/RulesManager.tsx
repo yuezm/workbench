@@ -204,9 +204,9 @@ export function RulesManager(): ReactElement {
               items: [
                 {
                   id: 'blank',
-                  label: '从空白创建',
+                  label: '从空白新建',
                   description: '自己填触发条件与目标工作流',
-                  ariaLabel: '从空白创建规则',
+                  ariaLabel: '从空白新建规则',
                   onSelect: () => open(blankRule(), true),
                 },
               ],
@@ -253,7 +253,7 @@ export function RulesManager(): ReactElement {
           <div className="flex flex-col gap-1">
             <p className="text-sm font-medium text-foreground">暂无规则</p>
             <p className="text-xs text-faint-foreground">
-              规则决定什么事件或定时触发哪个工作流；先建一条，命中后会自动创建任务。
+              规则决定什么事件或定时触发哪个工作流；先建一条，命中后会自动新建任务。
             </p>
           </div>
           <Button
@@ -263,7 +263,7 @@ export function RulesManager(): ReactElement {
             disabled={busy}
             onClick={() => open(blankRule(), true)}
           >
-            创建第一条规则
+            新建第一条规则
           </Button>
         </div>
       ) : (
@@ -372,7 +372,7 @@ export function RulesManager(): ReactElement {
       {pendingRemove !== null && (
         <ConfirmDialog
           title="删除规则"
-          description={`规则「${pendingRemove.name}」删除后不可撤销，之后不再触发；已创建的任务不受影响。`}
+          description={`规则「${pendingRemove.name}」删除后不可撤销，之后不再触发；已新建的任务不受影响。`}
           onCancel={() => setPendingRemove(null)}
           onConfirm={() => {
             const target = pendingRemove

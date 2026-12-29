@@ -16,7 +16,7 @@ test.afterEach(async () => {
 /** 进设置 → 工作流，建一条只有四个内置阶段的工作流（顺序偏好才有东西可拖） */
 async function createWorkflow(name: string): Promise<void> {
   await page.getByRole('button', { name: '新建工作流' }).click()
-  await page.getByRole('menuitem', { name: '从空白创建工作流' }).click()
+  await page.getByRole('menuitem', { name: '从空白新建工作流' }).click()
   await page.getByLabel('工作流名称').fill(name)
   await page.getByRole('button', { name: '保存' }).click()
   await expect(page.getByRole('dialog')).toBeHidden()

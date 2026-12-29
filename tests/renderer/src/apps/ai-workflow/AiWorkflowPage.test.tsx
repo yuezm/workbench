@@ -599,7 +599,7 @@ describe('AiWorkflowPage', () => {
     ).toHaveAttribute('aria-current', 'page')
   })
 
-  it('设置侧栏按约定顺序列出入口：连接、Harness 分组在用量之后，旧插件/运行时栏目消失', async () => {
+  it('设置侧栏按约定顺序列出 11 个一级栏目：连接、Harness 在用量之后，旧插件/运行时栏目消失', async () => {
     seedBase()
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -620,7 +620,6 @@ describe('AiWorkflowPage', () => {
       '定时任务',
       '用量',
       '连接',
-      'GitHub',
       'Harness',
       '依赖',
       '服务',
@@ -629,7 +628,7 @@ describe('AiWorkflowPage', () => {
     expect(within(nav).queryByRole('button', { name: '运行时' })).not.toBeInTheDocument()
   })
 
-  it('设置侧栏动态展示连接与通用插件子项，app/通知类插件不混入；点击进入对应页面', async () => {
+  it('侧栏只列通用插件子项，连接插件不进出侧栏；连接子页从总览卡片进入并可返回总览', async () => {
     seedBase()
     kernel.setView('plugins.all', undefined, [
       pluginView({
@@ -672,12 +671,10 @@ describe('AiWorkflowPage', () => {
 
     await openView(user, '设置')
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    const connectionGroup = within(nav).getByRole('group', { name: '连接' })
-    expect(
-      within(connectionGroup)
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['GitHub', '飞书', 'Webhook 来源'])
+    expect(within(nav).queryByRole('group', { name: '连接' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: 'GitHub' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: '飞书' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: 'Webhook 来源' })).not.toBeInTheDocument()
     const generalGroup = within(nav).getByRole('group', { name: '通用' })
     expect(within(generalGroup).getByRole('button', { name: '插件' })).toBeInTheDocument()
     expect(within(nav).queryByRole('button', { name: 'AI 工作流' })).not.toBeInTheDocument()
@@ -690,7 +687,7 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByText('杂项插件')).toBeInTheDocument()
     expect(screen.queryByText('AI 工作流')).not.toBeInTheDocument()
 
-    // 连接总览卡片 → Webhook 子页通用表单；侧栏当前子项标记
+    // 连接总览卡片 → Webhook 子页通用表单；侧栏父项标记当前页，子页可返回总览
     await user.click(within(nav).getByRole('button', { name: '连接' }))
     expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/connections')
@@ -699,11 +696,14 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('heading', { name: 'Webhook 来源' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/connections/webhook')
     expect(screen.getByLabelText('Webhook 来源 监听端口')).toHaveValue('47615')
-    expect(within(nav).getByRole('button', { name: 'Webhook 来源' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: '连接' })).toHaveAttribute(
       'aria-current',
       'page',
     )
-    expect(within(nav).getByRole('button', { name: '连接' })).not.toHaveAttribute('aria-current')
+    await user.click(screen.getByRole('button', { name: '返回连接' }))
+    expect(await screen.findByRole('heading', { name: '连接' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/connections')
+    expect(screen.queryByRole('button', { name: '返回连接' })).not.toBeInTheDocument()
   })
 
   it('只有 app 插件时通用不显示插件子项，直接访问 /settings/general/plugins 也不列 app', async () => {
@@ -814,10 +814,12 @@ describe('AiWorkflowPage', () => {
     expect(screen.getByRole('button', { name: '添加连接' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '管理本机应用' })).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    expect(within(nav).getByRole('button', { name: '飞书' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: '连接' })).toHaveAttribute(
       'aria-current',
       'page',
     )
+    expect(within(nav).queryByRole('button', { name: '飞书' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回连接' })).toBeInTheDocument()
   })
 
   it('旧 /settings/plugins 客户端重定向到 /settings/connections 并保留 project / workflow', async () => {
@@ -888,13 +890,15 @@ describe('AiWorkflowPage', () => {
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    expect(within(nav).getByRole('button', { name: 'GitHub' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: '连接' })).toHaveAttribute(
       'aria-current',
       'page',
     )
+    expect(within(nav).queryByRole('button', { name: 'GitHub' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '返回连接' })).toBeInTheDocument()
   })
 
-  it('Harness 分组：子项来自执行器插件，总览列卡片/告警/无插件 CLI，子页按执行器展示', async () => {
+  it('Harness：总览列卡片/告警/无插件 CLI，侧栏只列分组标题，子页按执行器展示并可返回总览', async () => {
     seedBase()
     kernel.setView('plugins.all', undefined, [
       harnessPlugin(),
@@ -935,9 +939,9 @@ describe('AiWorkflowPage', () => {
 
     await openView(user, '设置')
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    const group = within(nav).getByRole('group', { name: 'Harness' })
-    expect(within(group).getByRole('button', { name: 'DeepSeek Harness' })).toBeInTheDocument()
-    expect(within(group).getByRole('button', { name: 'Claude Code' })).toBeInTheDocument()
+    expect(within(nav).queryByRole('group', { name: 'Harness' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: 'DeepSeek Harness' })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('button', { name: 'Claude Code' })).not.toBeInTheDocument()
 
     await user.click(within(nav).getByRole('button', { name: 'Harness' }))
     expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
@@ -955,14 +959,19 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByRole('heading', { name: 'Harness' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/harness/claude')
     expect(await screen.findByLabelText('Claude Code 命令')).toHaveValue('claude')
-    expect(within(nav).getByRole('button', { name: 'Claude Code' })).toHaveAttribute(
+    expect(within(nav).getByRole('button', { name: 'Harness' })).toHaveAttribute(
       'aria-current',
       'page',
     )
     expect(screen.getByRole('button', { name: '编辑运行时 claude' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '编辑运行时 ds' })).not.toBeInTheDocument()
 
-    await user.click(within(nav).getByRole('button', { name: 'DeepSeek Harness' }))
+    await user.click(screen.getByRole('button', { name: '返回 Harness' }))
+    expect(await screen.findByText('未注册执行器的运行时')).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/harness')
+    expect(screen.queryByRole('button', { name: '返回 Harness' })).not.toBeInTheDocument()
+    const overviewCards = screen.getByRole('region', { name: '执行器插件' })
+    await user.click(within(overviewCards).getByRole('button', { name: /DeepSeek Harness/ }))
     expect(window.location.pathname).toBe('/settings/harness/dsh')
     expect(await screen.findByLabelText('DeepSeek Harness 命令')).toHaveValue('dsh')
   })
@@ -1308,8 +1317,8 @@ describe('AiWorkflowPage', () => {
     render(<AiWorkflowPage />)
 
     await openSection(user, 'Harness')
-    const nav = screen.getByRole('navigation', { name: '设置栏目' })
-    await user.click(within(nav).getByRole('button', { name: 'DeepSeek Harness' }))
+    const cards = await screen.findByRole('region', { name: '执行器插件' })
+    await user.click(within(cards).getByRole('button', { name: /DeepSeek Harness/ }))
     expect(await screen.findByRole('button', { name: '新建运行时' })).toBeInTheDocument()
     expect(screen.queryByLabelText('运行时名称')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '新建运行时' }))

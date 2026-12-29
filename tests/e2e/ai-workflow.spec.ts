@@ -46,7 +46,7 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   await expect(nav.getByRole('button', { name: '插件', exact: true })).toHaveCount(0)
   await expect(nav.getByRole('button', { name: '运行时', exact: true })).toHaveCount(0)
 
-  // 连接总览含内置 GitHub，可深入子页且刷新保持；侧栏标记当前项
+  // 连接总览含内置 GitHub，可深入子页且刷新保持；侧栏父项标记当前栏目
   await nav.getByRole('button', { name: '连接', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connections$/)
   await expect(page.getByRole('heading', { name: '连接', exact: true })).toBeVisible()
@@ -58,14 +58,17 @@ test('看板：顶部标签可进入，侧栏是工作区 + 工作流且无应�
   await expect(
     page
       .getByRole('navigation', { name: '设置栏目' })
-      .getByRole('button', { name: 'GitHub', exact: true }),
+      .getByRole('button', { name: '连接', exact: true }),
   ).toHaveAttribute('aria-current', 'page')
 
   await nav.getByRole('button', { name: 'Harness', exact: true }).click()
 
-  // Harness 总览：执行器插件卡片，点卡片或侧栏子项进入子页
+  // Harness 总览：执行器插件卡片，点卡片进入子页（侧栏不再列执行器子项）
   await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
-  await nav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+  await page
+    .getByRole('region', { name: '执行器插件' })
+    .getByRole('button', { name: /^Claude Code / })
+    .click()
 
   // 子页：插件配置与运行时清单
   await expect(page.getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()

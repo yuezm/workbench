@@ -772,6 +772,19 @@ export function AiWorkflowPage(): ReactElement {
 
               {section === 'harness' && (
                 <>
+                  {sectionItem !== undefined && (
+                    <div className="mb-4">
+                      <Button
+                        type="button"
+                        variant="quiet"
+                        size="sm"
+                        onClick={() => changeSection({ section: 'harness' })}
+                      >
+                        <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+                        返回 Harness
+                      </Button>
+                    </div>
+                  )}
                   <SectionHeader title="Harness" />
                   {sectionItem === undefined ? (
                     <HarnessOverview
@@ -823,7 +836,20 @@ export function AiWorkflowPage(): ReactElement {
               )}
 
               {section === 'connections' && sectionItem !== undefined && (
-                <ConnectionDetail pluginId={sectionItem} />
+                <>
+                  <div className="mb-4">
+                    <Button
+                      type="button"
+                      variant="quiet"
+                      size="sm"
+                      onClick={() => changeSection({ section: 'connections' })}
+                    >
+                      <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
+                      返回连接
+                    </Button>
+                  </div>
+                  <ConnectionDetail pluginId={sectionItem} />
+                </>
               )}
               {section === 'dependencies' && (
                 <>

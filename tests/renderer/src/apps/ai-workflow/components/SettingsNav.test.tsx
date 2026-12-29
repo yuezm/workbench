@@ -23,6 +23,8 @@ describe('SettingsNav', () => {
     expect(screen.queryByRole('button', { name: '规则' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '插件' })).not.toBeInTheDocument()
     expect(screen.queryByRole('group', { name: '通用' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: '连接' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Harness' })).not.toBeInTheDocument()
 
     for (const label of [
       '通用',
@@ -151,5 +153,16 @@ describe('SettingsNav', () => {
       <SettingsNav entries={entries} value={{ section: 'agents' }} onChange={onChange} />,
     )
     expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')
+
+    // 子项不再渲染在侧栏时，分组标题标记为当前页（如连接/Harness 子页）
+    view.rerender(
+      <SettingsNav
+        entries={entries}
+        value={{ section: 'harness', item: 'claude' }}
+        onChange={onChange}
+      />,
+    )
+    expect(screen.getByRole('button', { name: 'Harness' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('button', { name: '连接' })).not.toHaveAttribute('aria-current')
   })
 })

@@ -90,8 +90,11 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
   await audit('设置 / Harness')
 
-  // Harness 子页（执行器插件配置 + 运行时清单）
-  await settingsNav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+  // Harness 子页（执行器插件配置 + 运行时清单）：从总览卡片进入
+  await page
+    .getByRole('region', { name: '执行器插件' })
+    .getByRole('button', { name: /^Claude Code / })
+    .click()
   await expect(page.getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
   await audit('设置 / Harness / Claude Code')
 

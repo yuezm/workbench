@@ -276,8 +276,9 @@ const AUDIT_SCRIPT = String.raw`
 
   for (const item of rects) {
     const { el, r } = item
-    const tooNarrow = r.width < 20
-    const tooShort = r.height < 20
+    // 入场位移动画期间的合成层可能把 20px 量成 19.99998，按 0.01px 容差判断
+    const tooNarrow = r.width < 20 - 0.01
+    const tooShort = r.height < 20 - 0.01
     if (tooNarrow || tooShort) {
       push('tiny-target', el, '点击目标 ' + round(r.width) + 'x' + round(r.height) + '（< 20）')
     }

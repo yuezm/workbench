@@ -12,7 +12,7 @@ test.afterEach(async () => {
   launched = undefined
 })
 
-/** 无通用插件的真实栈里，设置侧栏完整按钮顺序（分组标题 + 子项）。 */
+/** 真实栈里设置侧栏顺序：只列 11 个一级栏目；连接与 Harness 子页不出现在侧栏。 */
 const DEFAULT_SETTINGS_ORDER = [
   '通用',
   '外观',
@@ -22,16 +22,7 @@ const DEFAULT_SETTINGS_ORDER = [
   '定时任务',
   '用量',
   '连接',
-  'GitHub',
-  'Webhook 通道',
-  '飞书',
-  'Webhook 来源',
   'Harness',
-  'DeepSeek Harness',
-  'Claude Code',
-  'Hermes Agent',
-  '通用命令',
-  '远端 Worker',
   '依赖',
   '服务',
 ]
@@ -59,7 +50,8 @@ test('设置：默认落智能体、侧栏顺序与外观主题（顶栏无切�
   await expect(page.getByRole('heading', { name: '智能体', exact: true })).toBeVisible()
 
   const nav = settingsNav(page)
-  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: 'GitHub', exact: true })).toHaveCount(0)
   await expect.poll(() => navLabels(page)).toEqual(DEFAULT_SETTINGS_ORDER)
   await expect(nav.getByRole('button', { name: '智能体', exact: true })).toHaveAttribute(
     'aria-current',
@@ -192,7 +184,7 @@ test('设置页面：通用空态、通知卡片、连接总览与子页、依�
 
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const nav = settingsNav(page)
-  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toHaveCount(0)
 
   // 通用：只有空态说明，不放假开关；无通用插件时不显示「插件」子项
   await nav.getByRole('button', { name: '通用', exact: true }).click()
@@ -233,7 +225,7 @@ test('设置页面：通用空态、通知卡片、连接总览与子页、依�
     await expect(page.getByRole('button', { name: label, exact: true })).toBeVisible()
   }
 
-  // GitHub 子页：只读展示 gh 检测，无启停/授权/保存
+  // GitHub 子页：只读展示 gh 检测，无启停/授权/保存；子页可返回连接总览
   await page.getByRole('button', { name: '打开连接 GitHub', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connections\/github$/)
   await expect(page.getByRole('heading', { name: 'GitHub', exact: true })).toBeVisible()
@@ -243,9 +235,16 @@ test('设置页面：通用空态、通知卡片、连接总览与子页、依�
   await expect(main(page).getByRole('switch')).toHaveCount(0)
   await expect(main(page).getByRole('button', { name: /保存/ })).toHaveCount(0)
   await expect(main(page).getByRole('checkbox')).toHaveCount(0)
+  await expect(nav.getByRole('button', { name: '连接', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await main(page).getByRole('button', { name: '返回连接', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/connections$/)
+  await expect(page.getByRole('heading', { name: '连接', exact: true })).toBeVisible()
 
   // 飞书子页：插件启停/授权 + 飞书专属连接面板
-  await nav.getByRole('button', { name: '飞书', exact: true }).click()
+  await page.getByRole('button', { name: '打开连接 飞书', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connections\/feishu$/)
   await expect(page.getByRole('heading', { name: '飞书', exact: true })).toBeVisible()
   await expect(page.getByRole('heading', { name: '飞书连接', exact: true })).toBeVisible()
@@ -253,9 +252,11 @@ test('设置页面：通用空态、通知卡片、连接总览与子页、依�
   await expect(page.getByRole('checkbox', { name: '飞书 授权 spawn' })).toBeVisible()
   await expect(page.getByRole('button', { name: '添加连接', exact: true })).toBeVisible()
   await expect(page.getByRole('button', { name: '管理本机应用', exact: true })).toBeVisible()
+  await main(page).getByRole('button', { name: '返回连接', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/connections$/)
 
   // Webhook 来源子页：通用配置表单，secret 只写不回显
-  await nav.getByRole('button', { name: 'Webhook 来源', exact: true }).click()
+  await page.getByRole('button', { name: '打开连接 Webhook 来源', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connections\/webhook$/)
   await expect(page.getByRole('heading', { name: 'Webhook 来源', exact: true })).toBeVisible()
   await expect(page.getByLabel('Webhook 来源 监听端口')).toHaveValue('47615')
@@ -267,9 +268,11 @@ test('设置页面：通用空态、通知卡片、连接总览与子页、依�
   await expect(secretInput).toHaveValue('')
   await expect(page.getByRole('checkbox', { name: 'Webhook 来源 授权 net' })).toBeVisible()
   await expect(page.getByRole('button', { name: '保存插件 Webhook 来源' })).toBeVisible()
+  await main(page).getByRole('button', { name: '返回连接', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/connections$/)
 
   // Webhook 通道子页：通用配置表单与 secret 只写
-  await nav.getByRole('button', { name: 'Webhook 通道', exact: true }).click()
+  await page.getByRole('button', { name: '打开连接 Webhook 通道', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/connections\/webhook-channel$/)
   await expect(page.getByRole('heading', { name: 'Webhook 通道', exact: true })).toBeVisible()
   await expect(page.getByLabel('Webhook 通道 投递地址')).toBeVisible()
@@ -300,7 +303,7 @@ test('Harness：总览列出执行器插件，子页按执行器管理插件与�
 
   await page.getByRole('button', { name: '设置', exact: true }).click()
   const nav = settingsNav(page)
-  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Claude Code', exact: true })).toHaveCount(0)
 
   await nav.getByRole('button', { name: 'Harness', exact: true }).click()
   await expect(page).toHaveURL(/\/settings\/harness$/)
@@ -316,9 +319,17 @@ test('Harness：总览列出执行器插件，子页按执行器管理插件与�
     await expect(main(page).getByRole('button', { name: new RegExp(`^${name} `) })).toBeVisible()
   }
 
-  await nav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+  await main(page)
+    .getByRole('region', { name: '执行器插件' })
+    .getByRole('button', { name: /^Claude Code / })
+    .click()
   await expect(page).toHaveURL(/\/settings\/harness\/claude$/)
   await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
+  await expect(nav.getByRole('button', { name: 'Harness', exact: true })).toHaveAttribute(
+    'aria-current',
+    'page',
+  )
+  await expect(main(page).getByRole('button', { name: '返回 Harness', exact: true })).toBeVisible()
   await expect(main(page).getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
   await expect(page.getByLabel('Claude Code 命令')).toHaveValue('claude')
   await expect(page.getByLabel('Claude Code Profile')).toHaveValue('')
@@ -339,6 +350,11 @@ test('Harness：总览列出执行器插件，子页按执行器管理插件与�
   await expect(dialog.getByLabel('运行时命令')).toHaveValue('claude')
   await dialog.getByRole('button', { name: '取消', exact: true }).click()
   await expect(dialog).toBeHidden()
+
+  // 返回 Harness 总览
+  await main(page).getByRole('button', { name: '返回 Harness', exact: true }).click()
+  await expect(page).toHaveURL(/\/settings\/harness$/)
+  await expect(main(page).getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
 })
 
 test('通用插件子项按存在性显示：外部通用插件可编辑，app 插件不出现', async () => {

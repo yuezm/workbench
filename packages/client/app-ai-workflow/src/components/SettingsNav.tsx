@@ -69,8 +69,11 @@ export function SettingsNav({
   const isActive = (section: SettingsSection, item?: string): boolean =>
     value.section === section && value.item === item
 
-  const itemButton = (target: SettingsTarget, label: string): ReactElement => {
-    const active = isActive(target.section, target.item)
+  const itemButton = (
+    target: SettingsTarget,
+    label: string,
+    active = isActive(target.section, target.item),
+  ): ReactElement => {
     const Icon = ICONS[target.section]
     return (
       <button
@@ -128,9 +131,14 @@ export function SettingsNav({
             if (entry.kind === 'leaf') {
               return itemButton({ section: entry.id }, entry.label)
             }
+            const childIds = entry.items?.map((item) => item.id) ?? []
+            /** 子页不出现在侧栏时，父项自身标记为当前页 */
+            const parentActive =
+              value.section === entry.id &&
+              (value.item === undefined || !childIds.includes(value.item))
             return (
               <div key={entry.id} className="flex flex-col gap-0.5">
-                {itemButton({ section: entry.id }, entry.label)}
+                {itemButton({ section: entry.id }, entry.label, parentActive)}
                 {entry.items !== undefined && entry.items.length > 0 && (
                   <div role="group" aria-label={entry.label} className="ml-6 flex flex-col gap-0.5">
                     {entry.items.map((item) => childButton(entry.id, item))}

@@ -82,12 +82,12 @@ describe('设置插件归位', () => {
     expect(generalPluginsOf(plugins).map((item) => item.id)).toEqual([])
     expect(connectionPluginsOf(plugins).map((item) => item.id)).toEqual([])
     expect(settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness')).toMatchObject({
-      items: [
-        { id: 'exec-harness', label: '执行器 A' },
-        { id: 'exec-connections', label: '执行器 B' },
-        { id: 'exec-general', label: '执行器 C' },
-      ],
+      kind: 'group',
+      label: 'Harness',
     })
+    expect(
+      settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness'),
+    ).not.toHaveProperty('items')
   })
 
   it('连接子项只认内置 GitHub 与连接类非执行器插件', () => {
@@ -107,7 +107,7 @@ describe('设置插件归位', () => {
 })
 
 describe('settingsNavEntriesOf', () => {
-  it('没有通用/Harness 插件时不展示其子项；连接分组固定含内置 GitHub 条目', () => {
+  it('没有通用插件时通用子项为空；连接与 Harness 只保留分组标题、不在侧栏列子项', () => {
     const entries = settingsNavEntriesOf([])
     expect(entries.map((entry) => entry.id)).toEqual([
       'general',
@@ -130,13 +130,13 @@ describe('settingsNavEntriesOf', () => {
     expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
       kind: 'group',
       label: '连接',
-      items: [{ id: 'github', label: 'GitHub' }],
     })
+    expect(entries.find((entry) => entry.id === 'connections')).not.toHaveProperty('items')
     expect(entries.find((entry) => entry.id === 'harness')).toMatchObject({
       kind: 'group',
       label: 'Harness',
-      items: [],
     })
+    expect(entries.find((entry) => entry.id === 'harness')).not.toHaveProperty('items')
   })
 
   it('通用插件子项仅在存在通用非 app 插件时出现，app 单独存在不算', () => {
@@ -152,22 +152,20 @@ describe('settingsNavEntriesOf', () => {
     ).toMatchObject({ items: [{ id: 'plugins', label: '插件' }] })
   })
 
-  it('连接分组的子项为内置 GitHub 加连接类插件：id 为插件 id，显示名为插件名', () => {
+  it('连接插件再多也不在侧栏生成子项，连接子页改为从总览卡片进入', () => {
     const entries = settingsNavEntriesOf([
       plugin('feishu', 'connections', 'channel', '飞书'),
       plugin('desktop', 'notifications', 'channel', '桌面通知'),
       plugin('webhook', 'connections', 'source', 'Webhook 来源'),
     ])
     expect(entries.find((entry) => entry.id === 'connections')).toMatchObject({
-      items: [
-        { id: 'github', label: 'GitHub' },
-        { id: 'feishu', label: '飞书' },
-        { id: 'webhook', label: 'Webhook 来源' },
-      ],
+      kind: 'group',
+      label: '连接',
     })
+    expect(entries.find((entry) => entry.id === 'connections')).not.toHaveProperty('items')
   })
 
-  it('Harness 分组的子项来自 kind=executor 的非 app 执行器插件', () => {
+  it('执行器插件只在 Harness 总览卡片中出现，不在侧栏生成子项', () => {
     const plugins = [
       plugin('claude', 'harness', 'executor', 'Claude Code'),
       plugin('desktop', 'notifications', 'channel', '桌面通知'),
@@ -182,11 +180,11 @@ describe('settingsNavEntriesOf', () => {
       'cross-exec',
     ])
     expect(settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness')).toMatchObject({
-      items: [
-        { id: 'claude', label: 'Claude Code' },
-        { id: 'dsh', label: 'DeepSeek Harness' },
-        { id: 'cross-exec', label: '跨分类执行器' },
-      ],
+      kind: 'group',
+      label: 'Harness',
     })
+    expect(
+      settingsNavEntriesOf(plugins).find((entry) => entry.id === 'harness'),
+    ).not.toHaveProperty('items')
   })
 })

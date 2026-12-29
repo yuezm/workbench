@@ -2,7 +2,7 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
-/** 无通用插件的默认种子下，设置侧栏完整按钮顺序（分组标题 + 子项） */
+/** 设置侧栏顺序：只列 11 个一级栏目；连接与 Harness 子页不出现在侧栏 */
 const NAV_ORDER = [
   '通用',
   '外观',
@@ -12,16 +12,7 @@ const NAV_ORDER = [
   '定时任务',
   '用量',
   '连接',
-  'GitHub',
-  'Webhook 通道',
-  '飞书',
-  'Webhook 来源',
   'Harness',
-  'DeepSeek Harness',
-  'Claude Code',
-  'Hermes Agent',
-  '通用命令',
-  '远端 Worker',
   '依赖',
   '服务',
 ]
@@ -68,10 +59,16 @@ export default async function run({ page, shot, artifacts, state }) {
     return '设置栏目导航可见，首次默认落 /settings/agents（智能体）'
   })
 
-  await step('settings-nav 11 个一级项与连接 / Harness 子项顺序', async () => {
-    await nav().getByRole('button', { name: 'Claude Code', exact: true }).waitFor({ timeout: 10000 })
+  await step('settings-nav 11 个一级项且连接 / Harness 子项不进侧栏', async () => {
+    await nav().getByRole('button', { name: '连接', exact: true }).waitFor({ timeout: 10000 })
     const items = (await nav().getByRole('button').allInnerTexts()).map((text) => text.trim())
     assert(JSON.stringify(items) === JSON.stringify(NAV_ORDER), `栏目不符：实际=${JSON.stringify(items)}`)
+    for (const child of ['GitHub', '飞书', 'Webhook 通道', 'Webhook 来源', 'DeepSeek Harness', 'Claude Code']) {
+      assert(
+        (await nav().getByRole('button', { name: child, exact: true }).count()) === 0,
+        `侧栏不应再列出子项「${child}」`,
+      )
+    }
     assert((await nav().getByRole('button', { name: '插件', exact: true }).count()) === 0, '不应再有独立插件入口')
     assert((await nav().getByRole('button', { name: '运行时', exact: true }).count()) === 0, '不应再有独立运行时入口')
     await shot('settings-nav')
@@ -180,6 +177,11 @@ export default async function run({ page, shot, artifacts, state }) {
       await button(label).waitFor()
     }
     await shot('settings-connections')
+    const backToConnections = async () => {
+      await button('返回连接').click()
+      await waitPath('/settings/connections')
+      await heading('连接').waitFor()
+    }
 
     await button('打开连接 GitHub').click()
     await waitPath('/settings/connections/github')
@@ -189,17 +191,26 @@ export default async function run({ page, shot, artifacts, state }) {
     await button('重新检查 GitHub 连接').waitFor()
     assert((await main().getByRole('switch').count()) === 0, 'GitHub 子页不应有开关')
     assert((await main().getByRole('button', { name: /保存/ }).count()) === 0, 'GitHub 子页不应有保存按钮')
+    assert(
+      (await nav().getByRole('button', { name: '连接', exact: true }).getAttribute('aria-current')) === 'page',
+      '连接子页侧栏父栏目未标记 aria-current=page',
+    )
+    await button('返回连接').waitFor()
     await shot('settings-connection-github')
+    await backToConnections()
 
-    await clickNav('飞书', '/settings/connections/feishu')
+    await button('打开连接 飞书').click()
+    await waitPath('/settings/connections/feishu')
     await heading('飞书').waitFor()
     await heading('飞书连接').waitFor()
     await button('添加连接').waitFor()
     await button('管理本机应用').waitFor()
     await page.getByRole('checkbox', { name: '飞书 授权 spawn' }).waitFor()
     await shot('settings-connection-feishu')
+    await backToConnections()
 
-    await clickNav('Webhook 来源', '/settings/connections/webhook')
+    await button('打开连接 Webhook 来源').click()
+    await waitPath('/settings/connections/webhook')
     await heading('Webhook 来源').waitFor()
     assert((await page.getByLabel('Webhook 来源 监听端口').inputValue()) === '47615', '监听端口默认值不符')
     assert((await page.getByLabel('Webhook 来源 请求路径').inputValue()) === '/webhook', '请求路径默认值不符')
@@ -210,15 +221,18 @@ export default async function run({ page, shot, artifacts, state }) {
     assert((await secret.getAttribute('placeholder')) === '未设置', '签名密钥未设置占位不符')
     await page.getByRole('checkbox', { name: 'Webhook 来源 授权 net' }).waitFor()
     await shot('settings-connection-webhook')
+    await backToConnections()
 
-    await clickNav('Webhook 通道', '/settings/connections/webhook-channel')
+    await button('打开连接 Webhook 通道').click()
+    await waitPath('/settings/connections/webhook-channel')
     await heading('Webhook 通道').waitFor()
     await page.getByLabel('Webhook 通道 投递地址').waitFor()
     assert(
       (await page.getByLabel('Webhook 通道 访问令牌').getAttribute('type')) === 'password',
       '访问令牌不是 password 输入框',
     )
-    return '连接总览四张卡；GitHub 只读、飞书面板、Webhook 配置表单与只写 secret 均可见'
+    await backToConnections()
+    return '连接总览四张卡；子页经卡片进入并可返回总览；GitHub 只读、飞书面板、Webhook 配置表单与只写 secret 均可见'
   })
 
   await step('harness 总览与执行器子页（含新建运行时固定执行器）', async () => {
@@ -230,8 +244,17 @@ export default async function run({ page, shot, artifacts, state }) {
     }
     await shot('settings-harness')
 
-    await clickNav('Claude Code', '/settings/harness/claude')
+    await main()
+      .getByRole('region', { name: '执行器插件' })
+      .getByRole('button', { name: /^Claude Code / })
+      .click()
+    await waitPath('/settings/harness/claude')
     await main().getByRole('heading', { name: '执行器插件', exact: true }).waitFor()
+    assert(
+      (await nav().getByRole('button', { name: 'Harness', exact: true }).getAttribute('aria-current')) === 'page',
+      'Harness 子页侧栏父栏目未标记 aria-current=page',
+    )
+    await button('返回 Harness').waitFor()
     assert((await page.getByLabel('Claude Code 命令').inputValue()) === 'claude', 'Claude Code 命令默认值不符')
     await page.getByRole('checkbox', { name: 'Claude Code 授权 spawn' }).waitFor()
     const removedFields =
@@ -260,7 +283,12 @@ export default async function run({ page, shot, artifacts, state }) {
     await shot('settings-harness-new-runtime')
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
-    return '五张执行器卡片；Claude Code 子页命令预填且无无效字段；新建运行时锁定 Claude Code'
+
+    await button('返回 Harness').click()
+    await waitPath('/settings/harness')
+    await heading('Harness').waitFor()
+    await main().getByRole('heading', { name: '执行器插件', exact: true }).waitFor()
+    return '五张执行器卡片；经卡片进入 Claude Code 子页且可返回 Harness；命令预填且无无效字段；新建运行时锁定 Claude Code'
   })
 
   await step('dependencies-panel 依赖页只显示 Node.js 与 Git', async () => {

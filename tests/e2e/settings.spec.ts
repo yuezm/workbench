@@ -34,7 +34,7 @@ async function navLabels(target: Page): Promise<string[]> {
   return (await settingsNav(target).getByRole('button').allInnerTexts()).map((text) => text.trim())
 }
 
-test('设置视图：侧栏贴左、内容紧随侧栏左对齐', async () => {
+test('设置视图：侧栏贴左、内容紧随侧栏左对齐并铺满宽度', async () => {
   launched = await launchApp()
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
@@ -50,9 +50,10 @@ test('设置视图：侧栏贴左、内容紧随侧栏左对齐', async () => {
   // 全宽壳层：侧栏固定在窗口最左
   expect(sidebar!.x).toBe(0)
   expect(sidebar!.width).toBe(256)
-  // 内容紧邻侧栏（仅内容容器 px-8 左内边距 32px），限宽但不再单独居中
+  // 内容紧邻侧栏（仅内容容器 px-8 左内边距 32px），铺满剩余宽度不设固定上限
   expect(heading!.x - (sidebar!.x + sidebar!.width)).toBe(32)
-  expect(heading!.width).toBe(832)
+  expect(heading!.width).toBe(1280)
+  expect(heading!.x + heading!.width).toBe(1600 - 32)
 })
 
 test('设置：默认落智能体、侧栏顺序与外观主题（顶栏无切换器）', async () => {

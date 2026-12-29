@@ -503,7 +503,7 @@ export function AiWorkflowPage(): ReactElement {
       })),
   ]
 
-  // 设置视图沿用全宽壳层：侧栏贴左，内容紧随侧栏左对齐（限宽但不居中）
+  // 设置视图沿用全宽壳层：侧栏贴左，内容紧随侧栏左对齐并铺满可用宽度
   return (
     <div className="flex h-full min-h-0">
       <aside
@@ -742,7 +742,7 @@ export function AiWorkflowPage(): ReactElement {
 
         {view === 'settings' && (
           <div className="min-h-0 flex-1 overflow-auto">
-            <div className="flex w-full max-w-4xl flex-col px-6 py-6 sm:px-8 sm:py-8">
+            <div className="flex w-full flex-col px-6 py-6 sm:px-8 sm:py-8">
               {section === 'general' && sectionItem === undefined && (
                 <>
                   <SectionHeader title="通用" />

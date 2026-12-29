@@ -503,8 +503,9 @@ export function AiWorkflowPage(): ReactElement {
       })),
   ]
 
+  // 设置视图：导航侧栏与内容组成同一个限宽居中块（256 + 896 = 1152 = max-w-6xl），内容不再单独居中
   return (
-    <div className="flex h-full min-h-0">
+    <div className={cn('flex h-full min-h-0', view === 'settings' && 'mx-auto w-full max-w-6xl')}>
       <aside
         id="app-sidebar"
         className={cn(
@@ -741,7 +742,7 @@ export function AiWorkflowPage(): ReactElement {
 
         {view === 'settings' && (
           <div className="min-h-0 flex-1 overflow-auto">
-            <div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-6 sm:px-8 sm:py-8">
+            <div className="flex w-full max-w-4xl flex-col px-6 py-6 sm:px-8 sm:py-8">
               {section === 'general' && sectionItem === undefined && (
                 <>
                   <SectionHeader title="通用" />

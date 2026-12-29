@@ -34,6 +34,27 @@ async function navLabels(target: Page): Promise<string[]> {
   return (await settingsNav(target).getByRole('button').allInnerTexts()).map((text) => text.trim())
 }
 
+test('设置视图：导航侧栏与内容作为整体限宽居中', async () => {
+  launched = await launchApp()
+  page = launched.page
+  await expect(page).toHaveTitle('Workbench')
+
+  const width = 1600
+  await page.setViewportSize({ width, height: 900 })
+  await page.getByRole('button', { name: '设置', exact: true }).click()
+  await expect(page.getByRole('navigation', { name: '设置栏目' })).toBeVisible()
+
+  const sidebar = await page.locator('#app-sidebar').boundingBox()
+  const heading = await page.getByRole('heading', { name: '智能体', exact: true }).boundingBox()
+  expect(sidebar).not.toBeNull()
+  expect(heading).not.toBeNull()
+  // 整块宽度 = 侧栏 256 + 内容 896，居中于窗口：左右留白相等
+  const blockWidth = sidebar!.width + 896
+  expect(Math.abs(sidebar!.x * 2 + blockWidth - width)).toBeLessThanOrEqual(2)
+  // 内容紧邻侧栏（仅内容容器 px-8 左内边距 32px），不再在剩余区域单独居中
+  expect(heading!.x - (sidebar!.x + sidebar!.width)).toBe(32)
+})
+
 test('设置：默认落智能体、侧栏顺序与外观主题（顶栏无切换器）', async () => {
   launched = await launchApp()
   page = launched.page

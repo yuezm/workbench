@@ -51,5 +51,6 @@ status: active
 
 - `pre-commit`：`lint-staged` → `pnpm check:guards` → `pnpm check:types`。
 - `commit-msg`：commitlint（Conventional Commits）。
-- `pre-push`：按 `package.json` 的 `check:all` 步骤并行执行（类型、lint、guards、覆盖率、审计、E2E），任一失败即拒绝推送。
+- `pre-push`：执行 `check:all`（`scripts/check-all.mjs` 并行跑 `check:all:steps`），任一失败即拒绝推送。
+- `check:all` 输出：通过只打摘要；失败只打失败步骤的重跑命令 + 关键输出，完整日志落 `.scratch/checks/`。
 - `.husky/` 下钩子文件必须保持 LF 行尾。

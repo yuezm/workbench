@@ -99,17 +99,17 @@ docker run -d --name workbench \
 
 **检查（闸门，`check` 前缀）**
 
-| 命令                  | 用途                                                                                                      |
-| --------------------- | --------------------------------------------------------------------------------------------------------- |
-| `pnpm check:fast`     | 快速判断：类型 + lint（ESLint）+ guards + 单测                                                            |
-| `pnpm check:all`      | 全量判断：全部闸门 + E2E，交付 / 推送用这一条（`pre-push` 自动并行执行各步骤）                            |
-| `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                         |
-| `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则）                                                                   |
-| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                   |
-| `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                        |
-| `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                          |
-| `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`） |
-| `pnpm check:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核             |
+| 命令                  | 用途                                                                                                                                                            |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm check:fast`     | 快速判断：类型 + lint（ESLint）+ guards + 单测                                                                                                                  |
+| `pnpm check:all`      | 全量判断：并行执行 `check:all:steps` 的全部闸门 + E2E，交付 / 推送用这一条；通过只打摘要，失败只打失败步骤的重跑命令与关键输出（完整日志在 `.scratch/checks/`） |
+| `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                                                                               |
+| `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则；只输出 error）                                                                                                           |
+| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                                                                         |
+| `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                                                                              |
+| `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                                                                                |
+| `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`）                                                       |
+| `pnpm check:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核                                                                   |
 
 **工具型**
 

@@ -268,6 +268,17 @@ describe('kernel/rules 匹配', () => {
     expect(ruleMatchesEvent(rule({ enabled: false }), event)).toBe(false)
   })
 
+  it('derived: 派生来源只被显式同名来源命中，source="*" 不兜底', () => {
+    const derived: EventReceivedPayload = { ...event, source: 'derived:github' }
+    expect(ruleMatchesEvent(rule({ when: { source: '*', types: ['*'] } }), derived)).toBe(false)
+    expect(ruleMatchesEvent(rule({ when: { source: 'github', types: ['*'] } }), derived)).toBe(
+      false,
+    )
+    expect(
+      ruleMatchesEvent(rule({ when: { source: 'derived:github', types: ['*'] } }), derived),
+    ).toBe(true)
+  })
+
   it('externalRef：缺省 subject，externalRef 取 dedupeKey', () => {
     expect(externalRefOf(rule(), event)).toBe('issue-1')
     expect(

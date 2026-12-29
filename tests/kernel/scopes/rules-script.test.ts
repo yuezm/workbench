@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import type { Project, RunRow, Runtime, StageScript } from '@workbench/protocol/entities'
-import type { AutomationRule } from '@workbench/protocol/rules'
+import {
+  isAgentTarget,
+  isScriptTarget,
+  isWorkflowTarget,
+  type AutomationRule,
+  type RuleTarget,
+} from '@workbench/protocol/rules'
 import type { Environment, View } from '@workbench/kernel/core/types'
 import { decide } from '@workbench/kernel/decide'
 import {
@@ -67,6 +73,16 @@ const baseView = (over: Partial<View> = {}): View =>
 
 const tick = (view: View, env: Environment = testEnv({ timezone: 'UTC' })) =>
   decide(view, { type: 'clock.tick' }, NOW, env)
+
+describe('RuleTarget 类型守卫：非空值判断', () => {
+  const malformed = (value: unknown): RuleTarget => value as RuleTarget
+
+  it('值为 null 的互斥分支键不被判成对应目标', () => {
+    expect(isScriptTarget(malformed({ workflowId: 'wf-1', script: null }))).toBe(false)
+    expect(isAgentTarget(malformed({ script, agentId: null }))).toBe(false)
+    expect(isWorkflowTarget(malformed({ workflowId: null }))).toBe(false)
+  })
+})
 
 describe('规则独立脚本目标：校验、定时触发、手动触发与跳过原因', () => {
   it('validateRuleBatch 接受有效脚本目标，拒绝事件规则与缺失引用', () => {

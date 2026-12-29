@@ -4,10 +4,11 @@ import type { SystemDependency } from '@workbench/protocol/system-deps'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Badge } from '@workbench/client-ui-kit/badge'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { Panel, badgeCls } from '@workbench/client-ui-kit/panel'
+import { badgeCls } from '@workbench/client-ui-kit/panel'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { DEPENDENCY_STATUS_META } from '../model/display'
 import { DependencyIcon } from './icons'
+import { SettingsGroup } from './SettingsGroup'
 import { useSystemDependencies } from './useSystemDependencies'
 
 const DEPENDENCY_IDS = ['node', 'git'] as const
@@ -18,11 +19,18 @@ function authLabel(source: NonNullable<SystemDependency['authSource']>): string 
 
 export function SystemDependencyList({
   items,
+  framed = true,
 }: {
   items: readonly SystemDependency[]
+  framed?: boolean
 }): ReactElement {
   return (
-    <ul className="divide-y divide-border overflow-hidden rounded-xl border border-border">
+    <ul
+      className={cn(
+        'divide-y divide-border/70 overflow-hidden',
+        framed && 'rounded-xl border border-border',
+      )}
+    >
       {items.map((item) => (
         <li key={item.id} className="flex items-start gap-3 px-4 py-3">
           <span className="mt-0.5 grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
@@ -66,40 +74,40 @@ export function SystemDependencyPanel(): ReactElement {
   const ready = items?.filter((item) => item.status === 'ok').length ?? 0
 
   return (
-    <Panel className="flex animate-rise flex-col gap-3 p-5">
-      <div className="flex items-center gap-2">
-        <DependencyIcon className="translate-y-px text-faint-foreground" />
-        <h3 className="text-base font-semibold text-foreground">检测结果</h3>
-        {items !== null && (
-          <span className={badgeCls} aria-label={`可用 ${ready}/${items.length}`}>
-            {ready}/{items.length}
-          </span>
-        )}
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="ml-auto"
-          disabled={checking}
-          aria-label={checking ? '检查中…' : '重新检查系统依赖'}
-          onClick={rescan}
-        >
-          <RefreshCwIcon
-            className={cn('size-3.5', checking && 'animate-spin')}
-            aria-hidden="true"
-          />
-        </Button>
-      </div>
-
-      <FormError message={error} onDismiss={clearError} />
+    <SettingsGroup
+      title="检测结果"
+      action={
+        <div className="flex shrink-0 items-center gap-1.5">
+          {items !== null && (
+            <span className={badgeCls} aria-label={`可用 ${ready}/${items.length}`}>
+              {ready}/{items.length}
+            </span>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            disabled={checking}
+            aria-label={checking ? '检查中…' : '重新检查系统依赖'}
+            onClick={rescan}
+          >
+            <RefreshCwIcon
+              className={cn('size-3.5', checking && 'animate-spin')}
+              aria-hidden="true"
+            />
+          </Button>
+        </div>
+      }
+    >
+      <FormError message={error} onDismiss={clearError} className="m-3" />
 
       {items === null ? (
-        <p className="rounded-xl border border-dashed border-border px-3 py-4 text-sm text-faint-foreground">
+        <p className="px-4 py-4 text-sm text-faint-foreground">
           {checking ? '正在检查…' : '暂无检查结果。'}
         </p>
       ) : (
-        <SystemDependencyList items={items} />
+        <SystemDependencyList items={items} framed={false} />
       )}
-    </Panel>
+    </SettingsGroup>
   )
 }

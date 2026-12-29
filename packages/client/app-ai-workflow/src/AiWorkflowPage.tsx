@@ -85,7 +85,7 @@ export function trailForCard(card: Card): TaskRoute[] | null {
 
 function SectionHeader({ title }: { title: string }): ReactElement {
   return (
-    <header className="mb-4">
+    <header className="mb-6">
       <h2 className="text-lg font-semibold text-foreground">{title}</h2>
     </header>
   )
@@ -614,25 +614,29 @@ export function AiWorkflowPage(): ReactElement {
                 />
               </div>
             ) : (
-              <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-auto p-3">
+              <div className="flex min-h-0 flex-1 flex-col">
                 {/* 设置出口放顶部：左下图标不在首屏且无文字，等于没有出口 */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="w-full justify-start text-muted-foreground"
-                  aria-label="返回工作台"
-                  onClick={() => changeView('workspace')}
-                >
-                  <ArrowLeftIcon className="size-3.5" />
-                  返回工作台
-                </Button>
+                <div className="shrink-0 px-2.5 pt-2.5 pb-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="w-full justify-start text-muted-foreground"
+                    aria-label="返回工作台"
+                    onClick={() => changeView('workspace')}
+                  >
+                    <ArrowLeftIcon className="size-3.5" />
+                    返回工作台
+                  </Button>
+                </div>
                 <div className="h-px shrink-0 bg-border" />
-                <SettingsNav
-                  entries={settingsNavEntries}
-                  value={{ section, item: sectionItem }}
-                  onChange={changeSection}
-                />
+                <div className="min-h-0 flex-1 overflow-auto px-2.5 py-2">
+                  <SettingsNav
+                    entries={settingsNavEntries}
+                    value={{ section, item: sectionItem }}
+                    onChange={changeSection}
+                  />
+                </div>
               </div>
             )}
 
@@ -736,102 +740,104 @@ export function AiWorkflowPage(): ReactElement {
           ))}
 
         {view === 'settings' && (
-          <div className="flex min-h-0 flex-1 flex-col overflow-auto p-6">
-            {section === 'general' && sectionItem === undefined && (
-              <>
-                <SectionHeader title="通用" />
-                <GeneralSettings />
-              </>
-            )}
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="mx-auto flex w-full max-w-4xl flex-col px-6 py-6 sm:px-8 sm:py-8">
+              {section === 'general' && sectionItem === undefined && (
+                <>
+                  <SectionHeader title="通用" />
+                  <GeneralSettings />
+                </>
+              )}
 
-            {section === 'general' && sectionItem === 'plugins' && (
-              <>
-                <SectionHeader title="插件" />
-                <PluginsManager />
-              </>
-            )}
+              {section === 'general' && sectionItem === 'plugins' && (
+                <>
+                  <SectionHeader title="插件" />
+                  <PluginsManager />
+                </>
+              )}
 
-            {section === 'appearance' && (
-              <>
-                <SectionHeader title="外观" />
-                <AppearanceSettings />
-              </>
-            )}
+              {section === 'appearance' && (
+                <>
+                  <SectionHeader title="外观" />
+                  <AppearanceSettings />
+                </>
+              )}
 
-            {section === 'notifications' && (
-              <>
-                <SectionHeader title="通知" />
-                <NotificationsSettings />
-              </>
-            )}
+              {section === 'notifications' && (
+                <>
+                  <SectionHeader title="通知" />
+                  <NotificationsSettings />
+                </>
+              )}
 
-            {section === 'harness' && (
-              <>
-                <SectionHeader title="Harness" />
-                {sectionItem === undefined ? (
-                  <HarnessOverview
-                    onOpenExecutor={(executorId) =>
-                      changeSection({ section: 'harness', item: executorId })
-                    }
+              {section === 'harness' && (
+                <>
+                  <SectionHeader title="Harness" />
+                  {sectionItem === undefined ? (
+                    <HarnessOverview
+                      onOpenExecutor={(executorId) =>
+                        changeSection({ section: 'harness', item: executorId })
+                      }
+                    />
+                  ) : (
+                    <HarnessDetail executorId={sectionItem} />
+                  )}
+                </>
+              )}
+
+              {section === 'agents' && (
+                <>
+                  <SectionHeader title="智能体" />
+                  <AgentManager />
+                </>
+              )}
+
+              {section === 'workflows' && (
+                <>
+                  <SectionHeader title="工作流" />
+                  <WorkflowManager />
+                </>
+              )}
+
+              {section === 'schedules' && (
+                <>
+                  <SectionHeader title="定时任务" />
+                  <SchedulesManager />
+                </>
+              )}
+
+              {section === 'usage' && (
+                <>
+                  <SectionHeader title="用量" />
+                  <UsagePanel />
+                </>
+              )}
+
+              {section === 'connections' && sectionItem === undefined && (
+                <>
+                  <SectionHeader title="连接" />
+                  <ConnectionsSettings
+                    onOpen={(pluginId) => changeSection({ section: 'connections', item: pluginId })}
                   />
-                ) : (
-                  <HarnessDetail executorId={sectionItem} />
-                )}
-              </>
-            )}
+                </>
+              )}
 
-            {section === 'agents' && (
-              <>
-                <SectionHeader title="智能体" />
-                <AgentManager />
-              </>
-            )}
-
-            {section === 'workflows' && (
-              <>
-                <SectionHeader title="工作流" />
-                <WorkflowManager />
-              </>
-            )}
-
-            {section === 'schedules' && (
-              <>
-                <SectionHeader title="定时任务" />
-                <SchedulesManager />
-              </>
-            )}
-
-            {section === 'usage' && (
-              <>
-                <SectionHeader title="用量" />
-                <UsagePanel />
-              </>
-            )}
-
-            {section === 'connections' && sectionItem === undefined && (
-              <>
-                <SectionHeader title="连接" />
-                <ConnectionsSettings
-                  onOpen={(pluginId) => changeSection({ section: 'connections', item: pluginId })}
-                />
-              </>
-            )}
-
-            {section === 'connections' && sectionItem !== undefined && (
-              <ConnectionDetail pluginId={sectionItem} />
-            )}
-            {section === 'dependencies' && (
-              <>
-                <SectionHeader title="依赖" />
-                <SystemDependencyPanel />
-              </>
-            )}
-            {section === 'service' && (
-              <>
-                <SectionHeader title="服务" />
-                <ServerInfoPanel />
-              </>
-            )}
+              {section === 'connections' && sectionItem !== undefined && (
+                <ConnectionDetail pluginId={sectionItem} />
+              )}
+              {section === 'dependencies' && (
+                <>
+                  <SectionHeader title="依赖" />
+                  <SystemDependencyPanel />
+                </>
+              )}
+              {section === 'service' && (
+                <>
+                  <SectionHeader title="服务" />
+                  <ServerInfoPanel />
+                </>
+              )}
+            </div>
           </div>
         )}
       </main>

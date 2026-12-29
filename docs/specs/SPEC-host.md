@@ -92,6 +92,7 @@ status: active
 - facts 事件只做视图失效、不做乐观更新；组件用 `useKernelView` 或 `useKernelViewState`（`{data, error, loading}`）读视图，不轮询、不自行推导阶段或「执行中」。
 - 失效规则按前缀匹配首条命中，未知事实类型兜底全量失效。特例必须排在通用前缀前且自带通用集合：例如 `run.removed`（联删 run 卡片）与
   `task.removed`（联删不挂 run 的停机卡）都要额外失效 `cards.open` / `cards.byRun`。
+  `rule.fired` 失效 `rules.all` / `rules.next` / `rules.runs`（定时跳过只写该事实，跳过原因要即时刷新）。
 - 流式帧 `stream` / `stream-end` 即时旁路显示，不进失效批次；同批帧已由宿主写 `run.frames` 事实，UI 不把旁路当真相源。
 
 ## 启动、关闭与生效时机

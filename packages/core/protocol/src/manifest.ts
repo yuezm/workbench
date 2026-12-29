@@ -11,6 +11,30 @@ export const PLUGIN_KINDS = ['source', 'executor', 'channel', 'app'] as const
 
 export type PluginKind = (typeof PLUGIN_KINDS)[number]
 
+/** 插件分类（设置界面按用途分组）；未声明时按 kind 兜底。 */
+export const PLUGIN_CATEGORIES = [
+  'general',
+  'appearance',
+  'notifications',
+  'connections',
+  'harness',
+] as const
+
+export type PluginCategory = (typeof PLUGIN_CATEGORIES)[number]
+
+/** 未声明 `category` 时的 kind 兜底归类。 */
+export const PLUGIN_KIND_CATEGORIES: Readonly<Record<PluginKind, PluginCategory>> = {
+  channel: 'connections',
+  executor: 'harness',
+  source: 'connections',
+  app: 'general',
+}
+
+/** 生效分类：manifest 显式 `category` 优先，未声明按 kind 兜底；枚举外值由 manifest 校验拒绝。 */
+export function resolvePluginCategory(kind: PluginKind, category?: PluginCategory): PluginCategory {
+  return category ?? PLUGIN_KIND_CATEGORIES[kind]
+}
+
 /** 内置插件按声明静态检查，外部插件按声明逐次授权。 */
 export const CAPABILITIES = ['net', 'fs.read', 'fs.write', 'spawn', 'notify'] as const
 
@@ -48,6 +72,8 @@ export interface PluginManifest {
   /** kebab-case 全局唯一；执行器 id 同时是运行时配置的 `executorKey`。 */
   id: string
   kind: PluginKind
+  /** 设置分组；缺省按 kind 兜底（channel/source → connections、executor → harness、app → general）。 */
+  category?: PluginCategory
   name: string
   version: string
   description?: string

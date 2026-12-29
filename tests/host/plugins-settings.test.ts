@@ -87,6 +87,7 @@ function world(options: WorldOptions = {}): World {
       return {
         id,
         kind: manifest.kind,
+        category: manifest.category ?? 'connections',
         name: manifest.name,
         version: manifest.version,
         description: '',

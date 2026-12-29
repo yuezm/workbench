@@ -78,7 +78,7 @@ status: active
   由装配根注入只读函数，与 DB 视图共用 `query` 动词，不读投影表、不写库、不发失效。`runtimes.workloads` 不属于宿主视图，是由 DB 投影 `runs` 现算的 DB 视图（见
   [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)）。
 - `system.dependencies`：现场探测 Node.js、Git、GitHub CLI，返回名称、用途、状态（`ok` / `missing` / `needs_login`）、版本、路径与修复指引；绝不回传
-  token。
+  token；数据形状不变，依赖页过滤消费 Node.js / Git，GitHub 连接子页与总览过滤消费 `gh`。
   `gh` 凭据按 `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token` 判定。
 - 读侧派生口径：
   - `tasks.executing`：存在 `queued/running/waiting` run 的任务 id 去重集合（看板「执行中」只读它）。

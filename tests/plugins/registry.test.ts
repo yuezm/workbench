@@ -2,9 +2,10 @@
 import { existsSync, readdirSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import { CAPABILITIES, PLUGIN_KINDS } from '@workbench/protocol/manifest'
+import { CAPABILITIES, PLUGIN_CATEGORIES, PLUGIN_KINDS } from '@workbench/protocol/manifest'
 import {
   CAPABILITIES as PLUGINS_CAPABILITIES,
+  PLUGIN_CATEGORIES as PLUGINS_CATEGORIES,
   PLUGIN_KINDS as PLUGINS_KINDS,
 } from '@workbench/plugins-registry/manifest'
 import {
@@ -45,6 +46,7 @@ describe('执行器插件注册表', () => {
   it('plugins/manifest 只是协议层契约的再导出（同一份取值）', () => {
     expect(PLUGINS_CAPABILITIES).toBe(CAPABILITIES)
     expect(PLUGINS_KINDS).toBe(PLUGIN_KINDS)
+    expect(PLUGINS_CATEGORIES).toBe(PLUGIN_CATEGORIES)
   })
 
   it('每条注册项的 key 唯一、等于 manifest.id 且为 kebab-case', () => {
@@ -108,6 +110,39 @@ describe('执行器插件注册表', () => {
         expect(existsSync(join(EXECUTORS_ROOT, `executor-${id}`, file)), `${id} 缺少 ${file}`).toBe(
           true,
         )
+      }
+    }
+  })
+})
+
+describe('内置插件分类与清单字段（设置分组契约）', () => {
+  it('内置插件归类符合约定：通知、连接与 Harness', () => {
+    const builtinEntries = [...executors, ...channels, ...sources]
+    for (const entry of builtinEntries) {
+      expect(PLUGIN_CATEGORIES, `${entry.key} 的 manifest.category 不在枚举内`).toContain(
+        entry.manifest.category,
+      )
+    }
+    expect(channels.map((entry) => [entry.key, entry.manifest.category])).toEqual([
+      ['in-app', 'notifications'],
+      ['desktop', 'notifications'],
+      ['webhook-channel', 'connections'],
+      ['feishu', 'connections'],
+    ])
+    expect(sources.map((entry) => [entry.key, entry.manifest.category])).toEqual([
+      ['webhook', 'connections'],
+    ])
+    for (const entry of executors) {
+      expect(entry.manifest.category, `${entry.key} 应归 Harness`).toBe('harness')
+    }
+  })
+
+  it('执行器 manifest 不再声明权限模式、模型、推理强度字段', () => {
+    const removed = ['permissionMode', 'model', 'reasoningEffort']
+    for (const entry of executors) {
+      const keys = (entry.manifest.config ?? []).map((field) => field.key)
+      for (const key of removed) {
+        expect(keys, `${entry.key} 仍声明 ${key}`).not.toContain(key)
       }
     }
   })

@@ -61,6 +61,7 @@ describe('webhook 通道 manifest', () => {
   it('id/kind/capabilities 与 config 默认值符合 M7 契约', () => {
     expect(webhookChannelManifest.id).toBe('webhook-channel')
     expect(webhookChannelManifest.kind).toBe('channel')
+    expect(webhookChannelManifest.category).toBe('connections')
     expect(webhookChannelManifest.capabilities).toEqual(['net'])
 
     const fields = new Map((webhookChannelManifest.config ?? []).map((field) => [field.key, field]))

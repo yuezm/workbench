@@ -71,10 +71,15 @@ function ScanIcon({ className }: { className?: string }): ReactElement {
   )
 }
 
-export function RuntimeManager(): ReactElement {
+export interface RuntimeManagerProps {
+  /** 当前 Harness 子页的执行器插件 id：运行时清单与可添加 CLI 都按它过滤。 */
+  executorKey: string
+}
+
+export function RuntimeManager({ executorKey }: RuntimeManagerProps): ReactElement {
   const runtimesState = useKernelViewState('runtimes.all')
   const statusesState = useKernelViewState('runtimes.statuses')
-  const items = runtimesState.data ?? []
+  const items = (runtimesState.data ?? []).filter((runtime) => runtime.executorKey === executorKey)
   const statuses: Record<string, RuntimeStatus> = Object.fromEntries(
     (statusesState.data ?? []).map((status) => [status.runtimeId, status]),
   )
@@ -180,8 +185,7 @@ export function RuntimeManager(): ReactElement {
         ...newRuntimeInput(),
         name: taken ? `${d.label} (${d.command})` : d.label,
         command: d.command,
-        // 未注册 CLI 的 executorKey 是空串：空串会被宿主当成未注册的 key 拒绝，这里不写
-        executorKey: d.executorKey || undefined,
+        executorKey,
       },
     })
   }
@@ -191,11 +195,7 @@ export function RuntimeManager(): ReactElement {
   }
 
   const pageError = error ?? runtimesState.error ?? statusesState.error
-  /** 可接入（已有执行器插件）或已配置过的 CLI 放主列表；本机装了但当前版本接不上的单独列出并说明原因 */
-  const isUsable = (d: DetectedRuntime): boolean =>
-    d.supported || items.some((r) => r.command === d.command)
-  const usable = detected.filter(isUsable)
-  const unsupported = detected.filter((d) => !isUsable(d))
+  const detectedInScope = detected.filter((item) => item.executorKey === executorKey)
 
   return (
     <div className="flex flex-col gap-4">
@@ -204,7 +204,7 @@ export function RuntimeManager(): ReactElement {
         <div className="flex items-center gap-2 px-5 py-3.5">
           <ScanIcon className="translate-y-px text-faint-foreground" />
           <h3 className="text-base font-semibold text-foreground">已安装的运行时</h3>
-          <span className={cn(badgeCls, 'ml-auto')}>{detected.length}</span>
+          <span className={cn(badgeCls, 'ml-auto')}>{detectedInScope.length}</span>
           <Button
             type="button"
             variant="ghost"
@@ -220,84 +220,44 @@ export function RuntimeManager(): ReactElement {
           </Button>
         </div>
 
-        {detected.length === 0 ? (
+        {detectedInScope.length === 0 ? (
           <p className="border-t border-border/70 px-5 py-6 text-center text-sm text-faint-foreground">
             {detecting ? '正在扫描…' : '未检测到 CLI'}
           </p>
         ) : (
-          <>
-            {usable.length === 0 ? (
-              <p className="border-t border-border/70 px-5 py-6 text-center text-sm text-faint-foreground">
-                暂无可添加的 CLI
-              </p>
-            ) : (
-              <ul className="divide-y divide-border/70 border-t border-border/70">
-                {usable.map((d) => {
-                  const added = items.some((r) => r.command === d.command)
-                  return (
-                    <li key={d.command} className="flex items-center gap-3 px-5 py-3">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                        <RuntimeIcon className="size-3.5" />
+          <ul className="divide-y divide-border/70 border-t border-border/70">
+            {detectedInScope.map((d) => {
+              const added = items.some((r) => r.command === d.command)
+              return (
+                <li key={d.command} className="flex items-center gap-3 px-5 py-3">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
+                    <RuntimeIcon className="size-3.5" />
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                    <span className="flex min-w-0 flex-wrap items-center gap-2">
+                      <span className="truncate text-sm font-medium text-foreground">
+                        {d.label}
                       </span>
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-medium text-foreground">
-                            {d.label}
-                          </span>
-                          {added && <Badge>已添加</Badge>}
-                        </span>
-                        <Tooltip>
-                          <TooltipTrigger asChild>
-                            <span className="truncate font-mono text-sm text-faint-foreground">
-                              {d.path}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContent>{d.path}</TooltipContent>
-                        </Tooltip>
-                      </span>
-                      {!added && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => prefill(d)}
-                        >
-                          添加
-                        </Button>
-                      )}
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-            {unsupported.length > 0 && (
-              <div className="border-t border-border/70">
-                <p className="px-5 pt-3 text-xs text-faint-foreground">
-                  本机还装了以下 CLI，但当前没有对应的执行器插件，暂不能添加：
-                </p>
-                <ul className="divide-y divide-border/70">
-                  {unsupported.map((d) => (
-                    <li key={d.command} className="flex items-center gap-3 px-5 py-3">
-                      <span className="grid size-7 shrink-0 place-items-center rounded-md bg-accent text-muted-foreground">
-                        <RuntimeIcon className="size-3.5" />
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                        <span className="flex min-w-0 flex-wrap items-center gap-2">
-                          <span className="truncate text-sm font-medium text-muted-foreground">
-                            {d.label}
-                          </span>
-                          <Badge>不支持</Badge>
-                        </span>
+                      {added && <Badge>已添加</Badge>}
+                    </span>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
                         <span className="truncate font-mono text-sm text-faint-foreground">
                           {d.path}
                         </span>
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </>
+                      </TooltipTrigger>
+                      <TooltipContent>{d.path}</TooltipContent>
+                    </Tooltip>
+                  </span>
+                  {!added && (
+                    <Button type="button" variant="secondary" size="sm" onClick={() => prefill(d)}>
+                      添加
+                    </Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
         )}
       </Panel>
 
@@ -319,7 +279,9 @@ export function RuntimeManager(): ReactElement {
             size="icon-sm"
             className="ml-auto"
             aria-label="新建运行时"
-            onClick={() => setDialog({ runtime: null, initial: newRuntimeInput() })}
+            onClick={() =>
+              setDialog({ runtime: null, initial: { ...newRuntimeInput(), executorKey } })
+            }
           >
             <PlusIcon className="size-4" aria-hidden="true" />
           </Button>
@@ -472,6 +434,7 @@ export function RuntimeManager(): ReactElement {
         <RuntimeDialog
           runtime={dialog.runtime}
           initial={dialog.initial}
+          lockedExecutorKey={dialog.runtime === null ? executorKey : undefined}
           onSubmit={submit}
           onCancel={() => setDialog(null)}
         />

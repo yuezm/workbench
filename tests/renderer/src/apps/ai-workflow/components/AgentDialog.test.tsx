@@ -252,7 +252,7 @@ describe('AgentDialog', () => {
     )
     expect(screen.getByText(/没有可用运行时/)).toBeInTheDocument()
     // 禁用必须写原因：否则用户只看到点不动
-    expect(screen.getByText(/先到「运行时」新建并测试通过/)).toBeInTheDocument()
+    expect(screen.getByText(/先到「设置 → Harness」新建并测试通过/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加' })).toBeDisabled()
   })
 
@@ -432,14 +432,16 @@ describe('AgentDialog', () => {
     const onSubmit = vi.fn()
     render(<AgentDialog runtimes={[]} initial={empty} onSubmit={onSubmit} onCancel={vi.fn()} />)
 
-    expect(screen.getByText(/先到「运行时」新建并测试通过/)).toBeInTheDocument()
+    expect(screen.getByText(/先到「设置 → Harness」新建并测试通过/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '添加' })).toBeDisabled()
 
     // 按钮禁用时表单也可能被回车 / 程序化提交：不能静默 return，要给字段级错误并聚焦
     fireEvent.change(screen.getByLabelText('智能体名称'), { target: { value: 'coder' } })
     // 弹窗内容渲染在 portal 里，表单不在 render 容器内：从弹窗里取
     fireEvent.submit(screen.getByRole('dialog').querySelector('form') as HTMLFormElement)
-    expect((await screen.findAllByText(/先到「运行时」新建并测试通过/)).length).toBeGreaterThan(0)
+    expect(
+      (await screen.findAllByText(/先到「设置 → Harness」新建并测试通过/)).length,
+    ).toBeGreaterThan(0)
     expect(screen.getByRole('combobox', { name: '智能体运行时' })).toHaveFocus()
     expect(onSubmit).not.toHaveBeenCalled()
   })

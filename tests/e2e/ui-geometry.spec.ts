@@ -52,12 +52,18 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   // 0) 审计器自检（防假绿）：注入四个**已知缺陷**的探针，审计器必须都能报出来。
   //    没有这一步，`findings = []` 既可能是界面干净，也可能是检测逻辑失效。
   await page.evaluate(GEOMETRY_PROBE_SCRIPT)
-  const probeKinds = new Set((await auditGeometry(page)).map((item) => item.kind))
+  const probeFindings = await auditGeometry(page)
+  const probeKinds = new Set(probeFindings.map((item) => item.kind))
   await page.evaluate(`document.getElementById('__audit_probe')?.remove()`)
   expect(
     [...probeKinds].sort(),
     `审计器自检失败：注入的已知缺陷没被全部识别（识别到 ${[...probeKinds].join(',') || '无'}）`,
   ).toEqual(expect.arrayContaining(['clipped', 'overlap', 'row-misaligned', 'tiny-target']))
+  // 滚出滚动容器的按钮不可见也不可点，不能被当成 tiny-target / overlap 目标
+  expect(
+    probeFindings.filter((item) => item.selector.includes('scrolled-out-probe')),
+    '审计器把滚出滚动容器的按钮当成可点目标',
+  ).toEqual([])
 
   // 1) 首屏：默认 app 是看板，侧栏工作区列表可见
   await expect(page.getByRole('region', { name: '工作区列表' })).toBeVisible()
@@ -79,7 +85,15 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   // 4) 设置：逐个栏目量
   await page.getByRole('button', { name: '设置', exact: true }).click()
   await expect(page.getByRole('navigation', { name: '设置栏目' })).toBeVisible()
-  await audit('设置 / 运行时')
+  const settingsNav = page.getByRole('navigation', { name: '设置栏目' })
+  await settingsNav.getByRole('button', { name: 'Harness', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
+  await audit('设置 / Harness')
+
+  // Harness 子页（执行器插件配置 + 运行时清单）
+  await settingsNav.getByRole('button', { name: 'Claude Code', exact: true }).click()
+  await expect(page.getByRole('heading', { name: '执行器插件', exact: true })).toBeVisible()
+  await audit('设置 / Harness / Claude Code')
 
   // 运行时弹窗（字段最多的表单之一）
   await page.getByRole('button', { name: '新建运行时' }).click()
@@ -88,7 +102,7 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   await page.keyboard.press('Escape')
   await expect(page.getByLabel('运行时名称')).toBeHidden()
 
-  for (const section of ['智能体', '工作流', '定时任务', '插件'] as const) {
+  for (const section of ['智能体', '工作流', '定时任务', '连接'] as const) {
     await page.getByRole('button', { name: section, exact: true }).click()
     await expect(page.getByRole('heading', { name: section, exact: true })).toBeVisible()
     await audit(`设置 / ${section}`)
@@ -100,7 +114,7 @@ test('界面几何审计：看板 / 任务详情 / 设置 / 弹窗 / 窄窗', as
   await page.waitForFunction(`window.innerWidth <= ${NARROW.width}`, undefined, { timeout: 10_000 })
   await audit(`窄窗 ${NARROW.width}x${NARROW.height}：任务看板`)
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await audit(`窄窗 ${NARROW.width}x${NARROW.height}：设置 / 运行时`)
+  await audit(`窄窗 ${NARROW.width}x${NARROW.height}：设置 / 智能体`)
 
   // 报告先落盘：断言失败时也能直接打开看是哪一屏哪一行
   writeGeometryReport(scenes, GEOMETRY_REPORT_PATH)

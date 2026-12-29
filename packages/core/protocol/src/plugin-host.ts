@@ -5,10 +5,12 @@ import type { RawEvent } from './inputs'
 import {
   CAPABILITIES,
   CONFIG_OPTION_SOURCES,
+  PLUGIN_CATEGORIES,
   PLUGIN_KINDS,
   type Capability,
   type ConfigField,
   type ConfigOptionSource,
+  type PluginCategory,
   type PluginKind,
   type PluginManifest,
 } from './manifest'
@@ -188,6 +190,13 @@ export function parseExternalManifest(value: unknown): ManifestParseResult {
   if (!(EXTERNAL_PLUGIN_KINDS as readonly string[]).includes(kind)) {
     return { ok: false, reason: 'kind_unsupported', detail: `M7 不开放外部 ${kind} 插件` }
   }
+  const category = record['category']
+  if (
+    category !== undefined &&
+    (typeof category !== 'string' || !(PLUGIN_CATEGORIES as readonly string[]).includes(category))
+  ) {
+    return { ok: false, reason: 'manifest_invalid', detail: 'category 非法' }
+  }
   if (!nonEmptyString(record['name'], 80)) {
     return { ok: false, reason: 'manifest_invalid', detail: 'name 缺失或过长' }
   }
@@ -232,6 +241,7 @@ export function parseExternalManifest(value: unknown): ManifestParseResult {
     name: record['name'] as string,
     version: record['version'] as string,
     capabilities: parsedCapabilities,
+    ...(category === undefined ? {} : { category: category as PluginCategory }),
     ...(description === undefined ? {} : { description }),
     ...(rawConfig === undefined ? {} : { config }),
   }

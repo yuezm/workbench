@@ -73,7 +73,7 @@ status: active
 - `runtimes.executors`（无参）：执行器选择项（`RuntimeExecutorChoice` 列表，顺序同注册表）。
 - `runtimes.detected`（无参）：宿主只读的本机运行时检测结果；`runtimes.models`（`runtimeId`）：模型列表。
 - `runtimes.default-workdir`（无参）：默认目录任务与未指定 `cwd` 的脚本实际使用的默认工作目录。
-- `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI，不落库、不含 token。
+- `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI（依赖页取 `node`/`git`，GitHub 连接页取 `gh`），不落库、不含 token。
 - `agents.all` / `workflows.all` / `projects.all`（无参）：智能体、工作流（含阶段）、工作区清单。
 - `tasks.byWorkflow`（`workflowId`）/ `tasks.byProject`（`projectId`）：按工作流 / 工作区查任务；另有 `tasks.unassigned` /
   `task.byId`（`taskId`）。

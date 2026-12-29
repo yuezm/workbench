@@ -69,6 +69,7 @@ describe('webhook 来源 manifest', () => {
   it('id/kind/capabilities 与 config 默认值符合 M7 契约', () => {
     expect(webhookManifest.id).toBe('webhook')
     expect(webhookManifest.kind).toBe('source')
+    expect(webhookManifest.category).toBe('connections')
     expect(webhookManifest.capabilities).toEqual(['net'])
 
     const fields = new Map((webhookManifest.config ?? []).map((field) => [field.key, field]))

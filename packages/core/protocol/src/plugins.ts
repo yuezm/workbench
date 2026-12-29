@@ -1,5 +1,5 @@
 /** secret 值只进宿主私有表，不进事实日志或 `config`；形状上限由校验与内核共用。 */
-import type { Capability, ConfigField, PluginKind } from './manifest'
+import type { Capability, ConfigField, PluginCategory, PluginKind } from './manifest'
 
 /** 插件设置字段上限（超限拒收，不截断）。 */
 export const PLUGIN_SETTING_LIMITS = {
@@ -55,6 +55,8 @@ export type PluginStatus = (typeof PLUGIN_STATUSES)[number]
 export interface PluginView {
   id: string
   kind: PluginKind
+  /** 解析后的分类（显式 category 优先，未声明按 kind 兜底），设置界面据此分组。 */
+  category: PluginCategory
   name: string
   version: string
   description: string

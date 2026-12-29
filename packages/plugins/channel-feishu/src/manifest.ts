@@ -22,6 +22,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const feishuManifest: PluginManifest = {
   id: 'feishu',
   kind: 'channel',
+  category: 'connections',
   name: '飞书',
   version: '1.4.0',
   description: '只把需要人拍板的事推到飞书，点按钮即答复；不在飞书聊天',

@@ -32,6 +32,8 @@ describe('ProjectSwitcher', () => {
     )
 
     expect(screen.getByRole('region', { name: '工作区列表' })).toBeInTheDocument()
+    // 列表滚动容器用负外边距补偿内边距，给行焦点环留出空间，避免被裁平
+    expect(screen.getByRole('list')).toHaveClass('-m-1', 'p-1', 'overflow-auto')
     expect(screen.getByText('工作区')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '工作区：工作台' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '默认目录' })).toBeInTheDocument()

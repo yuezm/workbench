@@ -41,18 +41,18 @@ test('任务详情、设置与工作区上下文在刷新和浏览器前进后�
   await expect(page.getByRole('region', { name: '任务详情' })).toContainText('甲任务')
   await expect(page).toHaveURL(new RegExp(`/tasks/${seed.taskAId}$`))
 
-  // 设置入口写入地址；浏览器后退 / 前进按地址还原页面
+  // 设置入口写入地址（默认落智能体）；浏览器后退 / 前进按地址还原页面
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await expect(page).toHaveURL(/\/settings\/runtimes$/)
-  await expect(page.getByRole('heading', { name: '运行时', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\/agents$/)
+  await expect(page.getByRole('heading', { name: '智能体', exact: true })).toBeVisible()
 
   await page.goBack()
   await expect(page).toHaveURL(new RegExp(`/tasks/${seed.taskAId}$`))
   await expect(page.getByRole('region', { name: '任务详情' })).toBeVisible()
 
   await page.goForward()
-  await expect(page).toHaveURL(/\/settings\/runtimes$/)
-  await expect(page.getByRole('heading', { name: '运行时', exact: true })).toBeVisible()
+  await expect(page).toHaveURL(/\/settings\/agents$/)
+  await expect(page.getByRole('heading', { name: '智能体', exact: true })).toBeVisible()
 
   // 设置栏目同样深链化，刷新保留（规则入口已隐藏，原位置为定时任务）
   await page
@@ -64,8 +64,13 @@ test('任务详情、设置与工作区上下文在刷新和浏览器前进后�
   await expect(page.getByRole('heading', { name: '定时任务', exact: true })).toBeVisible()
   await expect(page).toHaveURL(/\/settings\/schedules$/)
 
-  // 工作区上下文随地址恢复：项目乙的任务深链刷新后仍选中项目乙
+  // 旧运行时路径客户端重定向到 Harness 总览，保留工作区/工作流上下文
   const origin = new URL(page.url()).origin
+  await page.goto(`${origin}/settings/runtimes?project=${seed.projectA.id}`)
+  await expect(page).toHaveURL(new RegExp(`/settings/harness\\?project=${seed.projectA.id}$`))
+  await expect(page.getByRole('heading', { name: 'Harness', exact: true })).toBeVisible()
+
+  // 工作区上下文随地址恢复：项目乙的任务深链刷新后仍选中项目乙
   await page.goto(`${origin}/tasks/${seed.taskBId}?project=${seed.projectB.id}`)
   await expect(page.getByRole('region', { name: '任务详情' })).toContainText('乙任务')
   await expect(page.getByRole('button', { name: `工作区：${seed.projectB.name}` })).toHaveAttribute(

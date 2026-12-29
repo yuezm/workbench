@@ -7,7 +7,8 @@
 export type {
   Capability,
   ConfigField,
+  PluginCategory,
   PluginKind,
   PluginManifest,
 } from '@workbench/protocol/manifest'
-export { CAPABILITIES, PLUGIN_KINDS } from '@workbench/protocol/manifest'
+export { CAPABILITIES, PLUGIN_CATEGORIES, PLUGIN_KINDS } from '@workbench/protocol/manifest'

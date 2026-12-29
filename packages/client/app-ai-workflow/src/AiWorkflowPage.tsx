@@ -20,13 +20,18 @@ import {
 import { useKernelViewState } from '@workbench/client-shell/useKernelView'
 import { ApprovalBar } from './components/ApprovalBar'
 import { AgentManager } from './components/AgentManager'
+import { AppearanceSettings } from './components/AppearanceSettings'
 import { CommandPalette } from './components/CommandPalette'
+import { ConnectionDetail, ConnectionsSettings } from './components/ConnectionsSettings'
+import { GeneralSettings } from './components/GeneralSettings'
+import { HarnessDetail } from './components/HarnessDetail'
+import { HarnessOverview } from './components/HarnessOverview'
 import { KanbanBoard } from './components/KanbanBoard'
+import { NotificationsSettings } from './components/NotificationsSettings'
 import { PluginsManager } from './components/PluginsManager'
 import { ProjectDialog } from './components/ProjectDialog'
 import { DEFAULT_PROJECT_ID, ProjectSwitcher } from './components/ProjectSwitcher'
 import { SchedulesManager } from './components/SchedulesManager'
-import { RuntimeManager } from './components/RuntimeManager'
 import { ServerInfoPanel } from './components/ServerInfoPanel'
 import { SettingsNav } from './components/SettingsNav'
 import { SystemDependencyPanel } from './components/SystemDependencyPanel'
@@ -42,18 +47,24 @@ import {
   normalizeContext,
   parseLocation,
   routeOfTrail,
-  SETTINGS_SECTIONS,
-  SETTINGS_SECTION_LABELS,
+  SETTINGS_DEFAULT_SECTION,
+  SETTINGS_NAV,
   trailOfRoute,
   urlOf,
   type AppLocation,
   type SettingsSection,
+  type SettingsTarget,
   type TrailEntry,
 } from './model/route'
 import { isEditableTarget, resolveGlobalShortcut } from './model/shortcuts'
 import { readSidebarCollapsed, writeSidebarCollapsed } from './model/sidebar'
-
-const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
+import { errorMessage } from './model/display'
+import {
+  EMPTY_PLUGINS,
+  harnessPluginsOf,
+  isConnectionItem,
+  settingsNavEntriesOf,
+} from './model/settings-nav'
 
 type View = 'workspace' | 'settings'
 
@@ -91,6 +102,8 @@ export function AiWorkflowPage(): ReactElement {
   const executingProjectIds = new Set(executingProjects?.projectIds ?? [])
   const unassignedState = useKernelViewState('tasks.unassigned')
   const unassigned = unassignedState.data ?? []
+  const pluginsState = useKernelViewState('plugins.all')
+  const settingsNavEntries = settingsNavEntriesOf(pluginsState.data ?? EMPTY_PLUGINS)
   const [location, setLocation] = useState<AppLocation>(() => parseLocation(window.location))
   const locationRef = useRef(location)
   const [trail, setTrail] = useState<TaskRoute[]>(() => trailOfRoute(location.route))
@@ -140,7 +153,8 @@ export function AiWorkflowPage(): ReactElement {
     location.route.view === 'task' || location.route.view === 'thread' ? location.route : undefined
   const view: View = location.route.view === 'settings' ? 'settings' : 'workspace'
   const section: SettingsSection =
-    location.route.view === 'settings' ? location.route.section : 'runtimes'
+    location.route.view === 'settings' ? location.route.section : SETTINGS_DEFAULT_SECTION
+  const sectionItem = location.route.view === 'settings' ? location.route.item : undefined
 
   const go = useCallback(
     (next: AppLocation, nextTrail: TaskRoute[], mode: 'push' | 'replace' = 'push'): void => {
@@ -186,11 +200,40 @@ export function AiWorkflowPage(): ReactElement {
       go(normalized, trailRef.current, 'replace')
       return
     }
+    const plugins = pluginsState.data
+    // Harness 子页只接受已注册的执行器插件；未知子项回到看板
+    if (
+      section === 'harness' &&
+      sectionItem !== undefined &&
+      plugins !== undefined &&
+      !harnessPluginsOf(plugins).some((plugin) => plugin.id === sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
+    // 连接子页只接受内置 GitHub 与连接类插件；未知子项回到看板
+    if (
+      section === 'connections' &&
+      sectionItem !== undefined &&
+      plugins !== undefined &&
+      !isConnectionItem(plugins, sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
     const canonical = urlOf(location)
     if (window.location.pathname + window.location.search !== canonical) {
       window.history.replaceState(null, '', canonical)
     }
-  }, [location, projectsState.data, workflowsState.data, go])
+  }, [
+    location,
+    projectsState.data,
+    workflowsState.data,
+    pluginsState.data,
+    section,
+    sectionItem,
+    go,
+  ])
 
   const openTask = (taskId: string): void => {
     setFocusCardId(null)
@@ -256,7 +299,7 @@ export function AiWorkflowPage(): ReactElement {
   const changeView = (next: View): void => {
     setFocusCardId(null)
     if (next === 'settings') {
-      go({ ...location, route: { view: 'settings', section: 'runtimes' } }, [])
+      go({ ...location, route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION } }, [])
     } else {
       go({ ...location, route: { view: 'board' } }, [])
     }
@@ -273,8 +316,8 @@ export function AiWorkflowPage(): ReactElement {
     go({ ...location, workflow: id }, trail)
   }
 
-  const changeSection = (next: SettingsSection): void => {
-    go({ ...location, route: { view: 'settings', section: next } }, [])
+  const changeSection = (next: SettingsTarget): void => {
+    go({ ...location, route: { view: 'settings', section: next.section, item: next.item } }, [])
   }
 
   useEffect(() => {
@@ -320,7 +363,7 @@ export function AiWorkflowPage(): ReactElement {
         await getKernelStore().dispatch({ type: 'task.move', commandId: '', id, stageId })
         setError(null)
       } catch (e) {
-        setError(errMsg(e))
+        setError(errorMessage(e))
       }
     })()
   }
@@ -331,7 +374,7 @@ export function AiWorkflowPage(): ReactElement {
         await getKernelStore().dispatch({ type: 'task.archive', commandId: '', id, archived: true })
         setError(null)
       } catch (e) {
-        setError(errMsg(e))
+        setError(errorMessage(e))
       }
     })()
   }
@@ -348,7 +391,7 @@ export function AiWorkflowPage(): ReactElement {
       setError(null)
       setDialogOpen(false)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
       throw e instanceof Error ? e : new Error(String(e))
     }
   }
@@ -376,7 +419,7 @@ export function AiWorkflowPage(): ReactElement {
       setError(null)
       setProjectDialog(null)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
       throw e instanceof Error ? e : new Error(String(e))
     }
   }
@@ -387,7 +430,7 @@ export function AiWorkflowPage(): ReactElement {
       await getKernelStore().dispatch({ type: 'project.remove', commandId: '', id })
       setError(null)
     } catch (e) {
-      setError(errMsg(e))
+      setError(errorMessage(e))
     }
   }
 
@@ -421,12 +464,12 @@ export function AiWorkflowPage(): ReactElement {
       description: '回到当前工作流看板',
       run: () => changeView('workspace'),
     },
-    ...SETTINGS_SECTIONS.map((value): PaletteCommand => ({
-      id: `settings.${value}`,
+    ...SETTINGS_NAV.map((entry): PaletteCommand => ({
+      id: `settings.${entry.id}`,
       group: '导航',
-      label: `设置：${SETTINGS_SECTION_LABELS[value]}`,
+      label: `设置：${entry.label}`,
       description: '打开设置栏目',
-      run: () => changeSection(value),
+      run: () => changeSection({ section: entry.id }),
     })),
     ...projects.map((project): PaletteCommand => ({
       id: `project.${project.id}`,
@@ -585,7 +628,11 @@ export function AiWorkflowPage(): ReactElement {
                   返回工作台
                 </Button>
                 <div className="h-px shrink-0 bg-border" />
-                <SettingsNav value={section} onChange={changeSection} />
+                <SettingsNav
+                  entries={settingsNavEntries}
+                  value={{ section, item: sectionItem }}
+                  onChange={changeSection}
+                />
               </div>
             )}
 
@@ -652,7 +699,7 @@ export function AiWorkflowPage(): ReactElement {
                         type="button"
                         variant="default"
                         size="sm"
-                        onClick={() => changeSection('workflows')}
+                        onClick={() => changeSection({ section: 'workflows' })}
                       >
                         去创建工作流
                       </Button>
@@ -690,10 +737,46 @@ export function AiWorkflowPage(): ReactElement {
 
         {view === 'settings' && (
           <div className="flex min-h-0 flex-1 flex-col overflow-auto p-6">
-            {section === 'runtimes' && (
+            {section === 'general' && sectionItem === undefined && (
               <>
-                <SectionHeader title="运行时" />
-                <RuntimeManager />
+                <SectionHeader title="通用" />
+                <GeneralSettings />
+              </>
+            )}
+
+            {section === 'general' && sectionItem === 'plugins' && (
+              <>
+                <SectionHeader title="插件" />
+                <PluginsManager />
+              </>
+            )}
+
+            {section === 'appearance' && (
+              <>
+                <SectionHeader title="外观" />
+                <AppearanceSettings />
+              </>
+            )}
+
+            {section === 'notifications' && (
+              <>
+                <SectionHeader title="通知" />
+                <NotificationsSettings />
+              </>
+            )}
+
+            {section === 'harness' && (
+              <>
+                <SectionHeader title="Harness" />
+                {sectionItem === undefined ? (
+                  <HarnessOverview
+                    onOpenExecutor={(executorId) =>
+                      changeSection({ section: 'harness', item: executorId })
+                    }
+                  />
+                ) : (
+                  <HarnessDetail executorId={sectionItem} />
+                )}
               </>
             )}
 
@@ -725,15 +808,21 @@ export function AiWorkflowPage(): ReactElement {
               </>
             )}
 
-            {section === 'plugins' && (
+            {section === 'connections' && sectionItem === undefined && (
               <>
-                <SectionHeader title="插件" />
-                <PluginsManager />
+                <SectionHeader title="连接" />
+                <ConnectionsSettings
+                  onOpen={(pluginId) => changeSection({ section: 'connections', item: pluginId })}
+                />
               </>
+            )}
+
+            {section === 'connections' && sectionItem !== undefined && (
+              <ConnectionDetail pluginId={sectionItem} />
             )}
             {section === 'dependencies' && (
               <>
-                <SectionHeader title="系统依赖" />
+                <SectionHeader title="依赖" />
                 <SystemDependencyPanel />
               </>
             )}

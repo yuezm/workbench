@@ -19,6 +19,7 @@ interface ManifestOverrides {
   name?: string
   version?: string
   capabilities?: string[]
+  category?: string
 }
 
 function manifestOf(id: string, overrides: ManifestOverrides = {}): Record<string, unknown> {
@@ -28,6 +29,7 @@ function manifestOf(id: string, overrides: ManifestOverrides = {}): Record<strin
     name: overrides.name ?? id,
     version: overrides.version ?? '1.0.0',
     capabilities: overrides.capabilities ?? ['net'],
+    ...(overrides.category === undefined ? {} : { category: overrides.category }),
   }
 }
 
@@ -71,6 +73,21 @@ describe('discoverExternalPlugins 正常装载', () => {
     expect(source?.dir).toBe(path.join(root, 'source', 'my-source'))
     expect(source?.entry).toBe(path.join(root, 'source', 'my-source', 'plugin.mjs'))
     expect(source?.manifest).toMatchObject({ id: 'my-source', kind: 'source', version: '1.0.0' })
+  })
+
+  it('外部插件可声明 category：清单原样保留供视图分类', async () => {
+    const root = tempRoot()
+    writePlugin(
+      root,
+      'source',
+      'my-source',
+      manifestOf('my-source', { kind: 'source', category: 'appearance' }),
+    )
+
+    const result = await discoverExternalPlugins({ pluginsRoot: root })
+
+    expect(result.rejections).toEqual([])
+    expect(result.entries[0]?.manifest.category).toBe('appearance')
   })
 
   it('同 kind+id 与内置重复时用户目录优先（overridesBuiltin），不拒绝', async () => {
@@ -147,6 +164,23 @@ describe('discoverExternalPlugins 拒绝原因', () => {
       reason: 'manifest_invalid',
       detail: '缺少 manifest.json',
     })
+  })
+
+  it('category 非法：走既有 manifest_invalid 拒绝流程', async () => {
+    const root = tempRoot()
+    writePlugin(root, 'source', 'bad-cat', manifestOf('bad-cat', { category: 'bogus' }))
+
+    const result = await discoverExternalPlugins({ pluginsRoot: root })
+    expect(result.entries).toEqual([])
+    expect(result.rejections).toEqual([
+      {
+        path: 'source/bad-cat',
+        kind: 'source',
+        id: 'bad-cat',
+        reason: 'manifest_invalid',
+        detail: expect.stringContaining('category'),
+      },
+    ])
   })
 
   it('manifest 形状非法（id 不是 kebab-case）：manifest_invalid', async () => {

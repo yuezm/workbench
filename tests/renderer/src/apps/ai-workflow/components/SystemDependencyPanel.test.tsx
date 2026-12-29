@@ -47,7 +47,7 @@ afterEach(() => {
 })
 
 describe('SystemDependencyPanel', () => {
-  it('展示各依赖的名称、版本、路径、用途、状态、凭据来源与就绪计数', async () => {
+  it('只展示 Node.js 与 Git：名称、版本、路径、用途、状态、修复指引与就绪计数', async () => {
     kernel.setView('system.dependencies', undefined, [
       NODE_DEP,
       makeDep({
@@ -63,20 +63,20 @@ describe('SystemDependencyPanel', () => {
 
     expect(await screen.findByText('Git')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '检测结果' })).toBeInTheDocument()
-    expect(screen.getByLabelText('可用 2/3')).toHaveTextContent('2/3')
+    expect(screen.getByLabelText('可用 1/2')).toHaveTextContent('1/2')
     expect(screen.getByText('Node.js')).toBeInTheDocument()
     expect(screen.getByText('v22.13.0')).toBeInTheDocument()
     expect(screen.getByText('C:/Program Files/nodejs/node.exe')).toBeInTheDocument()
-    expect(screen.getByText('GitHub CLI')).toBeInTheDocument()
-    expect(screen.getByText('v2.108.0')).toBeInTheDocument()
-    expect(screen.getByText('凭据来源：gh 登录')).toBeInTheDocument()
     expect(screen.getByText('未安装')).toBeInTheDocument()
     expect(screen.getByText('安装 Git 并重启工作台，确保 git 在 PATH 中。')).toBeInTheDocument()
     expect(screen.getByText('推送分支、创建任务工作树')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重新检查系统依赖' })).toBeEnabled()
+    expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
+    expect(screen.queryByText('v2.108.0')).not.toBeInTheDocument()
+    expect(screen.queryByText('凭据来源：gh 登录')).not.toBeInTheDocument()
   })
 
-  it('gh 已安装未登录：显示未登录与登录指引', async () => {
+  it('即使 gh 未登录也只展示 Node.js 与 Git，不显示 gh 状态与登录指引', async () => {
     kernel.setView('system.dependencies', undefined, [
       NODE_DEP,
       makeDep(),
@@ -90,13 +90,12 @@ describe('SystemDependencyPanel', () => {
 
     render(<SystemDependencyPanel />)
 
-    expect(await screen.findByText('未登录')).toBeInTheDocument()
-    expect(
-      screen.getByText(
-        '执行 gh auth login --hostname github.com --git-protocol ssh，或设置 GH_TOKEN。',
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByLabelText('可用 2/3')).toBeInTheDocument()
+    expect(await screen.findByLabelText('可用 2/2')).toHaveTextContent('2/2')
+    expect(screen.getByText('Git')).toBeInTheDocument()
+    expect(screen.getByText('Node.js')).toBeInTheDocument()
+    expect(screen.queryByText('未登录')).not.toBeInTheDocument()
+    expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
+    expect(screen.queryByText(/gh auth login/)).not.toBeInTheDocument()
   })
 
   it('重新检查：检查中禁用并显示加载态，返回后替换最新结果', async () => {
@@ -129,7 +128,8 @@ describe('SystemDependencyPanel', () => {
 
     expect(await screen.findByText('Git 新版本')).toBeInTheDocument()
     expect(screen.getByText('v2.60.0')).toBeInTheDocument()
-    expect(screen.getByText('凭据来源：GH_TOKEN')).toBeInTheDocument()
+    expect(screen.queryByText('凭据来源：GH_TOKEN')).not.toBeInTheDocument()
+    expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重新检查系统依赖' })).toBeEnabled()
   })
 
@@ -155,7 +155,8 @@ describe('SystemDependencyPanel', () => {
     ])
     await user.click(screen.getByRole('button', { name: '重新检查系统依赖' }))
 
-    expect(await screen.findByText('GitHub CLI')).toBeInTheDocument()
+    expect(await screen.findByText('Node.js')).toBeInTheDocument()
+    expect(screen.queryByText('GitHub CLI')).not.toBeInTheDocument()
     expect(screen.queryByText('依赖检测又失败')).not.toBeInTheDocument()
     expect(screen.queryByText('暂无检查结果。')).not.toBeInTheDocument()
   })

@@ -2,6 +2,30 @@
 import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 
+/** 无通用插件的默认种子下，设置侧栏完整按钮顺序（分组标题 + 子项） */
+const NAV_ORDER = [
+  '通用',
+  '外观',
+  '通知',
+  '智能体',
+  '工作流',
+  '定时任务',
+  '用量',
+  '连接',
+  'GitHub',
+  'Webhook 通道',
+  '飞书',
+  'Webhook 来源',
+  'Harness',
+  'DeepSeek Harness',
+  'Claude Code',
+  'Hermes Agent',
+  '通用命令',
+  '远端 Worker',
+  '依赖',
+  '服务',
+]
+
 export default async function run({ page, shot, artifacts, state }) {
   const steps = []
   const step = async (name, fn) => {
@@ -14,31 +38,247 @@ export default async function run({ page, shot, artifacts, state }) {
   }
   const nav = () => page.getByRole('navigation', { name: '设置栏目' })
   const main = () => page.locator('main')
+  const heading = (name) => page.getByRole('heading', { name, exact: true })
+  const button = (name) => page.getByRole('button', { name, exact: true })
+  const assert = (condition, message) => {
+    if (!condition) throw new Error(message)
+  }
+  const waitPath = (pathname) =>
+    page.waitForFunction((expected) => window.location.pathname === expected, pathname, {
+      timeout: 10000,
+    })
+  const waitHtmlClass = (name) =>
+    page.waitForFunction((cls) => document.documentElement.classList.contains(cls), name, {
+      timeout: 5000,
+    })
+  const clickNav = async (name, pathname) => {
+    await nav().getByRole('button', { name, exact: true }).click()
+    await waitPath(pathname)
+  }
 
-  await step('settings-enter 从工作台进设置', async () => {
+  await step('settings-enter 从工作台进设置默认落智能体', async () => {
     await page.getByRole('navigation', { name: '应用导航' }).getByRole('button', { name: '看板' }).click()
-    await page.getByRole('heading', { name: '验证流程', exact: true }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: '设置', exact: true }).click()
+    await heading('验证流程').waitFor({ timeout: 10000 })
+    await button('设置').click()
     await nav().waitFor({ timeout: 10000 })
-    const current = await nav().getByRole('button', { name: '运行时', exact: true }).getAttribute('aria-current')
-    if (current !== 'page') throw new Error(`首次进入默认栏目 aria-current=${current}`)
-    return '设置栏目导航可见，首次默认运行时'
+    await waitPath('/settings/agents')
+    await heading('智能体').waitFor()
+    const current = await nav().getByRole('button', { name: '智能体', exact: true }).getAttribute('aria-current')
+    assert(current === 'page', `首次进入默认栏目 aria-current=${current}`)
+    return '设置栏目导航可见，首次默认落 /settings/agents（智能体）'
   })
 
-  await step('settings-nav 七个栏目及顺序', async () => {
-    const items = (await nav().getByRole('button').allInnerTexts()).map((t) => t.trim())
-    const want = ['运行时', '智能体', '工作流', '规则', '用量', '插件', '服务']
-    if (JSON.stringify(items) !== JSON.stringify(want)) {
-      throw new Error(`栏目不符：实际=${JSON.stringify(items)}`)
-    }
+  await step('settings-nav 11 个一级项与连接 / Harness 子项顺序', async () => {
+    await nav().getByRole('button', { name: 'Claude Code', exact: true }).waitFor({ timeout: 10000 })
+    const items = (await nav().getByRole('button').allInnerTexts()).map((text) => text.trim())
+    assert(JSON.stringify(items) === JSON.stringify(NAV_ORDER), `栏目不符：实际=${JSON.stringify(items)}`)
+    assert((await nav().getByRole('button', { name: '插件', exact: true }).count()) === 0, '不应再有独立插件入口')
+    assert((await nav().getByRole('button', { name: '运行时', exact: true }).count()) === 0, '不应再有独立运行时入口')
     await shot('settings-nav')
     return JSON.stringify(items)
   })
 
+  await step('settings-routes 默认落点、旧路由重定向保留上下文与回看板', async () => {
+    const origin = new URL(page.url()).origin
+    const seeded = state.seeded ?? {}
+    const projectId = seeded.projectId ?? 'default'
+    const workflowId = seeded.workflowId
+    const query = `project=${encodeURIComponent(projectId)}${
+      workflowId === undefined ? '' : `&workflow=${encodeURIComponent(workflowId)}`
+    }`
+    const waitContext = (pathname) =>
+      page.waitForFunction(
+        ({ expectedPath, expectedProject, expectedWorkflow }) => {
+          const url = new URL(window.location.href)
+          return (
+            url.pathname === expectedPath &&
+            url.searchParams.get('project') === expectedProject &&
+            (expectedWorkflow === undefined || url.searchParams.get('workflow') === expectedWorkflow)
+          )
+        },
+        { expectedPath: pathname, expectedProject: projectId, expectedWorkflow: workflowId },
+        { timeout: 10000 },
+      )
+
+    await page.goto(`${origin}/settings`)
+    await waitPath('/settings/agents')
+    await heading('智能体').waitFor()
+
+    await page.goto(`${origin}/settings/plugins?${query}`)
+    await waitContext('/settings/connections')
+    await heading('连接').waitFor()
+    await page.reload()
+    await waitContext('/settings/connections')
+    await heading('连接').waitFor()
+
+    await page.goto(`${origin}/settings/runtimes?${query}`)
+    await waitContext('/settings/harness')
+    await heading('Harness').waitFor()
+
+    await page.goto(`${origin}/settings/rules`)
+    await waitPath('/')
+    await nav().waitFor({ state: 'hidden' })
+    await page.getByRole('region', { name: '工作区列表' }).waitFor()
+
+    await page.goto(`${origin}/settings/unknown-section`)
+    await waitPath('/')
+    await nav().waitFor({ state: 'hidden' })
+
+    await page.goto(`${origin}/settings/agents`)
+    await waitPath('/settings/agents')
+    await nav().waitFor()
+    await heading('智能体').waitFor()
+    return `旧路由保留 project/workflow；/settings 与 /settings/rules 归一完成`
+  })
+
+  await step('appearance-settings 主题切换、持久化与顶栏无切换器', async () => {
+    const topbarSwitchers = await page
+      .getByRole('banner')
+      .getByRole('button', { name: /主题|亮色|暗色|跟随系统/ })
+      .count()
+    assert(topbarSwitchers === 0, `顶栏仍出现主题切换器：${topbarSwitchers}`)
+    await clickNav('外观', '/settings/appearance')
+    await heading('外观').waitFor()
+    const group = page.getByRole('group', { name: '主题' })
+    assert((await group.getByRole('button').count()) === 3, '主题按钮不是三档')
+    const dark = group.getByRole('button', { name: '暗色', exact: true })
+    await dark.click()
+    await waitHtmlClass('dark')
+    assert((await page.evaluate(() => localStorage.getItem('workbench.theme'))) === 'dark', '未写入 dark 偏好')
+    await page.reload()
+    await heading('外观').waitFor()
+    await waitHtmlClass('dark')
+    assert((await dark.getAttribute('aria-pressed')) === 'true', '刷新后暗色未选中')
+    await group.getByRole('button', { name: '亮色', exact: true }).click()
+    await waitHtmlClass('light')
+    await group.getByRole('button', { name: '跟随系统', exact: true }).click()
+    assert((await page.evaluate(() => localStorage.getItem('workbench.theme'))) === 'system', '未写入 system 偏好')
+    await shot('settings-appearance')
+    return '暗色/亮色/跟随系统可切换且刷新保持；顶栏无主题切换器'
+  })
+
+  await step('notifications-settings 通知卡片与配置授权弹窗', async () => {
+    await clickNav('通知', '/settings/notifications')
+    await heading('通知').waitFor()
+    assert((await main().getByRole('switch').count()) === 2, '通知页开关数不是两个')
+    await page.getByRole('switch', { name: '启用插件 桌面通知' }).waitFor()
+    await page.getByRole('switch', { name: '启用插件 应用内' }).waitFor()
+    await button('配置与授权：桌面通知').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: '编辑插件', exact: true }).waitFor()
+    await dialog.getByRole('checkbox', { name: '桌面通知 授权 notify' }).waitFor()
+    await shot('settings-notification-dialog')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    return '两张通知卡片与两个开关；配置与授权弹窗可开可关'
+  })
+
+  await step('connections-settings 连接总览与 GitHub / 飞书 / Webhook 子页', async () => {
+    await clickNav('连接', '/settings/connections')
+    await heading('连接').waitFor()
+    for (const label of ['打开连接 GitHub', '打开连接 飞书', '打开连接 Webhook 通道', '打开连接 Webhook 来源']) {
+      await button(label).waitFor()
+    }
+    await shot('settings-connections')
+
+    await button('打开连接 GitHub').click()
+    await waitPath('/settings/connections/github')
+    await heading('GitHub').waitFor()
+    await heading('连接状态').waitFor()
+    await main().getByText('GitHub CLI', { exact: true }).waitFor({ timeout: 10000 })
+    await button('重新检查 GitHub 连接').waitFor()
+    assert((await main().getByRole('switch').count()) === 0, 'GitHub 子页不应有开关')
+    assert((await main().getByRole('button', { name: /保存/ }).count()) === 0, 'GitHub 子页不应有保存按钮')
+    await shot('settings-connection-github')
+
+    await clickNav('飞书', '/settings/connections/feishu')
+    await heading('飞书').waitFor()
+    await heading('飞书连接').waitFor()
+    await button('添加连接').waitFor()
+    await button('管理本机应用').waitFor()
+    await page.getByRole('checkbox', { name: '飞书 授权 spawn' }).waitFor()
+    await shot('settings-connection-feishu')
+
+    await clickNav('Webhook 来源', '/settings/connections/webhook')
+    await heading('Webhook 来源').waitFor()
+    assert((await page.getByLabel('Webhook 来源 监听端口').inputValue()) === '47615', '监听端口默认值不符')
+    assert((await page.getByLabel('Webhook 来源 请求路径').inputValue()) === '/webhook', '请求路径默认值不符')
+    assert((await page.getByLabel('Webhook 来源 时间窗（秒）').inputValue()) === '300', '时间窗默认值不符')
+    const secret = page.getByLabel('Webhook 来源 签名密钥')
+    assert((await secret.getAttribute('type')) === 'password', '签名密钥不是 password 输入框')
+    assert((await secret.inputValue()) === '', '签名密钥不应回显值')
+    assert((await secret.getAttribute('placeholder')) === '未设置', '签名密钥未设置占位不符')
+    await page.getByRole('checkbox', { name: 'Webhook 来源 授权 net' }).waitFor()
+    await shot('settings-connection-webhook')
+
+    await clickNav('Webhook 通道', '/settings/connections/webhook-channel')
+    await heading('Webhook 通道').waitFor()
+    await page.getByLabel('Webhook 通道 投递地址').waitFor()
+    assert(
+      (await page.getByLabel('Webhook 通道 访问令牌').getAttribute('type')) === 'password',
+      '访问令牌不是 password 输入框',
+    )
+    return '连接总览四张卡；GitHub 只读、飞书面板、Webhook 配置表单与只写 secret 均可见'
+  })
+
+  await step('harness 总览与执行器子页（含新建运行时固定执行器）', async () => {
+    await clickNav('Harness', '/settings/harness')
+    await heading('Harness').waitFor()
+    await main().getByRole('heading', { name: '执行器插件', exact: true }).waitFor()
+    for (const name of ['DeepSeek Harness', 'Claude Code', 'Hermes Agent', '通用命令', '远端 Worker']) {
+      await main().getByRole('button', { name: new RegExp(`^${name} `) }).waitFor()
+    }
+    await shot('settings-harness')
+
+    await clickNav('Claude Code', '/settings/harness/claude')
+    await main().getByRole('heading', { name: '执行器插件', exact: true }).waitFor()
+    assert((await page.getByLabel('Claude Code 命令').inputValue()) === 'claude', 'Claude Code 命令默认值不符')
+    await page.getByRole('checkbox', { name: 'Claude Code 授权 spawn' }).waitFor()
+    const removedFields =
+      (await main().getByText('权限模式', { exact: true }).count()) +
+      (await main().getByText('推理强度', { exact: true }).count())
+    assert(removedFields === 0, '执行器子页仍展示已删除的无效字段')
+
+    await page.getByRole('button', { name: '新建运行时', exact: true }).click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: '新建运行时', exact: true }).waitFor()
+    await page.waitForFunction(
+      () => {
+        const scope = document.querySelector('[role="dialog"]')
+        const trigger = scope?.querySelector('[aria-label="运行时执行器"]')
+        const input = scope?.querySelector('input[aria-label="运行时命令"]')
+        return (
+          trigger?.textContent?.includes('Claude Code') === true &&
+          input instanceof HTMLInputElement &&
+          input.value === 'claude'
+        )
+      },
+      undefined,
+      { timeout: 8000 },
+    )
+    assert((await dialog.getByLabel('运行时执行器').isDisabled()) === true, '新建运行时的执行器应锁定')
+    await shot('settings-harness-new-runtime')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden' })
+    return '五张执行器卡片；Claude Code 子页命令预填且无无效字段；新建运行时锁定 Claude Code'
+  })
+
+  await step('dependencies-panel 依赖页只显示 Node.js 与 Git', async () => {
+    await clickNav('依赖', '/settings/dependencies')
+    await heading('依赖').waitFor()
+    await main().getByRole('heading', { name: '检测结果', exact: true }).waitFor()
+    await main().getByText('Node.js', { exact: true }).waitFor({ timeout: 10000 })
+    await main().getByText('Git', { exact: true }).waitFor({ timeout: 10000 })
+    assert((await main().getByText('GitHub CLI', { exact: true }).count()) === 0, '依赖页不应再出现 GitHub CLI')
+    await button('重新检查系统依赖').waitFor()
+    await shot('settings-dependencies')
+    return '检测结果只有 Node.js 与 Git，无 GitHub CLI'
+  })
+
   await step('service-panel 服务栏七行与当前实例一致', async () => {
-    await page.getByRole('button', { name: '服务', exact: true }).click()
-    await page.getByRole('heading', { name: '服务', exact: true }).waitFor({ timeout: 10000 })
-    if ((await page.getByRole('button', { name: '服务', exact: true }).getAttribute('aria-current')) !== 'page') {
+    await clickNav('服务', '/settings/service')
+    await heading('服务').waitFor()
+    if ((await nav().getByRole('button', { name: '服务', exact: true }).getAttribute('aria-current')) !== 'page') {
       throw new Error('服务项未标记 aria-current=page')
     }
     const payload = await page.evaluate(async () => await (await fetch('/api/info')).json())
@@ -76,11 +316,27 @@ export default async function run({ page, shot, artifacts, state }) {
     return `textbox=${inputs}；保存按钮=${save}`
   })
 
+  await step('general-settings 通用空态且无假开关、无通用插件子项', async () => {
+    await clickNav('通用', '/settings/general')
+    await heading('通用').waitFor()
+    await page.getByText('语言、开机启动等通用设置将在后续提供', { exact: true }).waitFor()
+    for (const role of ['switch', 'checkbox', 'textbox']) {
+      const count = await main().getByRole(role).count()
+      assert(count === 0, `通用页不应有 ${role}，实际 ${count}`)
+    }
+    assert(
+      (await nav().getByRole('button', { name: '插件', exact: true }).count()) === 0,
+      '无通用插件时不应显示插件子项',
+    )
+    await shot('settings-general')
+    return '空态说明可见，无开关/复选框/输入框；侧栏无插件子项'
+  })
+
   await step('回到工作台', async () => {
-    await page.getByRole('button', { name: '返回工作台', exact: true }).click()
+    await button('返回工作台').click()
     await nav().waitFor({ state: 'hidden', timeout: 10000 })
-    await page.getByRole('heading', { name: '验证流程', exact: true }).waitFor({ timeout: 10000 })
-    await page.getByRole('button', { name: '设置', exact: true }).waitFor({ timeout: 8000 })
+    await heading('验证流程').waitFor({ timeout: 10000 })
+    await button('设置').waitFor({ timeout: 8000 })
     return '设置导航隐藏，看板标题验证流程与设置入口重新可见'
   })
 

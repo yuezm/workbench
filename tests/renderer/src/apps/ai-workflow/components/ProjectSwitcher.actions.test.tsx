@@ -100,4 +100,36 @@ describe('ProjectSwitcher 操作图标显隐', () => {
     matches.mockRestore()
     expect(actions.style.opacity).toBe('0')
   })
+
+  it('指针点击不画焦点环（含按住 Shift 点击时浏览器误判 focus-visible），键盘聚焦恢复', () => {
+    const { row } = setup()
+
+    expect(row.className).toContain('focus-visible:ring-2')
+    fireEvent.pointerDown(row)
+    expect(row.className).not.toContain('focus-visible:ring-2')
+
+    const matches = vi.spyOn(row, 'matches').mockReturnValue(true)
+    act(() => row.focus())
+    matches.mockRestore()
+    expect(row.className).toContain('focus-visible:ring-2')
+  })
+
+  it('默认目录行同样按焦点来源控制焦点环：指针按下不画，键盘聚焦或失焦后恢复', () => {
+    setup()
+    const defaultRow = screen.getByRole('button', { name: '默认目录' })
+
+    expect(defaultRow.className).toContain('focus-visible:ring-2')
+    fireEvent.pointerDown(defaultRow)
+    expect(defaultRow.className).not.toContain('focus-visible:ring-2')
+
+    const matches = vi.spyOn(defaultRow, 'matches').mockReturnValue(true)
+    act(() => defaultRow.focus())
+    matches.mockRestore()
+    expect(defaultRow.className).toContain('focus-visible:ring-2')
+
+    fireEvent.pointerDown(defaultRow)
+    expect(defaultRow.className).not.toContain('focus-visible:ring-2')
+    fireEvent.focusOut(defaultRow, { relatedTarget: document.body })
+    expect(defaultRow.className).toContain('focus-visible:ring-2')
+  })
 })

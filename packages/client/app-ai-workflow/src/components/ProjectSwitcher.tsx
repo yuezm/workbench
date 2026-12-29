@@ -38,11 +38,12 @@ function ExecutingSlot({ executing }: { executing: boolean }): ReactElement {
   )
 }
 
-const rowCls = (isActive: boolean): string =>
+const rowCls = (isActive: boolean, suppressFocusRing: boolean): string =>
   cn(
     'flex min-w-0 flex-1 flex-col gap-0.5 rounded-lg px-2.5 py-2 text-left text-sm',
     'transition-[color,background-color,box-shadow] duration-200 outline-none',
-    'focus-visible:ring-2 focus-visible:ring-ring/60',
+    // 指针点击（含按住 Shift 点击）后浏览器可能仍判定 :focus-visible，由调用方按焦点来源决定是否画环
+    !suppressFocusRing && 'focus-visible:ring-2 focus-visible:ring-ring/60',
     isActive
       ? 'bg-accent text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/6%)] ring-1 ring-border/70'
       : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
@@ -73,13 +74,15 @@ export function ProjectSwitcher({
   const [hoveredId, setHoveredId] = useState<string | null>(null)
   const [keyboardFocusId, setKeyboardFocusId] = useState<string | null>(null)
   const [suppressedFocusId, setSuppressedFocusId] = useState<string | null>(null)
+  /** 最近一次指针按下命中的行：指针聚焦不画焦点环 */
+  const [pointerFocusId, setPointerFocusId] = useState<string | null>(null)
   const defaultActive = activeId === DEFAULT_PROJECT_ID
   const defaultRow = (
     <button
       type="button"
       aria-current={defaultActive ? 'page' : undefined}
       aria-label={defaultExecuting ? '默认目录，执行中' : '默认目录'}
-      className={rowCls(defaultActive)}
+      className={rowCls(defaultActive, pointerFocusId === DEFAULT_PROJECT_ID)}
       onClick={() => onSelect(DEFAULT_PROJECT_ID)}
     >
       <span className="flex w-full min-w-0 items-center gap-2">
@@ -108,7 +111,8 @@ export function ProjectSwitcher({
         </Button>
       </div>
 
-      <ul className="flex max-h-44 min-h-0 flex-col gap-1 overflow-auto">
+      {/* 负外边距补偿内边距：为行焦点环留出 ≥3px，避免被滚动容器裁掉 */}
+      <ul className="-m-1 flex max-h-44 min-h-0 flex-col gap-1 overflow-auto p-1">
         {projects.length === 0 && (
           <li className="rounded-lg border border-dashed border-border px-2.5 py-3 text-center text-sm text-faint-foreground">
             还没有工作区，
@@ -131,7 +135,7 @@ export function ProjectSwitcher({
               type="button"
               aria-current={isActive ? 'page' : undefined}
               aria-label={`工作区：${project.name}${executing ? '，执行中' : ''}`}
-              className={rowCls(isActive)}
+              className={rowCls(isActive, pointerFocusId === project.id)}
               onClick={() => onSelect(project.id)}
             >
               <span className="flex w-full min-w-0 items-center gap-2">
@@ -153,16 +157,20 @@ export function ProjectSwitcher({
               onPointerDown={() => {
                 if (keyboardFocusId === project.id) setSuppressedFocusId(project.id)
                 setKeyboardFocusId(null)
+                setPointerFocusId(project.id)
               }}
               onFocus={(event) => {
                 if (event.target.matches(':focus-visible')) {
                   setSuppressedFocusId(null)
                   setKeyboardFocusId(project.id)
+                  setPointerFocusId(null)
                 }
               }}
               onBlur={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
                   setKeyboardFocusId(null)
+                  setPointerFocusId((prev) => (prev === project.id ? null : prev))
+                }
               }}
             >
               {executing ? (
@@ -204,7 +212,14 @@ export function ProjectSwitcher({
           )
         })}
 
-        <li className="flex items-center gap-1">
+        <li
+          className="flex items-center gap-1"
+          onPointerDown={() => setPointerFocusId(DEFAULT_PROJECT_ID)}
+          onFocus={(event) => {
+            if (event.target.matches(':focus-visible')) setPointerFocusId(null)
+          }}
+          onBlur={() => setPointerFocusId((prev) => (prev === DEFAULT_PROJECT_ID ? null : prev))}
+        >
           {/* 默认目录：没有项目时的落点，聊天与任务共用；不对应项目行，所以没有编辑入口 */}
           {defaultExecuting ? (
             <Tooltip>

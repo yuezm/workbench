@@ -96,11 +96,11 @@ describe('RulesManager', () => {
     render(<RulesManager />)
 
     expect(await screen.findByText('暂无规则')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '创建第一条规则' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '新建第一条规则' })).toBeEnabled()
     expect(screen.getByText('先建工作流')).toBeInTheDocument()
 
     await user.click(screen.getByRole('button', { name: '新建规则' }))
-    expect(screen.getByRole('menuitem', { name: '从空白创建规则' })).not.toHaveAttribute(
+    expect(screen.getByRole('menuitem', { name: '从空白新建规则' })).not.toHaveAttribute(
       'aria-disabled',
     )
     const issue = screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })
@@ -112,13 +112,13 @@ describe('RulesManager', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 
-  it('空态主按钮「创建第一条规则」打开空白草稿', async () => {
+  it('空态主按钮「新建第一条规则」打开空白草稿', async () => {
     seed([])
     const user = userEvent.setup()
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await user.click(screen.getByRole('button', { name: '创建第一条规则' }))
+    await user.click(screen.getByRole('button', { name: '新建第一条规则' }))
     expect(await screen.findByLabelText('规则名称')).toHaveValue('')
   })
 
@@ -249,7 +249,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await pickNew(user, '从空白创建规则')
+    await pickNew(user, '从空白新建规则')
     await user.type(await screen.findByLabelText('规则名称'), '新规则')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -328,7 +328,7 @@ describe('RulesManager', () => {
 
     await user.click(screen.getByRole('button', { name: '新建规则' }))
     expect(screen.getAllByRole('menuitem')).toHaveLength(2)
-    expect(screen.getByRole('menuitem', { name: '从空白创建规则' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '从空白新建规则' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })).not.toHaveAttribute(
       'aria-disabled',
@@ -351,7 +351,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await pickNew(user, '从空白创建规则')
+    await pickNew(user, '从空白新建规则')
     await user.type(await screen.findByLabelText('规则名称'), 'x')
     await choose(user, '规则目标工作流', '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -386,7 +386,7 @@ describe('RulesManager', () => {
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await pickNew(user, '从空白创建规则')
+    await pickNew(user, '从空白新建规则')
     await screen.findByLabelText('规则名称')
     await user.click(screen.getByRole('button', { name: '取消' }))
 
@@ -428,7 +428,7 @@ describe('RulesManager', () => {
     await screen.findByText('暂无规则')
 
     vi.stubGlobal('crypto', {})
-    await pickNew(user, '从空白创建规则')
+    await pickNew(user, '从空白新建规则')
     vi.unstubAllGlobals()
     await user.type(await screen.findByLabelText('规则名称'), '回退 id')
     await choose(user, '规则目标工作流', '研发')

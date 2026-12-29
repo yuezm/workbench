@@ -384,7 +384,7 @@ export function KanbanBoard({
               </Button>
             )}
             <Button type="button" variant="quiet" size="sm" onClick={onNewTask}>
-              创建第一个任务
+              新建第一个任务
             </Button>
           </div>
         </div>

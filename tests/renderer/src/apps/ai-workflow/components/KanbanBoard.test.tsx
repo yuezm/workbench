@@ -671,7 +671,7 @@ describe('KanbanBoard 概况与空态', () => {
     expect(screen.getByText(/还没有任务/)).toBeInTheDocument()
     // 头部「新建任务」仍是唯一主入口，空态按钮是可访问名不同的次入口
     expect(screen.getByRole('button', { name: '新建任务' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '创建第一个任务' }))
+    await user.click(screen.getByRole('button', { name: '新建第一个任务' }))
     expect(onNewTask).toHaveBeenCalledTimes(1)
   })
 

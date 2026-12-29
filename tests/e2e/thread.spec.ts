@@ -78,7 +78,7 @@ test('线程详情页：手工任务隐式线程 → 笔记 → 不渲染绑定�
   await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '新建任务', exact: true }).click()
   await page.getByLabel('任务标题').fill('e2e 线程任务')
-  await page.getByRole('button', { name: '创建' }).click()
+  await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByText('e2e 线程任务', { exact: true })).toBeVisible()
 
   expect.soft(readThreadState(seed.dbPath)).toMatchObject({
@@ -206,7 +206,7 @@ test('删除线程：连带任务与执行记录一起清掉，并回到看板�
   await page.getByLabel('任务标题').fill('e2e 待删任务')
   await page.getByLabel('起始阶段').click()
   await page.getByRole('option', { name: '待办' }).click()
-  await page.getByRole('button', { name: '创建' }).click()
+  await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByText('e2e 待删任务', { exact: true })).toBeVisible()
 
   const threadId = findThreadId(seed.dbPath)
@@ -260,7 +260,7 @@ test('新建任务弹窗：标题 + 描述落到指定起始阶段，agent 阶�
     await page.getByRole('option', { name: stageName }).click()
     // 空描述也照样填：fill('') 只是清空，不引入分支
     await dialog.getByLabel('任务描述').fill(description)
-    await dialog.getByRole('button', { name: '创建' }).click()
+    await dialog.getByRole('button', { name: '新建' }).click()
     await expect(dialog).toBeHidden()
     await expect(page.getByRole('button', { name: `任务：${title}` })).toBeVisible()
   }

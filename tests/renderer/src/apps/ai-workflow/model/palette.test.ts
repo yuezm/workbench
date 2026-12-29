@@ -13,7 +13,7 @@ const commands: PaletteCommand[] = [
     id: 'new-task',
     group: '操作',
     label: '新建任务',
-    description: '在当前工作区创建任务',
+    description: '在当前工作区新建任务',
     shortcut: 'C',
     run: noop,
   },

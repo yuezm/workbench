@@ -449,7 +449,7 @@ export function AiWorkflowPage(): ReactElement {
             id: 'action.new-task',
             group: '操作',
             label: '新建任务',
-            description: '在当前工作区创建任务',
+            description: '在当前工作区新建任务',
             shortcut: 'C',
             run: () => setDialogOpen(true),
           },
@@ -698,7 +698,7 @@ export function AiWorkflowPage(): ReactElement {
                     <div className="flex max-w-md flex-col items-center gap-3">
                       <p className="text-sm font-medium text-foreground">还没有工作流</p>
                       <p className="text-xs text-faint-foreground">
-                        工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。
+                        工作流定义任务要经过哪些阶段。先新建一个工作流，才能新建任务并开始执行。
                       </p>
                       <Button
                         type="button"
@@ -706,7 +706,7 @@ export function AiWorkflowPage(): ReactElement {
                         size="sm"
                         onClick={() => changeSection({ section: 'workflows' })}
                       >
-                        去创建工作流
+                        去新建工作流
                       </Button>
                     </div>
                   </div>

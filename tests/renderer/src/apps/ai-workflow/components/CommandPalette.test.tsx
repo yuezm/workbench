@@ -10,7 +10,7 @@ function makeCommands(calls: string[]): PaletteCommand[] {
       id: 'new-task',
       group: '操作',
       label: '新建任务',
-      description: '在当前工作区创建任务',
+      description: '在当前工作区新建任务',
       shortcut: 'C',
       run: () => calls.push('new-task'),
     },
@@ -45,7 +45,7 @@ describe('CommandPalette', () => {
     const options = within(list).getAllByRole('option')
     expect(options).toHaveLength(4)
     expect(options[0]).toHaveTextContent('新建任务')
-    expect(options[0]).toHaveTextContent('在当前工作区创建任务')
+    expect(options[0]).toHaveTextContent('在当前工作区新建任务')
     expect(options[0]).toHaveTextContent('C')
     expect(options[0]).toHaveAttribute('aria-selected', 'true')
     expect(options[1]).toHaveAttribute('aria-selected', 'false')

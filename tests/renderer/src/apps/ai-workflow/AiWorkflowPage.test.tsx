@@ -1248,7 +1248,7 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '新建任务' }))
     expect(screen.getByRole('combobox', { name: '起始阶段' })).toHaveTextContent('待办')
     await user.type(screen.getByLabelText('任务标题'), '新任务')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() =>
       expectDispatched({
         type: 'task.create',
@@ -1334,7 +1334,7 @@ describe('AiWorkflowPage', () => {
 
     await openSection(user, '工作流')
     await user.click(await screen.findByRole('button', { name: '新建工作流' }))
-    await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
+    await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     expect(await screen.findByLabelText('工作流名称')).toBeInTheDocument()
     // 编辑器是模态弹窗：开着时背景（栏目切换）不可交互，先关掉再切下一个栏目
     await user.click(screen.getByRole('button', { name: '取消' }))
@@ -1406,7 +1406,7 @@ describe('AiWorkflowPage', () => {
     await screen.findByRole('heading', { name: '研发' })
     await user.click(screen.getByRole('button', { name: '新建任务' }))
     await user.type(screen.getByLabelText('任务标题'), 'x')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(async () => expect((await screen.findAllByText('cboom')).length).toBe(2))
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -1421,7 +1421,7 @@ describe('AiWorkflowPage', () => {
     await screen.findByRole('heading', { name: '研发' })
     await user.click(screen.getByRole('button', { name: '新建任务' }))
     await user.type(screen.getByLabelText('任务标题'), 'x')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(async () => expect((await screen.findAllByText('纯文本创建失败')).length).toBe(2))
   })
@@ -1431,7 +1431,7 @@ describe('AiWorkflowPage', () => {
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
     await user.click(await screen.findByRole('button', { name: '新建任务' }))
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('任务标题必填')
@@ -1446,7 +1446,7 @@ describe('AiWorkflowPage', () => {
     render(<AiWorkflowPage />)
     await user.click(await screen.findByRole('button', { name: '新建任务' }))
     await user.type(screen.getByLabelText('任务标题'), 'x')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(screen.getAllByText('可关闭的错误')).toHaveLength(2))
 
     // 模态弹窗开着时 Radix 把背景标成 aria-hidden：关闭按钮要带 hidden 才取得到，
@@ -1582,9 +1582,9 @@ describe('AiWorkflowPage', () => {
     expect(await screen.findByText(/还没有工作流/)).toBeInTheDocument()
     expect(screen.queryByText(/必填/)).toBeNull()
 
-    await user.click(screen.getByRole('button', { name: '去创建工作流' }))
+    await user.click(screen.getByRole('button', { name: '去新建工作流' }))
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
-    await user.click(screen.getByRole('menuitem', { name: '从空白创建工作流' }))
+    await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     await user.type(screen.getByLabelText('工作流名称'), '第一条')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() =>
@@ -1787,7 +1787,7 @@ describe('AiWorkflowPage', () => {
     expect(within(dialog).queryByText(DEFAULT_PATH)).not.toBeInTheDocument()
 
     await user.type(screen.getByLabelText('任务标题'), '落在默认目录')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() =>
       expectDispatched({
         type: 'task.create',
@@ -1808,7 +1808,7 @@ describe('AiWorkflowPage', () => {
     expect(within(dialog).getByLabelText('所属工作区').textContent).toBe('工作台')
 
     await user.type(screen.getByLabelText('任务标题'), '要素')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() =>
       expectDispatched({
         type: 'task.create',
@@ -1827,7 +1827,7 @@ describe('AiWorkflowPage', () => {
     await user.click(await screen.findByRole('button', { name: '新建任务' }))
     await user.type(screen.getByLabelText('任务标题'), '默认目录建的')
     await user.type(screen.getByLabelText('任务描述'), '只写标题也行')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(() =>
       expectDispatched({
@@ -1855,7 +1855,7 @@ describe('AiWorkflowPage', () => {
 
     await user.click(await screen.findByRole('button', { name: '新建任务' }))
     await user.type(screen.getByLabelText('任务标题'), '会失败的')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     // 页面顶部一条 + 弹窗一条：同一个字符串，界面不崩、输入留着可重试
     await waitFor(() => expect(screen.getAllByText('看板写不进去')).toHaveLength(2))
@@ -2242,7 +2242,7 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('combobox', { name: '起始阶段' }))
     await user.click(await screen.findByRole('option', { name: '审核' }))
     await user.type(screen.getByLabelText('任务描述'), '把按钮改成绿色')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(() =>
       expectDispatched({
@@ -2271,7 +2271,7 @@ describe('AiWorkflowPage', () => {
     await user.click(await screen.findByRole('button', { name: '新建任务' }))
     const input = screen.getByLabelText('任务标题')
     await user.type(input, '重复任务')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     expect(await screen.findAllByText('任务标题重复')).toHaveLength(2)
     expect(input).toHaveValue('重复任务')
@@ -2292,7 +2292,7 @@ describe('AiWorkflowPage', () => {
     await user.type(screen.getByLabelText('任务标题'), '投给缺陷流程')
     await user.click(screen.getByRole('combobox', { name: '所属工作流' }))
     await user.click(await screen.findByRole('option', { name: '缺陷流程' }))
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     // 看板跟着切过去，而不是停在「研发」让人以为没建成
     expect(await screen.findByRole('heading', { name: '缺陷流程' })).toBeInTheDocument()
@@ -2694,7 +2694,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     render(<AiWorkflowPage />)
     expect(
       await screen.findByText(
-        '工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。',
+        '工作流定义任务要经过哪些阶段。先新建一个工作流，才能新建任务并开始执行。',
       ),
     ).toBeInTheDocument()
     await user.keyboard('c')
@@ -2708,7 +2708,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     render(<AiWorkflowPage />)
     expect(
       await screen.findByText(
-        '工作流定义任务要经过哪些阶段。先创建一个工作流，才能新建任务并开始执行。',
+        '工作流定义任务要经过哪些阶段。先新建一个工作流，才能新建任务并开始执行。',
       ),
     ).toBeInTheDocument()
 
@@ -2744,7 +2744,7 @@ describe('AiWorkflowPage：命令面板与全局快捷键', () => {
     let dialog = await openPalette()
     const list = listOf(dialog)
     expect(within(list).getByRole('option', { name: /新建任务/ })).toHaveTextContent(
-      '在当前工作区创建任务',
+      '在当前工作区新建任务',
     )
     const nav = within(list).getByRole('group', { name: '导航' })
     expect(within(nav).getAllByRole('option')).toHaveLength(12)

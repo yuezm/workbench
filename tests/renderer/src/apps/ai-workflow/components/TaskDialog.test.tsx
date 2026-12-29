@@ -61,7 +61,7 @@ describe('TaskDialog', () => {
 
     await user.type(screen.getByLabelText('任务标题'), '做点事')
     await user.type(screen.getByLabelText('任务描述'), '描述')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({
       title: '做点事',
@@ -102,7 +102,7 @@ describe('TaskDialog', () => {
     expect(row.querySelectorAll('span')).toHaveLength(1)
 
     await user.type(screen.getByLabelText('任务标题'), '落在默认目录')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({ projectId: null })
   })
@@ -122,7 +122,7 @@ describe('TaskDialog', () => {
     await user.type(screen.getByLabelText('任务标题'), '从进行中开始')
     await user.click(screen.getByRole('combobox', { name: '起始阶段' }))
     await user.click(await screen.findByRole('option', { name: '进行中' }))
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({ stageId: 's1', projectId: 'p1' })
   })
@@ -139,7 +139,7 @@ describe('TaskDialog', () => {
         onCancel={vi.fn()}
       />,
     )
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(onSave).not.toHaveBeenCalled()
     // 反馈必须可见：不是「点了没反应」
     expect(screen.getByRole('alert')).toHaveTextContent('任务标题必填')
@@ -187,7 +187,7 @@ describe('TaskDialog', () => {
         onCancel={vi.fn()}
       />,
     )
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(screen.getByRole('alert')).toBeInTheDocument()
 
     await user.type(screen.getByLabelText('任务标题'), 'a')
@@ -209,7 +209,7 @@ describe('TaskDialog', () => {
     )
     await user.type(screen.getByLabelText('任务标题'), '  带空白  ')
     await user.type(screen.getByLabelText('任务描述'), '  背景  ')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({ title: '带空白', description: '背景' })
   })
@@ -227,7 +227,7 @@ describe('TaskDialog', () => {
       />,
     )
     await user.type(screen.getByLabelText('任务标题'), '会失败')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('工作流不存在: w1')
     expect(screen.getByLabelText('任务标题')).toHaveValue('会失败')
     expect(screen.getByRole('dialog')).toBeInTheDocument()
@@ -246,7 +246,7 @@ describe('TaskDialog', () => {
       />,
     )
     await user.type(screen.getByLabelText('任务标题'), 'x')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('纯文本失败')
   })
 
@@ -265,7 +265,7 @@ describe('TaskDialog', () => {
     expect(screen.getByRole('combobox', { name: '起始阶段' })).toHaveTextContent('请选择')
 
     await user.type(screen.getByLabelText('任务标题'), '没有阶段可投')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(onSave).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('这条工作流还没有可用的阶段')
   })
@@ -294,7 +294,7 @@ describe('TaskDialog', () => {
     await user.click(await screen.findByRole('option', { name: '缺陷修复' }))
     expect(screen.getByRole('combobox', { name: '起始阶段' })).toHaveTextContent('定位复现')
 
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({ workflowId: 'w2', stageId: 'o0' })
   })
@@ -334,7 +334,7 @@ describe('TaskDialog', () => {
     await user.type(screen.getByLabelText('现象'), '点导出后页面白屏')
     await user.type(screen.getByLabelText('期望行为'), '导出 CSV 正常下载')
     await user.type(screen.getByLabelText('复现步骤'), '1. 打开导出{Enter}2. 选项目')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({
@@ -358,7 +358,7 @@ describe('TaskDialog', () => {
     await user.type(screen.getByLabelText('任务标题'), '注入尝试')
     await user.click(screen.getByRole('tab', { name: '需求' }))
     await user.type(screen.getByLabelText('需求描述'), '# 验收（判据，逐条核对）{Enter}正文')
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(onSave.mock.calls[0][0]).toMatchObject({
@@ -403,7 +403,7 @@ describe('TaskDialog', () => {
     fireEvent.change(screen.getByLabelText('任务描述'), { target: { value: '字'.repeat(2001) } })
     expect(screen.getByText(/描述已用 2001 \/ 2000 字/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: '创建' }))
+    await user.click(screen.getByRole('button', { name: '新建' }))
     expect(onSave).not.toHaveBeenCalled()
     expect(screen.getByRole('alert')).toHaveTextContent('任务描述超出上限 1 字')
   })

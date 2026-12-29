@@ -290,7 +290,7 @@ export function SchedulesManager(): ReactElement {
             </p>
           </div>
           <Button type="button" variant="default" size="sm" disabled={locked} onClick={openCreate}>
-            创建第一条定时任务
+            新建第一条定时任务
           </Button>
         </div>
       ) : (

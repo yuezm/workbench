@@ -52,7 +52,7 @@ test('任务详情页：补一条反馈，上下文与运行记录一起展示',
   await page.getByLabel('任务标题').fill('e2e 反馈任务')
   await page.getByLabel('起始阶段').click()
   await page.getByRole('option', { name: '执行' }).click()
-  await page.getByRole('button', { name: '创建' }).click()
+  await page.getByRole('button', { name: '新建' }).click()
   await expect(page.getByText('e2e 反馈任务', { exact: true })).toBeVisible()
 
   // 2) 进任务详情页：上下文里有本轮运行

@@ -17,7 +17,7 @@ const NAV_ORDER = [
   '服务',
 ]
 
-export default async function run({ page, shot, artifacts, state }) {
+export default async function run({ page, shot, artifacts, state, sql }) {
   const steps = []
   const step = async (name, fn) => {
     try {
@@ -71,6 +71,9 @@ export default async function run({ page, shot, artifacts, state }) {
     }
     assert((await nav().getByRole('button', { name: '插件', exact: true }).count()) === 0, '不应再有独立插件入口')
     assert((await nav().getByRole('button', { name: '运行时', exact: true }).count()) === 0, '不应再有独立运行时入口')
+    for (const groupName of ['偏好', '运行', '集成与系统']) {
+      await nav().getByText(groupName, { exact: true }).waitFor({ timeout: 8000 })
+    }
     await shot('settings-nav')
     return JSON.stringify(items)
   })
@@ -168,6 +171,95 @@ export default async function run({ page, shot, artifacts, state }) {
     await dialog.getByRole('button', { name: '取消', exact: true }).click()
     await dialog.waitFor({ state: 'hidden' })
     return '两张通知卡片与两个开关；配置与授权弹窗可开可关'
+  })
+
+  await step('agents-settings 智能体页列表与新建立即取消', async () => {
+    await clickNav('智能体', '/settings/agents')
+    await heading('智能体').waitFor()
+    await main().getByRole('heading', { name: '已配置智能体', exact: true }).waitFor({ timeout: 8000 })
+    await main().getByRole('button', { name: '新建智能体', exact: true }).waitFor({ timeout: 8000 })
+    await main().getByText('还没有智能体', { exact: true }).waitFor({ timeout: 8000 })
+    await button('新建智能体').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: '新建智能体', exact: true }).waitFor({ timeout: 8000 })
+    await dialog.getByLabel('智能体名称').waitFor()
+    await dialog.getByLabel('智能体运行时').waitFor()
+    await dialog.getByLabel('智能体访问权限').waitFor()
+    await page.waitForTimeout(250)
+    await shot('settings-agents')
+    await dialog.getByRole('button', { name: '取消', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden', timeout: 8000 })
+    return '已配置智能体空态与新建按钮可见；新建弹窗字段齐全，取消关闭'
+  })
+
+  await step('schedules-settings + schedule-editor 定时任务新建、编辑与删除', async () => {
+    await clickNav('定时任务', '/settings/schedules')
+    await heading('定时任务').waitFor()
+    await page.getByText('暂无定时任务', { exact: true }).waitFor({ timeout: 8000 })
+    await button('创建第一条定时任务').waitFor()
+    await shot('settings-schedules-empty')
+
+    await button('新建定时任务').click()
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('heading', { name: '新建定时任务', exact: true }).waitFor({ timeout: 8000 })
+    await dialog.getByLabel('定时任务名称').fill('验收定时')
+    await dialog.getByRole('combobox', { name: '重复方式' }).waitFor()
+    await dialog.getByLabel('执行时间').waitFor()
+    for (const tab of ['工作流', '智能体', '脚本']) {
+      await dialog.getByRole('tab', { name: tab, exact: true }).waitFor({ timeout: 8000 })
+    }
+    await page.waitForTimeout(250)
+    await shot('settings-schedule-dialog')
+    await dialog.getByRole('button', { name: '保存', exact: true }).click()
+    await dialog.waitFor({ state: 'hidden', timeout: 10000 })
+
+    await page.getByRole('checkbox', { name: '启用定时任务 验收定时' }).waitFor({ timeout: 8000 })
+    await button('立即运行 验收定时').waitFor()
+    await button('编辑定时任务 验收定时').waitFor()
+    await button('删除定时任务 验收定时').waitFor()
+    await page.getByText('共 1 条', { exact: true }).waitFor({ timeout: 8000 })
+    const rows = sql("SELECT rules_json FROM rule_sets WHERE id = 'current'")
+    const rules = JSON.parse(rows[0]?.rules_json ?? '[]')
+    if (!rules.some((rule) => rule.name === '验收定时')) {
+      throw new Error(`库内没有验收定时：${JSON.stringify(rules)}`)
+    }
+    await shot('settings-schedule-created')
+
+    await button('编辑定时任务 验收定时').click()
+    const editDialog = page.getByRole('dialog')
+    await editDialog.getByRole('heading', { name: '编辑定时任务', exact: true }).waitFor({ timeout: 8000 })
+    await editDialog.getByRole('tab', { name: '脚本', exact: true }).click()
+    await editDialog.getByLabel('脚本运行时').waitFor({ timeout: 8000 })
+    await editDialog.getByLabel('脚本跑法').waitFor()
+    await editDialog.getByLabel('脚本超时').waitFor()
+    await page.waitForTimeout(250)
+    await shot('settings-schedule-edit-script')
+    await editDialog.getByRole('button', { name: '取消', exact: true }).click()
+    await editDialog.waitFor({ state: 'hidden', timeout: 8000 })
+
+    await button('删除定时任务 验收定时').click()
+    const confirm = page.getByRole('dialog')
+    await confirm.getByRole('heading', { name: '删除定时任务', exact: true }).waitFor({ timeout: 8000 })
+    await page.waitForTimeout(250)
+    await shot('settings-schedule-delete-confirm')
+    await confirm.getByRole('button', { name: '删除', exact: true }).click()
+    await confirm.waitFor({ state: 'hidden', timeout: 10000 })
+    await page.getByRole('checkbox', { name: '启用定时任务 验收定时' }).waitFor({ state: 'hidden', timeout: 10000 })
+    const after = sql("SELECT rules_json FROM rule_sets WHERE id = 'current'")
+    const leftover = JSON.parse(after[0]?.rules_json ?? '[]').filter((rule) => rule.name === '验收定时')
+    if (leftover.length !== 0) throw new Error(`删除后库内仍有：${JSON.stringify(leftover)}`)
+    return '空态 → 新建（默认每天 09:00、工作流目标）→ 行操作齐全且 rules_json 落库 → 编辑弹窗脚本字段可见 → 删除确认后行消失、库内清空'
+  })
+
+  await step('usage-settings 用量只读面板', async () => {
+    await clickNav('用量', '/settings/usage')
+    await heading('用量').waitFor()
+    await main().getByRole('heading', { name: '近 7 天', exact: true }).waitFor({ timeout: 8000 })
+    await main().getByText('还没有已结束的轮次。', { exact: true }).waitFor({ timeout: 8000 })
+    assert((await main().getByRole('textbox').count()) === 0, '用量页不应有输入框')
+    assert((await main().getByRole('button', { name: /保存/ }).count()) === 0, '用量页不应有保存按钮')
+    await shot('settings-usage')
+    return '近 7 天标题与空态可见；无输入框与保存按钮'
   })
 
   await step('connections-settings 连接总览与 GitHub / 飞书 / Webhook 子页', async () => {
@@ -358,6 +450,17 @@ export default async function run({ page, shot, artifacts, state }) {
     )
     await shot('settings-general')
     return '空态说明可见，无开关/复选框/输入框；侧栏无插件子项'
+  })
+
+  await step('settings-command-palette 命令面板设置入口', async () => {
+    await page.keyboard.press('ControlOrMeta+k')
+    const dialog = page.getByRole('dialog')
+    await dialog.getByRole('combobox', { name: '搜索命令' }).waitFor({ timeout: 8000 })
+    await dialog.getByRole('combobox', { name: '搜索命令' }).fill('设置：定时任务')
+    await dialog.getByRole('option', { name: /设置：定时任务/ }).click()
+    await waitPath('/settings/schedules')
+    await heading('定时任务').waitFor({ timeout: 8000 })
+    return '命令面板搜「设置：定时任务」跳到 /settings/schedules'
   })
 
   await step('回到工作台', async () => {

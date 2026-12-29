@@ -116,7 +116,7 @@ export default async function run({ page, shot, sql, artifacts }) {
     await page.waitForTimeout(400)
     const after = await order()
     await page.reload()
-    await openEditor()
+    await page.getByRole('button', { name: '新建工作流', exact: true }).waitFor({ timeout: 10000 })
     const reloaded = await order()
     await shot('workflow-reordered')
     if (JSON.stringify(after) === JSON.stringify(before)) throw new Error(`拖动后顺序没变：${JSON.stringify(after)}`)

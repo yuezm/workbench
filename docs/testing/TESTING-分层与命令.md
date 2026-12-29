@@ -49,7 +49,7 @@ status: active
 
 ## 提交钩子
 
-- `pre-commit`：lint-staged → `pnpm check:guards` → `pnpm check:types` → 覆盖率四元组与改动行 100%（按 `--staged` 口径）。
+- `pre-commit`：`lint-staged` → `pnpm check:guards` → `pnpm check:types`。
 - `commit-msg`：commitlint（Conventional Commits）。
-- `pre-push`：`pnpm check:all`。
+- `pre-push`：按 `package.json` 的 `check:all` 步骤并行执行（类型、lint、guards、覆盖率、审计、E2E），任一失败即拒绝推送。
 - `.husky/` 下钩子文件必须保持 LF 行尾。

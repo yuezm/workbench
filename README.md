@@ -102,7 +102,7 @@ docker run -d --name workbench \
 | 命令                  | 用途                                                                                                      |
 | --------------------- | --------------------------------------------------------------------------------------------------------- |
 | `pnpm check:fast`     | 快速判断：类型 + lint（ESLint）+ guards + 单测                                                            |
-| `pnpm check:all`      | 全量判断：全部闸门 + E2E，交付 / 推送用这一条（`pre-push` 自动跑）                                        |
+| `pnpm check:all`      | 全量判断：全部闸门 + E2E，交付 / 推送用这一条（`pre-push` 自动并行执行各步骤）                            |
 | `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                         |
 | `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则）                                                                   |
 | `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                   |

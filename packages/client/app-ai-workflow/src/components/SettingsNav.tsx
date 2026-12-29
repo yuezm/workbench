@@ -38,11 +38,27 @@ const ICONS: Record<SettingsSection, IconComponent> = {
   harness: RuntimeIcon,
 }
 
+const NAV_GROUPS: readonly { label: string; sections: readonly SettingsSection[] }[] = [
+  { label: '偏好', sections: ['general', 'appearance', 'notifications'] },
+  { label: '运行', sections: ['agents', 'workflows', 'schedules', 'usage'] },
+  { label: '集成与系统', sections: ['connections', 'harness', 'dependencies', 'service'] },
+]
+
 interface SettingsNavProps {
   value: SettingsTarget
   onChange: (target: SettingsTarget) => void
   /** 导航目录，默认使用设置唯一目录；分组子项可由页面按数据追加 */
   entries?: readonly (SettingsNavEntry & { id: SettingsSection })[]
+}
+
+type Entry = SettingsNavEntry & { id: SettingsSection }
+
+/** 按分组切分导航项；组内保持目录原顺序，空组不渲染。 */
+function groupEntries(entries: readonly Entry[]): readonly { label: string; items: Entry[] }[] {
+  return NAV_GROUPS.map((group) => ({
+    label: group.label,
+    items: entries.filter((entry) => group.sections.includes(entry.id)),
+  })).filter((group) => group.items.length > 0)
 }
 
 export function SettingsNav({
@@ -62,24 +78,16 @@ export function SettingsNav({
         type="button"
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'flex items-center gap-2.5 rounded-xl border border-transparent px-2.5 py-2 text-left text-sm transition-colors duration-200 outline-none',
+          'flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-200 outline-none',
           'focus-visible:ring-[3px] focus-visible:ring-ring/50',
           active
-            ? 'border-border bg-card text-foreground'
+            ? 'bg-accent font-medium text-accent-foreground'
             : 'text-muted-foreground hover:bg-accent hover:text-foreground',
         )}
         onClick={() => onChange(target)}
       >
-        <span
-          aria-hidden="true"
-          className={cn(
-            'grid size-6 shrink-0 place-items-center rounded-lg transition-colors duration-200',
-            active ? 'text-foreground' : 'text-faint-foreground',
-          )}
-        >
-          <Icon className="size-3 translate-y-px" />
-        </span>
-        <span className="font-medium">{label}</span>
+        <Icon className="size-3.5 shrink-0 translate-y-px" />
+        <span className="truncate">{label}</span>
       </button>
     )
   }
@@ -96,7 +104,7 @@ export function SettingsNav({
         type="button"
         aria-current={active ? 'page' : undefined}
         className={cn(
-          'rounded-lg px-2.5 py-1.5 text-left text-sm transition-colors duration-200 outline-none',
+          'rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-200 outline-none',
           'focus-visible:ring-[3px] focus-visible:ring-ring/50',
           active
             ? 'bg-accent font-medium text-accent-foreground'
@@ -104,32 +112,35 @@ export function SettingsNav({
         )}
         onClick={() => onChange(target)}
       >
-        {item.label}
+        <span className="block truncate">{item.label}</span>
       </button>
     )
   }
 
   return (
-    <nav aria-label="设置栏目" className="flex flex-col gap-1">
-      {entries.map((entry) => {
-        if (entry.kind === 'leaf') {
-          return itemButton({ section: entry.id }, entry.label)
-        }
-        return (
-          <div key={entry.id} className="flex flex-col gap-1">
-            {itemButton({ section: entry.id }, entry.label)}
-            {entry.items !== undefined && entry.items.length > 0 && (
-              <div
-                role="group"
-                aria-label={entry.label}
-                className="ml-4 flex flex-col gap-1 border-l border-border pl-2"
-              >
-                {entry.items.map((item) => childButton(entry.id, item))}
-              </div>
-            )}
+    <nav aria-label="设置栏目" className="flex flex-col gap-3">
+      {groupEntries(entries).map((group) => (
+        <div key={group.label} className="flex flex-col gap-0.5">
+          <div className="px-2.5 pt-1 pb-1 text-xs font-medium text-muted-foreground">
+            {group.label}
           </div>
-        )
-      })}
+          {group.items.map((entry) => {
+            if (entry.kind === 'leaf') {
+              return itemButton({ section: entry.id }, entry.label)
+            }
+            return (
+              <div key={entry.id} className="flex flex-col gap-0.5">
+                {itemButton({ section: entry.id }, entry.label)}
+                {entry.items !== undefined && entry.items.length > 0 && (
+                  <div role="group" aria-label={entry.label} className="ml-6 flex flex-col gap-0.5">
+                    {entry.items.map((item) => childButton(entry.id, item))}
+                  </div>
+                )}
+              </div>
+            )
+          })}
+        </div>
+      ))}
     </nav>
   )
 }

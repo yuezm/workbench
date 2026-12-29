@@ -11,6 +11,10 @@ describe('SettingsNav', () => {
     render(<SettingsNav value={{ section: 'agents' }} onChange={onChange} />)
 
     expect(screen.getByRole('navigation', { name: '设置栏目' })).toBeInTheDocument()
+    // 侧栏按组显示小标题，但不改变原有栏目按钮顺序
+    for (const label of ['偏好', '运行', '集成与系统']) {
+      expect(screen.getByText(label)).toBeInTheDocument()
+    }
     // 静态目录不包含条件子项；通用插件子项由页面按存在性动态追加
     expect(screen.getAllByRole('button')).toHaveLength(11)
     expect(screen.getByRole('button', { name: '智能体' })).toHaveAttribute('aria-current', 'page')

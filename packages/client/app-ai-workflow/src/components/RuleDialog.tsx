@@ -2,14 +2,15 @@ import { useState, type ReactElement } from 'react'
 import type { Project, WorkflowWithStages } from '@workbench/protocol/entities'
 import {
   RULE_LIMITS,
+  isAgentTarget,
   type AutomationRule,
   type RuleCronWhen,
   type RuleEventWhen,
   type RuleMerge,
   type RuleOnExisting,
-  type RuleTarget,
   type RuleThreadKeyFrom,
   type RuleTitleFrom,
+  type RuleWorkflowTarget,
 } from '@workbench/protocol/rules'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
@@ -72,27 +73,32 @@ export function RuleDialog({
 }: RuleDialogProps): ReactElement {
   const initialCron = 'cron' in initial.when
   const initialEvent = 'cron' in initial.when ? null : initial.when
+  const initialWorkflow = isAgentTarget(initial.to) ? null : initial.to
   const [name, setName] = useState(initial.name)
   const [kind, setKind] = useState<'event' | 'cron'>(initialCron ? 'cron' : 'event')
   const [source, setSource] = useState(initialEvent?.source ?? '')
   const [types, setTypes] = useState(initialEvent?.types.join(', ') ?? '')
   const [cron, setCron] = useState('cron' in initial.when ? initial.when.cron : '')
-  const [workflowId, setWorkflowId] = useState(initial.to.workflowId)
-  const [stageId, setStageId] = useState(initial.to.stageId ?? '')
+  const [workflowId, setWorkflowId] = useState(initialWorkflow?.workflowId ?? '')
+  const [stageId, setStageId] = useState(initialWorkflow?.stageId ?? '')
   /** 新建默认选首个项目；老规则保持空值，避免保存时改写归属 */
   const [projectId, setProjectId] = useState(
     initial.to.projectId ?? (isNew ? (projects[0]?.id ?? '') : ''),
   )
-  const [titleFrom, setTitleFrom] = useState<RuleTitleFrom>(initial.to.task?.titleFrom ?? 'subject')
-  const [labels, setLabels] = useState((initial.to.task?.labels ?? []).join(', '))
+  const [titleFrom, setTitleFrom] = useState<RuleTitleFrom>(
+    initialWorkflow?.task?.titleFrom ?? 'subject',
+  )
+  const [labels, setLabels] = useState((initialWorkflow?.task?.labels ?? []).join(', '))
   const [prompt, setPrompt] = useState(initial.prompt ?? '')
   const [parallel, setParallel] = useState(
     initial.parallel === undefined ? '' : String(initial.parallel),
   )
   const [merge, setMerge] = useState<RuleMerge | ''>(initial.merge ?? '')
-  const [keyFrom, setKeyFrom] = useState<RuleThreadKeyFrom>(initial.to.thread?.keyFrom ?? 'subject')
+  const [keyFrom, setKeyFrom] = useState<RuleThreadKeyFrom>(
+    initialWorkflow?.thread?.keyFrom ?? 'subject',
+  )
   const [onExisting, setOnExisting] = useState<RuleOnExisting>(
-    initial.to.thread?.onExisting ?? 'reuse-task',
+    initialWorkflow?.thread?.onExisting ?? 'reuse-task',
   )
   const [enabled, setEnabled] = useState(initial.enabled)
   const [saving, setSaving] = useState(false)
@@ -156,12 +162,14 @@ export function RuleDialog({
     const when: RuleEventWhen | RuleCronWhen =
       kind === 'cron' ? { cron: cron.trim() } : { source: source.trim(), types: splitList(types) }
 
-    const target: RuleTarget = { workflowId }
+    const target: RuleWorkflowTarget = { workflowId }
     if (stageId !== '') target.stageId = stageId
     // 空值不写：老规则继续落默认目录，否则每次保存都等于给老规则钉一个空项目
     if (projectId !== '') target.projectId = projectId
-    const task: NonNullable<RuleTarget['task']> = {}
-    if (kind === 'event' || initial.to.task?.titleFrom !== undefined) task.titleFrom = titleFrom
+    const task: NonNullable<RuleWorkflowTarget['task']> = {}
+    if (kind === 'event' || initialWorkflow?.task?.titleFrom !== undefined) {
+      task.titleFrom = titleFrom
+    }
     const labelList = splitList(labels)
     if (labelList.length > 0) task.labels = labelList
     if (task.titleFrom !== undefined || task.labels !== undefined) target.task = task

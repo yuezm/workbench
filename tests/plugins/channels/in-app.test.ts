@@ -10,6 +10,8 @@ describe('in-app 通道 manifest 与注册', () => {
     expect(inAppManifest.kind).toBe('channel')
     expect(inAppManifest.name).toBe('应用内')
     expect(inAppManifest.version).toBe('1.0.0')
+    // 应用内显式归「通知」，覆盖 channel → connections 兜底
+    expect(inAppManifest.category).toBe('notifications')
     // 应用内通道不碰任何副作用能力：投影即送达
     expect(inAppManifest.capabilities).toEqual([])
   })

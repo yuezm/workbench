@@ -474,6 +474,83 @@ describe('RuntimeDialog', () => {
     expect(screen.queryByText(/执行器加载失败/)).not.toBeInTheDocument()
   })
 
+  it('锁定执行器新建：不可切换，按该执行器 manifest 默认值预填并提交固定 key', async () => {
+    setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <RuntimeDialog
+        initial={{ name: 'n' }}
+        lockedExecutorKey="command"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    const executor = screen.getByRole('combobox', { name: '运行时执行器' })
+    expect(executor).toBeDisabled()
+    await waitFor(() => expect(executor).toHaveTextContent('通用命令'))
+    // 不被首项 dsh 的默认值覆盖，而是锁定执行器自己的 manifest 默认值
+    expect(screen.getByLabelText('运行时命令')).toHaveValue('my-cli')
+    expect(screen.getByLabelText('运行时 profile')).toHaveValue('')
+
+    await user.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      executorKey: 'command',
+      command: 'my-cli',
+      profile: '',
+    })
+  })
+
+  it('锁定执行器 + 检测预填：保留命令，profile 用锁定执行器默认值补齐', async () => {
+    setup()
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <RuntimeDialog
+        initial={{ name: 'dsh', command: '/opt/dsh' }}
+        lockedExecutorKey="dsh"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await waitFor(() => expect(screen.getByLabelText('运行时 profile')).toHaveValue('multica'))
+    expect(screen.getByLabelText('运行时命令')).toHaveValue('/opt/dsh')
+    await user.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      executorKey: 'dsh',
+      command: '/opt/dsh',
+      profile: 'multica',
+    })
+  })
+
+  it('锁定执行器但执行器清单读取失败：仍固定提交当前 executorKey', async () => {
+    setup()
+    kernel.failView('runtimes.executors', undefined, 'exec-down')
+    const onSubmit = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <RuntimeDialog
+        initial={{ name: 'n', command: 'claude' }}
+        lockedExecutorKey="claude"
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    expect(await screen.findByText(/执行器加载失败：exec-down/)).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '运行时执行器' })).toHaveTextContent('claude')
+    await user.click(screen.getByRole('button', { name: '添加' }))
+    await waitFor(() => expect(onSubmit).toHaveBeenCalled())
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      executorKey: 'claude',
+      command: 'claude',
+    })
+  })
+
   it('Esc 关闭弹窗：走 dismiss 收口到 onCancel，不提交', async () => {
     const onSubmit = vi.fn()
     const onCancel = vi.fn()

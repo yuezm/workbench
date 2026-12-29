@@ -15,7 +15,7 @@ test.afterEach(async () => {
   seed = undefined
 })
 
-test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建的那条', async () => {
+test('定时任务页：UI 保存定时任务 → rules.all 版本递增且内容是刚建的那条', async () => {
   test.setTimeout(120_000)
 
   const userDataDir = createTempUserDataDir()
@@ -25,25 +25,26 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   page = launched.page
   await expect(page).toHaveTitle('Workbench')
 
-  // 1) 设置 → 规则配置 → 新建规则（事件来源 webhook / issues.opened）
+  // 1) 设置 → 定时任务（规则入口隐藏）→ 新建定时任务
   await page.getByRole('button', { name: '看板' }).click()
   await page.getByRole('button', { name: '设置', exact: true }).click()
-  await page.getByRole('button', { name: '规则', exact: true }).click()
-  await page.getByRole('button', { name: '新建规则' }).click()
-  await page.getByRole('menuitem', { name: '从空白创建规则' }).click()
+  const nav = page.getByRole('navigation', { name: '设置栏目' })
+  await expect(nav.getByRole('button', { name: '规则', exact: true })).toHaveCount(0)
+  await nav.getByRole('button', { name: '定时任务', exact: true }).click()
+  await page.getByRole('button', { name: '新建定时任务' }).click()
 
   await expect(page.getByRole('dialog')).toBeVisible()
-  await page.getByLabel('规则名称').fill('e2e 入口规则')
-  await page.getByLabel('规则事件来源').fill('webhook')
-  await page.getByLabel('规则事件类型').fill('issues.opened')
-  await page.getByRole('combobox', { name: '规则目标工作流' }).click()
+  await page.getByLabel('定时任务名称').fill('e2e 定时巡检')
+  await page.getByLabel('执行时间').fill('08:30')
+  await page.getByRole('combobox', { name: '执行目标工作流' }).click()
   await page.getByRole('option', { name: seeded.workflowName }).click()
-  await page.getByRole('combobox', { name: '规则起始阶段' }).click()
+  await page.getByRole('combobox', { name: '执行起始阶段' }).click()
   await page.getByRole('option', { name: '执行' }).click()
+  await page.getByLabel('定时任务提示词').fill('巡检昨日产出')
   await page.getByRole('button', { name: '保存' }).click()
-  await expect(page.getByLabel('规则名称')).toBeHidden()
+  await expect(page.getByLabel('定时任务名称')).toBeHidden()
 
-  // 2) rules.all：版本 1，且保存的是本条规则（证明走 rules.replace 落事实/投影）
+  // 2) rules.all：版本 1，且保存的是本条 cron 规则（证明走 rules.replace 落事实/投影）
   const ruleSet = (await page.evaluate(() => {
     const bridge = (globalThis as unknown as { workbench: WorkbenchApi }).workbench
     return bridge.query('rules.all')
@@ -51,10 +52,11 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   expect(ruleSet.version).toBe(1)
   expect(ruleSet.rules).toHaveLength(1)
   expect(ruleSet.rules[0]).toMatchObject({
-    name: 'e2e 入口规则',
+    name: 'e2e 定时巡检',
     enabled: true,
-    when: { source: 'webhook', types: ['issues.opened'] },
+    when: { cron: '30 8 * * *' },
     to: { workflowId: seeded.workflowId },
+    prompt: '巡检昨日产出',
   })
 
   // 3) 库里确实落了这条规则（事实 → 投影同源，不是只在界面上显示）
@@ -64,7 +66,7 @@ test('规则页：UI 保存规则 → rules.all 版本递增且内容是刚建�
   })) as RuleSetView
   expect(reloaded.rules.map((rule) => rule.id)).toEqual(ruleSet.rules.map((rule) => rule.id))
 
-  // 4) 回到工作台：工作流切换器仍在，规则不该影响看板可用性
+  // 4) 回到工作台：工作流切换器仍在，定时任务不该影响看板可用性
   await page.getByRole('button', { name: '返回工作台' }).click()
   await expect(page.getByRole('combobox', { name: '选择工作流' })).toBeVisible()
 })

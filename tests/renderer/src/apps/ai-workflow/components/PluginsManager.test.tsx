@@ -7,8 +7,8 @@ import type { PluginView } from '@workbench/protocol/plugins'
 import {
   choicesOf,
   numberFieldErrors,
-  PluginsManager,
-} from '@workbench/client-app-ai-workflow/components/PluginsManager'
+} from '@workbench/client-app-ai-workflow/components/PluginEditor'
+import { PluginsManager } from '@workbench/client-app-ai-workflow/components/PluginsManager'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 /** webhook 来源插件的 config 字段：覆盖 text / number / boolean / select / secret 五种 */
@@ -24,6 +24,7 @@ function makePlugin(overrides: Partial<PluginView> = {}): PluginView {
   return {
     id: 'webhook',
     kind: 'source',
+    category: 'general',
     name: 'webhook',
     version: '1.0.0',
     description: '接收本机 POST 事件',
@@ -65,8 +66,8 @@ async function openDetail(user: ReturnType<typeof userEvent.setup>, name: string
   expect(screen.getByRole('dialog', { name: '编辑插件' })).toBeInTheDocument()
 }
 
-describe('PluginsManager', () => {
-  it('列表只展示概览：名称/状态/种类版本/内置标记/一行描述；能力与错误进详情', async () => {
+describe('PluginsManager（通用 → 插件）', () => {
+  it('只列通用分类的非 app 插件；列表只展示概览：名称/状态/种类版本/内置标记/一行描述；能力与错误进详情', async () => {
     kernel.setView('plugins.all', undefined, [
       makePlugin(),
       makePlugin({
@@ -85,6 +86,7 @@ describe('PluginsManager', () => {
         id: 'notify',
         kind: 'channel',
         name: 'notify',
+        builtin: true,
         status: 'manifest_error',
         error: '清单缺少入口文件',
         declared: [],
@@ -101,10 +103,21 @@ describe('PluginsManager', () => {
         declared: ['net'],
         granted: ['net'],
       }),
-      makePlugin({ id: 'memo', kind: 'app', name: 'memo', status: 'error', error: '子进程崩溃' }),
+      makePlugin({
+        id: 'feishu',
+        kind: 'channel',
+        category: 'connections',
+        name: '飞书',
+        status: 'ready',
+        builtin: true,
+        declared: ['spawn'],
+        granted: ['spawn'],
+        configFields: [],
+        description: '',
+      }),
       makePlugin({
         id: 'legacy',
-        kind: 'app',
+        kind: 'source',
         name: 'legacy',
         version: '0.1.0',
         builtin: false,
@@ -128,23 +141,24 @@ describe('PluginsManager', () => {
 
     expect(await screen.findByText('webhook')).toBeInTheDocument()
     expect(screen.getByText('未授权')).toBeInTheDocument()
-    expect(screen.getAllByText('外部')).toHaveLength(4)
+    expect(screen.getAllByText('外部')).toHaveLength(2)
     expect(screen.getByText('来源 · v1.0.0')).toBeInTheDocument()
-    expect(await screen.findByText('remote')).toBeInTheDocument()
-    expect(screen.getAllByText('已停用')).toHaveLength(2)
-    expect(screen.getByText('执行器 · v0.2.0')).toBeInTheDocument()
+    expect(screen.getAllByText('已停用')).toHaveLength(1)
     expect(screen.getByText('通道 · v1.0.0')).toBeInTheDocument()
     expect(screen.getByText('清单不合法')).toBeInTheDocument()
-    expect(screen.getAllByText('应用 · v1.0.0')).toHaveLength(2)
-    expect(screen.getAllByText('内置').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('可用').length).toBeGreaterThan(0)
-    expect(screen.getByText('异常')).toBeInTheDocument()
+    expect(screen.getByText('内置')).toBeInTheDocument()
     expect(screen.getAllByText('接收本机 POST 事件').length).toBeGreaterThan(0)
-    expect(screen.getByText('共 6 个')).toBeInTheDocument()
+    expect(screen.getByText('共 3 个')).toBeInTheDocument()
+    // app、其它分类与执行器（即使显式 general）都不出现在「通用 → 插件」列表
+    expect(screen.queryByText('remote')).toBeNull()
+    expect(screen.queryByText('执行器 · v0.2.0')).toBeNull()
+    expect(screen.queryByText('board')).toBeNull()
+    expect(screen.queryByText('飞书')).toBeNull()
+    expect(screen.queryByText('应用 · v1.0.0')).toBeNull()
+    expect(screen.queryByText('子进程崩溃')).toBeNull()
 
     // 列表不出现详情内容：错误原因、授权勾选、config 表单、保存按钮
     expect(screen.queryByText('清单缺少入口文件')).toBeNull()
-    expect(screen.queryByText('子进程崩溃')).toBeNull()
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /^保存插件/ })).toBeNull()
 
@@ -154,7 +168,7 @@ describe('PluginsManager', () => {
     expect(screen.queryByRole('button', { name: '返回插件列表' })).toBeNull()
     await user.click(screen.getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('共 6 个')).toBeInTheDocument()
+    expect(screen.getByText('共 3 个')).toBeInTheDocument()
 
     await openDetail(user, 'webhook')
     expect(screen.getByRole('checkbox', { name: 'webhook 授权 net' })).toBeInTheDocument()
@@ -215,6 +229,17 @@ describe('PluginsManager', () => {
     // 启停失败可手动关掉
     await user.click(screen.getByRole('button', { name: '关闭错误提示' }))
     expect(screen.queryByText('插件不存在: webhook')).not.toBeInTheDocument()
+  })
+
+  it('启停失败：非 Error 拒绝原因也转为文本展示', async () => {
+    kernel.onDispatch(() => Promise.reject('磁盘只读'))
+    kernel.setView('plugins.all', undefined, [makePlugin()])
+    const user = userEvent.setup()
+    render(<PluginsManager />)
+    await screen.findByText('webhook')
+
+    await user.click(screen.getByRole('switch', { name: '启用插件 webhook' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('磁盘只读')
   })
 
   it('弹窗里同样能启停，失败留在弹窗内；插件从视图消失时弹窗关闭', async () => {
@@ -293,7 +318,7 @@ describe('PluginsManager', () => {
     kernel.setView('plugins.all', undefined, [
       makePlugin({
         id: 'legacy',
-        kind: 'app',
+        kind: 'source',
         name: 'legacy',
         declared: [],
         granted: [],
@@ -449,7 +474,7 @@ describe('PluginsManager', () => {
     kernel.setView('plugins.all', undefined, [
       makePlugin({
         id: 'ticker',
-        kind: 'app',
+        kind: 'source',
         name: 'ticker',
         version: '2.0.0',
         builtin: true,
@@ -491,7 +516,7 @@ describe('numberFieldErrors', () => {
   })
 })
 
-describe('PluginsManager：飞书通道的连接面板（M45）', () => {
+describe('PluginsManager：动态下拉与高级字段', () => {
   const feishuFields: ConfigField[] = [
     { key: 'agent', label: '派给哪个智能体', type: 'select', optionsFrom: 'agents' },
     { key: 'lark', label: 'lark-cli 命令', type: 'text', advanced: true, default: 'lark-cli' },
@@ -519,6 +544,7 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
     return makePlugin({
       id: 'feishu',
       kind: 'channel',
+      category: 'general',
       name: '飞书',
       builtin: true,
       declared: ['spawn'],
@@ -613,7 +639,7 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
     )
   })
 
-  it('常用字段铺开，advanced 字段收进「高级」；连接面板独占 connections', async () => {
+  it('常用字段铺开，advanced 字段收进「高级」；通用弹窗不再嵌入飞书专属连接面板', async () => {
     kernel.setView('plugins.all', undefined, [feishuPlugin()])
     kernel.setView('agents.all', undefined, [agentOf('ag-1', '管家（Moos）')])
     const user = userEvent.setup()
@@ -635,10 +661,10 @@ describe('PluginsManager：飞书通道的连接面板（M45）', () => {
     await user.click(toggle)
     expect(screen.queryByLabelText('飞书 lark-cli 命令')).not.toBeInTheDocument()
 
-    // 面板独占 connections：通用表单不渲染它（否则两处写同一个键会互相覆盖）
+    // 飞书专属连接面板已迁到「连接 → 飞书」子页，通用插件弹窗不再嵌入
     expect(screen.queryByLabelText('飞书 飞书连接（JSON）')).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: '飞书连接' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '添加连接' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: '飞书连接' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '添加连接' })).not.toBeInTheDocument()
   })
 
   it('「派给哪个智能体」是下拉：选项来自智能体清单，保存落 id', async () => {

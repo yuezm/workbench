@@ -1139,7 +1139,7 @@ describe('validateQuery（M5：query 动词入口）', () => {
     })
 
     it('to：workflowId 必填、stageId 与 task / thread 形状', () => {
-      expect(replace([rule({ to: {} })])).toBe('rules[0].to.workflowId必填')
+      expect(replace([rule({ to: {} })])).toBe('rules[0].to 必须提供 workflowId 或 agentId')
       expect(replace([rule({ to: { workflowId: 'wf1', task: { titleFrom: 'x' } } })])).toBe(
         'rules[0].to.task.titleFrom取值必须是 subject / summary',
       )
@@ -1156,6 +1156,36 @@ describe('validateQuery（M5：query 动词入口）', () => {
           }),
         ).ok,
       ).toBe(true)
+    })
+
+    it('to：agentId 与 workflowId 二选一，智能体目标拒绝工作流专属字段', () => {
+      expect(
+        validateCommand(cmd('rules.replace', { rules: [rule({ to: { agentId: 'ag1' } })] })).ok,
+      ).toBe(true)
+      expect(
+        validateCommand(
+          cmd('rules.replace', {
+            rules: [rule({ to: { agentId: 'ag1', projectId: 'pj1' } })],
+          }),
+        ).ok,
+      ).toBe(true)
+      expect(replace([rule({ to: { workflowId: 'wf1', agentId: 'ag1' } })])).toBe(
+        'rules[0].to 只能二选一：workflowId 或 agentId',
+      )
+      expect(replace([rule({ to: { agentId: '' } })])).toBe('rules[0].to.agentId必填')
+      expect(replace([rule({ to: { agentId: 7 } })])).toBe('rules[0].to.agentId必须是字符串')
+      expect(replace([rule({ to: { agentId: 'ag1', projectId: 7 } })])).toBe(
+        'rules[0].to.projectId必须是字符串',
+      )
+      expect(replace([rule({ to: { agentId: 'ag1', stageId: 'st1' } })])).toBe(
+        'rules[0].to.stageId 仅适用于工作流目标',
+      )
+      expect(replace([rule({ to: { agentId: 'ag1', task: { labels: ['x'] } } })])).toBe(
+        'rules[0].to.task 仅适用于工作流目标',
+      )
+      expect(
+        replace([rule({ to: { agentId: 'ag1', thread: { keyFrom: 'subject' } } })]),
+      ).toBe('rules[0].to.thread 仅适用于工作流目标')
     })
 
     it('when / to 的其余形状分支逐项拒绝', () => {

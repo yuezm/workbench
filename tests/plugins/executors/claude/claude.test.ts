@@ -1255,9 +1255,6 @@ describe('manifest 与插件入口', () => {
     expect(defaults).toEqual({
       command: 'claude',
       profile: '',
-      permissionMode: 'workspace-write',
-      model: undefined,
-      reasoningEffort: undefined,
     })
   })
 

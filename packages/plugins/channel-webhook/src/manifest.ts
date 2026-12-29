@@ -10,6 +10,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const webhookChannelManifest: PluginManifest = {
   id: 'webhook-channel',
   kind: 'channel',
+  category: 'connections',
   name: 'Webhook 通道',
   version: '1.0.0',
   description: '把需要你拍板的卡片推送到你配置的 HTTP 地址：只负责推送，答复仍回工作台',

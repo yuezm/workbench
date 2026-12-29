@@ -9,6 +9,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const desktopManifest: PluginManifest = {
   id: 'desktop',
   kind: 'channel',
+  category: 'notifications',
   name: '桌面通知',
   version: '1.0.0',
   description: '用系统通知提醒需要你拍板的卡片：每张卡提醒一次，点开回到工作台处理',

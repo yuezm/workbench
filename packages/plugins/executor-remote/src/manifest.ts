@@ -4,6 +4,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const remoteManifest: PluginManifest = {
   id: 'remote',
   kind: 'executor',
+  category: 'harness',
   name: '远端 Worker',
   version: '1.0.0',
   description:

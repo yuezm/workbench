@@ -3,6 +3,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const commandManifest: PluginManifest = {
   id: 'command',
   kind: 'executor',
+  category: 'harness',
   // 展示名避开「命令」字段：同名会让人误以为执行器下拉选不了命令。
   name: '通用命令',
   version: '1.0.0',

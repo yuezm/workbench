@@ -105,11 +105,8 @@ describe('RulesManager', () => {
     )
     const issue = screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })
     expect(issue).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByRole('menuitem', { name: '使用模板 每日早报' })).toHaveAttribute(
-      'aria-disabled',
-      'true',
-    )
-    expect(screen.getAllByText('先建工作流后可用')).toHaveLength(2)
+    expect(screen.queryByRole('menuitem', { name: '使用模板 每日早报' })).not.toBeInTheDocument()
+    expect(screen.getAllByText('先建工作流后可用')).toHaveLength(1)
     // 禁用模板点了不打开弹窗
     await user.click(issue)
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
@@ -323,31 +320,22 @@ describe('RulesManager', () => {
     })
   })
 
-  it('模板「每日早报」：预填 cron 与固定提示词', async () => {
+  it('模板只保留 Issue 进研发，不再提供每日早报', async () => {
     seed([])
     const user = userEvent.setup()
     render(<RulesManager />)
     await screen.findByText('暂无规则')
 
-    await pickNew(user, '使用模板 每日早报')
-    expect(await screen.findByLabelText('规则名称')).toHaveValue('每日早报')
-    expect(screen.getByRole('combobox', { name: '规则触发方式' })).toHaveTextContent('定时')
-    expect(screen.getByLabelText('cron 表达式')).toHaveValue('0 9 * * *')
-    expect(screen.getByLabelText('规则提示词')).toHaveValue('汇总昨日进展并给出今日计划')
-
-    await choose(user, '规则目标工作流', '研发')
-    await user.click(screen.getByRole('button', { name: '保存' }))
-    await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
-    expect(kernel.dispatched[0]).toMatchObject({
-      type: 'rules.replace',
-      rules: [
-        {
-          name: '每日早报',
-          when: { cron: '0 9 * * *' },
-          prompt: '汇总昨日进展并给出今日计划',
-        },
-      ],
-    })
+    await user.click(screen.getByRole('button', { name: '新建规则' }))
+    expect(screen.getAllByRole('menuitem')).toHaveLength(2)
+    expect(screen.getByRole('menuitem', { name: '从空白创建规则' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })).toBeInTheDocument()
+    expect(screen.getByRole('menuitem', { name: '使用模板 Issue 进研发' })).not.toHaveAttribute(
+      'aria-disabled',
+      'true',
+    )
+    expect(screen.queryByRole('menuitem', { name: '使用模板 每日早报' })).not.toBeInTheDocument()
+    expect(screen.queryByText('每日早报')).not.toBeInTheDocument()
   })
 
   it('rules.all 读取失败展示错误', async () => {

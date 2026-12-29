@@ -314,4 +314,74 @@ describe('规则投影：rules.replace / event.received / clock.tick', () => {
       db.prepare('SELECT rule_id, scheduled_for, task_id FROM rule_fires').get(),
     ).toMatchObject({ rule_id: 'rule-cron', scheduled_for: CRON_SCHEDULED })
   })
+
+  it('cron 智能体目标：到点建对话 + 消息 + 聊天 run，rule.fired.taskId 为空且重建一致', () => {
+    const { db, store, setNow } = world()
+    const { agentId } = seedWorkflow(store)
+    const rules: AutomationRule[] = [
+      {
+        id: 'rule-agent',
+        name: '晚间总结',
+        when: { cron: '0 9 * * *' },
+        to: { agentId },
+        prompt: '总结今天',
+        enabled: true,
+      },
+    ]
+    store.dispatch({ type: 'rules.replace', commandId: 'rules-agent', rules })
+
+    setNow(CRON_AT)
+    const tick = store.dispatch({ type: 'clock.tick' })
+    expect(tick.facts.map((fact) => fact.type)).toEqual([
+      'conversation.created',
+      'message.appended',
+      'run.queued',
+      'rule.fired',
+    ])
+    expect(store.query('tasks.byWorkflow', { workflowId: must(store.query('workflows.all')[0], '工作流').id })).toEqual([])
+
+    const conversation = must(store.query('conversations.all')[0], '对话')
+    expect(conversation).toMatchObject({
+      title: '晚间总结',
+      agentId,
+      projectId: null,
+      sessionId: null,
+    })
+    expect(
+      store.query('messages.byConversation', { conversationId: conversation.id }),
+    ).toMatchObject([{ role: 'user', content: '总结今天' }])
+    const active = must(
+      store.query('runs.active-by-conversation', { conversationId: conversation.id })[0],
+      '聊天 run',
+    )
+    const run = must(store.query('run.byId', { runId: active.id }), 'run 行')
+    expect(run).toMatchObject({
+      purpose: 'chat',
+      agentId,
+      taskId: null,
+      ruleId: 'rule-agent',
+      rulesVersion: 1,
+    })
+    const fire = (
+      tick.facts.find((fact) => fact.type === 'rule.fired')?.payload as {
+        fire: RuleFireRow
+      }
+    ).fire
+    expect(fire.taskId).toBeNull()
+    expect(
+      db.prepare('SELECT rule_id, scheduled_for, task_id FROM rule_fires').get(),
+    ).toEqual({ rule_id: 'rule-agent', scheduled_for: CRON_SCHEDULED, task_id: null })
+
+    const triggered = store.dispatch({ type: 'rule.trigger', commandId: 'trigger-agent', ruleId: 'rule-agent' })
+    expect(triggered.facts.map((fact) => fact.type)).toEqual([
+      'conversation.created',
+      'message.appended',
+      'run.queued',
+    ])
+    expect(store.query('conversations.all')).toHaveLength(2)
+
+    const before = dumpProjection(db)
+    store.rebuild()
+    expect(dumpProjection(db)).toEqual(before)
+  })
 })

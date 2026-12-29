@@ -1,4 +1,4 @@
-/** 规则只建任务、不直接派活；整批替换时非法输入整批拒绝，旧版继续生效。 */
+/** 规则整批替换时非法输入整批拒绝，旧版继续生效；工作流目标建任务，cron 智能体目标直接跑一轮对话。 */
 import type { Authority } from './authority'
 
 /** 规则字段上限（renderer / 内核共用；超限拒收，不截断）。 */
@@ -45,7 +45,7 @@ export interface RuleCronWhen {
   cron: string
 }
 
-export interface RuleTarget {
+export interface RuleWorkflowTarget {
   workflowId: string
   stageId?: string
   /** 缺省时任务 `projectId=null`，界面归入「未归属」。 */
@@ -60,9 +60,20 @@ export interface RuleTarget {
   }
 }
 
+/** 定时任务直接执行智能体：到点新建对话并投一轮，不经过工作流。 */
+export interface RuleAgentTarget {
+  agentId: string
+  projectId?: string
+}
+
+export type RuleTarget = RuleWorkflowTarget | RuleAgentTarget
+
+export const isAgentTarget = (target: RuleTarget): target is RuleAgentTarget => 'agentId' in target
+
 /**
  * 自动化规则（SPEC-kernel-流程与调度.md「规则」）。
  * `when` 二选一：事件条件或 cron；同一事件命中多条规则时全部建任务，不排序。
+ * `to` 二选一：工作流目标（建任务）或智能体目标（仅 cron，直接跑对话）。
  */
 export interface AutomationRule {
   id: string

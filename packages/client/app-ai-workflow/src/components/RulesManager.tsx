@@ -1,8 +1,7 @@
 import { useState, type ReactElement } from 'react'
 import { PlayIcon, PlusIcon, Trash2Icon } from 'lucide-react'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
-import type { RuleNextFire } from '@workbench/protocol/rules'
-import type { AutomationRule } from '@workbench/protocol/rules'
+import { isAgentTarget, type AutomationRule, type RuleNextFire } from '@workbench/protocol/rules'
 import type { Authority } from '@workbench/protocol/authority'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@workbench/client-ui-primitives/tooltip'
@@ -17,20 +16,12 @@ import { useKernelView, useKernelViewState } from '@workbench/client-shell/useKe
 import { AuthorityPanel } from './AuthorityPanel'
 import { RuleDialog } from './RuleDialog'
 import { RulePreviewPanel } from './RulePreviewPanel'
+import { newRuleId } from '../model/rule-id'
 import { EditIcon, RuleIcon } from './icons'
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
 const EMPTY_RULES: AutomationRule[] = []
-
-/** 规则 id 由 renderer 生成（内核只校验唯一）；无 WebCrypto 时退化为时间戳 + 计数。 */
-let fallbackRuleId = 0
-function newRuleId(): string {
-  const cryptoApi = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
-  if (typeof cryptoApi?.randomUUID === 'function') return cryptoApi.randomUUID()
-  fallbackRuleId += 1
-  return `rule-${Date.now()}-${fallbackRuleId}`
-}
 
 function blankRule(): AutomationRule {
   return {
@@ -42,20 +33,12 @@ function blankRule(): AutomationRule {
   }
 }
 
-const TEMPLATES: Record<'issue' | 'daily', () => AutomationRule> = {
+const TEMPLATES: Record<'issue', () => AutomationRule> = {
   issue: () => ({
     id: newRuleId(),
     name: 'Issue 进研发',
     when: { source: 'github', types: ['issues.opened'] },
     to: { workflowId: '', task: { titleFrom: 'subject' } },
-    enabled: true,
-  }),
-  daily: () => ({
-    id: newRuleId(),
-    name: '每日早报',
-    when: { cron: '0 9 * * *' },
-    to: { workflowId: '' },
-    prompt: '汇总昨日进展并给出今日计划',
     enabled: true,
   }),
 }
@@ -76,6 +59,7 @@ export function RulesManager(): ReactElement {
   const rulesState = useKernelViewState('rules.all')
   const authorityState = useKernelViewState('authority.current')
   const workflows = useKernelView('workflows.all') ?? []
+  const agents = useKernelView('agents.all') ?? []
   const projects = useKernelView('projects.all') ?? []
   const rules = rulesState.data?.rules ?? EMPTY_RULES
   const [actionError, setActionError] = useState<string | null>(null)
@@ -96,9 +80,14 @@ export function RulesManager(): ReactElement {
     workflows.find((item) => item.id === id)
 
   const targetLabel = (rule: AutomationRule): string => {
-    const workflow = workflowOf(rule.to.workflowId)
-    if (workflow === undefined) return rule.to.workflowId
-    const stage = workflow.stages.find((item) => item.id === rule.to.stageId)
+    const target = rule.to
+    if (isAgentTarget(target)) {
+      const agent = agents.find((item) => item.id === target.agentId)
+      return agent === undefined ? target.agentId : `智能体 · ${agent.name}`
+    }
+    const workflow = workflowOf(target.workflowId)
+    if (workflow === undefined) return target.workflowId
+    const stage = workflow.stages.find((item) => item.id === target.stageId)
     return stage === undefined ? workflow.name : `${workflow.name} / ${stage.name}`
   }
 
@@ -226,14 +215,6 @@ export function RulesManager(): ReactElement {
                   ariaLabel: '使用模板 Issue 进研发',
                   disabled: noWorkflows,
                   onSelect: () => open(TEMPLATES.issue(), true),
-                },
-                {
-                  id: 'daily',
-                  label: '每日早报',
-                  description: noWorkflows ? '先建工作流后可用' : '每天 9:00 汇总进展',
-                  ariaLabel: '使用模板 每日早报',
-                  disabled: noWorkflows,
-                  onSelect: () => open(TEMPLATES.daily(), true),
                 },
               ],
             },

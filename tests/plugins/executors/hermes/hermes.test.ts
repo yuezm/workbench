@@ -1484,13 +1484,7 @@ describe('hermesPlugin 装配', () => {
     expect(hermesManifest.name).toBe('Hermes Agent')
     expect(hermesManifest.kind).toBe('executor')
     expect(hermesManifest.capabilities).toEqual(['spawn'])
-    expect(hermesManifest.config?.map((field) => field.key)).toEqual([
-      'command',
-      'profile',
-      'permissionMode',
-      'model',
-      'reasoningEffort',
-    ])
+    expect(hermesManifest.config?.map((field) => field.key)).toEqual(['command', 'profile'])
 
     expect(hermesPlugin.run).toBeTypeOf('function')
     expect(hermesPlugin.probe).toBeTypeOf('function')

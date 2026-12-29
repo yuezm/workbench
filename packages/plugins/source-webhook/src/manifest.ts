@@ -4,6 +4,7 @@ import type { PluginManifest } from '@workbench/protocol/manifest'
 export const webhookManifest: PluginManifest = {
   id: 'webhook',
   kind: 'source',
+  category: 'connections',
   name: 'Webhook 来源',
   version: '1.0.0',
   description:

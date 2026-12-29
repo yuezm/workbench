@@ -359,7 +359,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
       stageIndex: badScript,
       form:
         id === ''
-          ? `「${label}」选了执行脚本但还没选运行时：先到「运行时」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它`
+          ? `「${label}」选了执行脚本但还没选运行时：先到「设置 → Harness」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它`
           : `「${label}」的脚本运行时已停用或被删除，请重新选择`,
     }
   }
@@ -380,7 +380,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
     return {
       ...errors,
       stageIndex: noCommand,
-      form: `「${label}」的脚本运行时「${noCommandRuntimeName}」没有命令：命令只来自运行时，先到「运行时」页把它补上`,
+      form: `「${label}」的脚本运行时「${noCommandRuntimeName}」没有命令：命令只来自运行时，先到「设置 → Harness」页把它补上`,
     }
   }
   return errors
@@ -885,7 +885,8 @@ export function WorkflowEditor({
                     {/* 没有命令运行时 = 这个阶段类型暂时配不上：说清怎么补，别只留一个空下拉 */}
                     {commandRuntimes.length === 0 && (
                       <p className="text-xs text-warning">
-                        还没有「通用命令」运行时：到「运行时」页新建一条（执行器选「通用命令」），再回来选。
+                        还没有「通用命令」运行时：到「设置 →
+                        Harness」页新建一条（执行器选「通用命令」），再回来选。
                       </p>
                     )}
                     {/* 命令不在阶段上：选了运行时就用这条运行时的命令，界面只把它读出来给人看 */}
@@ -913,7 +914,7 @@ export function WorkflowEditor({
                       {!commandRuntimeIds.includes(script.runtimeId)
                         ? '先选一条命令运行时。'
                         : scriptRuntimeCommand === ''
-                          ? '所选运行时没有命令，到「运行时」页补上。'
+                          ? '所选运行时没有命令，到「设置 → Harness」页补上。'
                           : `命令：${scriptRuntimeCommand}（用运行时上的那条）`}
                     </p>
                     {copySources.length > 0 && (

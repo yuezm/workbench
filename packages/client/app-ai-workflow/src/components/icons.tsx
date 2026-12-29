@@ -92,6 +92,15 @@ export function RuleIcon({ className }: IconProps): ReactElement {
   )
 }
 
+export function ScheduleIcon({ className }: IconProps): ReactElement {
+  return (
+    <Glyph className={className}>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </Glyph>
+  )
+}
+
 export function UsageIcon({ className }: IconProps): ReactElement {
   return (
     <Glyph className={className}>
@@ -112,6 +121,35 @@ export function ServiceIcon({ className }: IconProps): ReactElement {
   return (
     <Glyph className={className}>
       <path d="M4 7h16v4H4zM4 14h16v4H4zM7 9h.01M7 16h.01" />
+    </Glyph>
+  )
+}
+
+export function GeneralIcon({ className }: IconProps): ReactElement {
+  return (
+    <Glyph className={className}>
+      <path d="M4 7h8M17 7h3M4 12h3M12 12h8M4 17h8M17 17h3" />
+      <circle cx="14.5" cy="7" r="2.2" />
+      <circle cx="9.5" cy="12" r="2.2" />
+      <circle cx="14.5" cy="17" r="2.2" />
+    </Glyph>
+  )
+}
+
+export function AppearanceIcon({ className }: IconProps): ReactElement {
+  return (
+    <Glyph className={className}>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+    </Glyph>
+  )
+}
+
+export function NotificationIcon({ className }: IconProps): ReactElement {
+  return (
+    <Glyph className={className}>
+      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 8-3 8h18s-3-1-3-8" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
     </Glyph>
   )
 }

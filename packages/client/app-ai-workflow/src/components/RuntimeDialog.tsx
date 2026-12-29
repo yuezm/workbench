@@ -33,6 +33,8 @@ const ARGS_TEMPLATE_HINT = 'JSON 数组，占位符 {model}/{effort}/{cwd}/{cont
 export interface RuntimeDialogProps {
   runtime?: Runtime | null
   initial?: RuntimeInput | null
+  /** 新建时固定执行器（Harness 子页），不可切换且按它自己的 manifest 默认值预填。 */
+  lockedExecutorKey?: string
   onSubmit: (input: RuntimeInput) => Promise<void>
   onCancel: () => void
 }
@@ -40,13 +42,17 @@ export interface RuntimeDialogProps {
 export function RuntimeDialog({
   runtime = null,
   initial = null,
+  lockedExecutorKey,
   onSubmit,
   onCancel,
 }: RuntimeDialogProps): ReactElement {
   const editing = runtime !== null
+  const locked = lockedExecutorKey !== undefined && !editing
 
   const [name, setName] = useState(initial?.name ?? runtime?.name ?? '')
-  const [executorKey, setExecutorKey] = useState(initial?.executorKey ?? runtime?.executorKey ?? '')
+  const [executorKey, setExecutorKey] = useState(
+    locked ? lockedExecutorKey : (initial?.executorKey ?? runtime?.executorKey ?? ''),
+  )
   const [command, setCommand] = useState(initial?.command ?? runtime?.command ?? '')
   const [profile, setProfile] = useState(initial?.profile ?? runtime?.profile ?? '')
   const [argsTemplate, setArgsTemplate] = useState(
@@ -61,7 +67,7 @@ export function RuntimeDialog({
   const [commandError, setCommandError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  // 从宿主视图取执行器清单，新建按首项 manifest 预填，编辑保留现值
+  // 从宿主视图取执行器清单，新建按 manifest 预填，编辑保留现值
   useEffect(() => {
     let alive = true
     void getKernelStore()
@@ -69,13 +75,16 @@ export function RuntimeDialog({
       .then((list) => {
         if (!alive) return
         // 宿主视图正常返回数组；桩 / 读失败时按空清单处理（下拉禁用并提示）
-        setExecutors(list ?? [])
-        const first = (list ?? [])[0]
-        if (first === undefined) return
-        setExecutorKey((prev) => (prev === '' ? first.key : prev))
-        if (editing) return
-        setCommand((prev) => (prev.trim() === '' ? first.command : prev))
-        setProfile((prev) => (prev.trim() === '' ? first.profile : prev))
+        const choices = list ?? []
+        setExecutors(choices)
+        const target = locked ? choices.find((item) => item.key === lockedExecutorKey) : choices[0]
+        if (locked) setExecutorKey(lockedExecutorKey)
+        else if (target !== undefined) {
+          setExecutorKey((prev) => (prev === '' ? target.key : prev))
+        }
+        if (editing || target === undefined) return
+        setCommand((prev) => (prev.trim() === '' ? target.command : prev))
+        setProfile((prev) => (prev.trim() === '' ? target.profile : prev))
       })
       .catch((e: unknown) => {
         if (alive) setExecutorsError(errMsg(e))
@@ -86,7 +95,7 @@ export function RuntimeDialog({
     return () => {
       alive = false
     }
-  }, [editing])
+  }, [editing, locked, lockedExecutorKey])
 
   const changeExecutor = (key: string): void => {
     setExecutorKey(key)
@@ -95,6 +104,19 @@ export function RuntimeDialog({
     setCommand(choice.command)
     setProfile(choice.profile)
   }
+
+  const shownExecutors =
+    locked && !executors.some((item) => item.key === lockedExecutorKey)
+      ? [
+          {
+            key: lockedExecutorKey,
+            label: lockedExecutorKey,
+            command: '',
+            profile: '',
+          },
+          ...executors,
+        ]
+      : executors
 
   const submit = async (ev: React.FormEvent<HTMLFormElement>): Promise<void> => {
     ev.preventDefault()
@@ -125,7 +147,8 @@ export function RuntimeDialog({
         enabled,
       }
       // 清单加载失败时没有可选执行器：不写空串 key（IPC 会把空串当成未注册的 key 拒绝）
-      if (executorKey !== '') input.executorKey = executorKey
+      const key = locked ? lockedExecutorKey : executorKey
+      if (key !== '') input.executorKey = key
       await onSubmit(input)
     } catch (e) {
       setError(errMsg(e))
@@ -167,7 +190,7 @@ export function RuntimeDialog({
               <Select
                 value={executorKey}
                 onValueChange={changeExecutor}
-                disabled={executors.length === 0}
+                disabled={locked || shownExecutors.length === 0}
               >
                 <SelectTrigger aria-label="运行时执行器" className="w-full">
                   <SelectValue
@@ -175,7 +198,7 @@ export function RuntimeDialog({
                   />
                 </SelectTrigger>
                 <SelectContent>
-                  {executors.map((item) => (
+                  {shownExecutors.map((item) => (
                     <SelectItem key={item.key} value={item.key}>
                       {item.label}
                     </SelectItem>

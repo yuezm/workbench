@@ -83,7 +83,7 @@ apps/web                ──▶ client-app-ai-workflow + client-shell
 
 ### 任务来源与阶段链
 
-规则命中与人工新建走同一套工作流引擎：规则只建 `task.created`（指定工作流与起始阶段），不直接派活。进入阶段后按 `entry_mode` 分流：
+规则命中与人工新建走同一套工作流引擎：工作流目标的规则只建 `task.created`（指定工作流与起始阶段），不直接派活。进入阶段后按 `entry_mode` 分流：
 
 ```
 任务 → 阶段（entry_mode = agent / script / user / none）
@@ -93,12 +93,16 @@ apps/web                ──▶ client-app-ai-workflow + client-shell
      → none：停在列里等人拖
 ```
 
+定时任务的智能体目标不建任务：`to: {agentId}` 的 cron 规则到点直接新建对话并入队 `purpose='chat'` 运行，
+复用调度、租约、回执、卡片与用量链路；目标不可用时只记 `rule.fired{taskId:null}`。
+
 跨工作流交接（`origin='handoff'`）在目标工作流建关联任务并回链来源；一次性或不确定的事落到「待办」或 `user` 阶段。系统建议只预填表单，不进内核决策。
 
 ### 分活不是模型判断
 
 「按规则分活」是确定性匹配：按 `source` 与 `types`（精确 / `*` / `x.*`）匹配规则，cron 规则由 `clock.tick` 到点触发；
-多条命中各自建任务、不排序（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「规则」）。
+多条命中各自建任务、不排序；cron 智能体目标则直接新建对话并入队聊天运行，不建任务
+（匹配细则见 [SPEC-kernel-流程与调度.md](../specs/SPEC-kernel-流程与调度.md)「规则」）。
 研判类型虽已预留，但运行链路未接入语义研判，不存在「分类执行器产新事件类型回规则」的环节
 （边界见 [SPEC-authority.md](../specs/SPEC-authority.md)「研判边界」）。
 Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段处理，没有直接改派权。

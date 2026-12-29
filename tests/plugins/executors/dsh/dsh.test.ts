@@ -967,20 +967,28 @@ describe('executeDshRun', () => {
   })
 
   it('子进程没有 pid 时用 child.kill 兜底（取消 → SIGTERM → SIGKILL）', async () => {
-    const h = harness(undefined, (child) => {
-      child.pid = undefined
-    })
-    const controller = new AbortController()
-    const { running } = startRun(h, {
-      turn: { signal: controller.signal },
-      options: { grace: { cancel: 5, kill: 5 } },
-    })
-    controller.abort()
-    await new Promise((resolve) => setTimeout(resolve, 40))
-    const child = h.children[0]
-    child.close(0)
-    expect((await running).status).toBe('cancelled')
-    expect(child.killed).toEqual(['SIGTERM', 'SIGKILL'])
+    // 真实定时器在满负载全量跑时会被延后，宽限链的中间态等不稳，这里用假定时器逐段推进
+    vi.useFakeTimers()
+    try {
+      const h = harness(undefined, (child) => {
+        child.pid = undefined
+      })
+      const controller = new AbortController()
+      const { running } = startRun(h, {
+        turn: { signal: controller.signal },
+        options: { grace: { cancel: 5, kill: 5 } },
+      })
+      const child = h.children[0]
+      controller.abort()
+      vi.advanceTimersByTime(5)
+      expect(child.killed).toEqual(['SIGTERM'])
+      vi.advanceTimersByTime(5)
+      expect(child.killed).toEqual(['SIGTERM', 'SIGKILL'])
+      child.close(0)
+      expect((await running).status).toBe('cancelled')
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('signal 已取消：直接返回 cancelled，不启动进程', async () => {

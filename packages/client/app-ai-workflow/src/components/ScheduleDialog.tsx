@@ -83,7 +83,8 @@ export interface ScheduleDialogProps {
 type ScheduleField = 'name' | 'target' | 'when'
 type TargetKind = 'workflow' | 'agent' | 'script'
 
-const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/
+const HOUR_OPTIONS = Array.from({ length: 24 }, (_, index) => String(index).padStart(2, '0'))
+const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, index) => String(index).padStart(2, '0'))
 
 function focusControl(form: HTMLFormElement, label: string): void {
   form.querySelector<HTMLElement>(`[aria-label="${label}"]`)?.focus()
@@ -151,6 +152,7 @@ export function ScheduleDialog({
   const noTargets = workflows.length === 0 && agents.length === 0 && commandRuntimes.length === 0
   const scriptRuntime = commandRuntimes.find((runtime) => runtime.id === script.runtimeId)
   const scriptRuntimeId = commandRuntimeIds.includes(script.runtimeId) ? script.runtimeId : ''
+  const [hour = '00', minute = '00'] = form.time.split(':')
   const timeoutValue =
     script.timeoutMs === null ? SCRIPT_TIMEOUT_CHOICES[1].value : String(script.timeoutMs)
 
@@ -165,6 +167,11 @@ export function ScheduleDialog({
         ? { ...current, mode, cron: cronFromScheduleForm(current) }
         : { ...current, mode },
     )
+  }
+
+  const changeTime = (nextHour: string, nextMinute: string): void => {
+    setForm((current) => ({ ...current, time: `${nextHour}:${nextMinute}` }))
+    clearError('when')
   }
 
   const changeKind = (next: TargetKind): void => {
@@ -215,8 +222,6 @@ export function ScheduleDialog({
       if (cronFromScheduleForm(form).split(/\s+/).filter(Boolean).length !== 5) {
         return { field: 'when', label: 'cron 表达式', message: 'cron 需 5 段' }
       }
-    } else if (!TIME_PATTERN.test(form.time)) {
-      return { field: 'when', label: '执行时间', message: '执行时间格式为 HH:mm' }
     }
     return null
   }
@@ -349,16 +354,41 @@ export function ScheduleDialog({
                 />
               </Field>
             ) : (
-              <Field label="执行时间" required hint="本机时区" error={fieldErrors.when ?? null}>
-                <Input
-                  aria-label="执行时间"
-                  type="time"
-                  value={form.time}
-                  onChange={(e) => {
-                    setForm((current) => ({ ...current, time: e.target.value }))
-                    clearError('when')
-                  }}
-                />
+              <Field
+                label="执行时间"
+                required
+                hint="24 小时制 · 本机时区"
+                error={fieldErrors.when ?? null}
+              >
+                <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5">
+                  <Select value={hour} onValueChange={(value) => changeTime(value, minute)}>
+                    <SelectTrigger aria-label="执行时间（小时）" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" className="max-h-60">
+                      {HOUR_OPTIONS.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span aria-hidden className="text-sm text-muted-foreground">
+                    :
+                  </span>
+                  <Select value={minute} onValueChange={(value) => changeTime(hour, value)}>
+                    <SelectTrigger aria-label="执行时间（分钟）" className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper" className="max-h-60">
+                      {MINUTE_OPTIONS.map((value) => (
+                        <SelectItem key={value} value={value}>
+                          {value}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
               </Field>
             )}
           </div>

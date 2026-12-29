@@ -1,7 +1,12 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent, Project, WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
+import type {
+  Agent,
+  Project,
+  WorkflowStage,
+  WorkflowWithStages,
+} from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import { ScheduleDialog } from '@workbench/client-app-ai-workflow/components/ScheduleDialog'
 
@@ -48,7 +53,14 @@ function agent(id: string, name: string): Agent {
 const workflows = [wf('w1', '研发', ['待办', '审核']), wf('w2', '写作', ['草稿'])]
 const agents = [agent('a1', '实现者'), agent('a2', '审稿人')]
 const projects: Project[] = [
-  { id: 'p1', name: '工作台', path: 'D:\\Codes\\workbench', description: '', createdAt: 't', updatedAt: 't' },
+  {
+    id: 'p1',
+    name: '工作台',
+    path: 'D:\\Codes\\workbench',
+    description: '',
+    createdAt: 't',
+    updatedAt: 't',
+  },
 ]
 
 const blankRule = (over: Partial<AutomationRule> = {}): AutomationRule => ({
@@ -113,7 +125,8 @@ describe('ScheduleDialog', () => {
 
     await user.type(screen.getByLabelText('定时任务名称'), '晨间巡检')
     await choose(user, '重复方式', '工作日')
-    fireEvent.change(screen.getByLabelText('执行时间'), { target: { value: '10:30' } })
+    await choose(user, '执行时间（小时）', '10')
+    await choose(user, '执行时间（分钟）', '30')
     await choose(user, '执行目标工作流', '研发')
     await choose(user, '执行起始阶段', '审核')
     await user.type(screen.getByLabelText('定时任务提示词'), '检查昨日构建')
@@ -192,8 +205,7 @@ describe('ScheduleDialog', () => {
     })
   })
 
-  it('执行时间格式非法时就地提示', async () => {
-    const onSubmit = vi.fn((_rule: AutomationRule): Promise<void> => Promise.resolve())
+  it('执行时间用小时与分钟选择器，默认 09:00', async () => {
     const user = userEvent.setup()
     render(
       <ScheduleDialog
@@ -202,17 +214,15 @@ describe('ScheduleDialog', () => {
         workflows={workflows}
         agents={agents}
         projects={projects}
-        onSubmit={onSubmit}
+        onSubmit={vi.fn(() => Promise.resolve())}
         onCancel={() => {}}
       />,
     )
 
-    await user.type(screen.getByLabelText('定时任务名称'), '坏时间')
-    fireEvent.change(screen.getByLabelText('执行时间'), { target: { value: '' } })
-    await user.click(screen.getByRole('button', { name: '保存' }))
-    expect(await screen.findByText('执行时间格式为 HH:mm')).toBeInTheDocument()
-    expect(screen.getByLabelText('执行时间')).toHaveFocus()
-    expect(onSubmit).not.toHaveBeenCalled()
+    expect(screen.getByRole('combobox', { name: '执行时间（小时）' })).toHaveTextContent('09')
+    expect(screen.getByRole('combobox', { name: '执行时间（分钟）' })).toHaveTextContent('00')
+    await choose(user, '执行时间（小时）', '08')
+    expect(screen.getByRole('combobox', { name: '执行时间（小时）' })).toHaveTextContent('08')
   })
 
   it('智能体目标：选择智能体并填写提示词；启用勾选可取消', async () => {

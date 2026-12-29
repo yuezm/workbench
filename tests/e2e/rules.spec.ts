@@ -35,7 +35,10 @@ test('定时任务页：UI 保存定时任务 → rules.all 版本递增且内�
 
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByLabel('定时任务名称').fill('e2e 定时巡检')
-  await page.getByLabel('执行时间').fill('08:30')
+  await page.getByRole('combobox', { name: '执行时间（小时）' }).click()
+  await page.getByRole('option', { name: '08', exact: true }).click()
+  await page.getByRole('combobox', { name: '执行时间（分钟）' }).click()
+  await page.getByRole('option', { name: '30', exact: true }).click()
   await page.getByRole('combobox', { name: '执行目标工作流' }).click()
   await page.getByRole('option', { name: seeded.workflowName }).click()
   await page.getByRole('combobox', { name: '执行起始阶段' }).click()

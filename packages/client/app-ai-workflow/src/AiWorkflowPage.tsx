@@ -503,9 +503,9 @@ export function AiWorkflowPage(): ReactElement {
       })),
   ]
 
-  // 设置视图：导航侧栏与内容组成同一个限宽居中块（256 + 896 = 1152 = max-w-6xl），内容不再单独居中
+  // 设置视图沿用全宽壳层：侧栏贴左，内容紧随侧栏左对齐（限宽但不居中）
   return (
-    <div className={cn('flex h-full min-h-0', view === 'settings' && 'mx-auto w-full max-w-6xl')}>
+    <div className="flex h-full min-h-0">
       <aside
         id="app-sidebar"
         className={cn(

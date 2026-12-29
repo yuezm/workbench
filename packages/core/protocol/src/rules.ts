@@ -75,12 +75,16 @@ export interface RuleScriptTarget {
 
 export type RuleTarget = RuleWorkflowTarget | RuleAgentTarget | RuleScriptTarget
 
-export const isAgentTarget = (target: RuleTarget): target is RuleAgentTarget => 'agentId' in target
+const hasTargetValue = (value: unknown): boolean => value !== undefined && value !== null
 
-export const isScriptTarget = (target: RuleTarget): target is RuleScriptTarget => 'script' in target
+export const isAgentTarget = (target: RuleTarget): target is RuleAgentTarget =>
+  hasTargetValue((target as Partial<RuleAgentTarget>).agentId)
+
+export const isScriptTarget = (target: RuleTarget): target is RuleScriptTarget =>
+  hasTargetValue((target as Partial<RuleScriptTarget>).script)
 
 export const isWorkflowTarget = (target: RuleTarget): target is RuleWorkflowTarget =>
-  'workflowId' in target
+  hasTargetValue((target as Partial<RuleWorkflowTarget>).workflowId)
 
 /**
  * 自动化规则（SPEC-kernel-流程与调度.md「规则」）。

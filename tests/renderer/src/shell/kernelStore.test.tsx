@@ -242,7 +242,7 @@ describe('renderer/shell/kernelStore', () => {
     offAgents()
   })
 
-  it('规则事实失效 rules.next / rules.runs：replaced 两者都失效，fired 只失效 next；run/conversation 事实失效 runs', async () => {
+  it('规则事实失效 rules.next / rules.runs：replaced 与 fired 都失效；run/conversation 事实失效 runs', async () => {
     const fake = fakeTransport({ 'rules.all': { version: 1, rules: [] }, 'agents.all': [] })
     const store = createKernelStore(fake.transport)
     await started(store)
@@ -287,7 +287,7 @@ describe('renderer/shell/kernelStore', () => {
     expect(snapshot()).toEqual({
       all: afterReplaced.all + 1,
       next: afterReplaced.next + 1,
-      runs: afterReplaced.runs,
+      runs: afterReplaced.runs + 1,
       agents: afterReplaced.agents,
     })
 

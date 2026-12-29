@@ -45,6 +45,13 @@ describe('rules.replace 脚本目标协议校验', () => {
     expect(message({ script, agentId: 'ag1' })).toBe(
       'rules[0].to 只能三选一：workflowId、agentId 或 script',
     )
+    // 残留分支键为 null 也按「存在」拒收，避免内核把 null 当分支对象读取
+    expect(message({ workflowId: 'wf1', script: null })).toBe(
+      'rules[0].to 只能三选一：workflowId、agentId 或 script',
+    )
+    expect(message({ script, agentId: null })).toBe(
+      'rules[0].to 只能三选一：workflowId、agentId 或 script',
+    )
   })
 
   it('脚本目标拒绝工作流专属字段', () => {

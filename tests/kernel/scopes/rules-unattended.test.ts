@@ -205,9 +205,7 @@ const view = (seed: Seed = {}): View => ({
   projects: new Map([[project.id, project]]),
   tasks: new Map(),
   runs: new Map((seed.runs ?? []).map((row) => [row.id, row])),
-  conversations: new Map(
-    (seed.conversations ?? [conversation]).map((row) => [row.id, row]),
-  ),
+  conversations: new Map((seed.conversations ?? [conversation]).map((row) => [row.id, row])),
   messages: new Map([[userMessage.id, userMessage]]),
   cards: new Map(),
   activeTaskIds: new Set(),
@@ -304,12 +302,7 @@ describe('定时聊天 run：回执人工交互字段被忽略', () => {
   })
 
   it('定时任务提示词明确要求不要输出 ask / later 回执字段', () => {
-    const decision = decide(
-      view({ rules: [agentRule()] }),
-      { type: 'clock.tick' },
-      NOW,
-      env(),
-    )
+    const decision = decide(view({ rules: [agentRule()] }), { type: 'clock.tick' }, NOW, env())
     const run = (
       decision.facts.find((fact) => fact.type === 'run.queued')?.payload as { run: RunRow }
     ).run
@@ -346,6 +339,31 @@ describe('定时聊天 run 派生事件：source 命名空间隔离', () => {
     expect(created).toHaveLength(1)
     expect((created[0]?.payload as { task: { ruleId: string } }).task.ruleId).toBe('rule-derived')
   })
+
+  it('when.source="*" 兜底规则不命中派生事件（启用不建任务，停用也不记跳过）', () => {
+    const wildcardRule = eventRule({
+      id: 'rule-wildcard',
+      name: '全部事件',
+      when: { source: '*', types: ['*'] },
+    })
+    const receive = (rules: AutomationRule[]) =>
+      decide(
+        view({ rules, runs: [scheduledRun()] }),
+        {
+          type: 'run.receipt',
+          runId: 'run-1',
+          receipt: receiptOf({
+            events: [{ source: 'github', type: 'issues.opened', subject: 'issue-1' }],
+          }),
+        },
+        NOW,
+        env(),
+      )
+    const enabled = receive([wildcardRule])
+    expect(enabled.facts.some((fact) => fact.type === 'task.created')).toBe(false)
+    const disabled = receive([{ ...wildcardRule, enabled: false }])
+    expect(disabled.facts.some((fact) => fact.type === 'event.skipped')).toBe(false)
+  })
 })
 
 describe('定时任务禁止 danger-full-access 智能体目标', () => {
@@ -365,9 +383,7 @@ describe('定时任务禁止 danger-full-access 智能体目标', () => {
       env(),
     )
     expect(tick.facts.map((fact) => fact.type)).toEqual(['rule.fired'])
-    expect(
-      (tick.facts[0]?.payload as { fire: { taskId: string | null } }).fire.taskId,
-    ).toBeNull()
+    expect((tick.facts[0]?.payload as { fire: { taskId: string | null } }).fire.taskId).toBeNull()
 
     const trigger = decide(
       view({ rules: [agentRule()], agents: [danger] }),

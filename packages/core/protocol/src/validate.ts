@@ -636,9 +636,9 @@ const checkRuleWhen = (value: unknown, label: string): Check => {
 const checkRuleTarget = (value: unknown, label: string): Check => {
   const to = asRecord(value)
   if (!to) return `${label} 必须是对象`
-  const hasWorkflow = to.workflowId !== undefined && to.workflowId !== null
-  const hasAgent = to.agentId !== undefined && to.agentId !== null
-  const hasScript = to.script !== undefined && to.script !== null
+  const hasWorkflow = 'workflowId' in to
+  const hasAgent = 'agentId' in to
+  const hasScript = 'script' in to
   if (hasScript) {
     if (hasWorkflow || hasAgent) return `${label} 只能三选一：workflowId、agentId 或 script`
     // 定时脚本允许短于阶段脚本的最小超时（1 分钟起，上限与阶段一致）。

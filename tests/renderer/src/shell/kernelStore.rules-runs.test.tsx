@@ -2,11 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Command } from '@workbench/protocol/commands'
 import type { KernelEvent } from '@workbench/protocol/ipc'
 import type { ViewId, ViewParams, ViewResult } from '@workbench/protocol/views'
-import {
-  createKernelStore,
-  viewKey,
-  type KernelTransport,
-} from '@workbench/client-kernel-store'
+import { createKernelStore, viewKey, type KernelTransport } from '@workbench/client-kernel-store'
 
 interface FakeTransport {
   transport: KernelTransport
@@ -91,6 +87,27 @@ describe('renderer/shell/kernelStore：rules.runs 精确失效', () => {
     offAgents()
   })
 
+  it('rule.fired 失效 rules.runs：定时跳过只写该事实，跳过原因须刷新', async () => {
+    const fake = fakeTransport({ 'rules.runs': [], 'agents.all': [] })
+    const store = createKernelStore(fake.transport)
+    await store.start()
+    const offRuns = store.watch('rules.runs', undefined, () => {})
+    const offAgents = store.watch('agents.all', undefined, () => {})
+    await flush()
+
+    const countOf = (view: ViewId): number =>
+      fake.queries.filter((entry) => entry.view === view).length
+    const runsBefore = countOf('rules.runs')
+    const agentsBefore = countOf('agents.all')
+    fake.emit({ kind: 'facts', seq: 1, types: ['rule.fired'] })
+    await flush()
+    expect(countOf('rules.runs')).toBe(runsBefore + 1)
+    expect(countOf('agents.all')).toBe(agentsBefore)
+
+    offRuns()
+    offAgents()
+  })
+
   it('run.frames 仍失效通用 run 视图（未被精确 entries 挤掉）', async () => {
     const fake = fakeTransport({ 'run.byId': null })
     const store = createKernelStore(fake.transport)
@@ -98,8 +115,7 @@ describe('renderer/shell/kernelStore：rules.runs 精确失效', () => {
     const off = store.watch('run.byId', { runId: 'run-1' }, () => {})
     await flush()
 
-    const count = (): number =>
-      fake.queries.filter((entry) => entry.view === 'run.byId').length
+    const count = (): number => fake.queries.filter((entry) => entry.view === 'run.byId').length
     const before = count()
     fake.emit({ kind: 'facts', seq: 1, types: ['run.frames'] })
     await flush()
@@ -107,4 +123,3 @@ describe('renderer/shell/kernelStore：rules.runs 精确失效', () => {
     off()
   })
 })
-

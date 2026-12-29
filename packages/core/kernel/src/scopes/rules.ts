@@ -77,7 +77,9 @@ export function ruleTypeMatches(pattern: string, type: string): boolean {
 function matchesCondition(rule: AutomationRule, event: RuleEvent): boolean {
   if ('cron' in rule.when) return false
   const when = rule.when
-  if (when.source !== '*' && when.source !== event.source) return false
+  if (event.source.startsWith(UNATTENDED_DERIVED_SOURCE_PREFIX)) {
+    if (when.source !== event.source) return false
+  } else if (when.source !== '*' && when.source !== event.source) return false
   return when.types.some((pattern) => ruleTypeMatches(pattern, event.type))
 }
 

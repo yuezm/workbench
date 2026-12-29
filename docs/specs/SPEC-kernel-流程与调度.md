@@ -68,7 +68,8 @@ status: active
 - `to` 三选一：工作流目标 `{ workflowId, stageId?, projectId?, task?, thread? }`（`task` 含 `titleFrom?: 'subject'|'summary'` 与
   `labels?`；`thread` 含 `keyFrom: 'subject'|'externalRef'` 与 `onExisting?: 'reuse-task'|'new-task'`），智能体目标
   `{ agentId, projectId? }`，或独立脚本目标 `{ script: StageScript, projectId? }`。脚本目标只允许 cron 规则，
-  智能体与脚本目标不得混用工作流专属字段（`stageId` / `task` / `thread`）；事件规则只能指向工作流；等价字段并存整批拒收。
+  智能体与脚本目标不得混用工作流专属字段（`stageId` / `task` / `thread`）；事件规则只能指向工作流；
+  `workflowId` / `agentId` / `script` 按「键存在（含值为 `null`）」判定三选一，残留其它分支键整批拒收（协议校验返回 `invalid_input`），类型守卫也按非空值判断。
 - 工作流目标只建任务；同一事件命中多条启用规则全部匹配，不经过模型、不排序。`task.created` 记录 `ruleId` 与 `rulesVersion`，首轮 run 记录
   `ruleId`、`rulesVersion`、`eventIds` 与 `hops`，规则 `prompt` 附到提示词末尾。
 - 智能体目标到点（`clock.tick`）新建对话（标题取规则名）、追加用户消息（内容取 `prompt`，为空取规则名）并入队 `purpose='chat'` 运行
@@ -77,7 +78,8 @@ status: active
   `ask` / `later` 等回执字段）；该 run 的 MCP 工具按无人值守口径裁剪（见
   [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「按轮裁剪工具」）。
   无论走哪种回执通道，内核收到该 run 的回执都剥离 `ask` / `later` / `notices` / `resolves` / `spawn`，强制按
-  `receipt.status` 落终态并写 `output`，不挂起、不重排、不建卡或子任务；派生事件 `source` 强制加 `derived:` 前缀，默认不命中外部来源规则。
+  `receipt.status` 落终态并写 `output`，不挂起、不重排、不建卡或子任务；派生事件 `source` 强制加 `derived:` 前缀，默认不命中外部来源规则：
+  `when.source: '*'` 不命中 `derived:` 来源，只有 `when.source` 显式等于该派生来源的规则才命中。
   目标智能体不存在、使用 `danger-full-access` 权限、运行时不存在或停用时只记 `rule.fired{taskId:null}`。`rules.replace` 校验智能体与工作区必须存在，
   并拒绝绑定 `danger-full-access` 权限智能体的定时规则；`rule.trigger` 目标不可用时 reject `conflict`。
   `rules.runs` 对最近一次 `rule.fired` 未执行且仍有历史 run 的规则附带 `lastFireSkippedReason` 说明原因（见数据与接口分册）。

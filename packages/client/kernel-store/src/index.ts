@@ -118,7 +118,7 @@ const INVALIDATION: ReadonlyArray<{ prefix: string; views: readonly ViewId[] }> 
     prefix: 'rules.replaced',
     views: ['rules.all', 'rules.next', 'rules.runs', 'authority.current'],
   },
-  { prefix: 'rule.fired', views: ['rules.all', 'rules.next'] },
+  { prefix: 'rule.fired', views: ['rules.all', 'rules.next', 'rules.runs'] },
   { prefix: 'plugins.replaced', views: ['plugins.all', 'plugins.settings'] },
   { prefix: 'thread.', views: ['thread.byId'] },
   // 外部事件可能归入或重开线程，event. 也失效线程视图；未命中时多取一次无害。

@@ -1341,9 +1341,13 @@ describe('MCP 工具接入：--mcp-config 与 --allowed-tools 放行', () => {
     const h1 = harness()
     const run1 = startRun(h1, {
       sdk: { receiptTool: { command: '/usr/bin/node', args: ['/srv/mcp.cjs'], env: [] } },
+      turn: { mcpEnv: { WORKBENCH_RUN_ID: 'run-1' }, env: { KEEP_ME: '1' } },
     })
     const args1 = h1.calls[0].args
     expect(args1).toContain('--mcp-config')
+    const mcpConfig = args1[args1.indexOf('--mcp-config') + 1]
+    expect(mcpConfig).toContain('"WORKBENCH_RUN_ID":"run-1"')
+    expect(h1.calls[0].options.env).toEqual({ KEEP_ME: '1' })
     expect(args1).toContain('mcp__workbench__ask_user')
     const child1 = h1.children[0]
     child1.emitStdout(initFrame())

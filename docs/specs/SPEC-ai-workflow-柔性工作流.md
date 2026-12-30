@@ -134,16 +134,18 @@ status: active
 `run.status` 只表示执行器是否跑完，`verdict`（`pass` / `fail`）才表示业务是否通过，两者正交。
 
 - 智能体闸门 `verdict='pass'` 必须至少带一条 `checks` 且所有 `checks` 的 `exitCode=0`；若阶段声明了 `acceptance`，每条验收还必须有至少一条 `exitCode=0`
-  且 `acceptance=n` 的证据指向它（`acceptance` 序号越界不算覆盖）。不满足即视为「没给结论」，不伪造 `fail`、不消耗 `maxFails` 预算：智能体闸门先自动补一轮回执（同会话补
-  `verdict`/`checks`），补过仍无结论则转 `stage.errored`（`reason='receipt_invalid'`）进「已阻塞」并开停机卡交人。
+  且 `acceptance=n` 的证据指向它（`acceptance` 序号越界不算覆盖）。`verdict='fail'` 必须至少带一条 blocker / high 的
+  `report_findings` 条目，否则按缺少 `missing_findings`
+  的无结论处理。不满足即视为「没给结论」，不伪造 `fail`、不消耗 `maxFails` 预算：智能体闸门先自动补一轮回执（同会话补 `verdict`/`checks`/`findings`），补过仍无结论则转
+  `stage.errored`（`reason='receipt_invalid'`）进「已阻塞」并开停机卡交人。
 - 脚本闸门无回执 `verdict` 语义：退出码非 0 → `fail`；退出码为 0 时 `checks` 为空 → `pass`、全 0 → 检查验收覆盖后 `pass`、存在非 0 → `fail`；
   拿不到退出码或验收未覆盖按「没给结论」，脚本闸门不自动补回执，直接走上述阶段错误收口（脚本「跑完但没通过」记 `run.status='succeeded'` 以让业务分支流转）。
 - `verdict='fail'` 且该闸门未达 `judge.maxFails`：走 `exits.failed`，并追加一条 `author='system'` 评论，
   写明闸门名、退出码、退回目标阶段、失败步骤与失败输出摘要（无输出时说明没有可回流输出）；
   本闸门连续未通过计数 `gateFailsByStage[stageId] + 1`（各闸门独立计数，
   别的闸门通过不清零）。
-- `verdict='fail'` 已达 `maxFails`：放行改走 `exits.passed`，给任务打 `gate:degraded` 标签并追加反馈，本闸门预算清零；`maxFails=null` 表示不设护栏，
-  永远按 `failed` 走。
+- `verdict='fail'` 已达 `maxFails`：放行改走 `exits.passed`，给任务打 `gate:degraded` 标签并追加反馈；同时清空全部闸门预算
+  （下游验收须按事实重新判定，不得因降级跳过）。`maxFails=null` 表示不设护栏，永远按 `failed` 走。
 - 智能体闸门「与人讨论」：判定者倾向 `fail` 但要人拍板时，一轮只发一张 `ask` 卡（建议三选项：按打回走 / 继续讨论 / 直接放行）且不带 `verdict`。run 进 `waiting` 释放租约，
   `verdict` 不入账。人回答（可附 `note` 说明异议）后续接同一 `sessionId` 讨论，谈清后由判定轮给出 `verdict`。`card.resolve` 只关卡不停 run，放弃判定用
   `task.stop`。

@@ -1,6 +1,7 @@
 /** 无结论不是业务失败；不得伪造 fail，否则修复轮会拿到空清单而白跑或扩大改动。 */
 import type { GateCheck, GateVerdict, RunRow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Receipt, ReceiptIssue } from '@workbench/protocol/inputs'
+import { isBlockingSeverity } from '@workbench/protocol/review'
 import type { Environment, FactDraft, Id, Iso, View } from '../core/types'
 import type { SettledRun } from './run'
 import { HOST_SCHEDULER } from './commands/common'
@@ -10,6 +11,7 @@ import { stageErroredFacts } from './stall'
 /** 无结论要说出具体原因，不能一律报成验收缺证据。 */
 export type GateNoConclusion =
   | { kind: 'missing_verdict' }
+  | { kind: 'missing_findings' }
   | { kind: 'no_checks' }
   | { kind: 'checks_not_zero' }
   | { kind: 'uncovered'; index: number; total: number }
@@ -50,7 +52,12 @@ export function gateVerdictOf(receipt: Receipt, stage: WorkflowStage, run: RunRo
       ? { noConclusion: { kind: 'invalid_fields', issues } }
       : { noConclusion: { kind: 'missing_verdict' } }
   }
-  if (verdict === 'fail') return { verdict: 'fail' }
+  if (verdict === 'fail') {
+    const blocking = (receipt.findings ?? []).some((finding) =>
+      isBlockingSeverity(finding.severity),
+    )
+    return blocking ? { verdict: 'fail' } : { noConclusion: { kind: 'missing_findings' } }
+  }
   if (checks.length === 0) {
     return issues.length > 0
       ? { noConclusion: { kind: 'invalid_fields', issues } }
@@ -89,6 +96,8 @@ export function noConclusionCommentText(
   switch (reason.kind) {
     case 'missing_verdict':
       return `${head}本轮回执里没有 \`verdict\`（也没有被接收的 \`ask\`）。补一次判定，或重跑这一轮。${tail}`
+    case 'missing_findings':
+      return `${head}给了 \`fail\` 但没有 blocker / high 的 findings，修复阶段不知道该改什么。先调用 \`report_findings\` 列出阻断项，再判 \`fail\`；确实没问题就改判 \`pass\`。${tail}`
     case 'no_checks':
       return `${head}给了 \`pass\` 但一条 \`checks\` 都没有；\`pass\` 必须带全 0 的证据。补证据后重跑这一轮。${tail}`
     case 'checks_not_zero':
@@ -120,7 +129,9 @@ function receiptInvalidText(stage: WorkflowStage, reason: GateNoConclusion): str
   const body =
     reason.kind === 'invalid_fields'
       ? `回执字段被拒收——${issueReasonText(reason.issues)}`
-      : '回执里仍没有可用的 `verdict` / `checks`'
+      : reason.kind === 'missing_findings'
+        ? '判 `fail` 仍没有 blocker / high 的 findings'
+        : '回执里仍没有可用的 `verdict` / `checks`'
   return `阶段「${stage.name}」补过一轮回执仍没有可用结论：${body}。`
 }
 
@@ -132,6 +143,7 @@ export function receiptRetryFacts(
   reason: GateNoConclusion | undefined,
   now: Iso,
   env: Environment,
+  delivery?: { worktree?: string | null; branch?: string | null },
 ): FactDraft[] {
   if (reason === undefined || stage.judge === null) return []
   const task = run.taskId === null ? undefined : view.tasks.get(run.taskId)
@@ -144,6 +156,8 @@ export function receiptRetryFacts(
           roundSession: 'resume',
           receiptRepair: 'verdict',
           receiptIssues: receiptIssuesOf(reason),
+          worktree: delivery?.worktree ?? null,
+          branch: delivery?.branch ?? null,
         })
   if (retry.length > 0) return retry
   return stageErroredFacts(

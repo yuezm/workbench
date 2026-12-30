@@ -1928,6 +1928,90 @@ describe('createScheduler：执行归档（M16）', () => {
     expect(index).toContain(seeded.runId)
   })
 
+  it('取消：执行器抛错路径也落盘已产出的帧与正文，meta 标 cancelled', async () => {
+    const seeded = seed()
+    const root = mkdtempSync(path.join(tmpdir(), 'wb-sched-cancel-archive-throw-'))
+    const gate = deferred()
+    const scheduler = makeScheduler(
+      portOf(async (_turn, io) => {
+        ;(io.session as (id: string) => void)('sess-cancel')
+        io.emit({ seq: 1, type: 'text', text: '做到一半的结论' })
+        await gate.promise
+        throw new Error('进程被终止')
+      }),
+      {
+        artifactsRoot: root,
+        framesOf: (runId) => world.store.query('run.events', { runId }),
+      },
+    )
+
+    scheduler.wake()
+    await Promise.resolve()
+    scheduler.cancel(seeded.runId)
+    gate.resolve()
+    await scheduler.idle()
+
+    const run = world.db
+      .prepare('SELECT thread_id, status FROM runs WHERE id = ?')
+      .get(seeded.runId) as unknown as { thread_id: string; status: string }
+    expect(run.status).toBe('cancelled')
+    const dir = path.join(root, 'threads', run.thread_id, 'runs', seeded.runId)
+    const meta = JSON.parse(readFileSync(path.join(dir, 'meta.json'), 'utf8')) as {
+      status: string
+      sessionId: string | null
+      files: string[]
+    }
+    expect(meta.status).toBe('cancelled')
+    expect(meta.sessionId).toBe('sess-cancel')
+    expect(meta.files).toEqual(
+      expect.arrayContaining(['prompt.md', 'transcript.jsonl', 'output.md']),
+    )
+    expect(readFileSync(path.join(dir, 'transcript.jsonl'), 'utf8')).toContain('做到一半的结论')
+    expect(readFileSync(path.join(dir, 'output.md'), 'utf8')).toContain('做到一半的结论')
+  })
+
+  it('取消：宽限超时强杀兜底路径同样归档已产出的帧', async () => {
+    const seeded = seed()
+    const root = mkdtempSync(path.join(tmpdir(), 'wb-sched-cancel-archive-kill-'))
+    const timer = fakeTimer()
+    const gate = deferred()
+    const scheduler = makeScheduler(
+      portOf(async (turn, io) => {
+        io.emit({ seq: 1, type: 'text', text: '强杀前的进展' })
+        await gate.promise
+        return receiptOf(turn)
+      }),
+      {
+        timer,
+        artifactsRoot: root,
+        framesOf: (runId) => world.store.query('run.events', { runId }),
+      },
+    )
+
+    scheduler.wake()
+    await Promise.resolve()
+    scheduler.cancel(seeded.runId)
+    timer.fireTimeouts()
+    timer.fireTimeouts()
+    await scheduler.idle()
+
+    const threadId = (
+      world.db.prepare('SELECT thread_id FROM runs WHERE id = ?').get(seeded.runId) as unknown as {
+        thread_id: string
+      }
+    ).thread_id
+    const dir = path.join(root, 'threads', threadId, 'runs', seeded.runId)
+    expect(existsSync(path.join(dir, 'meta.json'))).toBe(true)
+    const meta = JSON.parse(readFileSync(path.join(dir, 'meta.json'), 'utf8')) as {
+      status: string
+      files: string[]
+    }
+    expect(meta.status).toBe('cancelled')
+    expect(meta.files).toContain('transcript.jsonl')
+    expect(readFileSync(path.join(dir, 'transcript.jsonl'), 'utf8')).toContain('强杀前的进展')
+    gate.resolve()
+  })
+
   it('没配 artifactsRoot / describeRun / framesOf：照常跑完，不落盘也不报错', async () => {
     const seeded = seed()
     const root = mkdtempSync(path.join(tmpdir(), 'wb-sched-archive-none-'))
@@ -2308,7 +2392,7 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
     expect(seeded.runId).toBeTruthy()
   })
 
-  it('成功终态合并暂存字段并删除暂存文件；智能体同名 env 被覆盖', async () => {
+  it('成功终态合并暂存字段并删除暂存文件；回执上下文只进 mcpEnv，不污染智能体 env', async () => {
     const stagedDir = withTempDir() + '/sub/'
     const seeded = seed({ env: { WORKBENCH_RUN_ID: 'fake-run', KEEP_ME: '1' } })
     const dirClean = stagedDir.replace(/[\\/]+$/, '')
@@ -2316,11 +2400,11 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
 
     const scheduler = makeScheduler(
       portOf((turn) => {
-        expect(turn.env?.['WORKBENCH_RUN_ID']).toBe(turn.runId)
-        expect(turn.env?.['KEEP_ME']).toBe('1')
-        expect(turn.env?.['WORKBENCH_LEASE_ID']).toBe(turn.leaseId)
-        expect(turn.env?.['WORKBENCH_MCP_TOOLS']).toBe('create_notice,ask_user')
-        expectedFile = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        expect(turn.env).toEqual({ KEEP_ME: '1' })
+        expect(turn.mcpEnv?.['WORKBENCH_RUN_ID']).toBe(turn.runId)
+        expect(turn.mcpEnv?.['WORKBENCH_LEASE_ID']).toBe(turn.leaseId)
+        expect(turn.mcpEnv?.['WORKBENCH_MCP_TOOLS']).toBe('create_notice,ask_user')
+        expectedFile = turn.mcpEnv?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
         expect(expectedFile.startsWith(dirClean)).toBe(true)
         mkdirSync(path.dirname(expectedFile), { recursive: true })
         writeFileSync(expectedFile, JSON.stringify({ notices: ['工具暂存知会'] }), 'utf8')
@@ -2350,7 +2434,7 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
     let stagedPath = ''
     const scheduler = makeScheduler(
       portOf((turn) => {
-        stagedPath = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        stagedPath = turn.mcpEnv?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
         writeFileSync(stagedPath, JSON.stringify({ notices: ['失败时不该发出的知会'] }), 'utf8')
         return receiptOf(turn, { status: 'failed', error: 'boom', errorCode: 'run_failed' })
       }),
@@ -2374,7 +2458,7 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
       const scheduler = makeScheduler(
         portOf((turn) => {
           if (content !== undefined) {
-            writeFileSync(turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? '', content, 'utf8')
+            writeFileSync(turn.mcpEnv?.['WORKBENCH_MCP_STAGED_FILE'] ?? '', content, 'utf8')
           }
           return receiptOf(turn, { output: '干净结束' })
         }),
@@ -2392,7 +2476,7 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
     let stagedPath = ''
     const scheduler = makeScheduler(
       portOf((turn) => {
-        stagedPath = turn.env?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
+        stagedPath = turn.mcpEnv?.['WORKBENCH_MCP_STAGED_FILE'] ?? ''
         writeFileSync(stagedPath, JSON.stringify({ notices: ['异常前写入'] }), 'utf8')
         throw new Error('执行器崩溃')
       }),

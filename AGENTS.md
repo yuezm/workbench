@@ -32,6 +32,7 @@
 - 改架构边界 / 模块归属 / 新 app 或插件：先读 `docs/architecture/CAPABILITY-MAP.md` 与 `docs/architecture/ARCHITECTURE.md`；外部行为承诺以 `docs/specs/` 为准
 - 完整命令表（构建 / 检查 / 工具 / 其他）：`README.md`「命令」与 `docs/testing/TESTING-分层与命令.md`
 - 一次性日志、临时产物、临时测试文件：`.scratch/`（不进 git）；写文档先过 `RULE-docs.md` 四问，行为变更同次改现行 SPEC，不另建游离过程总结或计划文档
+- 改提示词模板、回执工具口径或 git 脚本参数后，同步检查并更新活库里工作流阶段的自定义 `instructions`（`~/.workbench/ai-workflow.db` 的 `workflow_stages`），避免库里旧提示词与代码漂移
 
 ## 禁止事项
 

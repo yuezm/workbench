@@ -99,10 +99,34 @@ describe('上下文环境变量透传与 Claude 配置', () => {
     expect(receiptMcpServers(TOOL, undefined)).toHaveLength(1)
   })
 
-  it('claudeMcpConfigJson 输出 --mcp-config JSON（不含 env）', () => {
+  it('claudeMcpConfigJson 输出 --mcp-config JSON；无上下文 env 时不带 env，有则写进 server.env', () => {
     const parsed = JSON.parse(claudeMcpConfigJson(TOOL))
     expect(parsed).toEqual({
       mcpServers: { workbench: { type: 'stdio', command: TOOL.command, args: TOOL.args } },
+    })
+    const withEnv = JSON.parse(
+      claudeMcpConfigJson(TOOL, {
+        WORKBENCH_RUN_ID: 'run-9',
+        WORKBENCH_LEASE_ID: 'run-9:1',
+        WORKBENCH_MCP_STAGED_FILE: '/tmp/s.json',
+        WORKBENCH_MCP_TOOLS: 'ask_user',
+        HTTP_PROXY: 'http://proxy',
+      }),
+    )
+    expect(withEnv).toEqual({
+      mcpServers: {
+        workbench: {
+          type: 'stdio',
+          command: TOOL.command,
+          args: TOOL.args,
+          env: {
+            WORKBENCH_RUN_ID: 'run-9',
+            WORKBENCH_LEASE_ID: 'run-9:1',
+            WORKBENCH_MCP_STAGED_FILE: '/tmp/s.json',
+            WORKBENCH_MCP_TOOLS: 'ask_user',
+          },
+        },
+      },
     })
   })
 })

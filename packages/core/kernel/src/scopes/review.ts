@@ -315,8 +315,15 @@ export function reviewFactsOf(
   if (task === undefined || run.stageId === null) return EMPTY
   const facts: FactDraft[] = []
   const declared = receipt.findings ?? []
+  // 闸门判 fail 却没有阻断 findings 按无结论处理（走补回执），不得先落一份空 fail 报告误导修复轮。
+  const stage = view.stages.get(run.stageId)
+  const invalidGateFail =
+    receipt.verdict === 'fail' &&
+    stage?.judge !== null &&
+    stage?.judge !== undefined &&
+    !declared.some((finding) => isBlockingSeverity(finding.severity))
   let reported: ReviewReport | undefined
-  if (receipt.verdict !== undefined || declared.length > 0) {
+  if (!invalidGateFail && (receipt.verdict !== undefined || declared.length > 0)) {
     const report = buildReport(
       view,
       run,

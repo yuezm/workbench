@@ -70,14 +70,20 @@ export const dshReceiptMcpServers = (
 ): Record<string, unknown>[] =>
   tool === undefined || tool === null ? [] : [dshReceiptServer(tool, turnEnv)]
 
-/** Claude Code --mcp-config 参数值：直接传 JSON 字符串，不落临时文件。 */
-export const claudeMcpConfigJson = (tool: SdkReceiptTool): string =>
-  JSON.stringify({
+/** Claude Code --mcp-config 参数值：直接传 JSON 字符串，不落临时文件；上下文 env 写在 server.env。 */
+export const claudeMcpConfigJson = (
+  tool: SdkReceiptTool,
+  mcpEnv?: Record<string, string>,
+): string => {
+  const env = mcpContextEnv(mcpEnv)
+  return JSON.stringify({
     mcpServers: {
       [MCP_SERVER_NAME]: {
         type: 'stdio',
         command: tool.command,
         args: tool.args,
+        ...(Object.keys(env).length > 0 ? { env } : {}),
       },
     },
   })
+}

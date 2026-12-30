@@ -264,7 +264,7 @@ export async function executeHermesRun(
             cwd,
             resumeSessionId,
             receiptTool: sdk.paths.receiptTool,
-            turnEnv: turn.env,
+            turnEnv: turn.mcpEnv,
           },
           handshakeTimeout,
         )
@@ -282,7 +282,7 @@ export async function executeHermesRun(
           cwd,
           resumeSessionId: null,
           receiptTool: sdk.paths.receiptTool,
-          turnEnv: turn.env,
+          turnEnv: turn.mcpEnv,
         },
         handshakeTimeout,
       )

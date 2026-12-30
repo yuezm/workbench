@@ -57,10 +57,32 @@ export function demoteHeadings(text: string, level: number): string {
     .join('\n')
 }
 
+/** 本轮交付坐标：上游声明的 worktree 与分支，写进任务/补回执提示词，避免在错误目录或分支上工作与验收。 */
+export interface DeliveryCoordinate {
+  worktree: string
+  branch: string | null
+}
+
+export const deliveryCoordinateText = (
+  delivery: DeliveryCoordinate | null | undefined,
+  level = 1,
+): string => {
+  if (delivery === null || delivery === undefined) return ''
+  const branch =
+    delivery.branch === null
+      ? '分支未声明：保持当前分支，并在回执 `deliverables.branch` 写清实际分支'
+      : `分支 \`${delivery.branch}\``
+  return `${heading(level, '交付坐标（硬约束）')}
+本轮工作目录已按上游交付切到 worktree \`${delivery.worktree}\`（${branch}）。
+- 读写文件、跑命令、提交都只在这个 worktree 与这条分支上做；不要切回项目主目录，也不要另建工作树或分支。
+- 动手与验收前核对 \`git rev-parse --show-toplevel\` 与 \`git rev-parse --abbrev-ref HEAD\` 和上面的坐标一致；对不上就停下说明，不要把别的目录或分支的结论交回来。`
+}
+
 /** 补回执只交结论不重做工作；字段校验失败原因内联给模型，具体参数 schema 由 MCP 工具定义承担。 */
 export const receiptRepairText = (
   stage: Pick<WorkflowStage, 'name' | 'acceptance'>,
   issues: readonly ReceiptIssue[] = [],
+  delivery?: DeliveryCoordinate | null,
 ): string => {
   const acceptance = stage.acceptance ?? []
   return [
@@ -73,6 +95,9 @@ export const receiptRepairText = (
           '## 上一轮被拒的原因（按这个口径修正）',
           ...issues.map((issue) => `- ${issue.reason}`),
         ]),
+    ...(deliveryCoordinateText(delivery, 2) === ''
+      ? []
+      : ['', deliveryCoordinateText(delivery, 2)]),
     '',
     '## 三条分支（选一条）',
     '- **事实通过**：调用 `pass_gate`，每条验收给一条 `exitCode` 为 0 的 `checks` 记录并填对应的 `acceptance`（1 基序号）。',
@@ -86,10 +111,14 @@ export const receiptRepairText = (
 export const addressesRepairText = (
   report: ReviewReport,
   stage: Pick<WorkflowStage, 'name'>,
+  delivery?: DeliveryCoordinate | null,
 ): string =>
   [
     '# 补回执（只做这一件）',
     `阶段「${stage.name}」上一轮已经交付，但评审清单里还有阻断项（blocker / high）没有逐条回应。这一轮**不要改代码、不要重跑验证、不要重复上一轮正文**，只调用 \`submit_addresses\` 交逐条处置。`,
+    ...(deliveryCoordinateText(delivery, 2) === ''
+      ? []
+      : ['', deliveryCoordinateText(delivery, 2)]),
     '',
     '## 逐条处置',
     '每个阻断项一条：`fixed` 带 `checkRef`（该报告历史检查或上一轮运行里已验证退出码为 0 的命令原文，逐字相等）；`rejected` / `deferred` 写 `note` 理由。建议项（medium / low）可回可不回，不拦推进。',
@@ -257,12 +286,14 @@ export const taskPrompt = (
     reviewing?: boolean
     handoffSource?: HandoffSource | null
     review?: ReviewReport | null
+    delivery?: DeliveryCoordinate | null
   },
 ): string =>
   [
     heading(1, '本轮任务提示词'),
     systemPromptText(agent.systemPrompt, 2),
     taskParagraph(task, 2),
+    deliveryCoordinateText(options?.delivery, 2),
     handoffSourceText(options?.handoffSource, 2),
     stageParagraph(stage, task),
     options?.review ? findingsText(options.review, 2) : '',
@@ -318,7 +349,8 @@ export const gateInstructionsText = (stage: PromptStage | null, level = 1): stri
   return `${heading(level, '闸门判定（必须）')}
 闸门不实现东西：只对上一阶段的交付下结论，结束本轮前必须调用 \`pass_gate\` 或 \`fail_gate\` 之一（不给出结论会让任务停在闸门等人）。
 - 确实达成：调用 \`pass_gate\` 并给真跑过的 \`checks\`（退出码全为 0，不许编造）
-- 没达成：先调用 \`report_findings\` 逐条登记阻断项（blocker / high），再调用 \`fail_gate\`，并在正文写清哪条没过；只写正文或 fail_gate 理由会让修复轮看不到清单
+- 没达成：先调用 \`report_findings\` 逐条登记阻断项（blocker / high，带 location / claim / requiredAction），再调用 \`fail_gate\` 并在正文写清哪条没过；只写正文或 fail_gate 理由会让修复轮看不到清单，没有阻断项就不许判 fail
+- 复审时只核上一轮的阻断项是否真修好，以及本轮增量改动是否引入新阻断项；不要借机扩大评审范围重列旧账，非阻断建议留给后续任务
 - 未通过会退回修复${gate.maxFails === null ? '' : `，最多允许 ${gate.maxFails} 次`}；不要为了让流程前进而判 pass
 - 要人定去向：本轮改调 \`ask_user\`（不调 \`pass_gate\`/\`fail_gate\`）——正文写清哪条没过与证据，选项给「同意，按打回走」/「我要和你再讨论」/「情况有变，直接放行」；人可以附一段意见，答完后你在**同一会话**里逐条回应，谈清楚再给出最终判定${acceptanceRule}`
 }

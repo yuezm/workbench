@@ -74,7 +74,7 @@ Claude 执行器在 MCP 工具可用时给 CLI 追加 `--mcp-config`（JSON 字�
 - stdin 帧：
   - `execute` 必填字段：`v:1`、`type:'execute'`、`request_id`、`prompt`、`mcp_servers`。
     `mcp_servers` 在 MCP 工具可用时携带 workbench 语义工具 server（单元素数组，`{ transport: 'stdio', name, command, args, env }`），
-    `env` 只含启动基础 env 与本轮回执上下文 `WORKBENCH_*` 变量；未配置或 `WORKBENCH_RECEIPT_TOOL=0` 时为 `[]`；契约见
+    `env` 含启动基础 env 与本轮回执上下文 `WORKBENCH_*` 变量（来自 `Turn.mcpEnv`，不进智能体主进程环境）；未配置或 `WORKBENCH_RECEIPT_TOOL=0` 时为 `[]`；契约见
     [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「回执通道：MCP 语义工具与脚本围栏」。
   - `execute` 可选字段：`cwd`（非 `undefined` 时才写入）、`model`（`{ provider, id }`）、`reasoning_effort`、`resume_session_id`。
   - `cancel`：`{ v:1, type:'cancel', request_id }`。

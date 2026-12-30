@@ -634,7 +634,13 @@ describe('kernel/decide 派单——按触发条件分流（M29）', () => {
         }),
         runs: [run()],
       }),
-      { status: 'succeeded', leaseId: 'run-1:1', turn: 1, verdict: 'fail' },
+      {
+        status: 'succeeded',
+        leaseId: 'run-1:1',
+        turn: 1,
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      },
     )
 
     const types = typesOf(decision.facts)

@@ -158,9 +158,9 @@ sequenceDiagram
   由 `vite.server.config.mts` 的 `buildMcpServerBundle` 经 `scripts/mcp-server-entry.mjs` 打包为单文件
   `out/server/workbench-mcp-server.cjs`，内联校验逻辑、不手抄 schema。
 - **全局只声明启动命令**：服务启动时 `global-mcp.ts` 把 `command`/`args` 合并进 `~/.claude.json` 与 `~/.codex/config.toml`（不注入 env）。
-- **run 上下文经子进程 env 下发**：`scheduler.ts` 在 `turn.env` 写入 4 个 `WORKBENCH_*` 键（含暂存文件绝对路径与本轮工具白名单），
-  MCP server 作为执行器子进程的孙进程继承这些变量，因此同一用户并发多轮 run 各自写各自的暂存文件（按 `leaseId` 命名）。
-- **执行器只做配置透传**：Claude 插件拼 `--mcp-config` 与 `--allowed-tools`；dsh / hermes 插件只从 `turn.env` 提取白名单上下文键放进各自的
+- **run 上下文随 MCP 配置下发**：`scheduler.ts` 把 4 个 `WORKBENCH_*` 键（含暂存文件绝对路径与本轮工具白名单）写入 `Turn.mcpEnv`（不进 `Turn.env`）；
+  执行器只把它们放进回执 MCP server 配置的 `env`，智能体主进程环境保持干净，避免测试子进程继承 `WORKBENCH_*` 误判为托管会话。
+- **执行器只做配置透传**：Claude 插件拼 `--mcp-config` 与 `--allowed-tools`；dsh / hermes 插件只把 `turn.mcpEnv` 放进各自的
   MCP 配置结构，插件包本身不 import `node:fs`、不读写暂存文件、不解析回执。
 - **提交点唯一**：暂存文件只在 run 返回 `succeeded` 时由调度器读入并用 `applyReceiptFields` 合并进 `Receipt`，
   随后走原有 `run.receipt` 命令一次事务提交（幂等、租约、`ask` 挂起与 `hops` 规则全部复用内核原逻辑）；其它终态与异常路径只删文件不合并。

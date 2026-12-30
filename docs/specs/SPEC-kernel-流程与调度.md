@@ -24,14 +24,17 @@ status: active
   保存时归一互斥。
 - 进入产 `run.queued`：`agentId=null`、脚本快照随 run 行保存、`access='full'`、`resumeSessionId=null`；提示词只有资料（任务、阶段说明、验收条目），不拼模型与
   Instructions。
-- 工作目录取「项目文件夹 > 脚本 cwd」，超时取「脚本 `timeoutMs` > 阶段 `runTimeoutMs` > 全局缺省」。脚本并发按连接 1 条。运行时或脚本缺失时不产入口 run（任务停在列里）。
+- 工作目录取「上游交付 worktree > 项目文件夹 > 脚本 cwd」，agent 与脚本阶段共用同一交付坐标；
+  进入后续阶段时把交付 worktree / 分支传入提示词「交付坐标」段（含补回执与评审补处置轮），要求核对该目录与分支。
+  超时取「脚本 `timeoutMs` > 阶段 `runTimeoutMs` > 全局缺省」。脚本并发按连接 1 条。运行时或脚本缺失时不产入口 run（任务停在列里）。
 
 ## 闸门补充口径
 
 状态机与判定矩阵见 [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「判定与闸门」；内核侧补充约定：
 
-- 没给结论的原因分六类并写进评论与补轮提示：`missing_verdict` / `no_checks` / `checks_not_zero` / `uncovered` / `no_exit_code` /
-  `invalid_fields`（`verdict`/`checks` 字段被协议校验拒收）。
+- 没给结论的原因分七类并写进评论与补轮提示：`missing_verdict` / `missing_findings`
+  （判 `fail` 但没有 blocker / high 的阻断 findings，不落空 fail 报告）/ `no_checks` /
+  `checks_not_zero` / `uncovered` / `no_exit_code` / `invalid_fields`（`verdict`/`checks` 字段被协议校验拒收）。
 - 非 0 退出在脚本闸门结算归一为 `succeeded`（结论交 `checks` 与退出码），非闸门脚本阶段保持 `failed` 走 `exits.errored`；终态 run 持久化 `checks`。
 - 闸门未通过并退回时追加 `system` 评论：首句写闸门名、退出码与退回目标阶段（落到其他阶段写「已退回「<阶段名>」返工」，否则「退回返工」），
   有失败检查时列「失败步骤：<命令>（退出码 N）」；有失败输出时只写可读摘要

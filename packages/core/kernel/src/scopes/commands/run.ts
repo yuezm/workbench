@@ -177,7 +177,7 @@ export function degradedCommentText(
   stageName: string,
   maxFails: number | null | undefined,
 ): string {
-  return `闸门「${stageName}」已连续 ${maxFails ?? 0} 次未通过，按配置放行（任务已打 ${GATE_DEGRADED_LABEL} 标签）。`
+  return `闸门「${stageName}」已连续 ${maxFails ?? 0} 次未通过，按配置放行（任务已打 ${GATE_DEGRADED_LABEL} 标签）。已重置各闸门评审预算，下游验收须按事实重新判定，不得因本闸门降级而跳过。`
 }
 
 function withLabel(labels: readonly string[], label: string): string[] {
@@ -388,7 +388,10 @@ function stageTransitionFacts(
     }
   }
   // 闸门没结论或回执结构不对时自动补一轮，仍不行则转已阻塞交人。
-  const retry = receiptRetryFacts(view, run, current, noConclusion, now, env)
+  const retry = receiptRetryFacts(view, run, current, noConclusion, now, env, {
+    worktree: run.deliverables?.worktree ?? null,
+    branch: run.deliverables?.branch ?? null,
+  })
   return {
     facts: [
       ...tierFacts(),
@@ -595,8 +598,9 @@ export function receiveRun(
         ...entryRunFacts(promptView, transition.enter, now, env, HOST_SCHEDULER, undefined, {
           roundSession: 'fresh',
           review: review.report,
-          // 本批交付 worktree 传入紧随的脚本阶段，让自测在真正有改动的树上执行。
+          // 本批交付 worktree/分支传入紧随的阶段，让评审、验收与 PR 都在真正有改动的树上执行。
           worktree: receipt.deliverables?.worktree ?? null,
+          branch: receipt.deliverables?.branch ?? null,
         }),
       )
     }

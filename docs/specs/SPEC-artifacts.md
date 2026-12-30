@@ -50,6 +50,8 @@ status: active
 1. **派发前**（执行器 `run` 前）写 `prompt.md`：保证进程崩溃也留得下「这轮给了什么」。
 2. **终态**（`run.receipt` 结算前）写 `output.md`、按需写 `review.md`，再写 `transcript.jsonl` / `meta.json` 并重建 `index.md`：
    `meta.files` 只列实际写成功的文件。
+3. **取消**（执行器抛错/宽限超时强杀兜底）：同样在落 `cancelled` 终态前归档已收到的帧与部分正文（由 `text` 帧拼接；
+   无正文时 `output.md` 落取消错误），`meta.status='cancelled'`，便于审计长 run 被取消前的进展。
 
 另外，启动时会按库内已有正文回填缺失的 `output.md`，并支持从已有目录里的 `meta.json` 重建索引。
 

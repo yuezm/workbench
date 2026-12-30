@@ -82,7 +82,7 @@ describe('receiptToolNamesForRun 按轮裁剪', () => {
     ).not.toContain('submit_addresses')
   })
 
-  it('补回执轮：闸门只给 pass_gate/fail_gate/ask_user；reviewing 只给 submit_addresses/ask_user；其余回常规', () => {
+  it('补回执轮：闸门只给 pass_gate/fail_gate/report_findings/ask_user；reviewing 只给 submit_addresses/ask_user；其余回常规', () => {
     expect(
       receiptToolNamesForRun(
         ctx({
@@ -90,7 +90,7 @@ describe('receiptToolNamesForRun 按轮裁剪', () => {
           stage: { judge: { maxFails: 1 } },
         }),
       ),
-    ).toEqual(['pass_gate', 'fail_gate', 'ask_user'])
+    ).toEqual(['pass_gate', 'fail_gate', 'report_findings', 'ask_user'])
 
     expect(
       receiptToolNamesForRun(

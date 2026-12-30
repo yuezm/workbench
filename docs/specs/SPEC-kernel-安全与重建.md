@@ -29,6 +29,7 @@ status: active
    - `card.resolve` 手动关悬空卡（产 `card.resolved{reason:'manual'}`），不改 run 状态；要让 `waiting` 的 run 收尾须用 `task.stop`。
 4. **超时续跑**：open `ask` 卡自 `createdAt` 起 20 分钟未答、且所属 run 仍为 `waiting` 的阶段运行时，`clock.tick` 关闭该 run 下到期
    open `ask` 卡（`card.resolved{reason:'expired'}`），并仅续排一轮同会话（提示词写明超时约束）；不挂 run 的卡不做超时续跑。
+   该到期时刻由 `nextWakeAt` 纳入唤醒排期，宿主定时器到点触发 `clock.tick`。
 5. **续接失败**：执行器报 `resume_rejected` 时开新会话重试一次，仍失败按 `failed` 落库。
 6. **停机卡（`kind='stall'`）**：选项固定为「我去处理」，不挂在等待中的 run 上（`runId` 可为 `null` 或指向触发轮次），不阻塞续接，
    也不被 run/任务完成收尾逻辑自动收起。回答只确认接手：产 `card.answered` + `card.resolved{reason:'manual'}`，不续接 run。

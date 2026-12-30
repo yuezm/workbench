@@ -27,6 +27,14 @@ import {
   stagedFileNameForLease,
 } from '@workbench/plugins-kit/mcp-tools'
 import { applyReceiptFields } from '@workbench/plugins-kit/receipt-fields'
+
+/** 只属于回执 MCP 上下文的键：智能体配置里即使同名也不放进其进程环境。 */
+const RESERVED_MCP_KEYS: ReadonlySet<string> = new Set([
+  MCP_ENV_RUN_ID,
+  MCP_ENV_LEASE_ID,
+  MCP_ENV_TOOLS,
+  MCP_ENV_STAGED_FILE,
+])
 import { readAndClearStagedReceipt } from './mcp-server'
 import { killPidTree, tail } from './process'
 import {
@@ -375,6 +383,10 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const staged = stagedMcpOf(run, leaseId)
     const baseEnv = target.kind === 'agent' ? target.agent.env : target.script.env
     const mcpEnv = staged?.env ?? {}
+    // 回执上下文只经 mcpEnv 显式写入 MCP 配置：混进智能体进程环境会污染它起的子进程（测试、脚本）。
+    const agentEnv = Object.fromEntries(
+      Object.entries(baseEnv).filter(([key]) => !RESERVED_MCP_KEYS.has(key)),
+    )
     return {
       runId: run.id,
       leaseId,
@@ -387,8 +399,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       access: run.access,
       model: target.kind === 'agent' ? modelOf(target.agent) : null,
       effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
-      // MCP 上下文后写覆盖智能体同名变量，防止配置伪造 runId 串单。
-      env: { ...baseEnv, ...mcpEnv },
+      env: agentEnv,
+      mcpEnv,
       resumeSessionId: run.resumeSessionId,
       fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,
       timeoutMs: remainingRunMs(run.deadlineAt, now(), limits.runTimeoutMs),
@@ -500,10 +512,37 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         emitChatEnd(run.id, run.conversationId)
     }
 
+    /** 取消也落盘已产出的帧与部分正文，避免长 run 被取消后无法审计或复用。 */
+    const archiveCancelled = (error: string): void => {
+      const frames = deps.framesOf?.(run.id) ?? []
+      const partial = frames
+        .filter((frame) => frame.type === 'text')
+        .map((frame) => frame.text)
+        .join('')
+      const receipt: Receipt = {
+        status: 'cancelled',
+        leaseId: run.leaseId ?? `${run.id}:${Math.max(1, run.attempt)}`,
+        turn: run.turn,
+        errorCode: 'cancelled',
+        error,
+        ...(partial.trim() === '' ? {} : { output: partial }),
+        ...(observedSession === null ? {} : { sessionId: observedSession }),
+      }
+      const withArtifacts = withRunArtifacts(deps.artifactsRoot, run, receipt)
+      archiveRunTerminal(deps.artifactsRoot, {
+        run,
+        labels: labelsOf(run),
+        frames,
+        receipt: withArtifacts,
+        at: now(),
+      })
+    }
+
     const settleCancelledRun = (error: string): void => {
       settleCancelledOnce(finished, () => {
         framesClosed = true
         flushBuffered()
+        archiveCancelled(error)
         dispatch({
           type: 'run.host_settled',
           runId: run.id,
@@ -587,6 +626,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       flushBuffered()
       const message = error instanceof Error ? error.message : String(error)
       if (controller.signal.aborted) {
+        archiveCancelled(message || '已取消')
         dispatch({
           type: 'run.host_settled',
           runId: run.id,

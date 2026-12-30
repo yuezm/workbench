@@ -57,6 +57,8 @@ export interface Turn {
   effort?: string | null
   /** 追加给子进程的环境变量（来自智能体配置；只覆盖，不清空宿主基线） */
   env?: Record<string, string>
+  /** 仅传给回执 MCP server 的轮次上下文（runId / leaseId / 工具集 / 暂存文件），不进入智能体进程环境。 */
+  mcpEnv?: Record<string, string>
   /** 上一轮的协议会话 id；首轮为 null */
   resumeSessionId?: string | null
   /** 聊天续接被拒时重发完整历史；续接轮 `prompt` 只含新消息。 */

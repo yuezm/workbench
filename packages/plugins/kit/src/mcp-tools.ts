@@ -229,7 +229,7 @@ const SPECS: Record<McpToolName, ToolSpec> = {
   fail_gate: {
     name: 'fail_gate',
     description:
-      '闸门判定为不通过（fail），把闸门阶段的工作打回修复。不需要证据数组，在最终回复正文写清哪条验收没过、附什么证据。调用后结束本轮，不要自行修改代码。',
+      '闸门判定为不通过（fail），把闸门阶段的工作打回修复。判 fail 前必须先用 report_findings 报出至少一条 blocker / high 阻断项，否则内核拒收（按无结论补回执）；在最终回复正文写清哪条验收没过、附什么证据。调用后结束本轮，不要自行修改代码。',
     schema: obj(
       { reason: str(COMMAND_LIMITS.description, '未通过的验收条目与原因摘要（可选）') },
       [],

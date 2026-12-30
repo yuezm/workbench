@@ -167,7 +167,7 @@ export async function executeClaudeRun(
   const cwd = turn.cwd || sdk.paths.cwd
   const resumeSessionId = turn.resumeSessionId ?? null
   const mcpTool = sdk.paths.receiptTool ?? null
-  const mcpConfigJson = mcpTool === null ? null : claudeMcpConfigJson(mcpTool)
+  const mcpConfigJson = mcpTool === null ? null : claudeMcpConfigJson(mcpTool, turn.mcpEnv)
   const launched = startProcess(
     sdk,
     runtime.command,

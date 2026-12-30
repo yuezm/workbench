@@ -34,7 +34,10 @@ status: active
   [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread（线程：上下文容器）」。
 - 回执动作改走 MCP 语义工具（契约见 [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「MCP 语义工具（模型回执主通道）」）：
   提示词只保留业务规则——闸门段要求结束前调 `pass_gate` 或 `fail_gate`（不给出结论会让任务停在闸门等人）、有验收时 `pass_gate` 逐条带 `acceptance` 序号与退出码 0 证据、
-  要人拍板时改调 `ask_user`；「询问用户」段指引调 `ask_user` 发问；补回执短提示词只给 `pass_gate`/`fail_gate`/`ask_user` 或 `submit_addresses` 分支。
+  判 fail 前先用 `report_findings` 逐条登记阻断项再调 `fail_gate`、
+  要人拍板时改调 `ask_user`；「询问用户」段指引调 `ask_user` 发问；补回执短提示词只给
+  `pass_gate`/`fail_gate`/`report_findings`/`ask_user` 或 `submit_addresses` 分支。
+- 修复轮内联的待修复清单与线程上下文共用同一渲染：评审判 fail 却未提交结构化发现（`findings` 为空）时明确提示「问题以评审正文为准」，不得输出「清单已全部处置」。
 - 「询问用户」固定文案分四类必须停下先问：自相矛盾/严重 BUG/偏离原方案；不可逆动作（发布、发消息、花钱、改删生产数据、force push）；口径缺失且猜错返工面大（波及 ≥3 个模块、动公共契约、推翻已通过测试、
   结论对外）；症状有歧义且无法从仓库或数据确认（如 UI 错位却无截图或复现步骤，先问清或先用真实数据复现再动手）。可查代码或业界共识解决的问题不问；提问调 `ask_user`、一次问完、每题 2–4 个选项标推荐并写代价。
 - 「先复现再修」固定文案要求修 Bug 或行为缺陷前先用真实数据或真实用户路径复现原症状并留证据，验收测试覆盖真实数据形态（缺项、0 值、时间边界），只用理想化完整样例不算验证。
@@ -131,16 +134,18 @@ status: active
 `run.status` 只表示执行器是否跑完，`verdict`（`pass` / `fail`）才表示业务是否通过，两者正交。
 
 - 智能体闸门 `verdict='pass'` 必须至少带一条 `checks` 且所有 `checks` 的 `exitCode=0`；若阶段声明了 `acceptance`，每条验收还必须有至少一条 `exitCode=0`
-  且 `acceptance=n` 的证据指向它（`acceptance` 序号越界不算覆盖）。不满足即视为「没给结论」，不伪造 `fail`、不消耗 `maxFails` 预算：智能体闸门先自动补一轮回执（同会话补
-  `verdict`/`checks`），补过仍无结论则转 `stage.errored`（`reason='receipt_invalid'`）进「已阻塞」并开停机卡交人。
+  且 `acceptance=n` 的证据指向它（`acceptance` 序号越界不算覆盖）。`verdict='fail'` 必须至少带一条 blocker / high 的
+  `report_findings` 条目，否则按缺少 `missing_findings`
+  的无结论处理。不满足即视为「没给结论」，不伪造 `fail`、不消耗 `maxFails` 预算：智能体闸门先自动补一轮回执（同会话补 `verdict`/`checks`/`findings`），补过仍无结论则转
+  `stage.errored`（`reason='receipt_invalid'`）进「已阻塞」并开停机卡交人。
 - 脚本闸门无回执 `verdict` 语义：退出码非 0 → `fail`；退出码为 0 时 `checks` 为空 → `pass`、全 0 → 检查验收覆盖后 `pass`、存在非 0 → `fail`；
   拿不到退出码或验收未覆盖按「没给结论」，脚本闸门不自动补回执，直接走上述阶段错误收口（脚本「跑完但没通过」记 `run.status='succeeded'` 以让业务分支流转）。
 - `verdict='fail'` 且该闸门未达 `judge.maxFails`：走 `exits.failed`，并追加一条 `author='system'` 评论，
   写明闸门名、退出码、退回目标阶段、失败步骤与失败输出摘要（无输出时说明没有可回流输出）；
   本闸门连续未通过计数 `gateFailsByStage[stageId] + 1`（各闸门独立计数，
   别的闸门通过不清零）。
-- `verdict='fail'` 已达 `maxFails`：放行改走 `exits.passed`，给任务打 `gate:degraded` 标签并追加反馈，本闸门预算清零；`maxFails=null` 表示不设护栏，
-  永远按 `failed` 走。
+- `verdict='fail'` 已达 `maxFails`：放行改走 `exits.passed`，给任务打 `gate:degraded` 标签并追加反馈；同时清空全部闸门预算
+  （下游验收须按事实重新判定，不得因降级跳过）。`maxFails=null` 表示不设护栏，永远按 `failed` 走。
 - 智能体闸门「与人讨论」：判定者倾向 `fail` 但要人拍板时，一轮只发一张 `ask` 卡（建议三选项：按打回走 / 继续讨论 / 直接放行）且不带 `verdict`。run 进 `waiting` 释放租约，
   `verdict` 不入账。人回答（可附 `note` 说明异议）后续接同一 `sessionId` 讨论，谈清后由判定轮给出 `verdict`。`card.resolve` 只关卡不停 run，放弃判定用
   `task.stop`。

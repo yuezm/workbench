@@ -328,7 +328,7 @@ export async function executeDshRun(
       request_id: requestId,
       prompt: turn.prompt,
       // 回执工具 server 仅在可用时注入；缺省或注入失败退回 []，纯文本通道照常工作。
-      mcp_servers: dshReceiptMcpServers(sdk.paths.receiptTool, turn.env),
+      mcp_servers: dshReceiptMcpServers(sdk.paths.receiptTool, turn.mcpEnv),
     }
     if (cwd !== undefined) executeFrame.cwd = cwd
     if (modelSelection) executeFrame.model = modelSelection

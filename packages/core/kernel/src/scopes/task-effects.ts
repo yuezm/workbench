@@ -8,6 +8,7 @@ import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
 import type { ReceiptIssue } from '@workbench/protocol/inputs'
 import type { Actor, Environment, FactDraft, View } from '../core/types'
+import type { DeliveryCoordinate } from './prompt'
 import { addressesRepairText, receiptRepairText, taskPrompt } from './prompt'
 import { sourceHandoffOf } from './handoff-source'
 import { narrowAccess } from './access'
@@ -34,18 +35,38 @@ export function runAccessOf(stage: Pick<WorkflowStage, 'judge'>, mode: Permissio
   return gated ? 'full' : ACCESS_BY_PERMISSION[mode]
 }
 
-/** 脚本阶段优先用本批交付或最近声明过的 worktree 工作树，确保自测针对实际改动；都无则回退项目目录。 */
-function resolveScriptWorktree(view: View, task: Task, incoming: string | null): string | null {
-  if (incoming !== null && incoming.trim() !== '') return incoming
-  let best: { at: string; worktree: string } | null = null
+/**
+ * 交付坐标：优先用本批交付（入口阶段传入），否则用本任务最近一条声明过 worktree 的 run
+ * 的工作树与分支；都无则返回 null，退回项目目录。agent 与脚本阶段共用，保证验收/PR 不跑到主仓。
+ */
+function resolveDelivery(
+  view: View,
+  task: Task,
+  incoming?: { worktree?: string | null; branch?: string | null },
+): DeliveryCoordinate | null {
+  let best: { at: string; worktree: string; branch: string | null } | null = null
   for (const run of view.runs.values()) {
     if (run.taskId !== task.id) continue
     const worktree = run.deliverables?.worktree ?? null
     if (worktree === null || worktree.trim() === '') continue
     const at = run.endedAt ?? run.createdAt
-    if (best === null || at > best.at) best = { at, worktree }
+    const branch = emptyToNull(run.deliverables?.branch ?? null)
+    if (best === null || at > best.at) best = { at, worktree, branch }
   }
-  return best?.worktree ?? null
+  const incomingWorktree = emptyToNull(incoming?.worktree ?? null)
+  if (incomingWorktree !== null) {
+    const sameTree =
+      best !== null && best.worktree.trim() === incomingWorktree.trim() ? best.branch : null
+    return {
+      worktree: incomingWorktree,
+      branch: emptyToNull(incoming?.branch ?? null) ?? sameTree,
+    }
+  }
+  return best === null ? null : { worktree: best.worktree, branch: best.branch }
+}
+
+function emptyToNull(value: string | null): string | null {
+  return value === null || value.trim() === '' ? null : value
 }
 
 /** 每次进入可执行入口都新产 run；线程、轮次与本批未入视图的评论由 options 显式传入以拼上下文。 */
@@ -68,6 +89,7 @@ export function entryRunFacts(
     receiptIssues?: readonly ReceiptIssue[]
     review?: ReviewReport
     worktree?: string | null
+    branch?: string | null
   },
 ): FactDraft<'run.queued'>[] {
   // 归档不拦业务——只要还落在会派活儿的阶段上就排一轮
@@ -100,6 +122,10 @@ export function entryRunFacts(
   const addressedReview =
     review !== undefined && reportTargetsStage(view, review, stage.id) ? review : undefined
   const reviewing = addressedReview !== undefined
+  const delivery = resolveDelivery(view, task, {
+    worktree: options?.worktree ?? null,
+    branch: options?.branch ?? null,
+  })
   // 本阶段已跑过几次（不含本轮），只决定会话策略：第 2 轮起默认开新会话。
   const previousRounds = stageRoundCount(view, task.id, stage.id)
   const base =
@@ -109,12 +135,13 @@ export function entryRunFacts(
           reviewing,
           review: addressedReview,
           handoffSource: sourceHandoffOf(view, task),
+          delivery,
         })
   const prompt =
     options?.receiptRepair === 'addresses' && review !== undefined
-      ? addressesRepairText(review, stage)
+      ? addressesRepairText(review, stage, delivery)
       : options?.receiptRepair === true || options?.receiptRepair === 'verdict'
-        ? receiptRepairText(stage, options.receiptIssues ?? [])
+        ? receiptRepairText(stage, options.receiptIssues ?? [], delivery)
         : [base, trigger?.promptExtra ?? ''].filter(Boolean).join('\n\n')
   // 会话键 = (taskId, agentId)；换任务或智能体即开新会话（跨任务信息走任务索引与产物路径）。
   // 第 2 轮起默认不再续接：上一轮正文与待改项已在提示词里，续接只会重发全部工具流水；
@@ -126,14 +153,13 @@ export function entryRunFacts(
       ? (taskSessions(view, task.id)[target.agent.id] ?? null)
       : null
   const turn = options?.turn ?? runCountOfTask(view, task.id) + 1
-  // 项目文件夹就是本轮的工作目录；任务没有项目（存量 / 未归属）时用默认目录，脚本可用自己的 cwd。
+  // 项目文件夹是默认工作目录；有交付坐标（worktree）时切到对应工作树，脚本再回退自己的 cwd。
   const project = task.projectId === null ? undefined : view.projects.get(task.projectId)
-  // B：脚本没有提示词，读不到上游「分支 / 工作树」；由内核把交付 worktree 传下来，
-  // 否则自测永远在项目主仓（没改动的那棵树）空跑。智能体阶段维持原口径。
-  const scriptWorktree =
-    target.kind === 'script' ? resolveScriptWorktree(view, task, options?.worktree ?? null) : null
   const cwd =
-    scriptWorktree ?? project?.path ?? (target.kind === 'script' ? target.script.cwd : null) ?? ''
+    delivery?.worktree ??
+    project?.path ??
+    (target.kind === 'script' ? target.script.cwd : null) ??
+    ''
   return [
     {
       type: 'run.queued',

@@ -169,8 +169,9 @@ export function moveTask(task: Task, event: StageEvent, workflow: WorkflowWithSt
       const fails = gateFailsAt(task, current.id) + 1
       const maxFails = current.judge.maxFails
       if (maxFails !== null && fails >= maxFails) {
-        // 预算耗尽：按配置放行，清掉本闸门计数，调用方据此打 `gate:degraded` 留痕
-        return { ...follow(clearGateFails(task, current.id), 'passed'), gateExhausted: true }
+        // 预算耗尽：按配置放行并清零全部闸门计数，避免降级后下游/后续评审沿用旧计数再静默放行；
+        // 调用方据 gateExhausted 打 `gate:degraded` 留痕。
+        return { ...follow(clearAllGateFails(task), 'passed'), gateExhausted: true }
       }
       // 没有护栏（maxFails=null）时永远走 failed 那一侧
       return follow(withGateFails(task, current.id, fails), 'failed')

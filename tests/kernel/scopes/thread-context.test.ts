@@ -879,6 +879,14 @@ describe('kernel/thread-context 待修复清单段（M14）', () => {
     expect(text).toContain('清单已全部处置。')
   })
 
+  it('fail 但 findings 为空：不能写成「清单已全部处置」，要提示问题以评审正文为准', () => {
+    const text = reviewBlock(withReport({ findings: [], verdict: 'fail' }), thread())
+    expect(text).toContain('报告 rev 1，fail')
+    expect(text).not.toContain('清单已全部处置。')
+    expect(text).toContain('findings 为空')
+    expect(text).toContain('评审正文为准')
+  })
+
   it('既无判定又无清单的报告不产该段（避免空噪音）', () => {
     expect(reviewBlock(withReport({ verdict: null, findings: [] }), thread())).toBe('')
     expect(reviewBlock(view({ reviewReports: new Map() }), thread())).toBe('')

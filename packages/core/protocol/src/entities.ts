@@ -804,6 +804,9 @@ export function permissionModeOfAccess(access: Access): PermissionMode {
 
 // ---------- 卡片（审批） ----------
 
+/** open `ask` 卡自 `createdAt` 起超过此时长未答即超时续跑；时钟须在到期时刻醒来。 */
+export const CARD_TIMEOUT_MS = 20 * 60_000
+
 export const CARD_STATUSES = ['open', 'answered', 'resolved'] as const
 
 export type CardStatus = (typeof CARD_STATUSES)[number]

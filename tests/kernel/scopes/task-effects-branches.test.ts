@@ -254,3 +254,52 @@ describe('entryRunFacts 脚本阶段验收列表', () => {
     expect(promptOf(facts)).not.toContain('1. 1.')
   })
 })
+
+describe('entryRunFacts 智能体阶段交付坐标', () => {
+  const agentStage = (): WorkflowStage => ({
+    ...scriptStage(),
+    entryMode: 'agent',
+    agentId: 'ag-1',
+    script: null,
+  })
+
+  it('agent 阶段 cwd 切到交付 worktree，提示词带 worktree 与分支', () => {
+    const facts = entryRunFacts(
+      view({ stages: new Map([['st-test', agentStage()]]) }),
+      task(),
+      NOW,
+      env(),
+      { kind: 'kernel' },
+      undefined,
+      { worktree: 'C:/wt-agent', branch: 'feat/a' },
+    )
+    expect(cwdOf(facts)).toBe('C:/wt-agent')
+    const prompt = promptOf(facts)
+    expect(prompt).toContain('## 交付坐标（硬约束）')
+    expect(prompt).toContain('C:/wt-agent')
+    expect(prompt).toContain('feat/a')
+    expect(prompt).toContain('git rev-parse --show-toplevel')
+  })
+
+  it('本批未传 worktree 时退回最近交付并带出同一 run 的分支', () => {
+    const facts = entryRunFacts(
+      view({
+        stages: new Map([['st-test', agentStage()]]),
+        runs: new Map([
+          [
+            'run-1',
+            run({
+              deliverables: { ...deliverables('C:/wt-history'), branch: 'feat/history' },
+            }),
+          ],
+        ]),
+      }),
+      task(),
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    expect(cwdOf(facts)).toBe('C:/wt-history')
+    expect(promptOf(facts)).toContain('feat/history')
+  })
+})

@@ -2,6 +2,7 @@
 import type { Environment, Iso, View } from './types'
 import { isCronRule } from '@workbench/protocol/rules'
 import { STALL_REMIND_DELAYS_MS } from '@workbench/protocol/channels'
+import { CARD_TIMEOUT_MS } from '@workbench/protocol/entities'
 import { nextCronTime, parseCron } from './cron'
 import { nextStallAt } from './stall'
 
@@ -32,6 +33,11 @@ export function nextWakeAt(view: View, now: Iso, env: Environment): Iso | null {
 
   for (const card of view.cards.values()) {
     consider(card.nextDeliveryAt)
+    // 超时续跑只在 clock.tick 发生：不把 open ask 卡的到期时刻排进唤醒，等待中的 run 会永久沉睡。
+    if (card.kind !== 'ask' || card.status !== 'open' || card.runId === null) continue
+    const run = view.runs.get(card.runId)
+    if (!run || run.status !== 'waiting' || run.purpose !== 'stage') continue
+    consider(plusMs(card.createdAt, CARD_TIMEOUT_MS))
   }
 
   // 缺少停机卡的下一档提醒时，宿主定时器会在停住后永久沉睡。

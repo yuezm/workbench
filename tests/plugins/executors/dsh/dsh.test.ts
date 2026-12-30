@@ -1460,11 +1460,12 @@ describe('dsh 回执边界：只透传 MCP 配置与审计帧，不解析正文�
         },
       },
       turn: {
-        env: {
+        mcpEnv: {
           WORKBENCH_RUN_ID: 'run-9',
           WORKBENCH_MCP_TOOLS: 'ask_user,create_notice',
           OTHER_SECRET: 'should-not-leak',
         },
+        env: { AGENT_SETTING: '1' },
       },
     })
     const child = h.children[0]
@@ -1482,6 +1483,8 @@ describe('dsh 回执边界：只透传 MCP 配置与审计帧，不解析正文�
       },
     })
     expect(execute.mcp_servers[0]?.env.OTHER_SECRET).toBeUndefined()
+    expect(h.calls[0].options.env?.['WORKBENCH_RUN_ID']).toBeUndefined()
+    expect(h.calls[0].options.env?.['AGENT_SETTING']).toBe('1')
 
     child.emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
     child.emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'ok' }))
@@ -1544,16 +1547,20 @@ describe('dsh MCP 配置边界补充：工具环境隔离与白名单裁剪', ()
     env: [{ name: 'NODE_ENV', value: 'production' }],
   }
 
-  it('turn.env 里伪造的其它前缀变量不会经 mcp_servers 传给子进程，工具 env 原样保留', async () => {
+  it('mcpEnv 里伪造的其它前缀变量不会经 mcp_servers 传给子进程，智能体 env 原样给进程', async () => {
     const h = harness()
     const { running } = startRun(h, {
       sdk: { receiptTool: baseReceiptTool },
       turn: {
-        env: {
+        mcpEnv: {
           WORKBENCH_RUN_ID: 'run-real',
           WORKBENCH_LEASE_ID: 'run-real:2',
           WORKBENCH_MCP_STAGED_FILE: '/tmp/run-real_2.json',
           WORKBENCH_MCP_TOOLS: 'pass_gate,fail_gate',
+          DATABASE_URL: 'secret-url',
+          ANTHROPIC_API_KEY: 'secret-key',
+        },
+        env: {
           DATABASE_URL: 'secret-url',
           ANTHROPIC_API_KEY: 'secret-key',
         },
@@ -1581,7 +1588,8 @@ describe('dsh MCP 配置边界补充：工具环境隔离与白名单裁剪', ()
     expect(Object.keys(server?.env ?? {})).toHaveLength(5)
     expect(server?.env['DATABASE_URL']).toBeUndefined()
     expect(server?.env['ANTHROPIC_API_KEY']).toBeUndefined()
-    expect(h.calls[0].options.env?.['WORKBENCH_RUN_ID']).toBe('run-real')
+    expect(h.calls[0].options.env?.['DATABASE_URL']).toBe('secret-url')
+    expect(h.calls[0].options.env?.['WORKBENCH_RUN_ID']).toBeUndefined()
 
     h.children[0].emitStdout(frame({ v: 1, type: 'ready', runtime: 'dsh' }))
     h.children[0].emitStdout(frame({ v: 1, type: 'result', status: 'completed', output: 'done' }))
@@ -1593,7 +1601,7 @@ describe('dsh MCP 配置边界补充：工具环境隔离与白名单裁剪', ()
     expect(r.verdict).toBeUndefined()
   })
 
-  it('turn.env 为空对象时 mcp_servers 只带 tool.env，不多出 undefined 键', async () => {
+  it('mcpEnv 为空时 mcp_servers 只带 tool.env，不多出 undefined 键', async () => {
     const h = harness()
     const { running } = startRun(h, { sdk: { receiptTool: baseReceiptTool }, turn: { env: {} } })
     const execute = h.children[0].frames().find((f) => f.type === 'execute') as {

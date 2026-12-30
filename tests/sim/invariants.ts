@@ -25,9 +25,9 @@ export function checkInvariants(db: DatabaseSync): Violation[] {
     })
   }
 
-  // 2. 投影元信息不落后于日志
+  // 2. 投影元信息不落后于日志；空事实表（hi=null）等价于 seq=0，新库投影 seq=0 是合法初态
   const meta = rows<{ seq: number }>(db, 'SELECT seq FROM projection_meta WHERE id = 1')[0]
-  if (meta !== undefined && meta.seq !== log.hi) {
+  if (meta !== undefined && meta.seq !== (log.hi ?? 0)) {
     violations.push({
       rule: '投影追上日志',
       detail: `meta.seq=${meta.seq} max(seq)=${String(log.hi)}`,

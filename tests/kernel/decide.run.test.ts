@@ -2010,7 +2010,14 @@ describe('kernel/decide 闸门流转（M11）', () => {
   })
 
   it('fail 未达上限 → 走未通过分支并累计次数', () => {
-    const decision = receive(gateView(), 'run-1', receipt({ verdict: 'fail' }))
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
+    )
     const moved = decision.facts.find((fact) => fact.type === 'task.moved')
     expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-1' })
     expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({ 'st-2': 1 })
@@ -2031,11 +2038,44 @@ describe('kernel/decide 闸门流转（M11）', () => {
     expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({ 'st-2': 1 })
   })
 
+  it('判 fail 但没有任何阻断 findings：视为没结论并自动补回执，不流转', () => {
+    const decision = receive(gateView(), 'run-1', receipt({ verdict: 'fail', findings: [] }))
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('没有 blocker / high 的 findings')
+    expect(decision.facts.some((fact) => fact.type === 'review.reported')).toBe(false)
+  })
+
+  it('判 fail 且回执里没有 findings 字段：同样按缺少阻断项处理', () => {
+    const decision = receive(gateView(), 'run-1', receipt({ verdict: 'fail' }))
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+    const comment = decision.facts.find((fact) => fact.type === 'task.comment_added')
+    const text = (comment?.payload as { comment: { text: string } }).comment.text
+    expect(text).toContain('没有 blocker / high 的 findings')
+  })
+
+  it('判 fail 只有 medium/low findings 也不足以作为 fail 依据', () => {
+    const decision = receive(
+      gateView(),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'S1', severity: 'low', claim: '小建议', requiredAction: '可选改进' }],
+      }),
+    )
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'review.reported')).toBe(false)
+  })
+
   it('fail 达上限 → 放行、打 gate:degraded 标签、记一条反馈', () => {
     const decision = receive(
       gateView({ gateFailsByStage: { 'st-2': 1 } }),
       'run-1',
-      receipt({ verdict: 'fail' }),
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
     )
     const moved = decision.facts.find((fact) => fact.type === 'task.moved')
     const movedTask = (moved?.payload as { task: Task }).task
@@ -2069,11 +2109,29 @@ describe('kernel/decide 闸门标签与放行留痕（M11 补充）', () => {
       tasks: [task({ currentStageId: 'st-2', ...taskOver })],
     })
 
+  it('降级放行同时重置全部闸门预算，避免下游沿用旧计数再次静默放行', () => {
+    const decision = receive(
+      gateView({ gateFailsByStage: { 'st-2': 1, 'st-3': 2 } }),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
+    )
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    const movedTask = (moved?.payload as { task: Task }).task
+    expect(movedTask.gateFailsByStage).toEqual({})
+    expect(movedTask.labels).toContain('gate:degraded')
+  })
+
   it('fail 达上限且任务已有 gate:degraded 标签：标签不重复追加', () => {
     const decision = receive(
       gateView({ gateFailsByStage: { 'st-2': 1 }, labels: ['gate:degraded'] }),
       'run-1',
-      receipt({ verdict: 'fail' }),
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
     )
     const moved = decision.facts.find((fact) => fact.type === 'task.moved')
     const movedTask = (moved?.payload as { task: Task }).task
@@ -2081,15 +2139,11 @@ describe('kernel/decide 闸门标签与放行留痕（M11 补充）', () => {
   })
 
   it('放行留痕的文案：闸门配置缺省时次数按 0 算，配置齐全时用配置值', () => {
-    expect(degradedCommentText('自测', undefined)).toBe(
-      '闸门「自测」已连续 0 次未通过，按配置放行（任务已打 gate:degraded 标签）。',
-    )
-    expect(degradedCommentText('自测', null)).toBe(
-      '闸门「自测」已连续 0 次未通过，按配置放行（任务已打 gate:degraded 标签）。',
-    )
-    expect(degradedCommentText('自测', 2)).toBe(
-      '闸门「自测」已连续 2 次未通过，按配置放行（任务已打 gate:degraded 标签）。',
-    )
+    const tail =
+      '，按配置放行（任务已打 gate:degraded 标签）。已重置各闸门评审预算，下游验收须按事实重新判定，不得因本闸门降级而跳过。'
+    expect(degradedCommentText('自测', undefined)).toBe(`闸门「自测」已连续 0 次未通过${tail}`)
+    expect(degradedCommentText('自测', null)).toBe(`闸门「自测」已连续 0 次未通过${tail}`)
+    expect(degradedCommentText('自测', 2)).toBe(`闸门「自测」已连续 2 次未通过${tail}`)
   })
 })
 describe('kernel/decide run.receipt 评审结论（M14）', () => {

@@ -254,8 +254,49 @@ describe('kernel/prompt 回执工具说明（提示词不再注入 JSON 回执�
     expect(gate).toContain('必须')
     expect(gate).toContain('`pass_gate`')
     expect(gate).toContain('`fail_gate`')
+    expect(gate).toContain('`report_findings`')
+    expect(gate).toContain('复审时只核上一轮的阻断项')
     expect(gate).not.toContain('```json')
     expect(gateInstructionsText(null)).toBe('')
+  })
+  it('交付坐标写进补回执提示，要求核对 worktree 与分支', () => {
+    const text = receiptRepairText({ name: '验收' }, [], {
+      worktree: 'D:/Codes/wt-feat',
+      branch: 'feat/x',
+    })
+    expect(text).toContain('## 交付坐标（硬约束）')
+    expect(text).toContain('D:/Codes/wt-feat')
+    expect(text).toContain('feat/x')
+    expect(text).toContain('git rev-parse --abbrev-ref HEAD')
+  })
+  it('交付坐标未声明分支：提示保持当前分支并在回执写清实际分支', () => {
+    const text = receiptRepairText({ name: '验收' }, [], {
+      worktree: 'D:/Codes/wt-feat',
+      branch: null,
+    })
+    expect(text).toContain('分支未声明')
+    expect(text).toContain('deliverables.branch')
+  })
+  it('addressesRepairText 同样带交付坐标，未提供坐标时不出现该段', () => {
+    const report: ReviewReport = {
+      id: 'run-review:1',
+      taskId: 't-1',
+      stageId: 'st-review',
+      runId: 'run-review',
+      threadId: null,
+      rev: 1,
+      verdict: 'fail',
+      checks: [],
+      findings: [],
+      artifact: null,
+      createdAt: CREATED,
+      updatedAt: CREATED,
+    }
+    const delivery = { worktree: 'D:/Codes/wt-feat', branch: 'feat/x' }
+    const withDelivery = addressesRepairText(report, { name: '修复' }, delivery)
+    expect(withDelivery).toContain('## 交付坐标（硬约束）')
+    expect(withDelivery).toContain('D:/Codes/wt-feat')
+    expect(addressesRepairText(report, { name: '修复' })).not.toContain('交付坐标')
   })
   it('taskPrompt 末尾停在执行约定，不拼回执格式段，空段过滤不受影响', () => {
     const task: Task = {

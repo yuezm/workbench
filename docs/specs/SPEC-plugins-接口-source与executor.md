@@ -94,8 +94,9 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
 - **参数校验前置到 MCP server**：每次 `tools/call` 在 MCP server 进程内映射为回执键并调用完整校验；
   `pass_gate` 额外强制 `checks` 非空数组且每条 `exitCode === 0`。不合法时不写文件，立即回 `isError=true` 与具体原因供模型本轮修正；
   合法时原子合并写入本轮专属暂存 JSON 文件，回「已暂存，本轮正常结束时提交给工作台生效」。
-- **本轮暂存、宿主统一提交**：MCP server 不连数据库、不改内核状态。宿主给每轮子进程环境注入
-  `WORKBENCH_RUN_ID` / `WORKBENCH_LEASE_ID` / `WORKBENCH_MCP_TOOLS` / `WORKBENCH_MCP_STAGED_FILE`（覆盖智能体同名 env 防伪造）。
+- **本轮暂存、宿主统一提交**：MCP server 不连数据库、不改内核状态。宿主把 4 个上下文变量
+  `WORKBENCH_RUN_ID` / `WORKBENCH_LEASE_ID` / `WORKBENCH_MCP_TOOLS` / `WORKBENCH_MCP_STAGED_FILE` 写入 `Turn.mcpEnv`，
+  只注入回执 MCP server 配置的 `env`，不注入智能体主进程环境；智能体自身 env 里的同名保留键被剔除，防伪造且不污染子进程测试。
   run 结束且回执 `status === 'succeeded'` 时，宿主读取暂存文件合并进 `Receipt` 走一次 `run.receipt` 事务提交；
   非成功终态或异常丢弃暂存字段；任何终态都删除暂存文件。
 - **非托管会话保护**：MCP server 检测不到非空 `WORKBENCH_RUN_ID` 或 `WORKBENCH_MCP_STAGED_FILE` 时，
@@ -108,13 +109,16 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
   挂线程的非 `chat` run 加 `add_note`；`stage` run 加 `report_deliverables`；
   闸门阶段（`purpose === 'stage'` 且 `judge` 非空）加 `pass_gate` / `fail_gate` / `report_findings`；
   非闸门 `stage` 且存在打回本阶段的评审报告时加 `submit_addresses`；
-  补回执轮收敛为闸门 `pass_gate`/`fail_gate`/`ask_user` 或评审 `submit_addresses`/`ask_user`（规则触发的聊天 run 不适用，仍按无人值守口径）。
+  补回执轮收敛为闸门 `pass_gate`/`fail_gate`/`report_findings`/`ask_user` 或评审
+  `submit_addresses`/`ask_user`（规则触发的聊天 run 不适用，仍按无人值守口径）。
 - **全局注册托管**：workbench 服务启动时把 MCP server 的 `command`/`args` 合并写入 `~/.claude.json` 的
   `mcpServers.workbench` 与 `~/.codex/config.toml` 的 `[mcp_servers.workbench]`（只改这一项，其余配置与注释保留；写失败只记日志不阻断启动）。
-  全局配置不写 `env`，run 上下文靠子进程环境继承。`WORKBENCH_GLOBAL_MCP=0` 关闭全局写入，`WORKBENCH_RECEIPT_TOOL=0` 整体关闭 MCP 工具。
-- **各执行器接入**：Claude 通过 `--mcp-config` 传入启动 JSON 并在 `--allowed-tools` 放行全部 `mcp__workbench__*` 工具；
-  `dsh` 在 `execute` 帧 `mcp_servers` 携带 `{ transport:'stdio', name, command, args, env }`（`env` 只透传 `tool.env` 与上下文键）；
-  `hermes` 在 ACP 建会话帧的 `mcpServers` 携带 `{ type:'stdio', name, command, args, env:[{name,value}] }`。
+  全局配置不写 `env`，run 上下文只由本轮 MCP server 配置的 `env` 携带（不靠子进程环境继承）。
+  `WORKBENCH_GLOBAL_MCP=0` 关闭全局写入，`WORKBENCH_RECEIPT_TOOL=0` 整体关闭 MCP 工具。
+- **各执行器接入**：Claude 通过 `--mcp-config` 传入启动 JSON（`env` 来自 `Turn.mcpEnv`）并在 `--allowed-tools` 放行全部
+  `mcp__workbench__*` 工具；`dsh` 在 `execute` 帧 `mcp_servers` 携带 `{ transport:'stdio', name, command, args, env }`
+  （`env` 只透传 `tool.env` 与 `Turn.mcpEnv` 上下文键）；`hermes` 在 ACP 建会话帧的 `mcpServers` 携带
+  `{ type:'stdio', name, command, args, env:[{name,value}] }`（同样来自 `Turn.mcpEnv`）。
   三者都**不再解析正文 ` ```json ` 围栏、不再从 `tool_call` 帧偷听回执参数**；`tool_call` 事件照常入账供审计。
 - **只读标注与 Plan 模式放行**：全部 12 个工具声明 `annotations: { readOnlyHint: true, destructiveHint: false }`，
   描述注明只暂存回执、不改代码或外部系统，使 Claude `read-only`（映射 `--permission-mode plan`）轮也能调用回执工具。

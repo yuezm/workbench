@@ -409,7 +409,11 @@ describe('receiveRun：老 run 行没有 script 列', () => {
         tasks: new Map([['t-1', task()]]),
         runs: new Map([['run-1', run({ script: undefined as unknown as null })]]),
       }),
-      receipt({ verdict: 'fail', output: 'RUN src/a.test.ts\n  ✕ adds' }),
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+        output: 'RUN src/a.test.ts\n  ✕ adds',
+      }),
     )
     const [text] = commentsOf(decision.facts)
     expect(text).toContain('闸门「跑门禁」未通过（退出码 未知）')
@@ -510,6 +514,7 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
       }),
       receipt({
         verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
         checks: [{ cmd: '通过步骤', exitCode: 0 }],
         output: '',
         error: null,
@@ -624,6 +629,7 @@ describe('receiveRun：闸门失败评论的输出去噪', () => {
       }),
       receipt({
         verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
         output:
           '\u001b[32m ✓ passes\u001b[39m\n\u001b[31m     × broken case\u001b[39m\n\u001b[32m ✓ also passes\u001b[39m',
       }),

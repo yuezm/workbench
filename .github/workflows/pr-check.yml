@@ -25,3 +25,11 @@ jobs:
       - run: pnpm check:all
         env:
           CONSTRAINTS_BASE: origin/${{ github.base_ref }}
+      # 失败时上传各闸门完整日志（控制台摘要只留前 80 行关键行，可能被截断）
+      - name: Upload gate logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-logs-${{ github.run_id }}
+          path: .scratch/checks/
+          retention-days: 3

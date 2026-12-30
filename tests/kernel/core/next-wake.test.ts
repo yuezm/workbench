@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import fc from 'fast-check'
 import type { Card, RunRow } from '@workbench/protocol/entities'
+import { CARD_TIMEOUT_MS } from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import { STALL_REMIND_DELAYS_MS } from '@workbench/protocol/channels'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'
@@ -253,6 +254,43 @@ describe('kernel/next-wake · 卡片重投排期（M41）', () => {
   })
 })
 
+/** 等待人的 open ask 卡必须在超时时刻唤醒 clock.tick，否则 run 永远停在 waiting。 */
+describe('nextWakeAt · ask 卡超时续跑', () => {
+  const waiting = (over: Partial<RunRow> = {}): RunRow =>
+    run({ id: 'run-1', status: 'waiting', leaseUntil: null, deadlineAt: null, ...over })
+  const createdAt = '2026-11-04T11:50:00.000Z'
+  const expiresAt = new Date(Date.parse(createdAt) + CARD_TIMEOUT_MS).toISOString()
+
+  it('waiting 阶段 run 的 open ask 卡：到 createdAt + 20 分钟唤醒', () => {
+    const ask = card({ createdAt, updatedAt: createdAt })
+    expect(nextWakeAt(view([waiting()], [], [ask]), NOW, env())).toBe(expiresAt)
+  })
+
+  it('已答/已关、非 ask、非阶段 run、非 waiting run、无 run 的 ask 不参与', () => {
+    const ask = card({ createdAt, updatedAt: createdAt })
+    expect(
+      nextWakeAt(view([waiting()], [], [{ ...ask, status: 'answered' }]), NOW, env()),
+    ).toBeNull()
+    expect(
+      nextWakeAt(view([waiting()], [], [{ ...ask, status: 'resolved' }]), NOW, env()),
+    ).toBeNull()
+    expect(nextWakeAt(view([waiting()], [], [{ ...ask, kind: 'notice' }]), NOW, env())).toBeNull()
+    expect(nextWakeAt(view([waiting({ purpose: 'chat' })], [], [ask]), NOW, env())).toBeNull()
+    expect(nextWakeAt(view([waiting({ status: 'running' })], [], [ask]), NOW, env())).toBeNull()
+    expect(nextWakeAt(view([], [], [{ ...ask, runId: null }]), NOW, env())).toBeNull()
+  })
+
+  it('超时时刻与其他 run 到期取更早者；已过期不排期', () => {
+    const ask = card({ createdAt, updatedAt: createdAt })
+    const lease = '2026-11-04T12:01:00.000Z'
+    const other = run({ id: 'run-other', status: 'running', leaseUntil: lease, deadlineAt: null })
+    expect(nextWakeAt(view([waiting(), other], [], [ask]), NOW, env())).toBe(lease)
+    expect(
+      nextWakeAt(view([waiting()], [], [card({ createdAt: PAST, updatedAt: PAST })]), NOW, env()),
+    ).toBeNull()
+  })
+})
+
 /** 停机卡到期必须唤醒宿主，否则任务会一直静默挂住。 */
 describe('nextWakeAt · 停机卡提醒（M55）', () => {
   const stall = (over: Partial<Card> = {}): Card => ({
@@ -337,6 +375,7 @@ const cardShapeArb: fc.Arbitrary<Partial<Card>> = fc.record({
   kind: fc.constantFrom<Card['kind']>('ask', 'notice', 'stall'),
   status: fc.constantFrom<Card['status']>('open', 'answered', 'resolved'),
   version: fc.integer({ min: 1, max: 4 }),
+  createdAt: fc.constantFrom(...WAKE_TIMES),
   updatedAt: fc.constantFrom(...WAKE_TIMES),
   nextDeliveryAt: wakeTimeOrNullArb,
 })
@@ -347,7 +386,11 @@ const runsArb = fc
 
 const cardsArb = fc
   .array(cardShapeArb, { maxLength: 3 })
-  .map((rows) => rows.map((row, index) => card({ id: `card-property-${index}`, ...row })))
+  .map((rows) =>
+    rows.map((row, index) =>
+      card({ id: `card-property-${index}`, runId: `run-property-${index % 4}`, ...row }),
+    ),
+  )
 
 /** 独立预言机：按候选清单取「> now 的最早时刻」，没有候选就是 null。 */
 const earliestCandidate = (runs: RunRow[], cards: Card[]): string | null => {
@@ -362,6 +405,12 @@ const earliestCandidate = (runs: RunRow[], cards: Card[]): string | null => {
   }
   for (const row of cards) {
     if (row.nextDeliveryAt !== null) candidates.push(row.nextDeliveryAt)
+    if (row.kind === 'ask' && row.status === 'open' && row.runId !== null) {
+      const owner = runs.find((candidate) => candidate.id === row.runId)
+      if (owner?.status === 'waiting' && owner.purpose === 'stage') {
+        candidates.push(new Date(Date.parse(row.createdAt) + CARD_TIMEOUT_MS).toISOString())
+      }
+    }
     if (row.kind !== 'stall' || row.status !== 'open') continue
     const delay = STALL_REMIND_DELAYS_MS[row.version - 1]
     if (delay === undefined) continue

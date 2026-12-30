@@ -75,7 +75,12 @@ export function findingsText(report: ReviewReport, level = 3): string {
     )
   }
   if (lines.length === 0 && advisory.length === 0) {
-    out.push(`- 清单已全部处置。${reference}`)
+    // 判 fail 却没有结构化发现：不能说「已全部处置」，否则修复轮会把空清单当成没有待办。
+    out.push(
+      report.verdict === 'fail' && report.findings.length === 0
+        ? `- 评审判 fail（NO-GO），但本轮没有提交结构化发现（findings 为空）：问题以评审正文为准，逐条修复；不要当作没有待办。${reference}`
+        : `- 清单已全部处置。${reference}`,
+    )
     return out.join('\n')
   }
   out.push(reference)

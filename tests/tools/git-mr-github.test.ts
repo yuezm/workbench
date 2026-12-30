@@ -308,6 +308,25 @@ describe('scripts/git/submit-mr.mjs · GitHub 通道', () => {
     expect(hasRef(repo.bare, 'refs/heads/feat/x')).toBe(false)
   }, 60_000)
 
+  it('接受 pnpm 透传的 `--` 分隔符（pnpm git:mr -- --target main）', async () => {
+    const api = await fakeGitHub((_req, res) => {
+      json(res, 200, [])
+    })
+    const repo = makeRepo()
+    const env = envWith(api.url)
+    env.GH_TOKEN = 'dry-run-token'
+
+    const result = await runMr(
+      repo.dir,
+      ['--', '--target', 'main', '--no-fetch', '--no-notify', '--dry-run'],
+      env,
+    )
+
+    expect(result.code, `${result.stdout}\n${result.stderr}`).toBe(0)
+    expect(result.stdout).toContain('feat/x → main，标题：feat: add x')
+    expect(result.stdout).not.toContain('未知参数')
+  }, 60_000)
+
   it('同分支直接推送时给 GitHub commit 链接，不拼 GitLab 的 /-/commits', async () => {
     const api = await fakeGitHub((_req, res) => {
       json(res, 500, { message: 'should not be called' })

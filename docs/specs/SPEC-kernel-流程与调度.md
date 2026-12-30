@@ -53,7 +53,7 @@ status: active
   [SPEC-review-handoff.md](./SPEC-review-handoff.md)「阻断口径与硬门」「阶段错误收口」。
 - **停机卡提醒**：回答停机卡只确认接手、不续接 run（见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」）；
   无人接手时 `clock.tick` 按 15min / 1h / 4h 三档对同一张卡 `version+1` 重推（首版已投，按 `version-1` 取下一档延迟），三档用完不再重推。
-  `nextWakeAt` 纳入下次重推时刻与静默哨兵判停时刻。
+  `nextWakeAt` 纳入下次重推时刻、静默哨兵判停时刻，以及等待中阶段 run 名下 open `ask` 卡的超时时刻（`createdAt + 20 分钟`）。
 - **静默哨兵**：`clock.tick` 扫描「未归档、非内置 `agent`/`script` 阶段、无活跃 run、任务下无任何 open 卡、最近一条带结束时刻的终态 run 距今 ≥10 分钟」的任务，
   按 `stage.errored{reason:'stalled'}` + 已阻塞 + 停机卡收口；已结束（`done` / `closed`）任务不触发。
 - **进入喊人**：非内置 `none` / `user` 阶段配 `notifyOnPark=true` 时，任务经任意路径（含自动流转、拖拽、派单落点）移入且无 open 停机卡时新开一张 `kind='stall'` 卡；

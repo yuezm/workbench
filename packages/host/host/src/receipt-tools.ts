@@ -25,7 +25,7 @@ export function receiptToolNamesForRun(ctx: ReceiptToolsContext): McpToolName[] 
   const isGate = run.purpose === 'stage' && stage?.judge != null
 
   if (run.promptRef === RECEIPT_REPAIR_PROMPT_REF) {
-    if (isGate) return ['pass_gate', 'fail_gate', 'ask_user']
+    if (isGate) return ['pass_gate', 'fail_gate', 'report_findings', 'ask_user']
     if (reviewing) return ['submit_addresses', 'ask_user']
   }
 

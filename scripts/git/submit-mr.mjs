@@ -57,7 +57,7 @@ function warn(message) {
 }
 
 const HELP = [
-  '用法：npm run git:mr [-- 选项]',
+  '用法：pnpm git:mr [--dry-run --target main]（带不带 `--` 分隔符都接受）',
   '  --target <branch>          目标分支（默认 .gitlab-mr.json > 远端默认分支）',
   '  --source <branch>          源分支（默认当前分支）',
   '  --remote <name>            远端名（默认 origin）',
@@ -82,6 +82,8 @@ const HELP = [
 const argv = process.argv.slice(2)
 for (let i = 0; i < argv.length; i += 1) {
   const arg = argv[i]
+  // pnpm / npm 会把分隔符 `--` 原样透传给脚本；它不是选项，忽略即可。
+  if (arg === '--') continue
   if (VALUE_FLAGS.has(arg)) {
     const value = argv[i + 1]
     if (value === undefined) die(2, `${arg} 缺少取值`)

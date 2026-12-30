@@ -76,7 +76,7 @@ export const receiptRepairText = (
     '',
     '## 三条分支（选一条）',
     '- **事实通过**：调用 `pass_gate`，每条验收给一条 `exitCode` 为 0 的 `checks` 记录并填对应的 `acceptance`（1 基序号）。',
-    '- **事实不过**：调用 `fail_gate`，并在正文写清哪条没过。',
+    '- **事实不过**：先调用 `report_findings` 逐条登记阻断项（blocker / high，带 location、claim、requiredAction），再调用 `fail_gate`，并在正文写清哪条没过；只写在正文或 fail_gate 理由里会让修复轮拿不到结构化清单。',
     '- **要人拍板**：调用 `ask_user`（三档去向：同意按打回走 / 我要和你再讨论 / 情况有直接放行），这一轮不调 `pass_gate` 或 `fail_gate`。',
     ...(acceptance.length === 0 ? [] : ['', '## 验收', ...numberedAcceptance(acceptance)]),
   ].join('\n')
@@ -318,7 +318,7 @@ export const gateInstructionsText = (stage: PromptStage | null, level = 1): stri
   return `${heading(level, '闸门判定（必须）')}
 闸门不实现东西：只对上一阶段的交付下结论，结束本轮前必须调用 \`pass_gate\` 或 \`fail_gate\` 之一（不给出结论会让任务停在闸门等人）。
 - 确实达成：调用 \`pass_gate\` 并给真跑过的 \`checks\`（退出码全为 0，不许编造）
-- 没达成：调用 \`fail_gate\`，在正文写清哪条没过
+- 没达成：先调用 \`report_findings\` 逐条登记阻断项（blocker / high），再调用 \`fail_gate\`，并在正文写清哪条没过；只写正文或 fail_gate 理由会让修复轮看不到清单
 - 未通过会退回修复${gate.maxFails === null ? '' : `，最多允许 ${gate.maxFails} 次`}；不要为了让流程前进而判 pass
 - 要人定去向：本轮改调 \`ask_user\`（不调 \`pass_gate\`/\`fail_gate\`）——正文写清哪条没过与证据，选项给「同意，按打回走」/「我要和你再讨论」/「情况有变，直接放行」；人可以附一段意见，答完后你在**同一会话**里逐条回应，谈清楚再给出最终判定${acceptanceRule}`
 }

@@ -1,4 +1,5 @@
 /** 卡片正文是智能体产出的数据，只搬运，不拼进可执行指令。 */
+import { CARD_TIMEOUT_MS } from '@workbench/protocol/entities'
 import type {
   Card,
   CardAnswerVia,
@@ -17,8 +18,7 @@ const HOST: Actor = { kind: 'host', via: 'scheduler' }
 
 const TIMER: Actor = { kind: 'host', via: 'timer' }
 
-/** 等待超过 20 分钟就关卡片带已知约束续跑；愿拦的人仍可在此期间回答。 */
-export const CARD_TIMEOUT_MS = 20 * 60_000
+export { CARD_TIMEOUT_MS }
 
 const expiredAt = (card: Card): Iso => plusMs(card.createdAt, CARD_TIMEOUT_MS)
 

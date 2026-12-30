@@ -147,7 +147,7 @@ Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段�
 | `decide` | `decide(view, input, now, env): Decision` | 纯决策，拒绝走 `reject` 字段返回而不抛异常（结构见下） |
 | `project` | `project(fact): Change[]` | 把单条事实映射为投影行变更；`Change` 为 `{ table, key, row }`，删除行时 `row = null` |
 | `viewSpec` | `viewSpec(input): ProjectionTable[]` | 声明该输入需装载的投影表集合，宿主据此做切片装载而非全表装载 |
-| `nextWakeAt`（可选） | `nextWakeAt(view, now, env): Iso \| null` | 返回 `now` 之后最近的下次唤醒时刻（租约/超时、`notBefore`、cron、提醒等） |
+| `nextWakeAt`（可选） | `nextWakeAt(view, now, env): Iso \| null` | 返回 `now` 之后最近的下次唤醒时刻（租约/超时、`notBefore`、cron、卡片排期、提醒等） |
 
 `Decision` 结构为 `{ facts: FactDraft[], reject?: { code: Reason, message: string } }`；`nextWakeAt` 无到期项或未注入时返回 `null`。
 实时写入与全量重建对每条事实都调用同一个 `project(fact)` 生成 `Change[]` 交给投影写入器应用。

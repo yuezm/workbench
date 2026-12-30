@@ -34,7 +34,10 @@ status: active
   [SPEC-kernel-流程与调度.md](./SPEC-kernel-流程与调度.md)「Thread（线程：上下文容器）」。
 - 回执动作改走 MCP 语义工具（契约见 [SPEC-plugins-接口-source与executor.md](./SPEC-plugins-接口-source与executor.md)「MCP 语义工具（模型回执主通道）」）：
   提示词只保留业务规则——闸门段要求结束前调 `pass_gate` 或 `fail_gate`（不给出结论会让任务停在闸门等人）、有验收时 `pass_gate` 逐条带 `acceptance` 序号与退出码 0 证据、
-  要人拍板时改调 `ask_user`；「询问用户」段指引调 `ask_user` 发问；补回执短提示词只给 `pass_gate`/`fail_gate`/`ask_user` 或 `submit_addresses` 分支。
+  判 fail 前先用 `report_findings` 逐条登记阻断项再调 `fail_gate`、
+  要人拍板时改调 `ask_user`；「询问用户」段指引调 `ask_user` 发问；补回执短提示词只给
+  `pass_gate`/`fail_gate`/`report_findings`/`ask_user` 或 `submit_addresses` 分支。
+- 修复轮内联的待修复清单与线程上下文共用同一渲染：评审判 fail 却未提交结构化发现（`findings` 为空）时明确提示「问题以评审正文为准」，不得输出「清单已全部处置」。
 - 「询问用户」固定文案分四类必须停下先问：自相矛盾/严重 BUG/偏离原方案；不可逆动作（发布、发消息、花钱、改删生产数据、force push）；口径缺失且猜错返工面大（波及 ≥3 个模块、动公共契约、推翻已通过测试、
   结论对外）；症状有歧义且无法从仓库或数据确认（如 UI 错位却无截图或复现步骤，先问清或先用真实数据复现再动手）。可查代码或业界共识解决的问题不问；提问调 `ask_user`、一次问完、每题 2–4 个选项标推荐并写代价。
 - 「先复现再修」固定文案要求修 Bug 或行为缺陷前先用真实数据或真实用户路径复现原症状并留证据，验收测试覆盖真实数据形态（缺项、0 值、时间边界），只用理想化完整样例不算验证。

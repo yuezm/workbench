@@ -6,7 +6,8 @@ on:
 
 jobs:
   review:
-    runs-on: ubuntu-latest
+    # 项目闸门（100% 覆盖率与 Windows 分支测试）在 Windows 环境维护；公开仓库 Actions 免费
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,7 +19,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps
+      - run: pnpm exec playwright install
       # 拉取目标分支远端引用供 diff 基线解析（CONSTRAINTS_BASE）
       - name: Fetch base branch ref
         run: git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}

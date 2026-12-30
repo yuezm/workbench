@@ -6,8 +6,7 @@ on:
 
 jobs:
   review:
-    # 项目闸门（100% 覆盖率与 Windows 分支测试）在 Windows 环境维护；公开仓库 Actions 免费
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -19,18 +18,20 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install
+      - run: pnpm exec playwright install --with-deps
       # 拉取目标分支远端引用供 diff 基线解析（CONSTRAINTS_BASE）
       - name: Fetch base branch ref
         run: git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
       - run: pnpm check:all
         env:
           CONSTRAINTS_BASE: origin/${{ github.base_ref }}
-      # 失败时上传各闸门完整日志（控制台摘要只留前 80 行关键行，可能被截断）
+      # 失败时上传各闸门完整日志与覆盖率报告（控制台摘要只留前 80 行关键行，可能被截断）
       - name: Upload gate logs on failure
         if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: check-logs-${{ github.run_id }}
-          path: .scratch/checks/
+          path: |
+            .scratch/checks/
+            coverage/
           retention-days: 3

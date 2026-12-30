@@ -103,6 +103,8 @@ describe('resolveExecutable', () => {
 
   it('相对路径按 cwd 解析为绝对路径', () => {
     const dir = dirWith({ 'dsh.cmd': 'x' })
+    // POSIX 下还要求可执行位，mock 权限位保证跨平台一致
+    fakeEntry(path.join(dir, 'dsh.cmd'), { mode: 0o755, isFile: true, isDirectory: false })
     const relative = path.relative(process.cwd(), path.join(dir, 'dsh.cmd'))
     const resolved = resolveExecutable(relative)
     expect(resolved.path).toBe(path.join(dir, 'dsh.cmd'))
@@ -161,11 +163,12 @@ describe('扫描目录', () => {
   })
 
   it('默认目录 = PATH 各段 + 全局目录', () => {
+    // PATH 元素不带盘符冒号，避免 POSIX 下被宿主分隔符 ':' 切碎
     const dirs = defaultScanDirs('win32', {
-      PATH: ['C:/a', 'C:/b'].join(path.delimiter),
+      PATH: ['dir-a', 'dir-b'].join(path.delimiter),
       APPDATA: 'C:/AppData/Roaming',
     })
-    expect(dirs.slice(0, 2)).toEqual(['C:/a', 'C:/b'])
+    expect(dirs.slice(0, 2)).toEqual(['dir-a', 'dir-b'])
     expect(dirs.length).toBeGreaterThan(2)
   })
 

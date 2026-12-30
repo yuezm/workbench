@@ -380,6 +380,12 @@ describe('resolveShimScript', () => {
     }
   })
 
+  it('垫片读取失败：不折', () => {
+    withWindowsShim('C:/wb-shim-missing', {}, () => {
+      expect(resolveShimScript('C:/wb-shim-missing/tool.cmd')).toBeNull()
+    })
+  })
+
   it('垫片里的脚本不是绝对路径：不折', () => {
     const shim = 'C:/wb-shim-rel/tool.cmd'
     withWindowsShim(

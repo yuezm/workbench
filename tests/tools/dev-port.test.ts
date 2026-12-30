@@ -1,7 +1,7 @@
 // @vitest-environment node
 /** 两个 dev 实例会共写数据与产物，启动前需探端口避免旧实例卡住。 */
 import { createServer, type Server } from 'node:net'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { portInUse } from '../../scripts/dev-port.mjs'
 
 const listen = (): Promise<{ server: Server; port: number }> =>
@@ -32,7 +32,10 @@ describe('scripts/dev-port：端口占用探测', () => {
   it('没人监听：false', async () => {
     const { server, port } = await listen()
     await close(server)
-    expect(await portInUse(port)).toBe(false)
+    // 部分平台在 close 回调后内核还会短暂接受连接，轮询到监听真正释放
+    await vi.waitFor(async () => {
+      expect(await portInUse(port)).toBe(false)
+    })
   })
 
   it('端口非法（0 / 负数 / 非整数）：false（端口 0 是系统分配，不能当占用）', async () => {

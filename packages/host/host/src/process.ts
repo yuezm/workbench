@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { win32 } from 'node:path'
 import type { EnvPatch } from '@workbench/capabilities/types'
 import { hasCmdMetaChars, resolveShimTargetText } from '@workbench/plugins-kit/cmd-shim'
 import { applyEnvPatchOn, buildChildEnv } from './shell-env'
@@ -42,8 +42,9 @@ export function resolveShimScript(shimPath: string): { command: string; args: st
     // 不是文件 / 没有权限：交给 shell 去试
     return null
   }
-  const shimDir = dirname(shimPath)
-  return resolveShimTargetText(shimPath, text, existsSync(join(shimDir, 'node.exe')))
+  // 仅在 win32 分支解析垫片，固定用 win32 语义避免非 Windows 宿主测试时把 `\` 当普通字符
+  const shimDir = win32.dirname(shimPath)
+  return resolveShimTargetText(shimPath, text, existsSync(win32.join(shimDir, 'node.exe')))
 }
 
 const CMD_EXE_RE = /(?:^|[\\/])cmd\.exe$/iu

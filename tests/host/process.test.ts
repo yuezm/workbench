@@ -112,7 +112,8 @@ describe('defaultSpawn', () => {
       {
         cwd: 'C:/work',
         env: {},
-        shell: false,
+        // Windows 的 .cmd 折叠为 cmd.exe /c（不经 shell）；非 Windows 原样透传 useShell
+        shell: process.platform !== 'win32',
         detached: process.platform !== 'win32',
         windowsHide: true,
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -448,19 +449,31 @@ describe('killPidTree', () => {
 
 describe('killProcessTree', () => {
   it('Windows：用 taskkill /T /F 终止进程树', () => {
-    spawnMock.mockReturnValue(fakeChild())
-    expect(killProcessTree(42)).toBe(true)
-    expect(spawnMock).toHaveBeenCalledWith('taskkill', ['/pid', '42', '/T', '/F'], {
-      stdio: 'ignore',
-      windowsHide: true,
-    })
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      spawnMock.mockReturnValue(fakeChild())
+      expect(killProcessTree(42)).toBe(true)
+      expect(spawnMock).toHaveBeenCalledWith('taskkill', ['/pid', '42', '/T', '/F'], {
+        stdio: 'ignore',
+        windowsHide: true,
+      })
+    } finally {
+      Object.defineProperty(process, 'platform', descriptor as PropertyDescriptor)
+    }
   })
 
   it('Windows：spawn 抛错时返回 false', () => {
-    spawnMock.mockImplementation(() => {
-      throw new Error('cannot spawn')
-    })
-    expect(killProcessTree(42)).toBe(false)
+    const descriptor = Object.getOwnPropertyDescriptor(process, 'platform')
+    Object.defineProperty(process, 'platform', { value: 'win32', configurable: true })
+    try {
+      spawnMock.mockImplementation(() => {
+        throw new Error('cannot spawn')
+      })
+      expect(killProcessTree(42)).toBe(false)
+    } finally {
+      Object.defineProperty(process, 'platform', descriptor as PropertyDescriptor)
+    }
   })
 
   it('POSIX：优先杀进程组，失败回退单进程', () => {

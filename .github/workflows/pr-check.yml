@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          # diff 基线类闸门（floor-guard / diff-coverage）需要完整提交历史做 merge-base
+          fetch-depth: 0
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -16,5 +19,9 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps
-      # 跑你自己的审查脚本，退出码非 0 就算失败
+      # 拉取目标分支远端引用供 diff 基线解析（CONSTRAINTS_BASE）
+      - name: Fetch base branch ref
+        run: git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
       - run: pnpm check:all
+        env:
+          CONSTRAINTS_BASE: origin/${{ github.base_ref }}

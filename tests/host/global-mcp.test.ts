@@ -158,17 +158,21 @@ describe('ensureGlobalMcpServers 与 nodeGlobalMcpFs', () => {
       JSON.parse(readFileSync(join(posixHome, '.claude.json'), 'utf8')).mcpServers,
     ).toHaveProperty('workbench')
     ensureGlobalMcpServers(ENTRY, { env: {} })
-    // 兜底 homedir() 分支：Windows 下 os.homedir() 实时读 process.env.USERPROFILE，临时指向隔离目录
-    const saved = process.env['USERPROFILE']
+    // 兜底 homedir() 分支：Windows 下 os.homedir() 读 USERPROFILE，POSIX 下读 HOME，两者都临时指向隔离目录
+    const savedUserProfile = process.env['USERPROFILE']
+    const savedHome = process.env['HOME']
     try {
       process.env['USERPROFILE'] = emptyHome
+      process.env['HOME'] = emptyHome
       ensureGlobalMcpServers(ENTRY, { env: { USERPROFILE: '', HOME: '' } })
       expect(
         JSON.parse(readFileSync(join(emptyHome, '.claude.json'), 'utf8')).mcpServers,
       ).toHaveProperty('workbench')
     } finally {
-      if (saved === undefined) delete process.env['USERPROFILE']
-      else process.env['USERPROFILE'] = saved
+      if (savedUserProfile === undefined) delete process.env['USERPROFILE']
+      else process.env['USERPROFILE'] = savedUserProfile
+      if (savedHome === undefined) delete process.env['HOME']
+      else process.env['HOME'] = savedHome
     }
   })
 

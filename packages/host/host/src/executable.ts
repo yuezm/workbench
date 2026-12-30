@@ -61,14 +61,16 @@ export function findInDirs(
   platform: NodeJS.Platform = process.platform,
 ): string | null {
   for (const dir of dirs) {
-    if (!dir.trim() || !isDirectory(dir)) continue
+    if (!dir.trim()) continue
+    const baseDir = path.resolve(dir)
+    if (!isDirectory(baseDir)) continue
     if (platform === 'win32') {
       for (const ext of WINDOWS_EXTENSIONS) {
-        const file = path.join(dir, command + ext)
+        const file = path.join(baseDir, command + ext)
         if (isExecutableFile(file, platform)) return file
       }
     } else {
-      const file = path.join(dir, command)
+      const file = path.join(baseDir, command)
       if (isExecutableFile(file, platform)) return file
     }
   }

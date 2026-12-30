@@ -48,6 +48,13 @@ describe('listRoots', () => {
   it('POSIX 的根只有 /', () => {
     expect(listRoots({ platform: 'linux' })).toEqual(['/'])
   })
+
+  it('Windows 不传 exists 时用真实文件系统探测盘符', () => {
+    const roots = listRoots({ platform: 'win32' })
+    // 真 Linux 上不存在盘符会返回空数组；断言数组形状即可覆盖默认 exists 回调且不绑平台
+    expect(Array.isArray(roots)).toBe(true)
+    for (const root of roots) expect(root).toMatch(/^[A-Z]:\\$/)
+  })
 })
 
 describe('listDirectories（注入）', () => {

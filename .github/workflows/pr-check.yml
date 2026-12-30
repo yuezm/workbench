@@ -4,9 +4,15 @@ on:
   pull_request:
     branches: [main]
 
+# 同一 PR 推新提交时取消旧运行，节省额度并避免旧结果覆盖
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   review:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
         with:
@@ -18,10 +24,32 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps
+      # 只装 chromium（配置只用它）；按 Playwright 版本缓存浏览器目录，命中时跳过下载
+      - name: Resolve Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          restore-keys: playwright-${{ runner.os }}-
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
       # 拉取目标分支远端引用供 diff 基线解析（CONSTRAINTS_BASE）
       - name: Fetch base branch ref
         run: git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
       - run: pnpm check:all
         env:
           CONSTRAINTS_BASE: origin/${{ github.base_ref }}
+      # 失败时上传各闸门完整日志与覆盖率报告（控制台摘要只留前 80 行关键行，可能被截断）
+      - name: Upload gate logs on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-logs-${{ github.run_id }}
+          path: |
+            .scratch/checks/
+            coverage/
+            test-results/
+          retention-days: 3

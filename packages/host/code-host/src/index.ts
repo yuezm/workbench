@@ -6,6 +6,13 @@ export {
   type ConnectorErrorCode,
 } from './error'
 export { createGitHubConnector, resolveGitHubToken, type GitHubAuth } from './github'
+export {
+  createGitLabConnector,
+  gitlabMatches,
+  normalizePipelineStatus,
+  resolveGitLabToken,
+  type GitLabAuth,
+} from './gitlab'
 export { parseRemote } from './parse-remote'
 export { redactSecrets } from './redact'
 export { createCodeHostService, type CodeHostService, type ConnectorHttpResponse } from './service'

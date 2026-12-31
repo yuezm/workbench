@@ -15,6 +15,7 @@ function formatter(timeZone: string): Intl.DateTimeFormat {
     day: '2-digit',
     hour: '2-digit',
     minute: '2-digit',
+    second: '2-digit',
     hourCycle: 'h23',
   })
   formatters.set(timeZone, created)
@@ -27,6 +28,7 @@ interface ClockParts {
   day: string
   hour: string
   minute: string
+  second: string
 }
 
 /** 解析失败返回 null，由调用方回显原值，避免把坏数据悄悄换成今天。 */
@@ -54,18 +56,19 @@ function readParts(iso: string, timeZone: string | undefined): ClockParts | null
     day: pad(pick('day')),
     hour: pad(pick('hour')),
     minute: pad(pick('minute')),
+    second: pad(pick('second')),
   }
 }
 
 export function formatLocalDateTime(iso: string, timeZone?: string): string {
   const parts = readParts(iso, timeZone)
   if (parts === null) return iso
-  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
+  return `${parts.year}-${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }
 
 /** 近未来读数用紧凑格式，省下年份与规则名并排。 */
 export function formatLocalShort(iso: string, timeZone?: string): string {
   const parts = readParts(iso, timeZone)
   if (parts === null) return iso
-  return `${parts.month}-${parts.day} ${parts.hour}:${parts.minute}`
+  return `${parts.month}-${parts.day} ${parts.hour}:${parts.minute}:${parts.second}`
 }

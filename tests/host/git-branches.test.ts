@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { listLocalBranches } from '@workbench/host/git-branches'
+import { gitTargetEnv, listLocalBranches } from '@workbench/host/git-branches'
 import type { CommandRunner } from '@workbench/host/system-deps'
 
 const dirs: string[] = []
@@ -20,6 +20,22 @@ const result = (code: number | null, stdout = '') => ({
 })
 
 describe('listLocalBranches', () => {
+  it('gitTargetEnv：剔除会把 git 重定向到父进程仓库的变量（键名大小写不敏感），保留其余变量', () => {
+    expect(
+      gitTargetEnv({
+        PATH: 'C:/bin',
+        HOME: 'C:/Users/u',
+        GIT_DIR: 'C:/repo/.git',
+        git_work_tree: 'C:/repo',
+        GIT_INDEX_FILE: 'index',
+        GIT_COMMON_DIR: 'common',
+        GIT_PREFIX: 'sub/',
+        GIT_OBJECT_DIRECTORY: 'objects',
+        GIT_ALTERNATE_OBJECT_DIRECTORIES: 'alt',
+      }),
+    ).toEqual({ PATH: 'C:/bin', HOME: 'C:/Users/u' })
+  })
+
   it('空路径或纯空白直接返回空数组，不调用 git', async () => {
     const run = vi.fn<CommandRunner>()
     expect(await listLocalBranches(undefined, run)).toEqual([])

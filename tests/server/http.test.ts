@@ -610,3 +610,78 @@ describe('错误兜底与收尾（createRequestHandler / closeServer / startWebS
     await h.close()
   })
 })
+
+describe('代码托管连接器路由（/api/connector/submit-change）', () => {
+  it('POST：独立于主 API 口令鉴权，把 Bearer 令牌与请求体交给连接器并原样回信封', async () => {
+    const handle = vi.fn(
+      async (request: { pathname: string; token: string | null; body: unknown }) => ({
+        status: 200,
+        body: { ok: true, value: { echo: request.body, token: request.token } },
+      }),
+    )
+    const connector = { handle } as unknown as ApiDeps['connector']
+    const h = await harness({ connector }, TOKEN)
+    // 即使主 API 要登录，连接器路由也不看主口令/会话；连接器自己验令牌
+    const res = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 't' }),
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      ok: true,
+      value: { echo: { title: 't' }, token: 'wbc_abc' },
+    })
+    expect(handle).toHaveBeenCalledWith({
+      pathname: '/api/connector/submit-change',
+      token: 'wbc_abc',
+      body: { title: 't' },
+    })
+    // 没带 Authorization：token 为 null，交给连接器回 401
+    handle.mockResolvedValueOnce({
+      status: 401,
+      body: { ok: false, error: { code: 'unauthorized', message: '连接器令牌无效或已失效' } },
+    } as never)
+    const anonymous = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 't' }),
+    })
+    expect(anonymous.status).toBe(401)
+    expect(handle).toHaveBeenLastCalledWith(expect.objectContaining({ token: null }))
+    await h.close()
+  })
+
+  it('未装配连接器：501；非 POST：405；跨站来源：403；坏 JSON：400', async () => {
+    const h = await harness({}, TOKEN)
+    const missing = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(missing.status).toBe(501)
+    expect((await missing.json()) as unknown).toMatchObject({
+      ok: false,
+      error: { code: 'unsupported' },
+    })
+    const wrongMethod = await fetch(`${h.base}/api/connector/submit-change`)
+    expect(wrongMethod.status).toBe(405)
+    const handle = vi.fn(async () => ({ status: 200, body: { ok: true as const, value: null } }))
+    const h2 = await harness({ connector: { handle } as unknown as ApiDeps['connector'] }, TOKEN)
+    const crossSite = await fetch(`${h2.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { origin: 'http://evil.example', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(crossSite.status).toBe(403)
+    const badJson = await fetch(`${h2.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{oops',
+    })
+    expect(badJson.status).toBe(400)
+    expect(handle).not.toHaveBeenCalled()
+    await h.close()
+    await h2.close()
+  })
+})

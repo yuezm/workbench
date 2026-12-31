@@ -1,18 +1,23 @@
 /** GitLab 适配器：提交变更、按 MR head_pipeline 判 CI、可合并性与合并（merge commit、不 squash、合并后删源分支）。 */
-import type { SubmitChangeRequest, SubmitChangeResult } from '@workbench/protocol/connector'
+import { isValidBranchName } from '@workbench/protocol/branch'
+import type {
+  CiCheckResult,
+  CiStatusRequest,
+  CiStatusResult,
+  MergeRequest,
+  MergeResult,
+  MergeStatusRequest,
+  MergeStatusResult,
+  PrSelector,
+  PullRequestRef,
+  SubmitChangeRequest,
+  SubmitChangeResult,
+} from '@workbench/protocol/connector'
 import { ConnectorError } from './error'
 import { currentBranchOf, runGit, type GitRunner } from './git'
 import { excerpt } from './redact'
 import { pushBranch, resolveSubmitTarget } from './submit-input'
-import type {
-  CiCheckRef,
-  CiState,
-  CiStatusResult,
-  CodeHostConnector,
-  ConnectorCallContext,
-  MergeResult,
-  MergeStatusResult,
-} from './types'
+import type { CodeHostConnector, ConnectorCallContext } from './types'
 
 export interface GitLabDeps {
   env: NodeJS.ProcessEnv
@@ -58,36 +63,45 @@ const WAITING_STATUSES = new Set(['running', 'pending', 'preparing', 'waiting_fo
 
 /**
  * GitLab 流水线状态归一：成功/跳过=通过；运行中/排队/准备中/等待资源=等待；
- * timed_out=超时（失败类判定）；failed/canceled 与人工、阻塞及其他状态=失败。
+ * 失败/取消/超时与人工、阻塞及其他状态=失败（状态名留在检查的 raw 里）。
  */
-export function normalizePipelineStatus(status: string): CiState {
+export type PipelineState = 'waiting' | 'passed' | 'failed'
+
+export function normalizePipelineStatus(status: string): PipelineState {
   if (PASSED_STATUSES.has(status)) return 'passed'
-  if (status === 'timed_out') return 'timed_out'
   if (WAITING_STATUSES.has(status)) return 'waiting'
   return 'failed'
 }
 
 const MERGEABLE_STATUSES = new Set(['mergeable', 'can_be_merged'])
+const CONFLICT_STATUSES = new Set(['conflict', 'not_mergeable', 'cannot_be_merged'])
 
 /** 不可合并原因（中文可读）；表外状态回落为带状态名的通用原因。 */
 const MERGE_STATUS_REASONS: Record<string, string> = {
-  conflict: '存在合并冲突（conflict）',
-  need_rebase: '源分支需要变基（need_rebase）',
-  not_approved: '缺少必要的审批（not_approved）',
-  not_open: 'MR 不是打开状态（not_open）',
-  draft_status: 'MR 仍是草稿（draft_status）',
-  ci_must_pass: '流水线必须成功（ci_must_pass）',
-  ci_still_running: '流水线仍在运行（ci_still_running）',
-  discussions_not_resolved: '有未解决的讨论（discussions_not_resolved）',
-  blocked_status: '被其他合并请求阻塞（blocked_status）',
-  requested_changes: '评审要求修改（requested_changes）',
-  not_mergeable: '当前不可合并（not_mergeable）',
-  merge_time: '不在允许合并的时间窗（merge_time）',
-  status_checks_must_pass: '状态检查必须通过（status_checks_must_pass）',
-  security_policy_violations: '违反安全策略（security_policy_violations）',
-  jira_association_missing: '缺少关联的 Jira 议题（jira_association_missing）',
+  conflict: '与目标分支存在合并冲突',
+  need_rebase: '源分支需要变基',
+  not_approved: '缺少必要的审批',
+  not_open: 'MR 不是打开状态',
+  draft_status: 'MR 仍是草稿，不能合并',
+  ci_must_pass: '流水线必须成功',
+  ci_still_running: '流水线仍在运行',
+  discussions_not_resolved: '有未解决的讨论',
+  blocked_status: '被其他合并请求阻塞',
+  requested_changes: '评审要求修改',
+  not_mergeable: '与目标分支存在冲突或当前不可合并',
+  cannot_be_merged: '与目标分支存在冲突或当前不可合并',
+  cannot_be_merged_recheck: '平台正在重新检查可合并性，请稍后重试',
+  merge_time: '不在允许合并的时间窗',
+  status_checks_must_pass: '状态检查必须通过',
+  security_policy_violations: '违反安全策略',
+  jira_association_missing: '缺少关联的 Jira 议题',
+  checking: '平台正在检查可合并性，请稍后重试',
+  unchecked: '平台尚未算出可合并性，请稍后重试',
+  preparing: '平台正在准备合并，请稍后重试',
+  approvals_syncing: '审批状态同步中，请稍后重试',
 }
 
+/** 合并后永不删除的源分支：主干与发布分支误删代价最高。 */
 const PROTECTED_SOURCE = /^(main|master|develop|release\/.+)$/u
 
 function asObject(value: unknown): Record<string, unknown> | null {
@@ -98,21 +112,32 @@ function asObject(value: unknown): Record<string, unknown> | null {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
-interface MergeRequest {
+interface GitLabMr {
   iid: number
   url: string
+  headSha: string
+  head: string
+  target: string
   raw: Record<string, unknown>
 }
 
-function parseMergeRequest(value: unknown): MergeRequest | null {
+function parseMr(value: unknown): GitLabMr | null {
   const raw = asObject(value)
   if (raw === null) return null
   const iid = raw.iid
   const url = raw.web_url
   if (typeof iid !== 'number' || typeof url !== 'string') return null
-  return { iid, url, raw }
+  return {
+    iid,
+    url,
+    headSha: str(raw.sha),
+    head: str(raw.source_branch),
+    target: str(raw.target_branch),
+    raw,
+  }
 }
 
+/** 非 2xx 归一：限流/5xx/网络为临时错误；401/403 为鉴权失败；404 为不存在或无权访问。 */
 function platformFailure(
   status: number,
   raw: string,
@@ -120,21 +145,27 @@ function platformFailure(
   what: string,
   merge: boolean,
 ): ConnectorError {
-  const message = `${what} 失败（HTTP ${status}）：${excerpt(raw, token)}`
-  if (status === 401 || status === 403) return new ConnectorError('platform_auth_failed', message)
-  if (status === 404) return new ConnectorError('not_found', message)
-  if (status === 429) return new ConnectorError('platform_rate_limited', message)
-  if (status >= 500) return new ConnectorError('platform_unavailable', message)
-  if (merge && (status === 405 || status === 406 || status === 409 || status === 422)) {
-    return new ConnectorError('merge_rejected', message)
+  const detail = `${what} 失败（HTTP ${status}）：${excerpt(raw, token)}`
+  if (status === 401 || status === 403) return new ConnectorError('auth_failed', detail)
+  if (status === 404) {
+    return new ConnectorError(
+      'not_found',
+      `${what}：项目或 MR 不存在，或当前凭据无权访问（HTTP 404）`,
+    )
   }
-  return new ConnectorError('platform_error', message)
+  if (status === 429) return new ConnectorError('rate_limited', `${what}：GitLab 限流（HTTP 429）`)
+  if (status >= 500) return new ConnectorError('platform_unavailable', detail)
+  if (merge && (status === 405 || status === 406 || status === 409 || status === 422)) {
+    return new ConnectorError('merge_failed', detail)
+  }
+  return new ConnectorError('platform_error', detail)
 }
 
-function mergeStatusOf(raw: Record<string, unknown>): string {
+function mergeStatusOf(raw: Record<string, unknown>): string | null {
   const detailed = str(raw.detailed_merge_status).trim()
   if (detailed !== '') return detailed
-  return str(raw.merge_status).trim() || 'unknown'
+  const legacy = str(raw.merge_status).trim()
+  return legacy === '' ? null : legacy
 }
 
 function pipelineName(pipeline: Record<string, unknown>): string {
@@ -149,7 +180,7 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
   const fetchImpl = deps.fetch ?? fetch
   const git = deps.git ?? runGit
 
-  const requireToken = (): GitLabAuth => {
+  const requireAuth = (): GitLabAuth => {
     const auth = resolveGitLabToken(env)
     if (auth === null) throw new ConnectorError('missing_credentials', MISSING_CREDENTIALS_MESSAGE)
     return auth
@@ -167,23 +198,24 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
   const projectBase = (ctx: ConnectorCallContext): string =>
     `${apiBaseOf(ctx.remote.host)}/projects/${encodeURIComponent(ctx.remote.projectPath)}`
 
+  const headersOf = (token: string, json: boolean): Record<string, string> => ({
+    'private-token': token,
+    accept: 'application/json',
+    'user-agent': 'workbench-code-host',
+    ...(json ? { 'content-type': 'application/json' } : {}),
+  })
+
   const request = async (
     token: string,
     what: string,
     url: string,
     init: { method: string; body?: string; merge?: boolean },
   ): Promise<unknown> => {
-    const headers: Record<string, string> = {
-      'private-token': token,
-      accept: 'application/json',
-      'user-agent': 'workbench-code-host',
-    }
-    if (init.body !== undefined) headers['content-type'] = 'application/json'
     let response: Response
     try {
       response = await fetchImpl(url, {
         method: init.method,
-        headers,
+        headers: headersOf(token, init.body !== undefined),
         ...(init.body === undefined ? {} : { body: init.body }),
       })
     } catch (error) {
@@ -205,16 +237,17 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     }
   }
 
-  const lookupMergeRequest = async (
+  /** 有凭据时查同源同目标的已打开 MR；查不到返回 null，响应非法报 platform_error。 */
+  const lookupMr = async (
     token: string,
     ctx: ConnectorCallContext,
     head: string,
     target: string,
-  ): Promise<MergeRequest | null> => {
+  ): Promise<GitLabMr | null> => {
     const query =
       '?state=opened' +
       `&source_branch=${encodeURIComponent(head)}` +
-      (target === '' ? '' : `&target_branch=${encodeURIComponent(target)}`) +
+      `&target_branch=${encodeURIComponent(target)}` +
       '&per_page=1'
     const data = await request(token, '查询已有 MR', `${projectBase(ctx)}/merge_requests${query}`, {
       method: 'GET',
@@ -223,30 +256,65 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
       throw new ConnectorError('platform_error', '查询已有 MR 失败：平台响应不是 MR 列表')
     }
     if (data.length === 0) return null
-    const mr = parseMergeRequest(data[0])
+    const mr = parseMr(data[0])
     if (mr === null) {
       throw new ConnectorError('platform_error', '查询已有 MR 失败：平台响应缺少 MR 编号或链接')
     }
     return mr
   }
 
-  const requireMergeRequest = async (
+  /** 定位 MR：显式编号优先；否则按源分支（缺省当前分支）与目标分支（缺省工作区主分支）查打开的 MR。 */
+  const locateMr = async (
     token: string,
     ctx: ConnectorCallContext,
-    what: string,
-  ): Promise<MergeRequest> => {
-    const head = currentBranchOf(git, ctx.cwd)
-    const target = ctx.mainBranch.trim()
-    const mr = await lookupMergeRequest(token, ctx, head, target)
-    if (mr === null) {
-      const route = target === '' ? '任意目标分支' : `目标分支 ${target}`
+    input: PrSelector,
+  ): Promise<GitLabMr> => {
+    if (input.number !== undefined) {
+      if (!Number.isInteger(input.number) || input.number <= 0) {
+        throw new ConnectorError('invalid_request', 'MR 编号（number）必须是正整数')
+      }
+      const data = await request(
+        token,
+        '查询 MR',
+        `${projectBase(ctx)}/merge_requests/${input.number}`,
+        { method: 'GET' },
+      )
+      const mr = parseMr(data)
+      if (mr === null) {
+        throw new ConnectorError('platform_error', '查询 MR 失败：平台响应缺少 MR 编号或链接')
+      }
+      return mr
+    }
+    const head = (input.head ?? '').trim() || currentBranchOf(git, ctx.cwd)
+    const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
+    if (target === '') {
       throw new ConnectorError(
-        'not_found',
-        `${what}：找不到已打开的 MR（源分支 ${head} → ${route}）`,
+        'missing_target',
+        '缺少目标分支：请设置工作区主分支或显式指定 target',
       )
     }
+    if (!isValidBranchName(head))
+      throw new ConnectorError('invalid_request', `源分支名非法：${head}`)
+    if (!isValidBranchName(target))
+      throw new ConnectorError('invalid_request', `目标分支名非法：${target}`)
+    const mr = await lookupMr(token, ctx, head, target)
+    if (mr === null) throw new ConnectorError('not_found', `找不到 ${head} → ${target} 的 open MR`)
     return mr
   }
+
+  /** 组装 PR/MR 引用：优先 MR 响应字段，缺字段回落选择参数与上下文。 */
+  const refOf = (
+    mr: GitLabMr,
+    input: PrSelector,
+    ctx: ConnectorCallContext,
+    override: Partial<PullRequestRef> = {},
+  ): PullRequestRef => ({
+    number: override.number ?? mr.iid,
+    url: override.url || mr.url,
+    headSha: override.headSha || mr.headSha,
+    head: override.head || mr.head || (input.head ?? '').trim() || currentBranchOf(git, ctx.cwd),
+    target: override.target || mr.target || (input.target ?? '').trim() || ctx.mainBranch.trim(),
+  })
 
   const submitChange = async (
     input: SubmitChangeRequest,
@@ -254,10 +322,10 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
   ): Promise<SubmitChangeResult> => {
     const { title, body, head, target } = resolveSubmitTarget(input, ctx, git)
     // 凭据必须在推送前解析：缺凭据时不推送、不建单，避免半完成状态。
-    const auth = requireToken()
+    const auth = requireAuth()
     pushBranch(git, ctx.cwd, head, auth.token)
 
-    const existing = await lookupMergeRequest(auth.token, ctx, head, target)
+    const existing = await lookupMr(auth.token, ctx, head, target)
     const action = existing === null ? 'created' : 'updated'
     const label = action === 'created' ? '创建 MR' : '更新 MR'
     const url =
@@ -272,90 +340,120 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
       method: existing === null ? 'POST' : 'PUT',
       body: JSON.stringify(payload),
     })
-    const mr = parseMergeRequest(data)
+    const mr = parseMr(data)
     if (mr === null) {
       throw new ConnectorError('platform_error', `${label} 失败：平台响应缺少 MR 编号或链接`)
     }
     return { action, platform: 'gitlab', number: mr.iid, url: mr.url, head, target }
   }
 
-  const ciStatus = async (ctx: ConnectorCallContext): Promise<CiStatusResult> => {
-    const auth = requireToken()
-    const mr = await requireMergeRequest(auth.token, ctx, '查询 CI 状态')
-    const url = mr.url
+  const ciStatus = async (
+    ctx: ConnectorCallContext,
+    input: CiStatusRequest = {},
+  ): Promise<CiStatusResult> => {
+    const auth = requireAuth()
+    const mr = await locateMr(auth.token, ctx, input)
     const pipeline = asObject(mr.raw.head_pipeline)
     if (pipeline === null) {
       return {
         platform: 'gitlab',
-        state: 'no_ci',
-        headSha: str(mr.raw.sha),
-        status: 'none',
-        failedChecks: [],
-        reason: 'MR 尚无流水线（head_pipeline 为空）',
-        url,
+        pr: refOf(mr, input, ctx),
+        status: 'waiting',
+        scope: 'none',
+        noChecks: true,
+        headSha: mr.headSha,
+        checks: [],
       }
     }
     const status = str(pipeline.status).trim()
     if (status === '') {
       throw new ConnectorError('platform_error', '查询 CI 状态失败：平台响应缺少流水线状态')
     }
-    const headSha = str(pipeline.sha).trim() || str(mr.raw.sha).trim()
+    const headSha = mr.headSha || str(pipeline.sha).trim()
     if (headSha === '') {
       throw new ConnectorError('platform_error', '查询 CI 状态失败：平台响应缺少 head 提交号')
     }
+    const pr = refOf(mr, input, ctx, { headSha })
     const state = normalizePipelineStatus(status)
-    let reason: string
-    if (state === 'passed') reason = `流水线${status}：通过`
-    else if (state === 'waiting') reason = `流水线${status}：尚未出结论`
-    else if (state === 'timed_out') reason = '流水线 timed_out：超时，按失败处理'
-    else if (status === 'failed' || status === 'canceled') reason = `流水线${status}：失败`
-    else reason = `流水线状态 ${status}：按失败处理`
-    const failedChecks: CiCheckRef[] = []
-    if (state === 'failed' || state === 'timed_out') {
-      failedChecks.push({
-        name: pipelineName(pipeline),
-        url: str(pipeline.web_url).trim() || url,
-      })
+    const check: CiCheckResult = {
+      name: pipelineName(pipeline),
+      url: str(pipeline.web_url).trim() || mr.url,
+      state,
+      raw: status,
     }
-    return { platform: 'gitlab', state, headSha, status, failedChecks, reason, url }
+    return {
+      platform: 'gitlab',
+      pr,
+      status: state,
+      scope: 'all',
+      noChecks: false,
+      headSha,
+      checks: [check],
+    }
   }
 
-  const mergeStatus = async (ctx: ConnectorCallContext): Promise<MergeStatusResult> => {
-    const auth = requireToken()
-    const mr = await requireMergeRequest(auth.token, ctx, '查询合并状态')
+  const mergeStatus = async (
+    ctx: ConnectorCallContext,
+    input: MergeStatusRequest = {},
+  ): Promise<MergeStatusResult> => {
+    const auth = requireAuth()
+    const mr = await locateMr(auth.token, ctx, input)
     const status = mergeStatusOf(mr.raw)
     const reasons: string[] = []
     if (mr.raw.has_conflicts === true) reasons.push('存在合并冲突（has_conflicts）')
-    if (!MERGEABLE_STATUSES.has(status)) {
-      reasons.push(MERGE_STATUS_REASONS[status] ?? `当前不可合并（${status}）`)
+    if (status === null) {
+      if (reasons.length === 0) reasons.push('平台尚未给出可合并状态，请稍后重试')
+    } else if (!MERGEABLE_STATUSES.has(status)) {
+      const conflictCovered = mr.raw.has_conflicts === true && CONFLICT_STATUSES.has(status)
+      if (!conflictCovered) {
+        reasons.push(MERGE_STATUS_REASONS[status] ?? `平台报告当前不可合并（${status}）`)
+      }
     }
-    return { platform: 'gitlab', mergeable: reasons.length === 0, status, reasons }
+    return {
+      platform: 'gitlab',
+      pr: refOf(mr, input, ctx),
+      mergeable: reasons.length === 0,
+      reasons,
+      mergeableState: status,
+    }
   }
 
   const deleteBranch = async (
-    token: string,
+    auth: GitLabAuth,
     base: string,
     branch: string,
-  ): Promise<{ ok: boolean; warning: string }> => {
-    const what = `删除源分支 ${branch}`
+  ): Promise<string | null> => {
+    let response: Response
     try {
-      await request(token, what, `${base}/repository/branches/${encodeURIComponent(branch)}`, {
+      response = await fetchImpl(`${base}/repository/branches/${encodeURIComponent(branch)}`, {
         method: 'DELETE',
+        headers: headersOf(auth.token, false),
       })
-      return { ok: true, warning: '' }
     } catch (error) {
-      return { ok: false, warning: `${(error as ConnectorError).message}（不影响已合并结论）` }
+      return `网络错误：${excerpt(String(error), auth.token)}`
     }
+    const raw = await response.text()
+    if (response.ok) return null
+    return `HTTP ${response.status}：${excerpt(raw, auth.token)}`
   }
 
-  const merge = async (ctx: ConnectorCallContext): Promise<MergeResult> => {
-    const auth = requireToken()
-    const mr = await requireMergeRequest(auth.token, ctx, '合并 MR')
+  const merge = async (
+    ctx: ConnectorCallContext,
+    input: MergeRequest = {},
+  ): Promise<MergeResult> => {
+    const auth = requireAuth()
+    const mr = await locateMr(auth.token, ctx, input)
     const base = projectBase(ctx)
+    const expected = (input.headSha ?? '').trim()
+    const payload: { squash: false; should_remove_source_branch: false; sha?: string } = {
+      // 显式关闭 squash 与平台侧删分支：删分支由连接器按受保护分支规则自己做。
+      squash: false,
+      should_remove_source_branch: false,
+    }
+    if (expected !== '') payload.sha = expected
     const data = await request(auth.token, '合并 MR', `${base}/merge_requests/${mr.iid}/merge`, {
       method: 'PUT',
-      // 显式关闭 squash 与平台侧删分支：删分支由连接器按受保护分支规则自己做。
-      body: JSON.stringify({ squash: false, should_remove_source_branch: false }),
+      body: JSON.stringify(payload),
       merge: true,
     })
     const merged = asObject(data)
@@ -365,32 +463,35 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     const state = str(merged.state).trim()
     if (state !== 'merged') {
       throw new ConnectorError(
-        'platform_error',
+        'merge_failed',
         `合并 MR 失败：MR 未进入已合并状态（state=${state === '' ? '缺失' : state}）`,
       )
     }
-    const source =
-      str(merged.source_branch).trim() || str(mr.raw.source_branch).trim() || ctx.mainBranch.trim()
-    const target =
-      str(merged.target_branch).trim() || str(mr.raw.target_branch).trim() || ctx.mainBranch.trim()
-    const number = typeof merged.iid === 'number' ? merged.iid : mr.iid
-    const url = str(merged.web_url).trim() || mr.url
-    const sha = str(merged.merge_commit_sha).trim()
+    const pr = refOf(mr, input, ctx, {
+      ...(typeof merged.iid === 'number' ? { number: merged.iid } : {}),
+      ...(str(merged.web_url).trim() === '' ? {} : { url: str(merged.web_url).trim() }),
+      ...(str(merged.source_branch).trim() === ''
+        ? {}
+        : { head: str(merged.source_branch).trim() }),
+      ...(str(merged.target_branch).trim() === ''
+        ? {}
+        : { target: str(merged.target_branch).trim() }),
+    })
+    const mergeCommitSha = str(merged.merge_commit_sha).trim()
     const warnings: string[] = []
     let sourceBranchDeleted = false
-    if (!PROTECTED_SOURCE.test(source)) {
-      const outcome = await deleteBranch(auth.token, base, source)
-      sourceBranchDeleted = outcome.ok
-      if (outcome.warning !== '') warnings.push(outcome.warning)
+    if (PROTECTED_SOURCE.test(pr.head)) {
+      warnings.push(`源分支 ${pr.head} 属于受保护分支，合并后保留不删`)
+    } else {
+      const failure = await deleteBranch(auth, base, pr.head)
+      if (failure === null) sourceBranchDeleted = true
+      else warnings.push(`删除源分支 ${pr.head} 失败：${failure}`)
     }
     return {
       platform: 'gitlab',
       merged: true,
-      number,
-      url,
-      head: source,
-      target,
-      ...(sha === '' ? {} : { sha }),
+      pr,
+      mergeCommitSha: mergeCommitSha === '' ? null : mergeCommitSha,
       sourceBranchDeleted,
       warnings,
     }

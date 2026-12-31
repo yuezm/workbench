@@ -29,6 +29,25 @@ describe('validateStageSet', () => {
     )
   })
 
+  it('阶段名重复时拒绝（忽略首尾空白；按出现顺序报第一个重复项）', () => {
+    expect(validateStageSet([stage({ name: '写代码' }), stage({ name: '写代码' })])).toBe(
+      '阶段名称「写代码」重复，请保持阶段名唯一',
+    )
+    expect(validateStageSet([stage({ name: ' 写代码 ' }), stage({ name: '写代码' })])).toBe(
+      '阶段名称「写代码」重复，请保持阶段名唯一',
+    )
+    // 与内置阶段同名同样算重复（选项去向按阶段名解析，必须无歧义）
+    expect(
+      validateStageSet([
+        stage({ name: '待办', builtin: 'todo' }),
+        stage({ name: '写代码' }),
+        stage({ name: '待办' }),
+      ]),
+    ).toBe('阶段名称「待办」重复，请保持阶段名唯一')
+    // 空名先按必填报，不被重名盖住
+    expect(validateStageSet([stage({ name: '' }), stage({ name: '' })])).toBe('第 1 个阶段名称必填')
+  })
+
   it('agent 阶段未选智能体时报错', () => {
     expect(validateStageSet([stage({ name: '审核中', entryMode: 'agent' })])).toBe(
       '阶段「审核中」设为交给智能体时必须选择智能体',

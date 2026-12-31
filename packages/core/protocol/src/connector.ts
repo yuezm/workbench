@@ -1,4 +1,4 @@
-/** 代码托管连接器与阶段子进程之间的协议：环境键、令牌前缀与提交变更的请求/应答形状。 */
+/** 代码托管连接器与阶段子进程之间的协议：环境键、令牌前缀与各操作的请求/应答形状。 */
 export const CONNECTOR_ENV_KEYS = {
   url: 'WORKBENCH_CONNECTOR_URL',
   tokenKey: 'WORKBENCH_CONNECTOR_TOKEN',
@@ -13,8 +13,14 @@ export const CONNECTOR_RESERVED_ENV_KEYS: readonly string[] = [
 /** 短期令牌前缀；服务端据此与主 API 口令区分，令牌本身只经 Authorization 头传递。 */
 export const CONNECTOR_TOKEN_PREFIX = 'wbc_'
 
+/** 连接器路由公共前缀：HTTP 层据此把整组路由交给连接器独立鉴权。 */
+export const CONNECTOR_PATH_PREFIX = '/api/connector/'
+
 export const CONNECTOR_PATHS = {
   submitChange: '/api/connector/submit-change',
+  ciStatus: '/api/connector/ci-status',
+  mergeStatus: '/api/connector/merge-status',
+  merge: '/api/connector/merge',
 } as const
 
 export interface SubmitChangeRequest {

@@ -1,5 +1,6 @@
 /** 连接器自己跑 git：剔除父进程 GIT_*（钩子/IDE 会重定向仓库）与 WORKBENCH_*。 */
 import { spawnSync } from 'node:child_process'
+import { ConnectorError } from './error'
 
 export interface GitResult {
   code: number
@@ -42,4 +43,16 @@ export const runGit: GitRunner = (cwd, args) => {
     stdout: result.stdout ?? '',
     stderr: result.stderr ?? '',
   }
+}
+
+/** 当前 HEAD 的分支名；detached HEAD 或不是 git 仓库时报 not_a_repo。 */
+export function currentBranchOf(git: GitRunner, cwd: string): string {
+  const result = git(cwd, ['symbolic-ref', '--short', 'HEAD'])
+  if (result.code !== 0) {
+    throw new ConnectorError(
+      'not_a_repo',
+      `无法确定当前分支：${result.stderr.trim() || '不是 git 仓库'}`,
+    )
+  }
+  return result.stdout.trim()
 }

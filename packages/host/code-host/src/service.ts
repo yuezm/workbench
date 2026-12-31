@@ -6,10 +6,18 @@ import {
 } from '@workbench/protocol/connector'
 import { ConnectorError, connectorHttpStatus } from './error'
 import { createGitHubConnector } from './github'
+import { createGitLabConnector, gitlabMatches } from './gitlab'
 import { runGit, type GitRunner } from './git'
 import { parseRemote } from './parse-remote'
 import { createTokenRegistry, type TokenRegistry } from './token'
-import type { CodeHostConnector, ConnectorCallContext, ConnectorContext } from './types'
+import type {
+  CiStatusResult,
+  CodeHostConnector,
+  ConnectorCallContext,
+  ConnectorContext,
+  MergeResult,
+  MergeStatusResult,
+} from './types'
 
 export interface CodeHostServiceOptions {
   env: NodeJS.ProcessEnv
@@ -31,6 +39,9 @@ export type ConnectorHttpResponse =
 export interface CodeHostService {
   readonly tokens: TokenRegistry
   submitChange(token: string | null, input: SubmitChangeRequest): Promise<SubmitChangeResult>
+  ciStatus(token: string | null): Promise<CiStatusResult>
+  mergeStatus(token: string | null): Promise<MergeStatusResult>
+  merge(token: string | null): Promise<MergeResult>
   handle(request: ConnectorHttpRequest): Promise<ConnectorHttpResponse>
 }
 
@@ -64,8 +75,9 @@ function readSubmitInput(body: unknown): SubmitChangeRequest {
 export function createCodeHostService(options: CodeHostServiceOptions): CodeHostService {
   const tokens = createTokenRegistry()
   const git = options.git ?? runGit
-  const adapters: Partial<Record<'github' | 'gitlab', CodeHostConnector>> = {
+  const adapters: Record<'github' | 'gitlab', CodeHostConnector> = {
     github: createGitHubConnector({ env: options.env, fetch: options.fetch, git }),
+    gitlab: createGitLabConnector({ env: options.env, fetch: options.fetch, git }),
   }
 
   const resolveRemote = (cwd: string): ConnectorCallContext['remote'] => {
@@ -78,10 +90,9 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
   }
 
   const adapterOf = (ctx: ConnectorCallContext): CodeHostConnector => {
-    if (ctx.remote.host !== 'github.com') {
-      throw new ConnectorError('unsupported_platform', `暂不支持的代码托管平台：${ctx.remote.host}`)
-    }
-    return adapters.github as CodeHostConnector
+    if (ctx.remote.host === 'github.com') return adapters.github
+    if (gitlabMatches(options.env, ctx.remote.host)) return adapters.gitlab
+    throw new ConnectorError('unsupported_platform', `暂不支持的代码托管平台：${ctx.remote.host}`)
   }
 
   const verify = (token: string | null): ConnectorContext => {
@@ -103,16 +114,49 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return adapterOf(call).submitChange(input, call)
   }
 
-  const handle = async (request: ConnectorHttpRequest): Promise<ConnectorHttpResponse> => {
-    try {
-      if (request.pathname !== CONNECTOR_PATHS.submitChange) {
-        throw new ConnectorError('not_found', `没有这个连接器接口：${request.pathname}`)
-      }
-      // 先验令牌再看请求体：未授权调用不应从校验信息里探测请求形状。
-      const ctx = verify(request.token)
+  const ciStatus = async (token: string | null): Promise<CiStatusResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).ciStatus(call)
+  }
+
+  const mergeStatus = async (token: string | null): Promise<MergeStatusResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).mergeStatus(call)
+  }
+
+  const merge = async (token: string | null): Promise<MergeResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).merge(call)
+  }
+
+  const dispatch = async (request: ConnectorHttpRequest): Promise<unknown> => {
+    const { pathname } = request
+    if (
+      pathname !== CONNECTOR_PATHS.submitChange &&
+      pathname !== CONNECTOR_PATHS.ciStatus &&
+      pathname !== CONNECTOR_PATHS.mergeStatus &&
+      pathname !== CONNECTOR_PATHS.merge
+    ) {
+      throw new ConnectorError('not_found', `没有这个连接器接口：${pathname}`)
+    }
+    // 先验令牌再看请求体：未授权调用不应从校验信息里探测请求形状。
+    const ctx = verify(request.token)
+    // 提交变更先校验请求体再解析远端：坏请求体不因目录不是仓库被误报成 not_a_repo。
+    if (pathname === CONNECTOR_PATHS.submitChange) {
       const input = readSubmitInput(request.body)
       const call = callOf(ctx)
-      const value = await adapterOf(call).submitChange(input, call)
+      return adapterOf(call).submitChange(input, call)
+    }
+    const call = callOf(ctx)
+    const adapter = adapterOf(call)
+    if (pathname === CONNECTOR_PATHS.ciStatus) return adapter.ciStatus(call)
+    if (pathname === CONNECTOR_PATHS.mergeStatus) return adapter.mergeStatus(call)
+    return adapter.merge(call)
+  }
+
+  const handle = async (request: ConnectorHttpRequest): Promise<ConnectorHttpResponse> => {
+    try {
+      const value = await dispatch(request)
       return { status: 200, body: { ok: true, value } }
     } catch (error) {
       const failure =
@@ -126,5 +170,5 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     }
   }
 
-  return { tokens, submitChange, handle }
+  return { tokens, submitChange, ciStatus, mergeStatus, merge, handle }
 }

@@ -11,6 +11,10 @@ export type ConnectorErrorCode =
   | 'unsupported_operation'
   | 'push_failed'
   | 'platform_error'
+  | 'platform_auth_failed'
+  | 'platform_rate_limited'
+  | 'platform_unavailable'
+  | 'merge_rejected'
   | 'internal'
 
 export class ConnectorError extends Error {
@@ -35,6 +39,10 @@ const STATUS: Record<ConnectorErrorCode, number> = {
   unsupported_operation: 501,
   push_failed: 502,
   platform_error: 502,
+  platform_auth_failed: 502,
+  platform_rate_limited: 429,
+  platform_unavailable: 503,
+  merge_rejected: 409,
   internal: 500,
 }
 

@@ -53,7 +53,7 @@ describe('连接器 CLI · 参数与帮助', () => {
 
   it('未知子命令与非法参数：退出 2 并给出可读原因', async () => {
     const cases: Array<[string[], string]> = [
-      [['merge'], '不认识的子命令：merge'],
+      [['bogus'], '不认识的子命令：bogus'],
       [['submit', '--bogus', 'x'], '不认识的参数：--bogus'],
       [['submit', '--title'], '参数 --title 缺少取值'],
       [['submit', '--title', '--body', 'x'], '参数 --title 缺少取值'],

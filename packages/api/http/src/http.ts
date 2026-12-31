@@ -14,7 +14,7 @@ import {
 import type { IpcResponse } from '@workbench/protocol/ipc'
 import type { CommandRouter } from '@workbench/host/commands'
 import type { CodeHostService } from '@workbench/host-code-host'
-import { CONNECTOR_PATHS } from '@workbench/protocol/connector'
+import { CONNECTOR_PATH_PREFIX } from '@workbench/protocol/connector'
 import { asLarkAction, runLarkAction, type LarkAdmin } from '@workbench/host/lark-admin'
 import { StoreError } from '@workbench/host-store/index'
 import { bearerToken, type Authenticator } from './auth'
@@ -187,7 +187,7 @@ export async function handleRequest(
   }
 
   // 连接器路由独立鉴权（只认宿主签发的短期连接器令牌），主 API 口令与浏览器会话都不能调。
-  if (pathname === CONNECTOR_PATHS.submitChange) {
+  if (pathname.startsWith(CONNECTOR_PATH_PREFIX)) {
     if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', '连接器路由只支持 POST')
     if (!isSameOrigin(req)) throw new HttpError(403, 'forbidden_origin', '拒绝跨站请求')
     if (deps.connector === undefined)

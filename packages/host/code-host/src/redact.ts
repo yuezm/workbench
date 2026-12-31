@@ -7,3 +7,8 @@ export function redactSecrets(text: string, secrets: readonly string[]): string 
   for (const secret of ordered) out = out.split(secret).join('***')
   return out
 }
+
+/** 平台错误体只留短摘录并脱敏：响应里可能回显请求内容或 token。 */
+export function excerpt(text: string, secret: string): string {
+  return redactSecrets(text.slice(0, 300), [secret])
+}

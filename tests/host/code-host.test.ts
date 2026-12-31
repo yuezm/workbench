@@ -299,7 +299,7 @@ describe('GitHub 适配器 · 提交变更', () => {
       code: 'not_a_repo',
     })
     const repo = makeRepo()
-    gitOk(repo.dir, ['remote', 'set-url', 'origin', 'git@gitlab.com:acme/demo.git'])
+    gitOk(repo.dir, ['remote', 'set-url', 'origin', 'git@bitbucket.org:acme/demo.git'])
     const repoToken = service.tokens.issue({ ...ctx, cwd: repo.dir })
     await expect(service.submitChange(repoToken, { title: 't', body: '' })).rejects.toMatchObject({
       code: 'unsupported_platform',
@@ -523,7 +523,7 @@ describe('连接器服务 · handle 与输入校验', () => {
       body: '',
     })
 
-    gitOk(repo.dir, ['remote', 'set-url', 'origin', 'git@gitlab.com:acme/demo.git'])
+    gitOk(repo.dir, ['remote', 'set-url', 'origin', 'git@bitbucket.org:acme/demo.git'])
     const unsupported = await service.handle({
       pathname: '/api/connector/submit-change',
       token,

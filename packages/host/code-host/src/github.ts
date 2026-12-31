@@ -1,10 +1,10 @@
 /** GitHub 适配器：本票实现「提交变更」（推送分支 + 创建/复用并更新 PR）；其余操作留待后续票。 */
 import { spawnSync } from 'node:child_process'
-import { isValidBranchName } from '@workbench/protocol/branch'
 import type { SubmitChangeRequest, SubmitChangeResult } from '@workbench/protocol/connector'
 import { ConnectorError } from './error'
 import { runGit, type GitRunner } from './git'
-import { redactSecrets } from './redact'
+import { excerpt } from './redact'
+import { pushBranch, resolveSubmitTarget } from './submit-input'
 import type { CodeHostConnector, ConnectorCallContext } from './types'
 
 export interface GitHubAuth {
@@ -52,63 +52,23 @@ function githubHeaders(token: string): Record<string, string> {
   }
 }
 
-/** 错误体只留短摘录并脱敏：平台回显的请求体里可能带 token。 */
-function excerpt(text: string, token: string): string {
-  return redactSecrets(text.slice(0, 300), [token])
-}
-
 export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
   const env = deps.env
   const fetchImpl = deps.fetch ?? fetch
   const git = deps.git ?? runGit
   const apiBase = (env.GITHUB_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, '')
 
-  const currentBranch = (cwd: string): string => {
-    const result = git(cwd, ['symbolic-ref', '--short', 'HEAD'])
-    if (result.code !== 0) {
-      throw new ConnectorError(
-        'not_a_repo',
-        `无法确定当前分支：${result.stderr.trim() || '不是 git 仓库'}`,
-      )
-    }
-    return result.stdout.trim()
-  }
-
   const submitChange = async (
     input: SubmitChangeRequest,
     ctx: ConnectorCallContext,
   ): Promise<SubmitChangeResult> => {
-    const title = input.title.trim()
-    if (title === '') throw new ConnectorError('invalid_request', '缺少 PR 标题（title）')
-    const head = (input.head ?? '').trim() || currentBranch(ctx.cwd)
-    const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
-    if (target === '')
-      throw new ConnectorError(
-        'missing_target',
-        '缺少目标分支：请设置工作区主分支或显式指定 target',
-      )
-    if (!isValidBranchName(head))
-      throw new ConnectorError('invalid_request', `源分支名非法：${head}`)
-    if (!isValidBranchName(target))
-      throw new ConnectorError('invalid_request', `目标分支名非法：${target}`)
-    if (head === target) {
-      throw new ConnectorError(
-        'same_branch',
-        `源分支与目标分支相同（${head}）：同分支直推主干不在连接器范围内`,
-      )
-    }
+    const { title, body, head, target } = resolveSubmitTarget(input, ctx, git)
 
     // 凭据必须在推送前解析：缺凭据时不推送、不建单，避免半完成状态。
     const auth = resolveGitHubToken(env)
     if (auth === null) throw new ConnectorError('missing_credentials', MISSING_CREDENTIALS_MESSAGE)
 
-    const push = git(ctx.cwd, ['push', 'origin', `refs/heads/${head}:refs/heads/${head}`])
-    if (push.code !== 0) {
-      const detail = redactSecrets(`${push.stdout}\n${push.stderr}`.trim().slice(0, 500), [
-        auth.token,
-      ])
-      throw new ConnectorError('push_failed', `推送分支 ${head} 失败：${detail}`)
-    }
+    pushBranch(git, ctx.cwd, head, auth.token)
 
     const owner = ctx.remote.projectPath.split('/')[0]
     const repoPath = ctx.remote.projectPath
@@ -139,7 +99,6 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       Array.isArray(listed) && typeof listed[0]?.number === 'number'
         ? (listed[0] as { number: number })
         : null
-    const body = input.body
 
     const send = async (
       action: 'created' | 'updated',

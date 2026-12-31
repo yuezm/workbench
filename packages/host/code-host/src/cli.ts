@@ -15,6 +15,9 @@ const HELP = [
   '子命令：',
   '  submit --title <标题> [--body <正文>] [--target <目标分支>] [--head <源分支>]',
   '      推送当前分支并创建或复用 PR/MR（目标分支缺省取工作区主分支）',
+  '  ci-status    查询当前分支 MR/PR 的 CI 状态（等待 / 通过 / 失败 / 无 CI）',
+  '  merge-status 查询当前分支 MR/PR 是否可合并及原因',
+  '  merge        合并当前分支 MR/PR（平台默认 merge commit，合并后删源分支）',
   '',
   '环境变量（由宿主注入，不要手写）：',
   `  ${CONNECTOR_ENV_KEYS.url}        连接器服务地址`,
@@ -50,6 +53,15 @@ function parseSubmit(argv: string[]): Parsed {
   }
 }
 
+/** 无参数子命令：只查/合并当前分支对应的 MR/PR，多给参数直接拒绝。 */
+const SIMPLE_COMMANDS: Record<string, { path: string; label: string }> = {
+  'ci-status': { path: CONNECTOR_PATHS.ciStatus, label: '查询 CI 状态' },
+  'merge-status': { path: CONNECTOR_PATHS.mergeStatus, label: '查询合并状态' },
+  merge: { path: CONNECTOR_PATHS.merge, label: '合并' },
+}
+
+const SUBCOMMANDS = ['submit', ...Object.keys(SIMPLE_COMMANDS)]
+
 /** 子进程输出里可能带令牌或平台凭据：全部替换成 *** 后再写 stdout/stderr。 */
 function secretsOf(env: NodeJS.ProcessEnv): string[] {
   const keys = [CONNECTOR_ENV_KEYS.tokenKey, 'GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN']
@@ -65,14 +77,35 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
     writeOut(HELP)
     return 0
   }
-  if (argv[0] !== 'submit') {
-    writeErr(`不认识的子命令：${argv[0]}（可用：submit）`)
+  const command = argv[0]
+  if (!SUBCOMMANDS.includes(command)) {
+    writeErr(`不认识的子命令：${command}（可用：${SUBCOMMANDS.join('、')}）`)
     return 2
   }
-  const parsed = parseSubmit(argv.slice(1))
-  if (!parsed.ok) {
-    writeErr(parsed.error)
-    return 2
+
+  let path: string
+  let payload: unknown
+  if (command === 'submit') {
+    const parsed = parseSubmit(argv.slice(1))
+    if (!parsed.ok) {
+      writeErr(parsed.error)
+      return 2
+    }
+    path = CONNECTOR_PATHS.submitChange
+    payload = {
+      title: parsed.title,
+      body: parsed.body,
+      ...(parsed.target === undefined ? {} : { target: parsed.target }),
+      ...(parsed.head === undefined ? {} : { head: parsed.head }),
+    }
+  } else {
+    const simple = SIMPLE_COMMANDS[command]
+    if (argv.length > 1) {
+      writeErr(`子命令 ${command}（${simple.label}）不接受参数：${argv.slice(1).join(' ')}`)
+      return 2
+    }
+    path = simple.path
+    payload = {}
   }
 
   const baseUrl = (io.env[CONNECTOR_ENV_KEYS.url] ?? '').trim().replace(/\/+$/u, '')
@@ -85,15 +118,9 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
   }
 
   const fetchImpl = io.fetch ?? globalThis.fetch
-  const payload = {
-    title: parsed.title,
-    body: parsed.body,
-    ...(parsed.target === undefined ? {} : { target: parsed.target }),
-    ...(parsed.head === undefined ? {} : { head: parsed.head }),
-  }
   let response: Response
   try {
-    response = await fetchImpl(`${baseUrl}${CONNECTOR_PATHS.submitChange}`, {
+    response = await fetchImpl(`${baseUrl}${path}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify(payload),

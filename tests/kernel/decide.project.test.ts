@@ -76,6 +76,7 @@ const project = (over: Partial<Project> = {}): Project => ({
   name: '工作台',
   path: 'D:/work',
   description: '',
+  mainBranch: '',
   createdAt: CREATED,
   updatedAt: CREATED,
   ...over,
@@ -249,6 +250,7 @@ describe('kernel/decide 项目（M10）', () => {
       name: '新项目',
       path: 'D:/new',
       description: '说明',
+      mainBranch: '',
       createdAt: NOW,
       updatedAt: NOW,
     })

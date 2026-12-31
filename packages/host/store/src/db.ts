@@ -512,6 +512,16 @@ function upgradeLegacyConversations(db: DatabaseSync): boolean {
   return true
 }
 
+/** 工作区主分支列：旧库补列，老行取空串（未设置）。 */
+export function upgradeLegacyProjects(db: DatabaseSync): boolean {
+  const columns = tableColumns(db, 'projects')
+  if (columns.size === 0 || columns.has('main_branch')) return false
+  withTx(db, () => {
+    db.exec("ALTER TABLE projects ADD COLUMN main_branch TEXT NOT NULL DEFAULT ''")
+  })
+  return true
+}
+
 export function upgradeLegacyWorkflows(db: DatabaseSync): boolean {
   const columns = tableColumns(db, 'workflows')
   if (columns.size === 0) return false
@@ -540,6 +550,7 @@ export function openDatabase(filePath: string): DatabaseSync {
     upgradeLegacyAgents(db)
     upgradeLegacyStagesTable(db)
     upgradeLegacyConversations(db)
+    upgradeLegacyProjects(db)
     rebuildLegacyCards(db)
     upgradeLegacyCards(db)
     rebuildLegacyTaskComments(db)

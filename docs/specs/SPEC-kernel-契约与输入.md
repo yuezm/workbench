@@ -64,7 +64,8 @@ status: active
 - `card.resolve`：卡为 `open`；置 `resolved{reason:'manual'}`，不改 run 状态。
 - `workflow.*` / `agent.*` / `runtime.*`：引用完整、字段合法；有活跃 run 拒改阶段；被引用时拒删。`runtime.probe` 由宿主编排，进 `decide` 返回
   `unsupported`。
-- `project.create` / `update` / `remove`：名称与路径必填且唯一；有执行中任务拒删；删除把其余任务与会话改归默认目录（`projectId=null`）。
+- `project.create` / `update` / `remove`：名称与路径必填且唯一；`mainBranch` 可选（创建缺省空串，更新缺省保持、空串/空白清空），
+  trim 后非空须为合法 git 分支名形状，非法拒绝 `invalid_input`；有执行中任务拒删；删除把其余任务与会话改归默认目录（`projectId=null`）。
 - `rules.replace` / `rule.trigger` / `rule.replay`：规则整批校验（目标三选一互斥、脚本运行时与工作区存在、
   cron 规则不得经非闸门阶段绑定 `danger-full-access` 智能体，非法整批拒）；手动触发工作流目标建任务并返回 `Task`、
   智能体目标直接跑一轮对话、脚本目标入队独立 `stage` 运行并返回 `null`；规则事件回放。

@@ -64,6 +64,7 @@ import {
   chatFallbackPromptOf,
   describeRunOf,
   hostViewOf,
+  mainBranchOfRun,
   mcpToolNamesOfRun,
   reconcileReadsOf,
 } from './host-views'
@@ -265,6 +266,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     // 聊天帧实时旁路只供页面显示，入账仍走 run.frames。
     ...chatStreamHooksOf(feed),
     chatFallbackPrompt: (run) => chatFallbackPromptOf(store, run),
+    mainBranchOf: (run) => mainBranchOfRun(store, run),
     receiptMcp: {
       stagedDir: receiptTool === null ? null : path.join(dataDir, 'ai-workflow', 'mcp-staged'),
       toolNamesOf: (run) => mcpToolNamesOfRun(store, run),

@@ -26,6 +26,7 @@ describe('createProject：没填说明', () => {
       name: '工作台',
       path: 'D:/work',
       description: '',
+      mainBranch: '',
       createdAt: TEST_AT,
       updatedAt: TEST_AT,
     })

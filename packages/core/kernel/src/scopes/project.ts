@@ -1,5 +1,5 @@
 import type { FactType, SnapshotImportedPayload } from '@workbench/protocol/facts'
-import type { Task, Card, Workflow, WorkflowStage } from '@workbench/protocol/entities'
+import type { Project, Task, Card, Workflow, WorkflowStage } from '@workbench/protocol/entities'
 import type { Change, Fact, Id, ProjectionRow, ProjectionTable } from '../core/types'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { legacyHandoffs, normalizeHandoffs } from './workflow/stage-handoffs'
@@ -57,6 +57,12 @@ export function normalizeTask(row: Task, at?: string): Task {
 export function normalizeWorkflow(row: Workflow): Workflow {
   const legacy = row as Partial<Workflow>
   return { ...row, defaultTier: legacy.defaultTier ?? 'quick' }
+}
+
+/** 老工作区事实缺 mainBranch 时归一为空串，避免投影列写入 undefined。 */
+export function normalizeProject(row: Project): Project {
+  const legacy = row as Partial<Project>
+  return { ...row, mainBranch: legacy.mainBranch ?? '' }
 }
 
 function normalizeStage(row: WorkflowStage): WorkflowStage {
@@ -151,7 +157,7 @@ function changesOf(fact: AnyFact): Change[] {
       return [remove('runtimes', fact.payload.runtime.id)]
     case 'project.created':
     case 'project.updated':
-      return [put('projects', fact.payload.project)]
+      return [put('projects', normalizeProject(fact.payload.project))]
     case 'project.removed':
       return [remove('projects', fact.payload.project.id)]
     case 'task.created':

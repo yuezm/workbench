@@ -14,6 +14,7 @@ const project: Project = {
   name: '工作台',
   path: 'D:\\Codes\\workbench',
   description: '个人工作台',
+  mainBranch: '',
   createdAt: 't',
   updatedAt: 't',
 }
@@ -85,7 +86,12 @@ describe('ProjectDialog', () => {
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     // 第二个参数是编辑用的 id：新建时不传
     expect(onSave.mock.calls[0]).toEqual([
-      { name: 'workbench', path: 'D:\\Codes\\workbench', description: '个人工作台' },
+      {
+        name: 'workbench',
+        path: 'D:\\Codes\\workbench',
+        description: '个人工作台',
+        mainBranch: '',
+      },
       undefined,
     ])
   })
@@ -162,7 +168,7 @@ describe('ProjectDialog', () => {
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(onSave.mock.calls[0]).toEqual([
-      { name: '工作台', path: 'D:\\Codes\\workbench', description: '个人工作台' },
+      { name: '工作台', path: 'D:\\Codes\\workbench', description: '个人工作台', mainBranch: '' },
       'p1',
     ])
   })
@@ -277,7 +283,7 @@ describe('ProjectDialog', () => {
 
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1))
     expect(onSave.mock.calls[0]).toEqual([
-      { name: 'workbench', path: 'D:\\Codes\\workbench', description: '备注' },
+      { name: 'workbench', path: 'D:\\Codes\\workbench', description: '备注', mainBranch: '' },
       undefined,
     ])
   })

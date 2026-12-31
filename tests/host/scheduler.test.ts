@@ -2491,3 +2491,110 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
     expect(run?.['error_code']).toBe('executor_lost')
   })
 })
+
+describe('createScheduler：工作区主分支环境变量', () => {
+  it('agent 轮：注入 WORKBENCH_MAIN_BRANCH（trim），并剔除智能体自带同名键', async () => {
+    const seeded = seed({ env: { KEEP_ME: '1', WORKBENCH_MAIN_BRANCH: 'fake' } })
+    let seen: RunRow | undefined
+    let captured: Turn | undefined
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured = turn
+        return receiptOf(turn)
+      }),
+      {
+        mainBranchOf: (run) => {
+          seen = run
+          return ' release/v3.4.6 '
+        },
+      },
+    )
+
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(seen?.id).toBe(seeded.runId)
+    expect(captured?.env).toEqual({
+      KEEP_ME: '1',
+      WORKBENCH_MAIN_BRANCH: 'release/v3.4.6',
+    })
+  })
+
+  it('未设置主分支（null / 纯空白）：不注入，且智能体自带同名键被剔除', async () => {
+    for (const resolved of [null, '   '] as const) {
+      seed({ env: { KEEP_ME: '1', WORKBENCH_MAIN_BRANCH: 'fake' } })
+      let captured: Turn | undefined
+      const scheduler = makeScheduler(
+        portOf((turn) => {
+          captured = turn
+          return receiptOf(turn)
+        }),
+        { mainBranchOf: () => resolved },
+      )
+
+      scheduler.wake()
+      await scheduler.idle()
+
+      expect(captured?.env).toEqual({ KEEP_ME: '1' })
+    }
+  })
+
+  it('脚本轮：同样注入工作区主分支 env，并剔除脚本自带同名键', async () => {
+    const runtime = createRuntime({
+      name: 'cmd-' + commandSeq,
+      executorKey: 'command',
+      command: 'pnpm',
+    })
+    const script: StageScript = {
+      runtimeId: runtime.id,
+      steps: [{ label: '自测', args: ['check'] }],
+      cwd: null,
+      env: { CI: '1', WORKBENCH_MAIN_BRANCH: 'fake' },
+      timeoutMs: 300_000,
+    }
+    const workflowFacts = world.store.dispatch({
+      type: 'workflow.create',
+      commandId: nextCommandId(),
+      input: {
+        name: 'w-script',
+        stages: [
+          { name: '自测', entryMode: 'script', script },
+          { name: '完成', entryMode: 'none' },
+        ],
+      },
+    }).facts
+    const workflowId = (
+      workflowFacts.find((fact) => fact.type === 'workflow.created')?.payload as {
+        workflow: { id: string }
+      }
+    ).workflow.id
+    const stageIds = workflowFacts
+      .filter((fact) => fact.type === 'stage.created')
+      .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
+      .filter((stage) => (stage.builtin ?? null) === null)
+      .sort((left, right) => left.position - right.position)
+      .map((stage) => stage.id)
+    const projectId = createProject()
+    const taskFacts = world.store.dispatch({
+      type: 'task.create',
+      commandId: nextCommandId(),
+      input: { title: 'T', description: '', workflowId, projectId, stageId: stageIds[0] },
+    }).facts
+    const task = (taskFacts.find((fact) => fact.type === 'task.created')?.payload as { task: Task })
+      .task
+    expect(String(dbRun(task.id).id)).toBeTruthy()
+
+    let captured: Turn | undefined
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured = turn
+        return receiptOf(turn)
+      }),
+      { mainBranchOf: () => 'develop' },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(captured?.env).toEqual({ CI: '1', WORKBENCH_MAIN_BRANCH: 'develop' })
+  })
+})

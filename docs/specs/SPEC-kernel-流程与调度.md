@@ -26,6 +26,9 @@ status: active
   Instructions。
 - 工作目录取「上游交付 worktree > 项目文件夹 > 脚本 cwd」，agent 与脚本阶段共用同一交付坐标；
   进入后续阶段时把交付 worktree / 分支传入提示词「交付坐标」段（含补回执与评审补处置轮），要求核对该目录与分支。
+  agent 阶段任务归属真实工作区且 `mainBranch` 非空时，提示词在任务段之后加入「工作区主分支（硬约束）」段：声明本工作区主分支值，
+  要求新建分支、创建 worktree、判断合并基线、回执 `deliverables.base` 与提 PR/MR 目标分支都以它为准，并提示环境变量
+  `WORKBENCH_MAIN_BRANCH` 已下发；仓库默认分支不一致时以工作区设置为准。未设置或归属默认目录时整段消失；脚本阶段、补回执/补处置轮不加入该段。
   超时取「脚本 `timeoutMs` > 阶段 `runTimeoutMs` > 全局缺省」。脚本并发按连接 1 条。运行时或脚本缺失时不产入口 run（任务停在列里）。
 
 ## 闸门补充口径
@@ -148,6 +151,9 @@ status: active
 - 按 `notBefore` 升序、同序按入队 `seq` FIFO 领取；`waiting` 不占租约与并发位。
 - 同一智能体同时最多 `maxConcurrent`（1–8，默认 1）条；同一连接上的不同智能体各占各窗口；脚本 run 按连接（`runtimeId`）固定 1 条。
 - 同一线程同时领取中的 run 数 ≤ `thread.concurrency`（默认 1），超出排队。
+- 宿主构造 `Turn.env` 时按 run 归属解析工作区主分支（任务经 `projectId`，聊天经对话 `projectId`）：`mainBranch` trim 后非空才注入
+  `WORKBENCH_MAIN_BRANCH`；智能体/脚本自身配置里的同名键一律剔除，工作区设置是唯一权威；未设置或归属默认目录时不写该键。
+  主分支每轮按当前工作区设置解析，不写入任务或 run 快照。
 
 ### 租约、超时与停机补时
 

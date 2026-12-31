@@ -1102,6 +1102,7 @@ describe('kernel/project：项目（M10）', () => {
     name: '工作台',
     path: 'D:/work',
     description: '',
+    mainBranch: '',
     createdAt: AT,
     updatedAt: AT,
   }

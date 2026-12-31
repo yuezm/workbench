@@ -1,5 +1,6 @@
 /** 运行时只描述连接；模型、权限、工作目录等执行期配置属于智能体。 */
 import type { Agent, Project, Runtime, Task } from '@workbench/protocol/entities'
+import { isValidBranchName } from '@workbench/protocol/branch'
 import type { Input } from '@workbench/protocol/inputs'
 import type { Decision, Environment, FactDraft, Id, Iso, View } from '../../core/types'
 import { done, ownerDraft, reject } from './common'
@@ -134,6 +135,10 @@ export function createProject(
   if (!name) return reject('invalid_input', '工作区名称必填')
   const path = form.path?.trim()
   if (!path) return reject('invalid_input', '工作区文件夹必填')
+  const mainBranch = form.mainBranch?.trim() ?? ''
+  if (mainBranch !== '' && !isValidBranchName(mainBranch)) {
+    return reject('invalid_input', '工作区主分支不是合法的 git 分支名')
+  }
   if (projectNamed(view, name, '')) return reject('conflict', '工作区名称已存在: ' + name)
   if (projectAtPath(view, path, '')) return reject('conflict', '该文件夹已作为工作区添加: ' + path)
   const project: Project = {
@@ -141,6 +146,7 @@ export function createProject(
     name,
     path,
     description: form.description ?? '',
+    mainBranch,
     createdAt: now,
     updatedAt: now,
   }
@@ -158,6 +164,10 @@ export function updateProject(
   const name = patch.name?.trim() || current.name
   const path = patch.path === undefined ? current.path : patch.path.trim()
   if (!path) return reject('invalid_input', '工作区文件夹必填')
+  const mainBranch = patch.mainBranch === undefined ? current.mainBranch : patch.mainBranch.trim()
+  if (mainBranch !== '' && !isValidBranchName(mainBranch)) {
+    return reject('invalid_input', '工作区主分支不是合法的 git 分支名')
+  }
   if (name !== current.name && projectNamed(view, name, current.id)) {
     return reject('conflict', '工作区名称已存在: ' + name)
   }
@@ -169,6 +179,7 @@ export function updateProject(
     name,
     path,
     description: patch.description !== undefined ? patch.description : current.description,
+    mainBranch,
     updatedAt: now,
   }
   return done([ownerDraft('project.updated', { project }, now)])

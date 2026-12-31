@@ -118,6 +118,7 @@ const project: Project = {
   name: '工作台',
   path: 'D:\\Codes\\workbench',
   description: '',
+  mainBranch: '',
   createdAt: 't',
   updatedAt: 't',
 }
@@ -128,6 +129,7 @@ const otherProject: Project = {
   name: '另一个项目',
   path: 'D:\\Codes\\other',
   description: '',
+  mainBranch: '',
   createdAt: 't',
   updatedAt: 't',
 }

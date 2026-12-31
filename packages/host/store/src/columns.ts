@@ -231,6 +231,7 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('name', 'name'),
     col2('path', 'path'),
     col2('description', 'description'),
+    col('mainBranch', 'main_branch', text),
     col2('createdAt', 'created_at'),
     col2('updatedAt', 'updated_at'),
   ]),

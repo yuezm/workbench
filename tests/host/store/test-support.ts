@@ -106,6 +106,7 @@ export const sample = {
       name: '工作台',
       path: 'D:/work',
       description: '',
+      mainBranch: '',
       createdAt: SAMPLE_AT,
       updatedAt: SAMPLE_AT,
       ...overrides,

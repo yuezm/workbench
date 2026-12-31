@@ -49,6 +49,7 @@ const project: Project = {
   name: '工作台',
   path: 'D:/proj',
   description: '',
+  mainBranch: '',
   createdAt: CREATED,
   updatedAt: CREATED,
 }

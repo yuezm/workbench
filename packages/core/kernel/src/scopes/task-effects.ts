@@ -128,6 +128,7 @@ export function entryRunFacts(
   })
   // 本阶段已跑过几次（不含本轮），只决定会话策略：第 2 轮起默认开新会话。
   const previousRounds = stageRoundCount(view, task.id, stage.id)
+  const project = task.projectId === null ? undefined : view.projects.get(task.projectId)
   const base =
     target.kind === 'script'
       ? scriptContextText(task, stage)
@@ -136,6 +137,7 @@ export function entryRunFacts(
           review: addressedReview,
           handoffSource: sourceHandoffOf(view, task),
           delivery,
+          mainBranch: project?.mainBranch,
         })
   const prompt =
     options?.receiptRepair === 'addresses' && review !== undefined
@@ -154,7 +156,6 @@ export function entryRunFacts(
       : null
   const turn = options?.turn ?? runCountOfTask(view, task.id) + 1
   // 项目文件夹是默认工作目录；有交付坐标（worktree）时切到对应工作树，脚本再回退自己的 cwd。
-  const project = task.projectId === null ? undefined : view.projects.get(task.projectId)
   const cwd =
     delivery?.worktree ??
     project?.path ??

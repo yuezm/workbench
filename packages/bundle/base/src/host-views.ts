@@ -142,3 +142,20 @@ export function chatFallbackPromptOf(store: StoreReader, run: RunRow): string | 
   if (!agent || messages.length === 0) return null
   return run.ruleId !== null ? scheduledChatPrompt(agent, messages) : chatPrompt(agent, messages)
 }
+
+/** run 所属工作区的主分支（任务经 projectId、聊天经对话 projectId）；未设置或归属默认目录返回 null。 */
+export function mainBranchOfRun(store: StoreReader, run: RunRow): string | null {
+  let projectId: string | null = null
+  if (run.taskId !== null) {
+    projectId = store.query('task.byId', { taskId: run.taskId })?.projectId ?? null
+  } else if (run.conversationId !== null) {
+    projectId =
+      store.query('conversations.all').find((item) => item.id === run.conversationId)?.projectId ??
+      null
+  }
+  if (projectId === null) return null
+  const branch = (
+    store.query('projects.all').find((item) => item.id === projectId)?.mainBranch ?? ''
+  ).trim()
+  return branch === '' ? null : branch
+}

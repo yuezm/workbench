@@ -8,7 +8,7 @@ import {
 } from '@workbench/client-app-ai-workflow/components/ProjectSwitcher'
 
 function project(id: string, name: string, path: string): Project {
-  return { id, name, path, description: '', createdAt: 't', updatedAt: 't' }
+  return { id, name, path, description: '', mainBranch: '', createdAt: 't', updatedAt: 't' }
 }
 
 const projects = [

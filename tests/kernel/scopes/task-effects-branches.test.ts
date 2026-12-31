@@ -303,3 +303,91 @@ describe('entryRunFacts 智能体阶段交付坐标', () => {
     expect(promptOf(facts)).toContain('feat/history')
   })
 })
+
+describe('entryRunFacts 工作区主分支', () => {
+  const agentStage = (): WorkflowStage => ({
+    ...scriptStage(),
+    entryMode: 'agent',
+    agentId: 'ag-1',
+    script: null,
+  })
+  const projectRow = (mainBranch: string) => ({
+    id: 'pj-1',
+    name: '工作台',
+    path: 'D:/work',
+    description: '',
+    mainBranch,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  })
+
+  it('agent 阶段且工作区设置主分支：提示词带主分支硬约束段', () => {
+    const facts = entryRunFacts(
+      view({
+        stages: new Map([['st-test', agentStage()]]),
+        projects: new Map([['pj-1', projectRow('release/v3.4.6')]]),
+      }),
+      { ...task(), projectId: 'pj-1' },
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    const prompt = promptOf(facts)
+    expect(prompt).toContain('## 工作区主分支（硬约束）')
+    expect(prompt).toContain('`release/v3.4.6`')
+    expect(prompt).toContain('WORKBENCH_MAIN_BRANCH')
+  })
+
+  it('未设置主分支 / 归属默认目录：提示词不带主分支段', () => {
+    const blankProject = entryRunFacts(
+      view({
+        stages: new Map([['st-test', agentStage()]]),
+        projects: new Map([['pj-1', projectRow('')]]),
+      }),
+      { ...task(), projectId: 'pj-1' },
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    expect(promptOf(blankProject)).not.toContain('工作区主分支')
+
+    const defaultDir = entryRunFacts(
+      view({
+        stages: new Map([['st-test', agentStage()]]),
+        projects: new Map([['pj-1', projectRow('release/v3.4.6')]]),
+      }),
+      { ...task(), projectId: null },
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    expect(promptOf(defaultDir)).not.toContain('工作区主分支')
+  })
+
+  it('脚本阶段与补回执轮不加入主分支提示词段', () => {
+    const scriptFacts = entryRunFacts(
+      view({
+        projects: new Map([['pj-1', projectRow('release/v3.4.6')]]),
+      }),
+      { ...task(), projectId: 'pj-1' },
+      NOW,
+      env(),
+      { kind: 'kernel' },
+    )
+    expect(promptOf(scriptFacts)).not.toContain('工作区主分支')
+
+    const repairFacts = entryRunFacts(
+      view({
+        stages: new Map([['st-test', agentStage()]]),
+        projects: new Map([['pj-1', projectRow('release/v3.4.6')]]),
+      }),
+      { ...task(), projectId: 'pj-1' },
+      NOW,
+      env(),
+      { kind: 'kernel' },
+      undefined,
+      { receiptRepair: true },
+    )
+    expect(promptOf(repairFacts)).not.toContain('工作区主分支')
+  })
+})

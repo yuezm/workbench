@@ -75,7 +75,6 @@ export function optionExitAnswer(
 
   // 去向不可执行时整次作答拒绝、不落任何事实，卡片保持未答可重选。
   let target = current
-  let queued: FactDraft[] | null = null
   if (action.do === 'goto') {
     const matches = flow.stages.filter((stage) => stage.name === action.stage)
     const found = matches.length === 1 ? matches[0] : undefined
@@ -89,7 +88,7 @@ export function optionExitAnswer(
     if (current.entryMode !== 'agent' && current.entryMode !== 'script') {
       return reject('conflict', '当前阶段不派活，无法重新执行: ' + current.name)
     }
-    queued = entryRunFacts(view, task, now, env, OWNER_FOR_EXIT, undefined, {
+    const queued = entryRunFacts(view, task, now, env, OWNER_FOR_EXIT, undefined, {
       roundSession: 'resume',
     })
     if (queued.length === 0) {
@@ -134,7 +133,11 @@ export function optionExitAnswer(
       break
     }
     case 'retry':
-      facts.push(...(queued ?? []))
+      facts.push(
+        ...entryRunFacts(view, task, now, env, OWNER_FOR_EXIT, undefined, {
+          roundSession: 'resume',
+        }),
+      )
       break
     case 'await':
       break

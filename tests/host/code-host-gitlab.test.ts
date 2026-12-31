@@ -450,6 +450,22 @@ describe('GitLab 适配器 · 查询 CI 状态', () => {
       message: expect.stringContaining('缺少 head 提交号'),
     })
 
+    const badItem = await fakeGitLab(
+      defaultHandler({ lookup: () => [200, [{ iid: 7, web_url: 123 }]] }),
+    )
+    const cBad = createGitLabConnector({ env: glEnv(badItem.url, 'glpat-token') })
+    await expect(cBad.ciStatus(callCtx(makeRepo().dir))).rejects.toMatchObject({
+      code: 'platform_error',
+      message: expect.stringContaining('缺少 MR 编号或链接'),
+    })
+
+    const nonObject = await fakeGitLab(defaultHandler({ lookup: () => [200, [null]] }))
+    const cNon = createGitLabConnector({ env: glEnv(nonObject.url, 'glpat-token') })
+    await expect(cNon.ciStatus(callCtx(makeRepo().dir))).rejects.toMatchObject({
+      code: 'platform_error',
+      message: expect.stringContaining('缺少 MR 编号或链接'),
+    })
+
     const notList = await fakeGitLab(defaultHandler({ lookup: () => [200, { iid: 7 }] }))
     const c4 = createGitLabConnector({ env: glEnv(notList.url, 'glpat-token') })
     await expect(c4.ciStatus(callCtx(makeRepo().dir))).rejects.toMatchObject({

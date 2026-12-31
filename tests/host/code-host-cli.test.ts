@@ -6,6 +6,7 @@ import { createTokenRegistry } from '@workbench/host-code-host/token'
 import { redactSecrets } from '@workbench/host-code-host/redact'
 import { parseRemote } from '@workbench/host-code-host/parse-remote'
 import { resolveGitHubToken } from '@workbench/host-code-host/github'
+import { createGitLabConnector } from '@workbench/host-code-host/gitlab'
 import { connectorHttpStatus, ConnectorError } from '@workbench/host-code-host/error'
 import { cleanGitEnv, runGit } from '@workbench/host-code-host/git'
 import { createConnectorEnvSource } from '@workbench/bundle-base/connector-wiring'
@@ -78,6 +79,52 @@ describe('连接器 CLI · 参数与帮助', () => {
       expect(err.join('\n')).toContain('WORKBENCH_CONNECTOR_URL')
       expect(err.join('\n')).toContain('WORKBENCH_CONNECTOR_TOKEN')
     }
+  })
+})
+
+describe('连接器 CLI · ci-status / merge-status / merge 子命令', () => {
+  it('帮助列出三个新子命令；无参数子命令 POST 空对象到对应连接器路由并输出 JSON', async () => {
+    const help = capture({})
+    expect(await runCodeHostCli(['--help'], help.io)).toBe(0)
+    expect(help.out.join('\n')).toContain('ci-status')
+    expect(help.out.join('\n')).toContain('merge-status')
+    expect(help.out.join('\n')).toContain('merge')
+    const cases: Array<[string, string]> = [
+      ['ci-status', '/api/connector/ci-status'],
+      ['merge-status', '/api/connector/merge-status'],
+      ['merge', '/api/connector/merge'],
+    ]
+    for (const [command, path] of cases) {
+      const fetchMock = vi.fn(
+        async () => new Response(JSON.stringify({ ok: true, value: { command } }), { status: 200 }),
+      )
+      const { io, out, err } = capture(BASE_ENV, fetchMock as unknown as typeof fetch)
+      expect(await runCodeHostCli([command], io)).toBe(0)
+      expect(out).toEqual([JSON.stringify({ command })])
+      expect(err).toEqual([])
+      expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:9001' + path, {
+        method: 'POST',
+        headers: { authorization: 'Bearer wbc_secret', 'content-type': 'application/json' },
+        body: '{}',
+      })
+    }
+  })
+
+  it('无参数子命令不接受多余参数；未知子命令提示可用列表', async () => {
+    for (const command of ['ci-status', 'merge-status', 'merge']) {
+      const { io, err } = capture(BASE_ENV)
+      expect(await runCodeHostCli([command, '--bogus'], io)).toBe(2)
+      expect(err.join('\n')).toContain('不接受参数')
+    }
+    const unknown = capture(BASE_ENV)
+    expect(await runCodeHostCli(['bogus'], unknown.io)).toBe(2)
+    expect(unknown.err.join('\n')).toContain('可用：submit、ci-status、merge-status、merge')
+  })
+
+  it('无参数子命令缺宿主注入环境时同样退出 2', async () => {
+    const { io, err } = capture({})
+    expect(await runCodeHostCli(['ci-status'], io)).toBe(2)
+    expect(err.join('\n')).toContain('WORKBENCH_CONNECTOR_URL')
   })
 })
 
@@ -218,6 +265,49 @@ describe('连接器小模块', () => {
     tokens.revokeRun('unknown-run')
     tokens.revokeAll()
     expect(tokens.verify(issued)).toBeNull()
+  })
+
+  it('GitLab 适配器 API 基址：GITLAB_API_URL > CI_SERVER_URL + /api/v4 > 远端主机 https://<host>/api/v4', async () => {
+    const seen: string[] = []
+    const fetchMock = (async (url: string) => {
+      seen.push(url)
+      return new Response('[]', { status: 200 })
+    }) as unknown as typeof fetch
+    const gitStub = () => ({ code: 0, stdout: 'feat/x\n', stderr: '' })
+    const cases: Array<[NodeJS.ProcessEnv, string]> = [
+      [
+        { CI_SERVER_URL: 'https://git.example.com/' },
+        'https://git.example.com/api/v4/projects/acme%2Fdemo/merge_requests?state=opened&source_branch=feat%2Fx&per_page=1',
+      ],
+      [
+        {},
+        'https://git.example.com/api/v4/projects/acme%2Fdemo/merge_requests?state=opened&source_branch=feat%2Fx&per_page=1',
+      ],
+      [
+        { GITLAB_API_URL: 'http://127.0.0.1:9/custom/' },
+        'http://127.0.0.1:9/custom/projects/acme%2Fdemo/merge_requests?state=opened&source_branch=feat%2Fx&per_page=1',
+      ],
+    ]
+    for (const [env, expected] of cases) {
+      seen.length = 0
+      const connector = createGitLabConnector({
+        env: { ...env, GITLAB_TOKEN: 't' },
+        fetch: fetchMock,
+        git: gitStub,
+      })
+      await expect(
+        connector.mergeStatus({
+          runId: 'r',
+          taskId: null,
+          stageId: null,
+          leaseId: 'r:1',
+          cwd: '/w',
+          mainBranch: '',
+          remote: { host: 'git.example.com', projectPath: 'acme/demo' },
+        }),
+      ).rejects.toMatchObject({ code: 'not_found' })
+      expect(seen[0]).toBe(expected)
+    }
   })
 
   it('错误码状态映射与 ConnectorError 名称', () => {

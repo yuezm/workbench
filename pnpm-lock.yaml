@@ -290,6 +290,12 @@ importers:
 
   packages/core/protocol: {}
 
+  packages/host/code-host:
+    dependencies:
+      '@workbench/protocol':
+        specifier: workspace:*
+        version: link:../../core/protocol
+
   packages/host/frontend-static: {}
 
   packages/host/host:

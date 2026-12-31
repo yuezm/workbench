@@ -1,0 +1,9 @@
+{
+  "name": "@workbench/host-code-host",
+  "version": "0.0.0",
+  "private": true,
+  "description": "宿主内置代码托管连接器：统一接口、GitHub/GitLab 适配器、令牌与连接器 HTTP 服务",
+  "dependencies": {
+    "@workbench/protocol": "workspace:*"
+  }
+}

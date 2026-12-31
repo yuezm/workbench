@@ -14,7 +14,7 @@ import { useSystemDependencies } from './useSystemDependencies'
 
 export const GITHUB_DEPENDENCY_IDS = ['gh'] as const
 
-const GITHUB_PURPOSE = '为 git:mr 自动创建 GitHub PR 提供凭据'
+const GITHUB_PURPOSE = '为代码托管连接器调用 GitHub API 提供凭据'
 
 function summaryOf(
   item: SystemDependency | null,

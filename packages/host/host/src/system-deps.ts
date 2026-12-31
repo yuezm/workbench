@@ -100,7 +100,7 @@ async function probeGh(
   const base = {
     id: 'gh' as const,
     label: 'GitHub CLI',
-    purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+    purpose: '为代码托管连接器调用 GitHub API 提供凭据',
   }
   const path = resolveCommand('gh')
   let version: string | null = null

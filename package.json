@@ -26,8 +26,7 @@
     "gen:paths": "node scripts/build/gen-workspace-paths.mjs",
     "db:export": "node scripts/db/export-db.mjs",
     "start": "node --disable-warning=ExperimentalWarning out/server/index.js",
-    "prepare": "husky",
-    "git:mr": "node scripts/git/submit-mr.mjs --target main"
+    "prepare": "husky"
   },
   "dependencies": {
     "class-variance-authority": "^0.7.1",

@@ -257,7 +257,11 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     onTick: clockTickHook(schedulerHolder),
   })
   clockHolder.current = clock
-  const connector = createCodeHostService({ env })
+  const connector = createCodeHostService({
+    env,
+    // 合并护栏按任务查最近一张已答确认卡：走 store 的 cards.byTask 视图。
+    cardsOfTask: (taskId) => store.query('cards.byTask', { taskId }),
+  })
   const connectorSource = createConnectorEnvSource({
     service: connector,
     mainBranchOf: (run) => mainBranchOfRun(store, run),

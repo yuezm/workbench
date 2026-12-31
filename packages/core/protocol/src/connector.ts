@@ -24,6 +24,7 @@ export const CONNECTOR_PATHS = {
   ciStatus: '/api/connector/ci-status',
   mergeStatus: '/api/connector/merge-status',
   merge: '/api/connector/merge',
+  mergeGuard: '/api/connector/merge-guard',
 } as const
 
 export type ConnectorPath = (typeof CONNECTOR_PATHS)[keyof typeof CONNECTOR_PATHS]
@@ -113,3 +114,48 @@ export interface MergeResult {
   /** 不改变「已合并」结论的警告（如删源分支失败、受保护分支跳过删除）。 */
   warnings: string[]
 }
+
+/** 合并护栏拒绝原因码（合并执行命令据此写失败卡；平台接口报错也归为拒绝结果而非 HTTP 错误）。 */
+export type MergeGuardRejectCode =
+  | 'no_confirm_card'
+  | 'confirm_card_open'
+  | 'confirm_card_not_approved'
+  | 'confirm_head_unknown'
+  | 'ci_error'
+  | 'ci_not_passed'
+  | 'head_changed'
+  | 'not_mergeable'
+  | 'platform_error'
+  | 'merge_failed'
+
+/**
+ * 合并护栏执行结果（「合并」脚本阶段命令 do-merge 调用）：
+ * 全部护栏通过且平台合并成功为 decision='merged'；任一项不满足或平台报错为 decision='rejected'，
+ * 带中文 reasons 与（已知时的）PR 链接，绝不静默合并。
+ */
+export type MergeGuardResult =
+  | {
+      decision: 'merged'
+      platform: 'github' | 'gitlab'
+      pr: PullRequestRef
+      /** PR/MR 链接（即 pr.url，失败卡与成功摘要共用口径）。 */
+      prUrl: string
+      code: null
+      reasons: []
+      detail: null
+      merge: MergeResult
+    }
+  | {
+      decision: 'rejected'
+      platform: 'github' | 'gitlab' | null
+      /** 平台查询成功时的 PR 引用；未查询或查询失败为 null。 */
+      pr: PullRequestRef | null
+      /** PR/MR 链接：优先平台返回，其次从确认卡正文解析；都没有为 null。 */
+      prUrl: string | null
+      code: MergeGuardRejectCode
+      /** 中文原因列表（失败卡正文逐条列出）。 */
+      reasons: string[]
+      /** 补充详情（错误码、错误消息或 head 对比）；无则 null。 */
+      detail: string | null
+      merge: null
+    }

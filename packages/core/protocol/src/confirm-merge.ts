@@ -125,6 +125,14 @@ export function mergeBlockedAsk(status: MergeStatusResult): Ask {
   }
 }
 
+/** 从确认卡正文解析「PR/MR 链接：<url>」；没有该行或写着（未提供）返回 null。 */
+export function parseMergeConfirmPrUrl(text: string): string | null {
+  const match = /^PR\/MR 链接：(\S+)\s*$/mu.exec(text)
+  if (match === null) return null
+  const url = match[1]
+  return /^https?:\/\//u.test(url) ? url : null
+}
+
 /** 合并失败卡（票 07）：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
 export const MERGE_FAILED_CARD_TITLE = '合并失败'
 export const MERGE_FAILED_OPTIONS = ['重试合并（推荐）', '退回写代码', '原地等待'] as const

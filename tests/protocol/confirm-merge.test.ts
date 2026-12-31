@@ -24,6 +24,7 @@ import {
   mergeFailedAsk,
   mergeFailedCardText,
   parseMergeConfirmHeadSha,
+  parseMergeConfirmPrUrl,
   mergeBlockedAsk,
   mergeBlockedCardText,
   mergeConfirmAsk,
@@ -342,5 +343,16 @@ describe('票 07：确认卡 head 提交与合并失败卡', () => {
       },
     })
     expect(result.ok).toBe(true)
+  })
+})
+
+describe('票 07：确认卡正文解析 PR 链接', () => {
+  it('解析「PR/MR 链接：<url>」；未提供或非链接返回 null', () => {
+    expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput()))).toBe(
+      'https://github.com/acme/demo/pull/12',
+    )
+    expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput({ prUrl: '' })))).toBeNull()
+    expect(parseMergeConfirmPrUrl('PR/MR 链接：not-a-url')).toBeNull()
+    expect(parseMergeConfirmPrUrl('没有任何链接')).toBeNull()
   })
 })

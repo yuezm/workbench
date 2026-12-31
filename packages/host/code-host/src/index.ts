@@ -15,7 +15,20 @@ export {
 } from './gitlab'
 export { parseRemote } from './parse-remote'
 export { redactSecrets } from './redact'
-export { createCodeHostService, type CodeHostService, type ConnectorHttpResponse } from './service'
+export {
+  createCodeHostService,
+  type CodeHostService,
+  type CodeHostServiceOptions,
+  type ConnectorHttpResponse,
+} from './service'
+export {
+  ciPassedForMerge,
+  latestMergeConfirmCard,
+  runMergeGuard,
+  type MergeGuardRunInput,
+  type MergeGuardTarget,
+} from './merge-guard'
+export { rejectionReasons, runDoMerge, type DoMergeArgs, type DoMergeIo } from './do-merge'
 export { createTokenRegistry, type TokenRegistry } from './token'
 export type {
   CodeHostConnector,

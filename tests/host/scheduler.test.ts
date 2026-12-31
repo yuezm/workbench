@@ -2739,6 +2739,29 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     expect(captured?.env).toEqual({ KEEP_ME: '1' })
     expect(logs.join('\n')).toContain('签发连接器令牌失败')
 
+    // 非 Error 异常同样收口为日志，不拦本轮
+    seed({ env: { KEEP_ME: '1' } })
+    let thrownString: Turn | undefined
+    const nonError = makeScheduler(
+      portOf((turn) => {
+        thrownString = turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: () => {
+            throw '字符串异常'
+          },
+          revoke: () => undefined,
+        },
+        log: (line) => logs.push(line),
+      },
+    )
+    nonError.wake()
+    await nonError.idle()
+    expect(thrownString?.env).toEqual({ KEEP_ME: '1' })
+    expect(logs.join('\n')).toContain('签发连接器令牌失败：字符串异常')
+
     seed({ env: { KEEP_ME: '1' } })
     let second: Turn | undefined
     const plain = makeScheduler(

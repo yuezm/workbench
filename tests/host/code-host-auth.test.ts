@@ -5,7 +5,6 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:f
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { createAuthenticator } from '@workbench/api-http/auth'
 import { createEventStream } from '@workbench/api-http/event-stream'
@@ -17,8 +16,7 @@ const bundleDir = mkdtempSync(join(tmpdir(), 'wb-code-host-cli-'))
 const CLI = join(bundleDir, 'workbench-code-host.cjs')
 
 beforeAll(async () => {
-  const configUrl = pathToFileURL(join(process.cwd(), 'vite.server.config.mts')).href
-  const { buildCodeHostCliBundle } = (await import(configUrl)) as {
+  const { buildCodeHostCliBundle } = (await import('../../scripts/build/code-host-cli.mjs')) as {
     buildCodeHostCliBundle: (outDir: string) => Promise<void>
   }
   await buildCodeHostCliBundle(bundleDir)
@@ -395,4 +393,136 @@ describe('真实宿主装配 + 子进程 CLI 端到端', () => {
       await server.stop()
     }
   }, 60_000)
+})
+
+describe('真装配 + 阶段脚本子进程：宿主注入的连接器环境变量可用', () => {
+  it('脚本阶段拿到 WORKBENCH_CONNECTOR_URL / TOKEN（剔除自带同名键），子进程里跑打包 CLI 完成提交变更', async () => {
+    const api = await fakeGitHub()
+    const repo = makeRepo()
+    const dataDir = mkdtempSync(join(tmpdir(), 'wb-code-host-script-'))
+    cleanups.push(() =>
+      rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
+    )
+    const workDir = join(dataDir, 'work')
+    mkdirSync(workDir, { recursive: true })
+    // 阶段脚本：在仓库目录跑打包后的连接器 CLI（env 里故意带同名假键，验证宿主剔除）
+    const scriptPath = join(dataDir, 'stage-script.mjs')
+    writeFileSync(
+      scriptPath,
+      [
+        `import { spawnSync } from 'node:child_process'`,
+        `const result = spawnSync(process.execPath, [${JSON.stringify(CLI)}, 'submit', '--title', 'feat: from script'], {`,
+        '  cwd: process.argv[2],',
+        '  encoding: "utf8",',
+        '})',
+        'process.stdout.write(result.stdout ?? "")',
+        'process.stderr.write(result.stderr ?? "")',
+        'process.exit(result.status ?? 1)',
+        '',
+      ].join('\n'),
+    )
+    const { createWorkbench } = await import('@workbench/bundle-base')
+    const { startWorkbenchServer } = await import('@workbench/server/lifecycle')
+    const { loadServerConfig } = await import('@workbench/server/config')
+    let assembled: Awaited<ReturnType<typeof createWorkbench>> | undefined
+    const server = await startWorkbenchServer({
+      config: loadServerConfig({
+        env: {
+          WORKBENCH_PORT: '0',
+          WORKBENCH_DATA_DIR: dataDir,
+          WORKBENCH_UI: 'off',
+          GITHUB_API_URL: api.url,
+          PATH: failingGhBin(),
+          GH_TOKEN: 'platform-secret-token',
+        },
+      }),
+      log: () => undefined,
+      assemble: async (options) => {
+        assembled = await createWorkbench({
+          ...options,
+          env: {
+            ...cleanEnv(),
+            GITHUB_API_URL: api.url,
+            PATH: failingGhBin(),
+            GH_TOKEN: 'platform-secret-token',
+            WORKBENCH_RECEIPT_TOOL: '0',
+            WORKBENCH_GLOBAL_MCP: '0',
+          },
+        })
+        return assembled
+      },
+    })
+    try {
+      const wb = assembled as Awaited<ReturnType<typeof createWorkbench>>
+      const runtime = (await wb.router.dispatch({
+        type: 'runtime.create',
+        commandId: 'rt-connector',
+        input: {
+          name: '连接器脚本运行时',
+          executorKey: 'command',
+          command: process.execPath,
+          argsTemplate: '',
+          profile: '',
+          enabled: true,
+        },
+      })) as { value: { id: string } }
+      const project = (await wb.router.dispatch({
+        type: 'project.create',
+        commandId: 'project-connector',
+        input: { name: '连接器项目', path: repo.dir, mainBranch: 'main' },
+      })) as { value: { id: string } }
+      const workflow = (await wb.router.dispatch({
+        type: 'workflow.create',
+        commandId: 'wf-connector',
+        input: {
+          name: '连接器脚本流程',
+          stages: [
+            {
+              name: '提PR',
+              entryMode: 'script',
+              script: {
+                runtimeId: runtime.value.id,
+                steps: [{ label: '提交变更', args: [scriptPath, repo.dir] }],
+                cwd: null,
+                env: {
+                  WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:1',
+                  WORKBENCH_CONNECTOR_TOKEN: 'wbc_forged',
+                },
+                timeoutMs: null,
+              },
+            },
+            { name: '收尾', entryMode: 'none' },
+          ],
+        },
+      })) as { value: { id: string } }
+      const stages = wb.store
+        .query('workflows.all')
+        .find((row) => row.id === workflow.value.id)
+        ?.stages.filter((stage) => stage.builtin == null)
+      const task = (await wb.router.dispatch({
+        type: 'task.create',
+        commandId: 'task-connector',
+        input: {
+          title: '脚本里调连接器',
+          workflowId: workflow.value.id,
+          projectId: project.value.id,
+          stageId: stages?.[0]?.id,
+        },
+      })) as { value: { id: string } }
+      const deadline = Date.now() + 60_000
+      let run: { status: string; output: string; error: string | null } | undefined
+      while (Date.now() < deadline) {
+        run = wb.store.query('runs.byTask', { taskId: task.value.id })[0]
+        if (run?.status === 'succeeded' || run?.status === 'failed') break
+        await new Promise((resolve) => setTimeout(resolve, 100))
+      }
+      expect(run?.status, `${run?.output ?? ''}\n${run?.error ?? ''}`).toBe('succeeded')
+      expect(run?.output ?? '').toContain('https://github.com/acme/demo/pull/12')
+      expect(run?.output ?? '').not.toContain('wbc_')
+      expect(run?.output ?? '').not.toContain('platform-secret-token')
+      expect(api.requests.length).toBeGreaterThan(0)
+    } finally {
+      await server.stop()
+    }
+  }, 90_000)
 })

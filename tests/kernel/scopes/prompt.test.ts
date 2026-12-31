@@ -1702,3 +1702,49 @@ describe('kernel/prompt 询问用户与闸门段工具口径补充', () => {
     expect(noMax).not.toContain('acceptance')
   })
 })
+
+describe('kernel/prompt 工作区主分支段', () => {
+  const branchTask: Task = {
+    id: 't-1',
+    title: 'T',
+    description: 'd',
+    workflowId: 'wf-1',
+    projectId: 'pj-1',
+    currentStageId: 'st-1',
+    archivedAt: null,
+    origin: 'manual',
+    ruleId: null,
+    externalRef: null,
+    labels: [],
+    threadId: null,
+    parentTaskId: null,
+    handoffFromTaskId: null,
+    handoffFromStageId: null,
+    handoffFromRunId: null,
+    createdAt: CREATED,
+    updatedAt: CREATED,
+  }
+
+  it('设置主分支：任务段之后加入「工作区主分支（硬约束）」段，写明值、用途与 env', () => {
+    const text = taskPrompt(agent(), branchTask, null, null, [], {
+      mainBranch: 'release/v3.4.6',
+    })
+    expect(text).toContain('## 工作区主分支（硬约束）')
+    expect(text).toContain('`release/v3.4.6`')
+    expect(text).toContain('worktree')
+    expect(text).toContain('合并基线')
+    expect(text).toContain('deliverables.base')
+    expect(text).toContain('PR/MR')
+    expect(text).toContain('WORKBENCH_MAIN_BRANCH')
+    expect(text.indexOf('## 任务：T')).toBeLessThan(text.indexOf('## 工作区主分支（硬约束）'))
+  })
+
+  it('未设置 / 空串 / 纯空白：整段消失，提示词与不传选项逐字一致', () => {
+    const base = taskPrompt(agent(), branchTask, null)
+    expect(base).not.toContain('工作区主分支')
+    expect(taskPrompt(agent(), branchTask, null, null, [], { mainBranch: undefined })).toBe(base)
+    expect(taskPrompt(agent(), branchTask, null, null, [], { mainBranch: null })).toBe(base)
+    expect(taskPrompt(agent(), branchTask, null, null, [], { mainBranch: '' })).toBe(base)
+    expect(taskPrompt(agent(), branchTask, null, null, [], { mainBranch: '   ' })).toBe(base)
+  })
+})

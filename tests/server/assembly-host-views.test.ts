@@ -12,6 +12,7 @@ import {
   chatFallbackPromptOf,
   describeRunOf,
   hostViewOf,
+  mainBranchOfRun,
   reconcileReadsOf,
   type StoreReader,
 } from '@workbench/bundle-base/host-views'
@@ -423,5 +424,66 @@ describe('mcpToolNamesOfRun：本轮 MCP 工具集裁剪', () => {
     expect(mcpToolNamesOfRun(rowsFor(), runRow({ stageId: 'st-deleted' } as never))).not.toContain(
       'pass_gate',
     )
+  })
+})
+
+describe('mainBranchOfRun：按 run 归属工作区解析主分支', () => {
+  const rows = {
+    'task.byId': { id: 't1', projectId: 'pj-1' },
+    'conversations.all': [
+      { id: 'cv-1', projectId: 'pj-2' },
+      { id: 'cv-blank', projectId: 'pj-3' },
+      { id: 'cv-noproject', projectId: null },
+    ],
+    'projects.all': [
+      { id: 'pj-1', mainBranch: ' release/v3.4.6 ' },
+      { id: 'pj-2', mainBranch: 'develop' },
+      { id: 'pj-3', mainBranch: '   ' },
+    ],
+  }
+
+  it('任务 run：任务→工作区，trim 后返回', () => {
+    expect(mainBranchOfRun(reader(rows), runRow())).toBe('release/v3.4.6')
+  })
+
+  it('聊天 run：对话→工作区', () => {
+    expect(
+      mainBranchOfRun(
+        reader(rows),
+        runRow({ taskId: null, purpose: 'chat', conversationId: 'cv-1' }),
+      ),
+    ).toBe('develop')
+  })
+
+  it('任务/对话缺失、归属默认目录、工作区主分支为空白时返回 null', () => {
+    const empty = reader({ 'task.byId': null, 'conversations.all': [], 'projects.all': [] })
+    expect(mainBranchOfRun(empty, runRow())).toBeNull()
+    expect(
+      mainBranchOfRun(
+        empty,
+        runRow({ taskId: null, purpose: 'chat', conversationId: 'cv-missing' }),
+      ),
+    ).toBeNull()
+    expect(
+      mainBranchOfRun(
+        reader(rows),
+        runRow({ taskId: null, purpose: 'chat', conversationId: 'cv-blank' }),
+      ),
+    ).toBeNull()
+    expect(
+      mainBranchOfRun(
+        reader(rows),
+        runRow({ taskId: null, purpose: 'chat', conversationId: 'cv-noproject' }),
+      ),
+    ).toBeNull()
+    expect(
+      mainBranchOfRun(
+        reader({
+          'task.byId': { id: 't1', projectId: null },
+          'projects.all': rows['projects.all'],
+        }),
+        runRow(),
+      ),
+    ).toBeNull()
   })
 })

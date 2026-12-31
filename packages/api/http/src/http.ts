@@ -107,6 +107,13 @@ export function isSameOrigin(req: IncomingMessage): boolean {
   }
 }
 
+/** 连接器路由集合：全部只认宿主签发的短期连接器令牌，主 API 口令与浏览器会话都不能调。 */
+const CONNECTOR_PATH_SET: ReadonlySet<string> = new Set(Object.values(CONNECTOR_PATHS))
+
+export function isConnectorPath(pathname: string): boolean {
+  return CONNECTOR_PATH_SET.has(pathname)
+}
+
 /** 纯 API 模式根路径回 200 纯文本说明，不用 404/500：服务端是产品本体，Web 仅是可选展示层。 */
 function sendApiOnlyNotice(res: ServerResponse, info: ServerInfo): void {
   const lines = [
@@ -187,7 +194,7 @@ export async function handleRequest(
   }
 
   // 连接器路由独立鉴权（只认宿主签发的短期连接器令牌），主 API 口令与浏览器会话都不能调。
-  if (pathname === CONNECTOR_PATHS.submitChange) {
+  if (isConnectorPath(pathname)) {
     if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', '连接器路由只支持 POST')
     if (!isSameOrigin(req)) throw new HttpError(403, 'forbidden_origin', '拒绝跨站请求')
     if (deps.connector === undefined)

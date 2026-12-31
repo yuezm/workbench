@@ -1,5 +1,10 @@
 /** 宿主内置代码托管连接器的公开入口。 */
-export { ConnectorError, connectorHttpStatus, type ConnectorErrorCode } from './error'
+export {
+  ConnectorError,
+  connectorHttpStatus,
+  isTransientConnectorError,
+  type ConnectorErrorCode,
+} from './error'
 export { createGitHubConnector, resolveGitHubToken, type GitHubAuth } from './github'
 export { parseRemote } from './parse-remote'
 export { redactSecrets } from './redact'
@@ -12,5 +17,11 @@ export type {
   RemoteInfo,
   SubmitChangeInput,
   SubmitChangeOutput,
+  CiStatusInput,
+  CiStatusOutput,
+  MergeStatusInput,
+  MergeStatusOutput,
+  MergeInput,
+  MergeOutput,
 } from './types'
 export { cleanGitEnv, runGit, type GitResult, type GitRunner } from './git'

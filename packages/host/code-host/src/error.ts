@@ -11,6 +11,10 @@ export type ConnectorErrorCode =
   | 'unsupported_operation'
   | 'push_failed'
   | 'platform_error'
+  | 'platform_unavailable'
+  | 'rate_limited'
+  | 'auth_failed'
+  | 'merge_failed'
   | 'internal'
 
 export class ConnectorError extends Error {
@@ -35,7 +39,21 @@ const STATUS: Record<ConnectorErrorCode, number> = {
   unsupported_operation: 501,
   push_failed: 502,
   platform_error: 502,
+  platform_unavailable: 504,
+  rate_limited: 503,
+  auth_failed: 502,
+  merge_failed: 502,
   internal: 500,
+}
+
+/** 平台临时错误（网络/限流/5xx）：调用方（如「等CI」）可继续等待复查，不必直接判失败。 */
+const TRANSIENT_CODES: ReadonlySet<ConnectorErrorCode> = new Set([
+  'platform_unavailable',
+  'rate_limited',
+])
+
+export function isTransientConnectorError(code: ConnectorErrorCode): boolean {
+  return TRANSIENT_CODES.has(code)
 }
 
 export function connectorHttpStatus(code: ConnectorErrorCode): number {

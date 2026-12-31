@@ -292,7 +292,7 @@ describe('GitHub 适配器 · 提交变更', () => {
     ).rejects.toMatchObject({ code: 'invalid_request' })
   }, 60_000)
 
-  it('非 GitHub 远端与未实现操作归一为稳定错误码', async () => {
+  it('非 GitHub 远端与非法 PR 选择参数归一为稳定错误码', async () => {
     const service = createCodeHostService({ env: cleanEnv() })
     const token = service.tokens.issue(ctx)
     await expect(service.submitChange(token, { title: 't', body: '' })).rejects.toMatchObject({
@@ -304,15 +304,16 @@ describe('GitHub 适配器 · 提交变更', () => {
     await expect(service.submitChange(repoToken, { title: 't', body: '' })).rejects.toMatchObject({
       code: 'unsupported_platform',
     })
-    const gitlab = createGitHubConnector({ env: cleanEnv() })
-    await expect(gitlab.ciStatus(callCtx(repo.dir))).rejects.toMatchObject({
-      code: 'unsupported_operation',
+    await expect(service.ciStatus(repoToken)).rejects.toMatchObject({
+      code: 'unsupported_platform',
     })
-    await expect(gitlab.mergeStatus(callCtx(repo.dir))).rejects.toMatchObject({
-      code: 'unsupported_operation',
+    await expect(service.mergeStatus(repoToken)).rejects.toMatchObject({
+      code: 'unsupported_platform',
     })
-    await expect(gitlab.merge(callCtx(repo.dir))).rejects.toMatchObject({
-      code: 'unsupported_operation',
+    await expect(service.merge(repoToken)).rejects.toMatchObject({ code: 'unsupported_platform' })
+    const github = createGitHubConnector({ env: cleanEnv() })
+    await expect(github.ciStatus(callCtx(repo.dir), { number: 0 })).rejects.toMatchObject({
+      code: 'invalid_request',
     })
   })
 })
@@ -468,6 +469,9 @@ describe('连接器服务 · handle 与输入校验', () => {
       status: 401,
       body: { ok: false, error: { code: 'unauthorized' } },
     })
+    expect(
+      await service.handle({ pathname: '/api/connector/ci-status', token: null, body: {} }),
+    ).toMatchObject({ status: 401, body: { ok: false, error: { code: 'unauthorized' } } })
     expect(await service.handle({ pathname: path, token: 'wbc_nope', body: {} })).toMatchObject({
       status: 401,
     })

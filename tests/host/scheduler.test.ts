@@ -2598,3 +2598,181 @@ describe('createScheduler：工作区主分支环境变量', () => {
     expect(captured?.env).toEqual({ CI: '1', WORKBENCH_MAIN_BRANCH: 'develop' })
   })
 })
+
+describe('createScheduler：代码托管连接器环境变量', () => {
+  it('agent 轮：注入连接器地址与短期令牌，剔除智能体自带同名键', async () => {
+    seed({
+      env: {
+        KEEP_ME: '1',
+        WORKBENCH_CONNECTOR_URL: 'http://evil',
+        WORKBENCH_CONNECTOR_TOKEN: 'wbc_fake',
+      },
+    })
+    let captured: Turn | undefined
+    const issued: Array<{ runId: string; leaseId: string }> = []
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured = turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: (run, leaseId) => {
+            issued.push({ runId: run.id, leaseId })
+            return { url: 'http://127.0.0.1:9001', token: 'wbc_real' }
+          },
+          revoke: () => undefined,
+        },
+      },
+    )
+
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(issued).toHaveLength(1)
+    expect(issued[0].runId).toBeTruthy()
+    expect(issued[0].leaseId).toBe(`${issued[0].runId}:1`)
+    expect(captured?.env).toEqual({
+      KEEP_ME: '1',
+      WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+      WORKBENCH_CONNECTOR_TOKEN: 'wbc_real',
+    })
+  })
+
+  it('脚本轮：同样注入连接器环境并剔除脚本自带同名键；运行结束撤销令牌', async () => {
+    const runtime = createRuntime({
+      name: 'cmd-' + commandSeq,
+      executorKey: 'command',
+      command: 'pnpm',
+    })
+    const script: StageScript = {
+      runtimeId: runtime.id,
+      steps: [{ label: '自测', args: ['check'] }],
+      cwd: null,
+      env: {
+        CI: '1',
+        WORKBENCH_CONNECTOR_URL: 'http://evil',
+        WORKBENCH_CONNECTOR_TOKEN: 'wbc_fake',
+      },
+      timeoutMs: 300_000,
+    }
+    const workflowFacts = world.store.dispatch({
+      type: 'workflow.create',
+      commandId: nextCommandId(),
+      input: {
+        name: 'w-script-connector',
+        stages: [
+          { name: '自测', entryMode: 'script', script },
+          { name: '完成', entryMode: 'none' },
+        ],
+      },
+    }).facts
+    const workflowId = (
+      workflowFacts.find((fact) => fact.type === 'workflow.created')?.payload as {
+        workflow: { id: string }
+      }
+    ).workflow.id
+    const stageIds = workflowFacts
+      .filter((fact) => fact.type === 'stage.created')
+      .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
+      .filter((stage) => (stage.builtin ?? null) === null)
+      .sort((left, right) => left.position - right.position)
+      .map((stage) => stage.id)
+    const projectId = createProject()
+    const taskFacts = world.store.dispatch({
+      type: 'task.create',
+      commandId: nextCommandId(),
+      input: { title: 'T', description: '', workflowId, projectId, stageId: stageIds[0] },
+    }).facts
+    const task = (taskFacts.find((fact) => fact.type === 'task.created')?.payload as { task: Task })
+      .task
+    expect(String(dbRun(task.id).id)).toBeTruthy()
+
+    let captured: Turn | undefined
+    const revoked: string[] = []
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured = turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: () => ({ url: 'http://127.0.0.1:9001', token: 'wbc_real' }),
+          revoke: (runId) => revoked.push(String(runId)),
+        },
+      },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+
+    expect(captured?.env).toEqual({
+      CI: '1',
+      WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+      WORKBENCH_CONNECTOR_TOKEN: 'wbc_real',
+    })
+    expect(revoked).toHaveLength(1)
+  })
+
+  it('签发失败：不注入连接器键、记日志，本轮照常执行；未装配时不注入', async () => {
+    seed({
+      env: { KEEP_ME: '1', WORKBENCH_CONNECTOR_TOKEN: 'wbc_fake' },
+    })
+    let captured: Turn | undefined
+    const logs: string[] = []
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured = turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: () => {
+            throw new Error('地址未就绪')
+          },
+          revoke: () => undefined,
+        },
+        log: (line) => logs.push(line),
+      },
+    )
+    scheduler.wake()
+    await scheduler.idle()
+    expect(captured?.env).toEqual({ KEEP_ME: '1' })
+    expect(logs.join('\n')).toContain('签发连接器令牌失败')
+
+    // 非 Error 异常同样收口为日志，不拦本轮
+    seed({ env: { KEEP_ME: '1' } })
+    let thrownString: Turn | undefined
+    const nonError = makeScheduler(
+      portOf((turn) => {
+        thrownString = turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: () => {
+            throw '字符串异常'
+          },
+          revoke: () => undefined,
+        },
+        log: (line) => logs.push(line),
+      },
+    )
+    nonError.wake()
+    await nonError.idle()
+    expect(thrownString?.env).toEqual({ KEEP_ME: '1' })
+    expect(logs.join('\n')).toContain('签发连接器令牌失败：字符串异常')
+
+    seed({ env: { KEEP_ME: '1' } })
+    let second: Turn | undefined
+    const plain = makeScheduler(
+      portOf((turn) => {
+        second = turn
+        return receiptOf(turn)
+      }),
+      {},
+    )
+    plain.wake()
+    await plain.idle()
+    expect(second?.env).toEqual({ KEEP_ME: '1' })
+  })
+})

@@ -3,6 +3,7 @@ import { resolve } from 'node:path'
 import { build as viteBuild, defineConfig } from 'vite'
 import type { Plugin } from 'vite'
 import { workspaceAliases } from './scripts/build/workspace-aliases.mjs'
+import { buildCodeHostCliBundle } from './scripts/build/code-host-cli.mjs'
 
 /** Node 内置保持 external 由运行时提供，产物可直接由 node 运行。 */
 const externalNodeBuiltins = (id: string): boolean =>
@@ -38,6 +39,7 @@ const copyReceiptMcpServer = (): Plugin => ({
   name: 'build-workbench-mcp-server',
   async closeBundle(): Promise<void> {
     await buildMcpServerBundle(resolve('out/server'))
+    await buildCodeHostCliBundle(resolve('out/server'))
   },
 })
 

@@ -81,11 +81,14 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
         events,
         listDirs: (target) => listDirectories(target),
         info: () => workbench.info(),
+        connector: workbench.connector,
         webDir: options.webDir === undefined ? config.webDir : options.webDir,
         log,
       },
       { host: config.host, port: config.port },
     )
+    // 端口确定后再把连接器地址交给调度器：阶段子进程拿到的一定是可连的本机地址。
+    workbench.setConnectorUrl?.(`http://${displayHost(config.host)}:${web.port}`)
   } catch (error) {
     lock.release()
     throw error

@@ -119,6 +119,12 @@
       "@workbench/host/*": [
         "./packages/host/host/src/*"
       ],
+      "@workbench/host-code-host": [
+        "./packages/host/code-host/src/index.ts"
+      ],
+      "@workbench/host-code-host/*": [
+        "./packages/host/code-host/src/*"
+      ],
       "@workbench/host-frontend-static": [
         "./packages/host/frontend-static/src/index.ts"
       ],

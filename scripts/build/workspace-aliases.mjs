@@ -45,6 +45,8 @@ export const workspaceAliases = [
   { find: /^@workbench\/executor-remote\/(.*)$/, replacement: resolve(ROOT, 'packages/plugins/executor-remote/src/$1') },
   { find: /^@workbench\/executor-remote$/, replacement: resolve(ROOT, 'packages/plugins/executor-remote/src/index.ts') },
   { find: /^@workbench\/host\/(.*)$/, replacement: resolve(ROOT, 'packages/host/host/src/$1') },
+  { find: /^@workbench\/host-code-host\/(.*)$/, replacement: resolve(ROOT, 'packages/host/code-host/src/$1') },
+  { find: /^@workbench\/host-code-host$/, replacement: resolve(ROOT, 'packages/host/code-host/src/index.ts') },
   { find: /^@workbench\/host-frontend-static\/(.*)$/, replacement: resolve(ROOT, 'packages/host/frontend-static/src/$1') },
   { find: /^@workbench\/host-frontend-static$/, replacement: resolve(ROOT, 'packages/host/frontend-static/src/index.ts') },
   { find: /^@workbench\/host-store\/(.*)$/, replacement: resolve(ROOT, 'packages/host/store/src/$1') },

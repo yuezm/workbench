@@ -1,5 +1,6 @@
 /** 连接器命令行客户端：只认宿主注入的服务地址与短期令牌，经本机连接器 HTTP 路由调用；输出与错误一律脱敏。 */
 import { CONNECTOR_ENV_KEYS, CONNECTOR_PATHS } from '@workbench/protocol/connector'
+import { runWaitCi, parseMaxWaitMinutes, CI_WAIT_DEFAULTS, type WaitCiArgs } from './ci-wait'
 import { redactSecrets } from './redact'
 
 export interface CliIo {
@@ -12,6 +13,9 @@ export interface CliIo {
 type Subcommand = 'submit' | 'ci-status' | 'merge-status' | 'merge'
 
 const SUBCOMMANDS: readonly Subcommand[] = ['submit', 'ci-status', 'merge-status', 'merge']
+
+/** 检查层子命令（等CI 脚本阶段专用）与基础操作子命令分派。 */
+const WAIT_CI = 'wait-ci'
 
 const HELP = [
   '用法：workbench-code-host <子命令> [参数]',
@@ -27,6 +31,11 @@ const HELP = [
   '      以平台默认 merge commit 合并并删除源分支（受保护分支不删；给 --head-sha 时由平台核对 head）',
   '  PR/MR 省略 --pr 时按源分支（缺省当前分支）与目标分支（缺省工作区主分支）定位',
   '',
+  '检查层（「等CI」脚本阶段直接调用，不自己拼平台逻辑）：',
+  `  wait-ci [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--max-wait-minutes <分钟>]`,
+  `      查询 CI 并按结果输出回执：等待输出 later（每 ${CI_WAIT_DEFAULTS.intervalMinutes} 分钟复查，首次无检查宽限 ${CI_WAIT_DEFAULTS.graceSeconds} 秒）；通过或无 CI 以成功摘要结束；`,
+  `      失败/超时/确定性错误输出带选项去向的失败卡；总等待上限缺省 ${CI_WAIT_DEFAULTS.maxWaitMinutes} 分钟`,
+  '',
   '环境变量（由宿主注入，不要手写）：',
   `  ${CONNECTOR_ENV_KEYS.url}        连接器服务地址`,
   `  ${CONNECTOR_ENV_KEYS.tokenKey}    绑定当前任务/阶段/运行的短期令牌`,
@@ -35,6 +44,7 @@ const HELP = [
 const SUBMIT_FLAGS = new Set(['--title', '--body', '--target', '--head'])
 const SELECTOR_FLAGS = new Set(['--pr', '--head', '--target'])
 const MERGE_FLAGS = new Set([...SELECTOR_FLAGS, '--head-sha'])
+const WAIT_CI_FLAGS = new Set([...SELECTOR_FLAGS, '--max-wait-minutes'])
 
 type Parsed =
   { ok: true; command: Subcommand; payload: Record<string, unknown> } | { ok: false; error: string }
@@ -103,6 +113,23 @@ function parseCommand(argv: string[]): Parsed {
   return parseSelectorCommand(command as 'ci-status' | 'merge-status' | 'merge', rest)
 }
 
+/** 解析 wait-ci 的检查层参数：PR 选择参数 + 可选的总等待上限覆盖。 */
+function parseWaitCi(
+  argv: string[],
+): { ok: true; args: WaitCiArgs } | { ok: false; error: string } {
+  const values = parseFlags(argv, WAIT_CI_FLAGS)
+  if (typeof values === 'string') return { ok: false, error: values }
+  const payload = selectorPayload(values)
+  if (typeof payload === 'string') return { ok: false, error: payload }
+  let maxWaitMinutes: number = CI_WAIT_DEFAULTS.maxWaitMinutes
+  if (values['--max-wait-minutes'] !== undefined) {
+    const parsed = parseMaxWaitMinutes(values['--max-wait-minutes'])
+    if (typeof parsed === 'string') return { ok: false, error: parsed }
+    maxWaitMinutes = parsed
+  }
+  return { ok: true, args: { selector: payload, maxWaitMinutes } }
+}
+
 const PATH_OF: Record<Subcommand, string> = {
   submit: CONNECTOR_PATHS.submitChange,
   'ci-status': CONNECTOR_PATHS.ciStatus,
@@ -126,8 +153,21 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
     return 0
   }
   const command = argv[0]
+  if (command === WAIT_CI) {
+    const parsed = parseWaitCi(argv.slice(1))
+    if (!parsed.ok) {
+      writeErr(parsed.error)
+      return 2
+    }
+    return runWaitCi(parsed.args, {
+      env: io.env,
+      ...(io.fetch === undefined ? {} : { fetch: io.fetch }),
+      stdout: writeOut,
+      stderr: writeErr,
+    })
+  }
   if (!(SUBCOMMANDS as readonly string[]).includes(command)) {
-    writeErr(`不认识的子命令：${command}（可用：${SUBCOMMANDS.join(' / ')}）`)
+    writeErr(`不认识的子命令：${command}（可用：${[...SUBCOMMANDS, WAIT_CI].join(' / ')}）`)
     return 2
   }
   const parsed = parseCommand(argv)

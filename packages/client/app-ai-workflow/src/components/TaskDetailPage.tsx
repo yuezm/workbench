@@ -263,16 +263,20 @@ export function TaskDetailPage({
         actions={
           <div className="flex shrink-0 items-center gap-1">
             {threadId !== null && (
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                aria-label="打开线程"
-                onClick={() => onOpenThread(threadId)}
-              >
-                <ThreadIcon className="size-3.5" />
-                线程
-              </Button>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="打开线程"
+                    onClick={() => onOpenThread(threadId)}
+                  >
+                    <ThreadIcon className="size-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>打开线程</TooltipContent>
+              </Tooltip>
             )}
             {canRerunStage && (
               <Tooltip>

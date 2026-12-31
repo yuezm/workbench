@@ -59,7 +59,7 @@ status: active
   插件实例与适配器由装配根注入 `host`。
 - `api-http → host + protocol + host-frontend-static`；`bundle-base` / `bundle-web` 与 `apps/server`（`@workbench/server`）
   在装配层组合 `host`、`api-http`、`plugins-registry` 等。
-- `client` 域包按 `scripts/check-packages.mjs` 只依赖 `protocol`、`contract`（`@workbench/contract-api`、`@workbench/app-events`）
+- `client` 域包按 `scripts/check/packages.mjs` 只依赖 `protocol`、`contract`（`@workbench/contract-api`、`@workbench/app-events`）
   与 `client` 内部包（如 `client-bridge`），不依赖服务端包。
 
 新增 app = `packages/client/app-<id>/` + shell 注册表一行；新增运行时协议 = `packages/plugins/executor-<id>/` + 插件注册表一行。

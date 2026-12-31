@@ -2,7 +2,7 @@
 /** 两个 dev 实例会共写数据与产物，启动前需探端口避免旧实例卡住。 */
 import { createServer, type Server } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
-import { portInUse } from '../../scripts/dev-port.mjs'
+import { portInUse } from '../../scripts/dev/dev-port.mjs'
 
 const listen = (): Promise<{ server: Server; port: number }> =>
   new Promise((resolve) => {

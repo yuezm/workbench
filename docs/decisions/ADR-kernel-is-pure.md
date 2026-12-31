@@ -40,6 +40,6 @@ status: active
 ## 强制手段
 
 - `tests/architecture.test.ts`：kernel 零第三方 import、命令与分派一一对应、输入与视图切片一一对应。
-- `scripts/check-kernel-budget.mjs`：内核行数预算进 `check:fast`，超预算即红。
+- `scripts/check/kernel-budget.mjs`：内核行数预算进 `gate:edit` / `gate:pre-push`，超预算即红。
 - `eslint.config.mjs` 内核段 import 与语法限制：禁 Node/Electron IO、`Date.now()`、`Math.random()`；
   `tests/kernel/purity.test.ts` 源码扫描同禁项。

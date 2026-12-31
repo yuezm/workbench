@@ -107,8 +107,8 @@ sequenceDiagram
   在同一事务内从 `facts` 全量重建；不写多步手写迁移。表结构变更前必须先有旧事实 payload 的 `normalize*` 归一。
 - `snapshot.imported` 用于早期存量数据导入（无 `cause` 的导入根）；此后日志即唯一权威。
 - 组织：`apps/{server,web}` 是可启动壳，`packages/{core,host,api,plugins,bundle,client,contract,sdk}/<包>` 是能力与装配。
-  服务端是产品本体，没有 Web 产物照常起（`/` 返回纯 API 说明）；依赖方向由 `scripts/check-packages.mjs` 守，包路径由 `scripts/gen-workspace-paths.mjs`
-  守。
+  服务端是产品本体，没有 Web 产物照常起（`/` 返回纯 API 说明）；依赖方向由 `scripts/check/packages.mjs` 守，
+  包路径由 `scripts/build/gen-workspace-paths.mjs` 守。
 
 ## 装配与启停顺序
 
@@ -155,7 +155,7 @@ sequenceDiagram
 ## 语义回执工具的进程与文件边界
 
 - **MCP server 本体在宿主层**：`packages/host/host/src/mcp-server.ts` 与纯契约 `packages/plugins/kit/src/mcp-tools.ts`，
-  由 `vite.server.config.mts` 的 `buildMcpServerBundle` 经 `scripts/mcp-server-entry.mjs` 打包为单文件
+  由 `vite.server.config.mts` 的 `buildMcpServerBundle` 经 `scripts/build/mcp-server-entry.mjs` 打包为单文件
   `out/server/workbench-mcp-server.cjs`，内联校验逻辑、不手抄 schema。
 - **全局只声明启动命令**：服务启动时 `global-mcp.ts` 把 `command`/`args` 合并进 `~/.claude.json` 与 `~/.codex/config.toml`（不注入 env）。
 - **run 上下文随 MCP 配置下发**：`scheduler.ts` 把 4 个 `WORKBENCH_*` 键（含暂存文件绝对路径与本轮工具白名单）写入 `Turn.mcpEnv`（不进 `Turn.env`）；

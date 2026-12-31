@@ -2,7 +2,7 @@ import { resolve } from 'node:path'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
-import { workspaceAliases } from './scripts/workspace-aliases.mjs'
+import { workspaceAliases } from './scripts/build/workspace-aliases.mjs'
 
 /** Web 产物由服务端同源托管：鉴权走 HttpOnly cookie，避免前端持有 token 或跨域。 */
 export default defineConfig({

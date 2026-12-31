@@ -1,8 +1,8 @@
-// 由 scripts/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。
+// 由 scripts/build/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。
 
 import { resolve } from 'node:path'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 
 /** vite / vitest 共用的包别名；每项都是正则，避免前缀匹配吞掉子路径。 */
 export const workspaceAliases = [

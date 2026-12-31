@@ -26,7 +26,7 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 | 依赖漏洞           | 生产依赖无 high 及以上                                                                                                                             | `pnpm audit`                                                   | 任务结束 / CI         |
 | Floor              | 零违规                                                                                                                                             | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
 | UI 规则            | shadcn 基线零违规：只用语义 token 类名、零调色板外色值、无重玻璃；前景对比度 foreground≥12 / muted-foreground≥8 / faint-foreground≥4.5 / brand≥4.5 | `pnpm check:guards`                                            | 每次编辑 / pre-commit |
-| 文档体检           | `doc-lint` 零 error、零 warn（阈值表见 `docs/rules/RULE-docs.md`）                                                                                 | `node scripts/doc-lint.mjs docs`                               | 每次编辑 / pre-commit |
+| 文档体检           | `doc-lint` 零 error、零 warn（阈值表见 `docs/rules/RULE-docs.md`）                                                                                 | `node scripts/check/doc-lint.mjs docs`                         | 每次编辑 / pre-commit |
 | 变异分数（试点）   | `packages/core/kernel/src/core/cron.ts` 变异评分 ≥ **80**（killed+timeout 占总变异体比例；基线 2026-11-13 实测 85.61）                             | `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts` | 合并前 / CI 定时      |
 
 每一行都写出产生判定的命令；没有命令的维度只是愿望，不是约束。
@@ -52,19 +52,19 @@ Last reviewed: 2026-11-26（lead）。适用于 workbench（个人工作台）�
 
 ## 检查链（生命周期）
 
-| 阶段        | 命令                                                                                     | 内容                                                                                                                                                                         | 预算            |
-| ----------- | ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 编辑后      | `pnpm check:fast`                                                                        | 类型 + lint(含架构边界) + guards（floor / kernel / secrets / ui / packages / paths）+ 单测                                                                                   | 半分钟          |
-| 提交前      | `lint-staged` + `pnpm check:guards` + `pnpm check:types`（`.husky/pre-commit` 内联执行） | 暂存文件 lint/format + 机械守卫 + 类型；覆盖率四元组 100% + 改动行 100% 双闸门移交 PR CI 阶段                                                                                | ≤ ~90s          |
-| 任务结束    | `pnpm check:coverage` + `pnpm audit --prod --audit-level=high`                           | 项目覆盖率 + 改动行覆盖率 + 依赖审计                                                                                                                                         | ≤ ~90s          |
-| 交付 / 推送 | `pnpm check:fast`（pre-push 并行执行各步骤）；`pnpm check:all` 由 PR CI 执行             | `check:fast` 类型 + lint + guards + 单测；`check:all` 再加覆盖率、依赖审计与 `check:e2e` 的真实服务进程 + Chromium 关键路径（先 build 再跑；每条用例独立临时数据目录与端口） | 半分钟 / 分钟级 |
-| 服务冒烟    | `node out/server/index.js`                                                               | 构建产物起真服务：启动行、`/api/health`、`/api/info`、静态首页都通                                                                                                           | 分钟级          |
-| 数据备份    | `pnpm db:export --db <库> --out <文件>`                                                  | 只读导出全表 JSON，确定性输出（M1 前回滚点）                                                                                                                                 | 秒级            |
-| 合并前      | `pnpm check:mutation`（MR 层）                                                           | Stryker 变异评分（假绿自检；`pnpm check:mutation -- --scan` 为定期全量层）                                                                                                   | 分钟级          |
+| 阶段        | 命令                                                                          | 内容                                                                                                                                                                          | 预算            |
+| ----------- | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 编辑后      | `pnpm gate:edit`                                                              | 类型 + lint(含架构边界) + guards（floor / kernel / secrets / ui / packages / paths）+ 单测                                                                                    | 半分钟          |
+| 提交前      | `lint-staged` + `pnpm gate:pre-commit`（`.husky/pre-commit`）                 | 暂存文件 lint/format + 机械守卫 + 类型；覆盖率四元组 100% + 改动行 100% 双闸门移交 PR CI 阶段                                                                                 | ≤ ~90s          |
+| 任务结束    | `pnpm check:coverage` + `pnpm audit --prod --audit-level=high`                | 项目覆盖率 + 改动行覆盖率 + 依赖审计                                                                                                                                          | ≤ ~90s          |
+| 交付 / 推送 | `pnpm gate:pre-push`（pre-push 并行执行各步骤）；`pnpm gate:pr` 由 PR CI 执行 | `gate:pre-push` 类型 + lint + guards + 单测；`gate:pr` 再加覆盖率、依赖审计与 `check:e2e` 的真实服务进程 + Chromium 关键路径（先 build 再跑；每条用例独立临时数据目录与端口） | 半分钟 / 分钟级 |
+| 服务冒烟    | `node out/server/index.js`                                                    | 构建产物起真服务：启动行、`/api/health`、`/api/info`、静态首页都通                                                                                                            | 分钟级          |
+| 数据备份    | `pnpm db:export --db <库> --out <文件>`                                       | 只读导出全表 JSON，确定性输出（M1 前回滚点）                                                                                                                                  | 秒级            |
+| 合并前      | `pnpm gate:merge`（MR 层）                                                    | Stryker 变异评分（假绿自检；`pnpm check:mutation -- --scan` 为定期全量层）                                                                                                    | 分钟级          |
 
 ## 维护须知
 
 - 改本文件的**规则行**时，保留原行、另起一行补充，不要就地改写措辞：`floor-guard` 按行文本匹配规则，措辞改写会被判成 `rule-removed`（收紧也会误报）。
 - 表格的**首列宽度不能变**：`floor-guard` 用表格首格当规则键，Prettier 对齐表格时会改分隔行的破折号——首列一变宽，分隔行首格就变 → 判 `rule-removed`。改本文件表格时保持首列文字宽度不变（新增行可以加长后面的列）。
 - 新的复核记录、例外理由、基线演进一律追加到 [CONSTRAINTS-HISTORY](docs/testing/CONSTRAINTS-HISTORY.md)，不再写进本文件：本文件是每次交付前必读的规则页，只放「有命令、可判定」的条目。
-- 规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/floor-guard.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。
+- 规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/check/floor.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。

@@ -7,7 +7,7 @@ const { createConnectionMock } = vi.hoisted(() => ({ createConnectionMock: vi.fn
 
 vi.mock('node:net', () => ({ createConnection: createConnectionMock }))
 
-const { portInUse } = await import('../../scripts/dev-port.mjs')
+const { portInUse } = await import('../../scripts/dev/dev-port.mjs')
 
 /** 假 socket：记录 setTimeout 回调与 destroy 调用，事件手动触发。 */
 class FakeSocket extends EventEmitter {

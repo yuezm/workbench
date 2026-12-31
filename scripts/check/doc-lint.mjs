@@ -3,7 +3,7 @@
  * doc-lint.mjs — 文档结构与冗余体检器（零依赖）
  *
  * 用法:
- *   node scripts/doc-lint.mjs [docsDir=docs] [--json]
+ *   node scripts/check/doc-lint.mjs [docsDir=docs] [--json]
  *
  * 退出码: 0 零 error 且零 warn；1 有 error 或 warn；2 路径不存在
  *
@@ -38,7 +38,7 @@ const BUDGET = {
   maxParentLines: 60,
 }
 
-// 规则里的路径只写一份：scripts/doc-rules.json，floor-guard 读同一份。
+// 规则里的路径只写一份：scripts/check/doc-rules.json，floor-guard 读同一份。
 const RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 

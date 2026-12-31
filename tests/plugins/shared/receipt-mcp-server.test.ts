@@ -16,7 +16,7 @@ import {
 } from '@workbench/plugins-kit/mcp-tools'
 import { REVIEW_SEVERITIES } from '@workbench/protocol/review'
 import { build } from 'vite'
-import { workspaceAliases } from '../../../scripts/workspace-aliases.mjs'
+import { workspaceAliases } from '../../../scripts/build/workspace-aliases.mjs'
 
 interface RpcResult {
   jsonrpc?: string
@@ -35,7 +35,7 @@ beforeAll(async () => {
     logLevel: 'silent',
     resolve: { alias: [...workspaceAliases] },
     build: {
-      ssr: join(process.cwd(), 'scripts/mcp-server-entry.mjs'),
+      ssr: join(process.cwd(), 'scripts/build/mcp-server-entry.mjs'),
       outDir: dir,
       emptyOutDir: false,
       target: 'node22',

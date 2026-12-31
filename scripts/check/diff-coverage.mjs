@@ -5,7 +5,7 @@ import ts from 'typescript'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import path from 'node:path'
-import { BASE_MISSING_HINT, resolveBase } from './base-ref.mjs'
+import { BASE_MISSING_HINT, resolveBase } from '../git/base-ref.mjs'
 
 const argBase = resolveBase()?.ref ?? ''
 const THRESHOLD = Number(process.env.MIN_DIFF_COVERAGE || 100)

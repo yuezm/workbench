@@ -9,7 +9,7 @@ const run = (args: string[]): Promise<{ code: number; stdout: string; stderr: st
   new Promise((resolvePromise) => {
     execFile(
       process.execPath,
-      [resolve(ROOT, 'scripts/sim-crash.mjs'), ...args],
+      [resolve(ROOT, 'scripts/sim/crash.mjs'), ...args],
       { cwd: ROOT, timeout: 120_000 },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1

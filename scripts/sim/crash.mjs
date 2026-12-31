@@ -2,7 +2,7 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
-import { createLoader } from './ts-loader.mjs'
+import { createLoader } from '../lib/ts-loader.mjs'
 
 const restarts = Number(process.argv[2] ?? 20)
 const seed = Number(process.argv[3] ?? 1)
@@ -38,7 +38,7 @@ const runOnce = (dbPath) =>
   new Promise((resolve) => {
     const child = spawn(
       process.execPath,
-      ['scripts/sim-crash-child.mjs', dbPath, String(Math.floor(rng() * 1e6))],
+      ['scripts/sim/crash-child.mjs', dbPath, String(Math.floor(rng() * 1e6))],
       {
         cwd: process.cwd(),
         stdio: ['ignore', 'pipe', 'pipe'],

@@ -4,7 +4,7 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 // 变异范围的单一来源（stryker.config.json 的 mutate 也由它展开，见 tests/architecture.test.ts）
-import { SCAN_EXCLUDE, SCAN_ROOTS } from './mutation-targets.mjs'
+import { SCAN_EXCLUDE, SCAN_ROOTS } from './targets.mjs'
 
 const cliArgs = process.argv.slice(2)
 const useIncremental = cliArgs.includes('--incremental')

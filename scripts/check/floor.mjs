@@ -4,7 +4,7 @@
 //       仅保留本仓库需要的模式；contract 保持不变（exit 0/1/2、只报规则与位置、不报密文值）。
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { BASE_MISSING_HINT, resolveBase } from './base-ref.mjs'
+import { BASE_MISSING_HINT, resolveBase } from '../git/base-ref.mjs'
 
 const base = resolveBase()
 const argBase = base?.ref ?? ''
@@ -83,7 +83,7 @@ const isTest = (f) => /\.(test|spec)\.|_test\.|test_/.test(f)
 // 规则页与详情页（2026-11-18 拆分）：CONSTRAINTS.md 只放「有命令、可判定」的规则；
 // 复核记录 / 例外理由 / 实测值演进在详情页。两处正文都会合法引用 `@ts-ignore` 这类字样，
 // 一律不做代码类扫描（它们不是源码）。
-// 规则与详情页的路径只写一份：scripts/doc-rules.json，doc-lint 读同一份。
+// 规则与详情页的路径只写一份：scripts/check/doc-rules.json，doc-lint 读同一份。
 let DOC_RULES
 try {
   DOC_RULES = JSON.parse(readFileSync(new URL('./doc-rules.json', import.meta.url), 'utf8'))
@@ -296,6 +296,8 @@ const RELOCATED_TESTS = {
   'tests/kernel/cron.test.ts': 'tests/kernel/core/cron.test.ts',
   'tests/kernel/prompt.test.ts': 'tests/kernel/scopes/prompt.test.ts',
   'tests/kernel/thread-context.test.ts': 'tests/kernel/scopes/thread-context.test.ts',
+  'tests/tools/check-all-runner.test.ts': 'tests/tools/gate-runner.test.ts',
+  'tests/tools/pre-push-parallel.test.ts': 'tests/tools/gate-runner.test.ts',
 }
 const migratedCounterpart = (f) => {
   const relocated = RELOCATED_TESTS[f]
@@ -408,7 +410,9 @@ const REWRITTEN_RULES = {
     '例外索引行已下线（2026-11-26）：EX-001…EX-020 只在 CONSTRAINTS-HISTORY 的明细里出现；路径列当时写 src/**，2026-11-19 包拆分后对应 packages/** 与 apps/**。',
   打包验收: '服务冒烟',
   '规则行从本文件迁到详情页时，`floor-guard` 认「同一行文本在详情页逐字出现」为等价迁移；迁走即消失（详情页里也没有）照样判 `rule-removed`。':
-    '规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/floor-guard.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。',
+    '规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/check/floor.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。',
+  '规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/floor-guard.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。':
+    '规则行不得直接迁出本文件（`floor-guard` 只认本文件的规则行与历史台账归档，迁到其它详情页不豁免 `rule-removed`）；确需改写时须在 `scripts/check/floor.mjs` 的 `REWRITTEN_RULES` 登记旧键到新键的等价替代。',
 }
 const removedRules = removed.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)
 const addedRules = added.filter((l) => isRuleFile(l.file) && ruleKey(l.text) !== null)
@@ -454,8 +458,8 @@ const readCurrent = (file) => {
   }
 }
 const DOC_RULES_DOC = 'docs/rules/RULE-docs.md'
-const DOC_LINT_SCRIPT = 'scripts/doc-lint.mjs'
-const DOC_RULES_JSON = 'scripts/doc-rules.json'
+const DOC_LINT_SCRIPT = 'scripts/check/doc-lint.mjs'
+const DOC_RULES_JSON = 'scripts/check/doc-rules.json'
 // 随 docs/changes/ 机制整体下线退役的 doc-lint 规则与白名单外不得删除的保护名单对齐，仅限这 9 条。
 const RETIRED_DOC_LINT_RULES = new Set([
   'delta-target',

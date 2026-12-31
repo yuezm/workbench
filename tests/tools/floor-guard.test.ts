@@ -22,11 +22,13 @@ function git(cwd: string, args: string[]) {
 function makeRepo(): string {
   const dir = mkdtempSync(join(tmpdir(), 'floor-guard-'))
   tempDirs.push(dir)
-  mkdirSync(join(dir, 'scripts'), { recursive: true })
+  mkdirSync(join(dir, 'scripts/check'), { recursive: true })
+  mkdirSync(join(dir, 'scripts/git'), { recursive: true })
   mkdirSync(join(dir, 'docs/rules'), { recursive: true })
-  for (const f of ['floor-guard.mjs', 'base-ref.mjs', 'doc-lint.mjs', 'doc-rules.json']) {
-    cpSync(join(ROOT, 'scripts', f), join(dir, 'scripts', f))
+  for (const f of ['floor.mjs', 'doc-lint.mjs', 'doc-rules.json']) {
+    cpSync(join(ROOT, 'scripts/check', f), join(dir, 'scripts/check', f))
   }
+  cpSync(join(ROOT, 'scripts/git/base-ref.mjs'), join(dir, 'scripts/git/base-ref.mjs'))
   cpSync(join(ROOT, 'docs/rules/RULE-docs.md'), join(dir, 'docs/rules/RULE-docs.md'))
   cpSync(join(ROOT, 'CONSTRAINTS.md'), join(dir, 'CONSTRAINTS.md'))
 
@@ -48,7 +50,7 @@ function runGuard(dir: string, extraArgs: string[] = []): { code: number; output
   try {
     const output = execFileSync(
       process.execPath,
-      [join(dir, 'scripts/floor-guard.mjs'), ...extraArgs],
+      [join(dir, 'scripts/check/floor.mjs'), ...extraArgs],
       {
         cwd: dir,
         encoding: 'utf8',
@@ -67,12 +69,12 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
+describe('scripts/check/floor.mjs 文档规则门禁防放松', () => {
   it('未改动与纯收紧改动均判 clean', () => {
     const dir = makeRepo()
     expect(runGuard(dir).code).toBe(0)
 
-    edit(dir, 'scripts/doc-lint.mjs', (s) =>
+    edit(dir, 'scripts/check/doc-lint.mjs', (s) =>
       s
         .replace('maxLine: 120', 'maxLine: 100')
         .replace("add('error', 'line-too-long'", "add('error', 'line-too-long'"),
@@ -109,13 +111,13 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
 
   it('拦截 doc-lint 规则降级为 warn、放大 BUDGET、恢复命令行 --max 放宽', () => {
     const dir = makeRepo()
-    edit(dir, 'scripts/doc-lint.mjs', (s) =>
+    edit(dir, 'scripts/check/doc-lint.mjs', (s) =>
       s
         .replaceAll("add('error', 'link-broken'", "add('warn', 'link-broken'")
         .replace('maxLine: 120', 'maxLine: 500')
         .replace('maxCell: 80', "Number(flags.get('max-cell') ?? 80)"),
     )
-    edit(dir, 'scripts/doc-lint.mjs', (s) => s + '\n// --max-line\n')
+    edit(dir, 'scripts/check/doc-lint.mjs', (s) => s + '\n// --max-line\n')
     const res = runGuard(dir)
     expect(res.code).toBe(1)
     expect(res.output).toContain('error 规则 link-broken 被删除或降为 warn')
@@ -126,7 +128,11 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
   it('docs/changes 退役白名单只放行登记的规则与阈值行，其余规则仍拦截', () => {
     const dir = makeRepo()
     // 先把含变更机制的基线条目与一条未登记条目一起提交为基线，再在当前工作树删除
-    edit(dir, 'scripts/doc-lint.mjs', (s) => s + "\nadd('error', 'delta-target', 'a', 1, 'x')\n")
+    edit(
+      dir,
+      'scripts/check/doc-lint.mjs',
+      (s) => s + "\nadd('error', 'delta-target', 'a', 1, 'x')\n",
+    )
     edit(dir, 'docs/rules/RULE-docs.md', (s) =>
       s.replace(
         '\n- 不得以 `doc-lint`',
@@ -153,7 +159,7 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
         .replace('\n| 变更与 SPEC 结构 | delta（error） |', '')
         .replace('\n| 未登记行 | 1（error） |', ''),
     )
-    edit(dir, 'scripts/doc-lint.mjs', (s) =>
+    edit(dir, 'scripts/check/doc-lint.mjs', (s) =>
       s
         .replaceAll("add('error', 'delta-target'", "add('warn', 'delta-target'")
         .replaceAll("add('error', 'link-broken'", "add('warn', 'link-broken'"),
@@ -168,7 +174,7 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
 
   it('拦截 doc-rules.json 删槽位命名规则或扩充 historyFiles 白名单，保护 CONSTRAINTS.md', () => {
     const dir = makeRepo()
-    edit(dir, 'scripts/doc-rules.json', (s) => {
+    edit(dir, 'scripts/check/doc-rules.json', (s) => {
       const j = JSON.parse(s)
       delete j.slotFilePatterns.rules
       j.historyFiles.push('docs/rules/FOO.md')
@@ -184,17 +190,17 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
 
   it('删除 doc-lint.mjs 或 RULE-docs.md 判违规；JSON 损坏时走干净 bail（退出码 2）', () => {
     const dir = makeRepo()
-    rmSync(join(dir, 'scripts/doc-lint.mjs'))
+    rmSync(join(dir, 'scripts/check/doc-lint.mjs'))
     rmSync(join(dir, 'docs/rules/RULE-docs.md'))
-    writeFileSync(join(dir, 'scripts/doc-rules.json'), '{ broken')
+    writeFileSync(join(dir, 'scripts/check/doc-rules.json'), '{ broken')
     const res = runGuard(dir)
     expect(res.code).toBe(2)
     expect(res.output).toContain('doc-rules.json 缺失或 JSON 非法')
 
     // 基线 commit 上的 doc-rules.json 损坏时，后段兜底判违规
     const dir2 = makeRepo()
-    writeFileSync(join(dir2, 'scripts/doc-rules.json'), '{ broken')
-    git(dir2, ['add', 'scripts/doc-rules.json'])
+    writeFileSync(join(dir2, 'scripts/check/doc-rules.json'), '{ broken')
+    git(dir2, ['add', 'scripts/check/doc-rules.json'])
     git(dir2, ['commit', '-q', '-m', 'break json'])
     const badBase = execFileSync('git', ['rev-parse', 'HEAD'], {
       cwd: dir2,
@@ -202,8 +208,8 @@ describe('scripts/floor-guard.mjs 文档规则门禁防放松', () => {
       env: cleanEnv(),
     }).trim()
     writeFileSync(
-      join(dir2, 'scripts/doc-rules.json'),
-      readFileSync(join(ROOT, 'scripts/doc-rules.json'), 'utf8'),
+      join(dir2, 'scripts/check/doc-rules.json'),
+      readFileSync(join(ROOT, 'scripts/check/doc-rules.json'), 'utf8'),
     )
     git(dir2, ['commit', '-q', '-am', 'fix json'])
     const res2 = runGuard(dir2, ['--base', badBase])

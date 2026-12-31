@@ -129,7 +129,7 @@ status: active
 2. **先定信息架构**：画区块顺序与 DOM 顺序（也是窄屏顺序），确定主操作位置与后置内容，不上颜色。
 3. **再定状态与交互协议**：空、加载、失败、溢出；弹窗入口与关闭；Esc 层级、快捷键、焦点、确认与撤销。
 4. **最后落视觉**：复用现有组件、token 与覆盖层，不轻易新增组件形态或第二套样式。
-5. **分层验证**：开发中用 `pnpm check:fast`；`pnpm check:all` 由 PR 上的 GitHub Actions 执行；可见界面在隔离实例拍亮暗与 900×640
+5. **分层验证**：开发中用 `pnpm gate:edit`；`pnpm gate:pr` 由 PR 上的 GitHub Actions 执行；可见界面在隔离实例拍亮暗与 900×640
    截图，并亲手验证键盘、浮层与 console 零错误。
 6. **修复即固化**：每个真实发现的问题，补单测、e2e、几何审计、守卫或规则中的一种，同类页面一起改。
 
@@ -167,6 +167,6 @@ status: active
 - **做什么、按什么验收**：[SPEC-ai-workflow-界面.md](../specs/SPEC-ai-workflow-界面.md)、
   [SPEC-shell.md](../specs/SPEC-shell.md)。
 - **怎么写、用什么组件**：[RULE-ui.md](./RULE-ui.md)。
-- **怎么验**：[TESTING-分层与命令.md](../testing/TESTING-分层与命令.md)、`pnpm check:fast`、`pnpm check:all`、
+- **怎么验**：[TESTING-分层与命令.md](../testing/TESTING-分层与命令.md)、`pnpm gate:edit`、`pnpm gate:pr`、
   `tests/e2e/ui-geometry.spec.ts`、隔离实例亮暗与窄窗截图。
 - **怎么用本文件**：设计新页或改页前看 §1–§2；评审时看 §3–§4；安排迭代与沉淀看 §5–§6。

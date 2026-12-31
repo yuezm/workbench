@@ -1,7 +1,7 @@
 /**
  * 性能基线（M36-G）：把 docs/architecture/ARCHITECTURE-内核与分层.md「规模与性能预算」里那些数字变成仪器读数。
  *
- * 用法：`node scripts/bench.mjs [--facts=100000] [--tasks=5000] [--samples=200] [--json]`
+ * 用法：`node scripts/perf/bench.mjs [--facts=100000] [--tasks=5000] [--samples=200] [--json]`
  *
  * 口径（与 SPEC 一致，别拿它当压测）：
  * - 每条写入单独提交，事务落盘后才算完成；
@@ -14,7 +14,7 @@
 import { mkdtempSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { createLoader } from './ts-loader.mjs'
+import { createLoader } from '../lib/ts-loader.mjs'
 
 const args = new Map(
   process.argv

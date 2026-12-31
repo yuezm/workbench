@@ -16,8 +16,8 @@ interface Fixture {
 function fixture(files: Record<string, string>): Fixture {
   const dir = mkdtempSync(join(tmpdir(), 'gen-paths-'))
   cpSync(
-    join(ROOT, 'scripts/gen-workspace-paths.mjs'),
-    join(dir, 'scripts/gen-workspace-paths.mjs'),
+    join(ROOT, 'scripts/build/gen-workspace-paths.mjs'),
+    join(dir, 'scripts/build/gen-workspace-paths.mjs'),
     { recursive: true },
   )
   for (const [path, content] of Object.entries(files)) {
@@ -31,7 +31,7 @@ function fixture(files: Record<string, string>): Fixture {
       new Promise((done) => {
         execFile(
           process.execPath,
-          [join(dir, 'scripts/gen-workspace-paths.mjs'), ...args],
+          [join(dir, 'scripts/build/gen-workspace-paths.mjs'), ...args],
           { cwd: dir },
           (error, stdout, stderr) => {
             const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
@@ -55,7 +55,7 @@ const tree: Record<string, string> = {
   'apps/server/src/index.ts': 'export const c = 3\n',
 }
 
-describe('scripts/gen-workspace-paths.mjs', () => {
+describe('scripts/build/gen-workspace-paths.mjs', () => {
   it('空仓库产出空 paths 与空别名', async () => {
     const box = fixture({})
     try {
@@ -64,7 +64,7 @@ describe('scripts/gen-workspace-paths.mjs', () => {
       expect(JSON.parse(box.read('tsconfig.paths.json').replace(/^\/\/.*\n/, ''))).toEqual({
         compilerOptions: { paths: {} },
       })
-      expect(box.read('scripts/workspace-aliases.mjs')).toContain(
+      expect(box.read('scripts/build/workspace-aliases.mjs')).toContain(
         'export const workspaceAliases = []',
       )
     } finally {
@@ -86,7 +86,7 @@ describe('scripts/gen-workspace-paths.mjs', () => {
         '@workbench/server': ['./apps/server/src/index.ts'],
         '@workbench/server/*': ['./apps/server/src/*'],
       })
-      const aliases = box.read('scripts/workspace-aliases.mjs')
+      const aliases = box.read('scripts/build/workspace-aliases.mjs')
       // 包名里的 `/` 必须转义，否则正则字面量在 `@workbench/` 处提前结束（vite 会直接起不来）
       expect(aliases).toContain(
         "{ find: /^@workbench\\/protocol\\/(.*)$/, replacement: resolve(ROOT, 'packages/core/protocol/src/$1') },",
@@ -122,7 +122,7 @@ describe('scripts/gen-workspace-paths.mjs', () => {
     const box = fixture(tree)
     try {
       expect((await box.run()).code).toBe(0)
-      writeFileSync(join(box.dir, 'scripts/workspace-aliases.mjs'), '// 手改过的别名\n')
+      writeFileSync(join(box.dir, 'scripts/build/workspace-aliases.mjs'), '// 手改过的别名\n')
       const result = await box.run(['--check'])
       expect(result.code).toBe(1)
       expect(result.stderr).toContain('workspace-aliases.mjs')

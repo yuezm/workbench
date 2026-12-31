@@ -20,7 +20,7 @@ function runLint(cwd: string, args: string[] = ['docs', '--json']) {
   return new Promise<{ code: number; findings: Finding[]; stdout: string }>((done) => {
     execFile(
       process.execPath,
-      [join(cwd, 'scripts/doc-lint.mjs'), ...args],
+      [join(cwd, 'scripts/check/doc-lint.mjs'), ...args],
       {
         cwd,
         env: Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('GIT_'))),
@@ -42,9 +42,9 @@ function runLint(cwd: string, args: string[] = ['docs', '--json']) {
 function makeSandbox(): string {
   const dir = mkdtempSync(join(tmpdir(), 'doc-lint-'))
   tempDirs.push(dir)
-  mkdirSync(join(dir, 'scripts'), { recursive: true })
+  mkdirSync(join(dir, 'scripts/check'), { recursive: true })
   for (const f of ['doc-lint.mjs', 'doc-rules.json']) {
-    cpSync(join(ROOT, 'scripts', f), join(dir, 'scripts', f))
+    cpSync(join(ROOT, 'scripts/check', f), join(dir, 'scripts/check', f))
   }
   cpSync(join(ROOT, 'docs'), join(dir, 'docs'), { recursive: true })
   for (const f of ['CONSTRAINTS.md', 'GLOSSARY.md', 'README.md', 'AGENTS.md']) {
@@ -70,7 +70,7 @@ afterEach(() => {
   while (tempDirs.length > 0) rmSync(tempDirs.pop()!, { recursive: true, force: true })
 })
 
-describe('scripts/doc-lint.mjs 门禁收紧', () => {
+describe('scripts/check/doc-lint.mjs 门禁收紧', () => {
   it('当前仓库 docs 零 error 零 warn，退出码 0', async () => {
     const res = await runLint(ROOT)
     expect(res.stdout).toBeTruthy()
@@ -206,9 +206,13 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
   it('文档目录不存在时退出码为 2', async () => {
     const dir = makeSandbox()
     const res = await new Promise<number>((done) => {
-      execFile(process.execPath, [join(dir, 'scripts/doc-lint.mjs'), 'no-such-docs'], (err) => {
-        done(err && typeof err.code === 'number' ? err.code : 0)
-      })
+      execFile(
+        process.execPath,
+        [join(dir, 'scripts/check/doc-lint.mjs'), 'no-such-docs'],
+        (err) => {
+          done(err && typeof err.code === 'number' ? err.code : 0)
+        },
+      )
     })
     expect(res).toBe(2)
   })
@@ -227,7 +231,7 @@ describe('scripts/doc-lint.mjs 门禁收紧', () => {
   })
 })
 
-describe('scripts/doc-lint.mjs 跨文件链接与 SPEC 可达性', () => {
+describe('scripts/check/doc-lint.mjs 跨文件链接与 SPEC 可达性', () => {
   it('根 README.md 的坏链接被 link-broken 拦截', async () => {
     const dir = makeSandbox()
     writeFileSync(join(dir, 'README.md'), '# readme\n\n[x](docs/specs/SPEC-not-exist.md)\n')

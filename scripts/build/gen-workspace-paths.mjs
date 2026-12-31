@@ -3,11 +3,11 @@
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative, resolve, sep } from 'node:path'
 
-const ROOT = resolve(import.meta.dirname, '..')
+const ROOT = resolve(import.meta.dirname, '../..')
 const SCOPE = '@workbench/'
 const TS_PATHS_FILE = join(ROOT, 'tsconfig.paths.json')
 const TS_PATHS_EXTRA = join(ROOT, 'tsconfig.paths.extra.json')
-const ALIAS_FILE = join(ROOT, 'scripts/workspace-aliases.mjs')
+const ALIAS_FILE = join(ROOT, 'scripts/build/workspace-aliases.mjs')
 const CHECK = process.argv.includes('--check')
 
 function collect() {
@@ -51,7 +51,7 @@ function collect() {
 }
 
 const header =
-  '// 由 scripts/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。\n'
+  '// 由 scripts/build/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。\n'
 
 function renderTsPaths(entries) {
   // 手写条目并入 extra：tsconfig paths 整体覆盖而非合并，不能两边各写一份。
@@ -76,7 +76,7 @@ function renderAliases(entries) {
       '',
       "import { resolve } from 'node:path'",
       '',
-      "const ROOT = resolve(import.meta.dirname, '..')",
+      "const ROOT = resolve(import.meta.dirname, '../..')",
       '',
       '/** vite / vitest 共用的包别名；每项都是正则，避免前缀匹配吞掉子路径。 */',
       'export const workspaceAliases = []',
@@ -98,7 +98,7 @@ function renderAliases(entries) {
     header,
     "import { resolve } from 'node:path'",
     '',
-    "const ROOT = resolve(import.meta.dirname, '..')",
+    "const ROOT = resolve(import.meta.dirname, '../..')",
     '',
     '/** vite / vitest 共用的包别名；每项都是正则，避免前缀匹配吞掉子路径。 */',
     'export const workspaceAliases = [',

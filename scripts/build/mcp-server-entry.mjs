@@ -4,7 +4,7 @@
  * 所有业务逻辑在 @workbench/host/mcp-server，随源码打包内联，无手抄 schema 镜像。
  */
 import readline from 'node:readline'
-import { createNodeMcpServerIO, handleMcpMessage } from '../packages/host/host/src/mcp-server.ts'
+import { createNodeMcpServerIO, handleMcpMessage } from '../../packages/host/host/src/mcp-server.ts'
 
 const io = createNodeMcpServerIO(process.env, (line) => {
   process.stdout.write(`${line}\n`)

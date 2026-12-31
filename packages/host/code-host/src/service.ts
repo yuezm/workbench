@@ -14,6 +14,7 @@ import {
 } from '@workbench/protocol/connector'
 import { ConnectorError, connectorHttpStatus } from './error'
 import { createGitHubConnector } from './github'
+import { createGitLabConnector, gitlabMatches } from './gitlab'
 import { runGit, type GitRunner } from './git'
 import { parseRemote } from './parse-remote'
 import { createTokenRegistry, type TokenRegistry } from './token'
@@ -109,8 +110,9 @@ function splitSelector(raw: PrSelector & { headSha?: string }): {
 export function createCodeHostService(options: CodeHostServiceOptions): CodeHostService {
   const tokens = createTokenRegistry()
   const git = options.git ?? runGit
-  const adapters: Partial<Record<'github' | 'gitlab', CodeHostConnector>> = {
+  const adapters: Record<'github' | 'gitlab', CodeHostConnector> = {
     github: createGitHubConnector({ env: options.env, fetch: options.fetch, git }),
+    gitlab: createGitLabConnector({ env: options.env, fetch: options.fetch, git }),
   }
 
   const resolveRemote = (cwd: string): ConnectorCallContext['remote'] => {
@@ -123,10 +125,9 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
   }
 
   const adapterOf = (ctx: ConnectorCallContext): CodeHostConnector => {
-    if (ctx.remote.host !== 'github.com') {
-      throw new ConnectorError('unsupported_platform', `暂不支持的代码托管平台：${ctx.remote.host}`)
-    }
-    return adapters.github as CodeHostConnector
+    if (ctx.remote.host === 'github.com') return adapters.github
+    if (gitlabMatches(options.env, ctx.remote.host)) return adapters.gitlab
+    throw new ConnectorError('unsupported_platform', `暂不支持的代码托管平台：${ctx.remote.host}`)
   }
 
   const verify = (token: string | null): ConnectorContext => {

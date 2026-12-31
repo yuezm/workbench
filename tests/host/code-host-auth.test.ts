@@ -316,3 +316,83 @@ describe('连接器令牌鉴权', () => {
     await restarted.stop()
   }, 60_000)
 })
+
+describe('真实宿主装配 + 子进程 CLI 端到端', () => {
+  it('startWorkbenchServer 真装配：连接器地址随监听回填，CLI 用宿主签发的令牌完成提交变更', async () => {
+    const api = await fakeGitHub()
+    const repo = makeRepo()
+    const dataDir = mkdtempSync(join(tmpdir(), 'wb-code-host-e2e-'))
+    cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }))
+    const { createWorkbench } = await import('@workbench/bundle-base')
+    const { startWorkbenchServer } = await import('@workbench/server/lifecycle')
+    const { loadServerConfig } = await import('@workbench/server/config')
+    let assembled: Awaited<ReturnType<typeof createWorkbench>> | undefined
+    const server = await startWorkbenchServer({
+      config: loadServerConfig({
+        env: {
+          WORKBENCH_PORT: '0',
+          WORKBENCH_DATA_DIR: dataDir,
+          WORKBENCH_UI: 'off',
+          GITHUB_API_URL: api.url,
+          PATH: failingGhBin(),
+          GH_TOKEN: 'platform-secret-token',
+        },
+      }),
+      log: () => undefined,
+      assemble: async (options) => {
+        assembled = await createWorkbench({
+          ...options,
+          env: {
+            ...cleanEnv(),
+            GITHUB_API_URL: api.url,
+            PATH: failingGhBin(),
+            GH_TOKEN: 'platform-secret-token',
+            WORKBENCH_RECEIPT_TOOL: '0',
+            WORKBENCH_GLOBAL_MCP: '0',
+          },
+        })
+        return assembled
+      },
+    })
+    try {
+      const tokens = (assembled as Awaited<ReturnType<typeof createWorkbench>> | undefined)
+        ?.connector?.tokens
+      expect(tokens).toBeDefined()
+      const token = tokens!.issue({
+        runId: 'run-e2e',
+        taskId: 'task-e2e',
+        stageId: 'stage-e2e',
+        leaseId: 'run-e2e:1',
+        cwd: repo.dir,
+        mainBranch: 'main',
+      })
+      const result = await runCli(
+        ['submit', '--title', 'feat: add x'],
+        {
+          WORKBENCH_CONNECTOR_URL: server.url,
+          WORKBENCH_CONNECTOR_TOKEN: token,
+        },
+        repo.dir,
+      )
+      expect(result.code, result.stderr).toBe(0)
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        action: 'created',
+        platform: 'github',
+        number: 12,
+        head: 'feat/x',
+        target: 'main',
+      })
+      expect(`${result.stdout}\n${result.stderr}`).not.toContain(token)
+      expect(`${result.stdout}\n${result.stderr}`).not.toContain('platform-secret-token')
+      // 主 API 口令不能调连接器路由：真装配下同样 401
+      const forbidden = await fetch(`${server.url}${CONNECTOR_PATHS.submitChange}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ title: 'x' }),
+      })
+      expect(forbidden.status).toBe(401)
+    } finally {
+      await server.stop()
+    }
+  }, 60_000)
+})

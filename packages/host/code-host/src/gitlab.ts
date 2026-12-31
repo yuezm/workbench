@@ -120,7 +120,7 @@ function platformFailure(
   what: string,
   merge: boolean,
 ): ConnectorError {
-  const message = `${what}失败（HTTP ${status}）：${excerpt(raw, token)}`
+  const message = `${what} 失败（HTTP ${status}）：${excerpt(raw, token)}`
   if (status === 401 || status === 403) return new ConnectorError('platform_auth_failed', message)
   if (status === 404) return new ConnectorError('not_found', message)
   if (status === 429) return new ConnectorError('platform_rate_limited', message)
@@ -189,7 +189,7 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     } catch (error) {
       throw new ConnectorError(
         'platform_unavailable',
-        `${what}失败：${excerpt(String(error), token)}`,
+        `${what} 失败：${excerpt(String(error), token)}`,
       )
     }
     const raw = await response.text()
@@ -200,7 +200,7 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     } catch {
       throw new ConnectorError(
         'platform_error',
-        `${what}失败：平台返回了非 JSON 响应（HTTP ${response.status}）`,
+        `${what} 失败：平台返回了非 JSON 响应（HTTP ${response.status}）`,
       )
     }
   }
@@ -274,7 +274,7 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     })
     const mr = parseMergeRequest(data)
     if (mr === null) {
-      throw new ConnectorError('platform_error', `${label}失败：平台响应缺少 MR 编号或链接`)
+      throw new ConnectorError('platform_error', `${label} 失败：平台响应缺少 MR 编号或链接`)
     }
     return { action, platform: 'gitlab', number: mr.iid, url: mr.url, head, target }
   }

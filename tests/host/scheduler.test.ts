@@ -2787,4 +2787,34 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     await plain.idle()
     expect(second?.env).toEqual({ KEEP_ME: '1' })
   })
+
+  it('无任务/阶段的 run 不注入任务与阶段键；stateDir 为空串也不注入', async () => {
+    const seeded = seed()
+    let captured: Turn | undefined
+    const scheduler = makeScheduler(
+      portOf((turn) => {
+        captured ??= turn
+        return receiptOf(turn)
+      }),
+      {
+        connector: {
+          issue: () => ({ url: 'http://127.0.0.1:9001', token: 'wbc_real', stateDir: '' }),
+          revoke: () => undefined,
+        },
+      },
+    )
+    scheduler.start(
+      leaseLessRow(seeded, {
+        purpose: 'chat',
+        conversationId: 'cv-1',
+        taskId: null,
+        stageId: null,
+      }),
+    )
+    await scheduler.idle()
+    expect(captured?.env).toEqual({
+      WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+      WORKBENCH_CONNECTOR_TOKEN: 'wbc_real',
+    })
+  })
 })

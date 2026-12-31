@@ -576,7 +576,7 @@ export function receiveRun(
   // 只有 later（无 ask/notices）时不落终态：回 queued 到点复查，不重建会话。
   // 脚本轮没有会话与续接提示：保留原 prompt，到点照常重跑同一脚本。
   if (receipt.later && (receipt.notices?.length ?? 0) === 0) {
-    const prompt = run.script !== null && run.script !== undefined ? run.prompt : laterPrompt()
+    const prompt = run.script ? run.prompt : laterPrompt()
     facts.push(hostDraft('run.queued', { run: resumedRun(run, prompt, receipt.later) }, now))
     return done(facts)
   }

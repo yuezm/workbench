@@ -902,6 +902,45 @@ describe('protocol/validate', () => {
 })
 
 describe('validateQuery（M5：query 动词入口）', () => {
+  it('git.branches：path 可选，限字符串且最长 workdir 上限，拒绝多余参数', () => {
+    expect(validateQuery('git.branches', undefined)).toEqual({
+      ok: true,
+      view: 'git.branches',
+      params: undefined,
+    })
+    expect(validateQuery('git.branches', {})).toEqual({
+      ok: true,
+      view: 'git.branches',
+      params: undefined,
+    })
+    expect(validateQuery('git.branches', { path: '  D:/Codes/workbench  ' })).toEqual({
+      ok: true,
+      view: 'git.branches',
+      params: { path: '  D:/Codes/workbench  ' },
+    })
+    expect(validateQuery('git.branches', { path: '' })).toEqual({
+      ok: true,
+      view: 'git.branches',
+      params: { path: '' },
+    })
+    expect(validateQuery('git.branches', { path: 42 })).toEqual({
+      ok: false,
+      message: 'path必须是字符串',
+    })
+    expect(validateQuery('git.branches', { path: 'a'.repeat(1001) })).toEqual({
+      ok: false,
+      message: 'path最长 1000 个字符',
+    })
+    expect(validateQuery('git.branches', { path: '/repo', extra: 'x' })).toEqual({
+      ok: false,
+      message: '参数 extra 不属于该视图',
+    })
+    expect(validateQuery('git.branches', 'D:/repo')).toEqual({
+      ok: false,
+      message: '视图 git.branches 需要参数对象',
+    })
+  })
+
   it('无参数视图：undefined / null 放行，带任意参数拒绝', () => {
     expect(validateQuery('agents.all', undefined)).toEqual({
       ok: true,

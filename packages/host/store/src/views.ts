@@ -1244,6 +1244,7 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
     case 'run.approvals':
     case 'runtimes.default-workdir':
     case 'system.dependencies':
+    case 'git.branches':
       throw new StoreError('invalid_input', `宿主视图不读投影: ${view}`)
   }
 }

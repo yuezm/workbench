@@ -26,6 +26,7 @@ export interface HostViewDeps {
   defaultWorkdir: string
   plugins: () => PluginView[]
   systemDeps: () => Promise<SystemDependency[]>
+  branches: (target: string | undefined) => Promise<string[]>
 }
 
 /** 三动词宿主只读视图；未知视图由 viewSpec 先行校验，此处不再兜底。 */
@@ -57,6 +58,8 @@ export function hostViewOf(deps: HostViewDeps): HostViewResolver {
         return deps.defaultWorkdir
       case 'system.dependencies':
         return deps.systemDeps()
+      case 'git.branches':
+        return deps.branches(params?.['path'])
     }
   }
 }

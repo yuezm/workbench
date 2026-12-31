@@ -114,6 +114,7 @@ describe('protocol/views', () => {
       'mandates.byTask',
       // 系统依赖体检（宿主现场探测）
       'system.dependencies',
+      'git.branches',
     ])
   })
 
@@ -224,6 +225,8 @@ const ruleRunsNoParams: Assert<Equal<ViewParams<'rules.runs'>, undefined>> = tru
 const ruleRunsResult: Assert<Equal<ViewResult<'rules.runs'>, RuleRuns[]>> = true
 const systemDepsNoParams: Assert<Equal<ViewParams<'system.dependencies'>, undefined>> = true
 const systemDepsResult: Assert<Equal<ViewResult<'system.dependencies'>, SystemDependency[]>> = true
+const gitBranchesParams: Assert<Equal<ViewParams<'git.branches'>, { path?: string }>> = true
+const gitBranchesResult: Assert<Equal<ViewResult<'git.branches'>, string[]>> = true
 const approvalsParams: Assert<Equal<ViewParams<'run.approvals'>, { runId: string }>> = true
 const approvalsResult: Assert<Equal<ViewResult<'run.approvals'>, RunApproval[]>> = true
 const executingResult: Assert<Equal<ViewResult<'tasks.executing'>, string[]>> = true
@@ -241,6 +244,7 @@ const hostViewIdsCovered: Assert<
     | 'run.approvals'
     | 'runtimes.default-workdir'
     | 'system.dependencies'
+    | 'git.branches'
   >
 > = true
 
@@ -257,6 +261,8 @@ describe('protocol/views：M5 客户端视图', () => {
     expect(ruleRunsNoParams).toBe(true)
     expect(ruleRunsResult).toBe(true)
     expect(systemDepsResult).toBe(true)
+    expect(gitBranchesParams).toBe(true)
+    expect(gitBranchesResult).toBe(true)
     expect(approvalsParams).toBe(true)
     expect(approvalsResult).toBe(true)
     expect(executingResult).toBe(true)

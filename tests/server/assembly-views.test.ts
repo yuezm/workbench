@@ -58,6 +58,16 @@ describe('宿主视图', () => {
     expect(JSON.stringify(rows)).not.toContain('ghp_')
   })
 
+  it('git.branches：真实 git 仓库返回本地分支，非 git 临时目录返回空数组', async () => {
+    const wb = await boot()
+    const repoBranches = await wb.router.query('git.branches', { path: process.cwd() })
+    expect(repoBranches).toContain('main')
+
+    const plainDir = mkdtempSync(path.join(tmpdir(), 'wb-plain-dir-'))
+    created.push(plainDir)
+    await expect(wb.router.query('git.branches', { path: plainDir })).resolves.toEqual([])
+  })
+
   it('runtimes.models：运行时不存在 → 可读错误', async () => {
     const wb = await boot()
     await expect(wb.router.query('runtimes.models', { runtimeId: 'nope' })).rejects.toThrow(

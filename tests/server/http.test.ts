@@ -684,4 +684,67 @@ describe('代码托管连接器路由（/api/connector/submit-change）', () => 
     await h.close()
     await h2.close()
   })
+
+  it('全部连接器路由（ci-status / merge-status / merge）同样只认 POST 与连接器独立鉴权', async () => {
+    const handle = vi.fn(
+      async (request: { pathname: string; token: string | null; body: unknown }) => ({
+        status: 200,
+        body: {
+          ok: true,
+          value: { path: request.pathname, token: request.token, body: request.body },
+        },
+      }),
+    )
+    const h = await harness({ connector: { handle } as unknown as ApiDeps['connector'] }, TOKEN)
+    for (const path of [
+      '/api/connector/ci-status',
+      '/api/connector/merge-status',
+      '/api/connector/merge',
+    ]) {
+      const res = await fetch(`${h.base}${path}`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+        body: JSON.stringify({ number: 5 }),
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        ok: true,
+        value: { path, token: 'wbc_abc', body: { number: 5 } },
+      })
+      expect(handle).toHaveBeenLastCalledWith({
+        pathname: path,
+        token: 'wbc_abc',
+        body: { number: 5 },
+      })
+      const wrongMethod = await fetch(`${h.base}${path}`)
+      expect(wrongMethod.status).toBe(405)
+      const crossSite = await fetch(`${h.base}${path}`, {
+        method: 'POST',
+        headers: { origin: 'http://evil.example', 'content-type': 'application/json' },
+        body: '{}',
+      })
+      expect(crossSite.status).toBe(403)
+    }
+    // HTTP 层不校验主口令，只把 Authorization 的 Bearer 原样交给连接器（连接器自己验短期令牌）
+    const viaMain = await fetch(`${h.base}/api/connector/ci-status`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(viaMain.status).toBe(200)
+    expect(handle).toHaveBeenLastCalledWith({
+      pathname: '/api/connector/ci-status',
+      token: TOKEN,
+      body: {},
+    })
+    const noConnector = await harness({}, TOKEN)
+    const missing = await fetch(`${noConnector.base}/api/connector/merge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(missing.status).toBe(501)
+    await h.close()
+    await noConnector.close()
+  })
 })

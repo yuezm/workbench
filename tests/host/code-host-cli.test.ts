@@ -6,7 +6,11 @@ import { createTokenRegistry } from '@workbench/host-code-host/token'
 import { redactSecrets } from '@workbench/host-code-host/redact'
 import { parseRemote } from '@workbench/host-code-host/parse-remote'
 import { resolveGitHubToken } from '@workbench/host-code-host/github'
-import { connectorHttpStatus, ConnectorError } from '@workbench/host-code-host/error'
+import {
+  connectorHttpStatus,
+  ConnectorError,
+  isTransientConnectorError,
+} from '@workbench/host-code-host/error'
 import { cleanGitEnv, runGit } from '@workbench/host-code-host/git'
 import { createConnectorEnvSource } from '@workbench/bundle-base/connector-wiring'
 import type { RunRow } from '@workbench/protocol/entities'
@@ -53,12 +57,17 @@ describe('连接器 CLI · 参数与帮助', () => {
 
   it('未知子命令与非法参数：退出 2 并给出可读原因', async () => {
     const cases: Array<[string[], string]> = [
-      [['merge'], '不认识的子命令：merge'],
+      [['deploy'], '不认识的子命令：deploy'],
       [['submit', '--bogus', 'x'], '不认识的参数：--bogus'],
       [['submit', '--title'], '参数 --title 缺少取值'],
       [['submit', '--title', '--body', 'x'], '参数 --title 缺少取值'],
       [['submit', '--body', 'x'], '缺少 --title'],
       [['submit', '--title', '   '], '缺少 --title'],
+      [['ci-status', '--pr', '0'], '参数 --pr 必须是正整数'],
+      [['merge-status', '--pr', 'x1'], '参数 --pr 必须是正整数'],
+      [['merge', '--bogus', 'x'], '不认识的参数：--bogus'],
+      [['ci-status', '--head-sha', 'abc'], '不认识的参数：--head-sha'],
+      [['merge', '--head-sha'], '参数 --head-sha 缺少取值'],
     ]
     for (const [argv, expected] of cases) {
       const { io, err } = capture(BASE_ENV)
@@ -109,6 +118,42 @@ describe('连接器 CLI · 调用与输出', () => {
     expect(await runCodeHostCli(['submit', '--title', 't'], io)).toBe(0)
     const init = (fetchMock.mock.calls[0] as unknown[])[1] as { body: string }
     expect(JSON.parse(init.body)).toEqual({ title: 't', body: '' })
+  })
+
+  it('ci-status / merge-status / merge：POST 到各自连接器路由，参数映射为 JSON 字段', async () => {
+    const cases: Array<[string[], string, Record<string, unknown>]> = [
+      [['ci-status'], '/api/connector/ci-status', {}],
+      [
+        ['ci-status', '--pr', '12', '--head', 'feat/x', '--target', 'main'],
+        '/api/connector/ci-status',
+        { number: 12, head: 'feat/x', target: 'main' },
+      ],
+      [['merge-status', '--head', 'feat/x'], '/api/connector/merge-status', { head: 'feat/x' }],
+      [
+        ['merge', '--pr', '12', '--head-sha', 'abc123'],
+        '/api/connector/merge',
+        { number: 12, headSha: 'abc123' },
+      ],
+    ]
+    for (const [argv, path, payload] of cases) {
+      const fetchMock = vi.fn(
+        async () => new Response(JSON.stringify({ ok: true, value: { ok: 1 } }), { status: 200 }),
+      )
+      const { io, out, err } = capture(BASE_ENV, fetchMock as unknown as typeof fetch)
+      expect(await runCodeHostCli(argv, io)).toBe(0)
+      expect(out).toEqual(['{"ok":1}'])
+      expect(err).toEqual([])
+      expect(fetchMock).toHaveBeenCalledWith(`http://127.0.0.1:9001${path}`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer wbc_secret', 'content-type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
+    }
+    const { io, out } = capture({})
+    expect(await runCodeHostCli(['--help'], io)).toBe(0)
+    for (const line of ['ci-status [--pr', 'merge-status [--pr', 'merge [--pr']) {
+      expect(out.join('\n')).toContain(line)
+    }
   })
 
   it('连接失败、非 JSON 响应、错误信封、无信封错误：退出 1 且错误脱敏', async () => {
@@ -225,6 +270,16 @@ describe('连接器小模块', () => {
     expect(connectorHttpStatus('missing_credentials')).toBe(412)
     expect(connectorHttpStatus('internal')).toBe(500)
     expect(new ConnectorError('not_found', 'x').name).toBe('ConnectorError')
+    expect(connectorHttpStatus('rate_limited')).toBe(503)
+    expect(connectorHttpStatus('platform_unavailable')).toBe(504)
+    expect(connectorHttpStatus('auth_failed')).toBe(502)
+    expect(connectorHttpStatus('merge_failed')).toBe(502)
+    // 临时错误（可继续等待）与确定性错误的区分
+    expect(isTransientConnectorError('rate_limited')).toBe(true)
+    expect(isTransientConnectorError('platform_unavailable')).toBe(true)
+    expect(isTransientConnectorError('auth_failed')).toBe(false)
+    expect(isTransientConnectorError('not_found')).toBe(false)
+    expect(isTransientConnectorError('merge_failed')).toBe(false)
   })
 
   it('cleanGitEnv / runGit：剔除 GIT_* 与 WORKBENCH_*；失败与非 git 目录归一为 code 1', () => {

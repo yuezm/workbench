@@ -1,6 +1,14 @@
 /** 连接器服务：令牌校验 → 远端解析 → 平台适配器分派；HTTP 路由只调 handle。 */
 import {
   CONNECTOR_PATHS,
+  type CiStatusRequest,
+  type CiStatusResult,
+  type ConnectorPath,
+  type MergeRequest,
+  type MergeResult,
+  type MergeStatusRequest,
+  type MergeStatusResult,
+  type PrSelector,
   type SubmitChangeRequest,
   type SubmitChangeResult,
 } from '@workbench/protocol/connector'
@@ -31,8 +39,13 @@ export type ConnectorHttpResponse =
 export interface CodeHostService {
   readonly tokens: TokenRegistry
   submitChange(token: string | null, input: SubmitChangeRequest): Promise<SubmitChangeResult>
+  ciStatus(token: string | null, input?: CiStatusRequest): Promise<CiStatusResult>
+  mergeStatus(token: string | null, input?: MergeStatusRequest): Promise<MergeStatusResult>
+  merge(token: string | null, input?: MergeRequest): Promise<MergeResult>
   handle(request: ConnectorHttpRequest): Promise<ConnectorHttpResponse>
 }
+
+const KNOWN_PATHS: ReadonlySet<string> = new Set(Object.values(CONNECTOR_PATHS))
 
 function readString(raw: Record<string, unknown>, key: string, label: string): string | undefined {
   const value = raw[key]
@@ -59,6 +72,38 @@ function readSubmitInput(body: unknown): SubmitChangeRequest {
     ...(head === undefined ? {} : { head }),
     ...(target === undefined ? {} : { target }),
   }
+}
+
+/** PR 选择参数（查 CI / 查合并状态 / 合并共用）：全部可省略，省略时由适配器按当前分支与主分支定位。 */
+function readSelector(body: unknown): PrSelector & { headSha?: string } {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+    throw new ConnectorError('invalid_request', '请求体必须是 JSON 对象')
+  }
+  const raw = body as Record<string, unknown>
+  const number = raw.number
+  if (
+    number !== undefined &&
+    (typeof number !== 'number' || !Number.isInteger(number) || number <= 0)
+  ) {
+    throw new ConnectorError('invalid_request', 'PR 编号（number）必须是正整数')
+  }
+  const head = readString(raw, 'head', '源分支（head）')
+  const target = readString(raw, 'target', '目标分支（target）')
+  const headSha = readString(raw, 'headSha', '期望的 head 提交号（headSha）')
+  return {
+    ...(number === undefined ? {} : { number }),
+    ...(head === undefined ? {} : { head }),
+    ...(target === undefined ? {} : { target }),
+    ...(headSha === undefined ? {} : { headSha }),
+  }
+}
+
+function splitSelector(raw: PrSelector & { headSha?: string }): {
+  selector: PrSelector
+  headSha?: string
+} {
+  const { headSha, ...selector } = raw
+  return headSha === undefined ? { selector } : { selector, headSha }
 }
 
 export function createCodeHostService(options: CodeHostServiceOptions): CodeHostService {
@@ -103,16 +148,68 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return adapterOf(call).submitChange(input, call)
   }
 
+  const ciStatus = async (
+    token: string | null,
+    input: CiStatusRequest = {},
+  ): Promise<CiStatusResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).ciStatus(call, input)
+  }
+
+  const mergeStatus = async (
+    token: string | null,
+    input: MergeStatusRequest = {},
+  ): Promise<MergeStatusResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).mergeStatus(call, input)
+  }
+
+  const merge = async (token: string | null, input: MergeRequest = {}): Promise<MergeResult> => {
+    const call = callOf(verify(token))
+    return adapterOf(call).merge(call, input)
+  }
+
+  type ParsedBody =
+    | { path: 'submit'; input: SubmitChangeRequest }
+    | { path: 'ciStatus'; selector: PrSelector }
+    | { path: 'mergeStatus'; selector: PrSelector }
+    | { path: 'merge'; input: MergeRequest }
+
+  /** 按路由解析并校验请求体；解析在远端解析之前，非法请求体先报 invalid_request。 */
+  const parseBody = (pathname: ConnectorPath, body: unknown): ParsedBody => {
+    if (pathname === CONNECTOR_PATHS.submitChange) {
+      return { path: 'submit', input: readSubmitInput(body) }
+    }
+    const { selector, headSha } = splitSelector(readSelector(body))
+    if (pathname === CONNECTOR_PATHS.ciStatus) return { path: 'ciStatus', selector }
+    if (pathname === CONNECTOR_PATHS.mergeStatus) return { path: 'mergeStatus', selector }
+    return { path: 'merge', input: headSha === undefined ? selector : { ...selector, headSha } }
+  }
+
+  const dispatch = (parsed: ParsedBody, call: ConnectorCallContext): Promise<unknown> => {
+    const adapter = adapterOf(call)
+    switch (parsed.path) {
+      case 'submit':
+        return adapter.submitChange(parsed.input, call)
+      case 'ciStatus':
+        return adapter.ciStatus(call, parsed.selector)
+      case 'mergeStatus':
+        return adapter.mergeStatus(call, parsed.selector)
+      case 'merge':
+        return adapter.merge(call, parsed.input)
+    }
+  }
+
   const handle = async (request: ConnectorHttpRequest): Promise<ConnectorHttpResponse> => {
     try {
-      if (request.pathname !== CONNECTOR_PATHS.submitChange) {
+      if (!KNOWN_PATHS.has(request.pathname)) {
         throw new ConnectorError('not_found', `没有这个连接器接口：${request.pathname}`)
       }
       // 先验令牌再看请求体：未授权调用不应从校验信息里探测请求形状。
       const ctx = verify(request.token)
-      const input = readSubmitInput(request.body)
+      const parsed = parseBody(request.pathname as ConnectorPath, request.body)
       const call = callOf(ctx)
-      const value = await adapterOf(call).submitChange(input, call)
+      const value = await dispatch(parsed, call)
       return { status: 200, body: { ok: true, value } }
     } catch (error) {
       const failure =
@@ -126,5 +223,5 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     }
   }
 
-  return { tokens, submitChange, handle }
+  return { tokens, submitChange, ciStatus, mergeStatus, merge, handle }
 }

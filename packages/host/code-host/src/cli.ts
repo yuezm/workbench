@@ -9,45 +9,105 @@ export interface CliIo {
   stderr: (line: string) => void
 }
 
+type Subcommand = 'submit' | 'ci-status' | 'merge-status' | 'merge'
+
+const SUBCOMMANDS: readonly Subcommand[] = ['submit', 'ci-status', 'merge-status', 'merge']
+
 const HELP = [
   '用法：workbench-code-host <子命令> [参数]',
   '',
   '子命令：',
   '  submit --title <标题> [--body <正文>] [--target <目标分支>] [--head <源分支>]',
   '      推送当前分支并创建或复用 PR/MR（目标分支缺省取工作区主分支）',
+  '  ci-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]',
+  '      查询 PR/MR 的 CI 状态（等待/通过/失败/超时，附 head 提交号与失败检查名称链接）',
+  '  merge-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]',
+  '      查询 PR/MR 当前是否可合并及不可合并原因',
+  '  merge [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--head-sha <提交号>]',
+  '      以平台默认 merge commit 合并并删除源分支（受保护分支不删；给 --head-sha 时由平台核对 head）',
+  '  PR/MR 省略 --pr 时按源分支（缺省当前分支）与目标分支（缺省工作区主分支）定位',
   '',
   '环境变量（由宿主注入，不要手写）：',
   `  ${CONNECTOR_ENV_KEYS.url}        连接器服务地址`,
   `  ${CONNECTOR_ENV_KEYS.tokenKey}    绑定当前任务/阶段/运行的短期令牌`,
 ].join('\n')
 
-const VALUE_FLAGS = new Set(['--title', '--body', '--target', '--head'])
+const SUBMIT_FLAGS = new Set(['--title', '--body', '--target', '--head'])
+const SELECTOR_FLAGS = new Set(['--pr', '--head', '--target'])
+const MERGE_FLAGS = new Set([...SELECTOR_FLAGS, '--head-sha'])
 
 type Parsed =
-  | { ok: true; title: string; body: string; target?: string; head?: string }
-  | { ok: false; error: string }
+  { ok: true; command: Subcommand; payload: Record<string, unknown> } | { ok: false; error: string }
 
-function parseSubmit(argv: string[]): Parsed {
+function parseFlags(argv: string[], allowed: ReadonlySet<string>): Record<string, string> | string {
   const values: Record<string, string> = {}
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index]
-    if (!VALUE_FLAGS.has(flag)) return { ok: false, error: `不认识的参数：${flag}` }
+    if (!allowed.has(flag)) return `不认识的参数：${flag}`
     const value = argv[index + 1]
     if (value === undefined || value.startsWith('--')) {
-      return { ok: false, error: `参数 ${flag} 缺少取值` }
+      return `参数 ${flag} 缺少取值`
     }
     values[flag] = value
     index += 1
   }
+  return values
+}
+
+/** 选择参数：--pr 映射为 number（正整数），其余原样透传；未给的不发。 */
+function selectorPayload(values: Record<string, string>): Record<string, unknown> | string {
+  const payload: Record<string, unknown> = {}
+  if (values['--pr'] !== undefined) {
+    if (!/^[1-9]\d*$/u.test(values['--pr'])) return '参数 --pr 必须是正整数（PR/MR 编号）'
+    payload.number = Number(values['--pr'])
+  }
+  if (values['--head'] !== undefined) payload.head = values['--head']
+  if (values['--target'] !== undefined) payload.target = values['--target']
+  return payload
+}
+
+function parseSubmit(argv: string[]): Parsed {
+  const values = parseFlags(argv, SUBMIT_FLAGS)
+  if (typeof values === 'string') return { ok: false, error: values }
   const title = (values['--title'] ?? '').trim()
   if (title === '') return { ok: false, error: '缺少 --title（PR/MR 标题）' }
   return {
     ok: true,
-    title,
-    body: values['--body'] ?? '',
-    ...(values['--target'] === undefined ? {} : { target: values['--target'] }),
-    ...(values['--head'] === undefined ? {} : { head: values['--head'] }),
+    command: 'submit',
+    payload: {
+      title,
+      body: values['--body'] ?? '',
+      ...(values['--target'] === undefined ? {} : { target: values['--target'] }),
+      ...(values['--head'] === undefined ? {} : { head: values['--head'] }),
+    },
   }
+}
+
+function parseSelectorCommand(
+  command: 'ci-status' | 'merge-status' | 'merge',
+  argv: string[],
+): Parsed {
+  const values = parseFlags(argv, command === 'merge' ? MERGE_FLAGS : SELECTOR_FLAGS)
+  if (typeof values === 'string') return { ok: false, error: values }
+  const payload = selectorPayload(values)
+  if (typeof payload === 'string') return { ok: false, error: payload }
+  if (command === 'merge' && values['--head-sha'] !== undefined) {
+    payload.headSha = values['--head-sha']
+  }
+  return { ok: true, command, payload }
+}
+
+function parseCommand(argv: string[]): Parsed {
+  const [command, ...rest] = argv
+  if (command === 'submit') return parseSubmit(rest)
+  return parseSelectorCommand(command as 'ci-status' | 'merge-status' | 'merge', rest)
+}
+
+const PATH_OF: Record<Subcommand, string> = {
+  submit: CONNECTOR_PATHS.submitChange,
+  'ci-status': CONNECTOR_PATHS.ciStatus,
+  'merge-status': CONNECTOR_PATHS.mergeStatus,
+  merge: CONNECTOR_PATHS.merge,
 }
 
 /** 子进程输出里可能带令牌或平台凭据：全部替换成 *** 后再写 stdout/stderr。 */
@@ -65,11 +125,12 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
     writeOut(HELP)
     return 0
   }
-  if (argv[0] !== 'submit') {
-    writeErr(`不认识的子命令：${argv[0]}（可用：submit）`)
+  const command = argv[0]
+  if (!(SUBCOMMANDS as readonly string[]).includes(command)) {
+    writeErr(`不认识的子命令：${command}（可用：${SUBCOMMANDS.join(' / ')}）`)
     return 2
   }
-  const parsed = parseSubmit(argv.slice(1))
+  const parsed = parseCommand(argv)
   if (!parsed.ok) {
     writeErr(parsed.error)
     return 2
@@ -85,18 +146,12 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
   }
 
   const fetchImpl = io.fetch ?? globalThis.fetch
-  const payload = {
-    title: parsed.title,
-    body: parsed.body,
-    ...(parsed.target === undefined ? {} : { target: parsed.target }),
-    ...(parsed.head === undefined ? {} : { head: parsed.head }),
-  }
   let response: Response
   try {
-    response = await fetchImpl(`${baseUrl}${CONNECTOR_PATHS.submitChange}`, {
+    response = await fetchImpl(`${baseUrl}${PATH_OF[parsed.command]}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(payload),
+      body: JSON.stringify(parsed.payload),
     })
   } catch (error) {
     writeErr(`无法连接连接器服务：${error instanceof Error ? error.message : String(error)}`)

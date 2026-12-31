@@ -138,8 +138,9 @@ describe('ProjectDialog 工作区主分支', () => {
 
   it('键盘 ↓/↑ 环绕移动高亮、Enter 选中、Esc 只关分支浮层不关弹窗', async () => {
     kernel.setView('git.branches', { path: 'D:/Codes/workbench' }, ['develop', 'main', 'release/x'])
+    const onCancel = vi.fn()
     const user = userEvent.setup()
-    render(<ProjectDialog onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<ProjectDialog onSave={vi.fn()} onCancel={onCancel} />)
 
     const input = screen.getByLabelText('主分支')
     await user.type(screen.getByLabelText('文件夹路径'), 'D:/Codes/workbench')
@@ -182,12 +183,17 @@ describe('ProjectDialog 工作区主分支', () => {
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(input).toHaveValue('develop')
 
-    // Esc 只收起浮层，弹窗保留
+    // Esc 只收起浮层，弹窗保留（Radix 捕获阶段 dismiss 被 onEscapeKeyDown 拦下）
     fireEvent.keyDown(input, { key: 'ArrowDown' })
     expect(screen.getByRole('listbox')).toBeInTheDocument()
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument()
     expect(screen.getByText('新建工作区')).toBeInTheDocument()
+    expect(onCancel).not.toHaveBeenCalled()
+
+    // 浮层未展开时 Esc 照常关闭弹窗
+    fireEvent.keyDown(input, { key: 'Escape' })
+    expect(onCancel).toHaveBeenCalledTimes(1)
 
     // 未展开时 Enter 不拦截，作为表单提交
     const onSaveGuard = vi.spyOn(kernel.store, 'dispatch')

@@ -235,7 +235,15 @@ export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps)
         }}
       >
         {/* 高度上限 + 内部滚动：长备注 / 窄窗口下不把弹窗顶出视口（RULE-ui.md「色彩与组件书写禁令」） */}
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        {/* Radix 在 document 捕获阶段监听 Esc，输入框内 stopPropagation 拦不住，需在 onEscapeKeyDown 里取消关闭 */}
+        <DialogContent
+          className="max-h-[85vh] overflow-y-auto"
+          onEscapeKeyDown={(event) => {
+            if (!dropdownOpen) return
+            event.preventDefault()
+            closeDropdown()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>{editing ? '编辑工作区' : '新建工作区'}</DialogTitle>
           </DialogHeader>

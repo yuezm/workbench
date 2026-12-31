@@ -2,7 +2,7 @@
 // check-secrets.mjs — diff 范围内的密钥扫描（红线：报告规则与位置，绝不打印密文值）。
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
-import { BASE_MISSING_HINT, resolveBase } from './base-ref.mjs'
+import { BASE_MISSING_HINT, resolveBase } from '../git/base-ref.mjs'
 
 const argBase = resolveBase()?.ref ?? ''
 const git = (args) => {

@@ -52,4 +52,4 @@ status: active
 
 ## 三、体检与文档细则
 
-- 判定命令：`node scripts/doc-lint.mjs docs`；阈值表、分档规则与 SPEC 写法约束统一见 [RULE-docs.md](./rules/RULE-docs.md)。
+- 判定命令：`node scripts/check/doc-lint.mjs docs`；阈值表、分档规则与 SPEC 写法约束统一见 [RULE-docs.md](./rules/RULE-docs.md)。

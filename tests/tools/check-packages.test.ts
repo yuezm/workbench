@@ -16,7 +16,7 @@ interface RunResult {
 /** 在临时目录里造一个假仓库：`files` 是「相对路径 → 内容」。 */
 function fixture(files: Record<string, string>): { dir: string; run: () => Promise<RunResult> } {
   const dir = mkdtempSync(join(tmpdir(), 'check-packages-'))
-  cpSync(join(ROOT, 'scripts/check-packages.mjs'), join(dir, 'scripts/check-packages.mjs'), {
+  cpSync(join(ROOT, 'scripts/check/packages.mjs'), join(dir, 'scripts/check/packages.mjs'), {
     recursive: true,
   })
   for (const [path, content] of Object.entries(files)) {
@@ -28,7 +28,7 @@ function fixture(files: Record<string, string>): { dir: string; run: () => Promi
     new Promise((done) => {
       execFile(
         process.execPath,
-        [join(dir, 'scripts/check-packages.mjs'), '--json'],
+        [join(dir, 'scripts/check/packages.mjs'), '--json'],
         { cwd: dir },
         (error, stdout, stderr) => {
           const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
@@ -74,7 +74,7 @@ const healthyTree: Record<string, string> = {
   'packages/host/host/src/helper.ts': 'export const helper = 1\n',
 }
 
-describe('scripts/check-packages.mjs', () => {
+describe('scripts/check/packages.mjs', () => {
   it('没有任何包时跳过检查（拆分前 / 空仓库）', async () => {
     const { dir, run } = fixture({})
     try {
@@ -92,7 +92,7 @@ describe('scripts/check-packages.mjs', () => {
     const result = await new Promise<RunResult>((done) => {
       execFile(
         process.execPath,
-        [join(ROOT, 'scripts/check-packages.mjs'), '--json'],
+        [join(ROOT, 'scripts/check/packages.mjs'), '--json'],
         { cwd: ROOT },
         (error, stdout, stderr) => {
           const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1

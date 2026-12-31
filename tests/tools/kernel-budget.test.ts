@@ -11,7 +11,7 @@ const run = (cwd: string): Promise<{ code: number; stdout: string; stderr: strin
   new Promise((resolvePromise) => {
     execFile(
       process.execPath,
-      [join(cwd, 'scripts/check-kernel-budget.mjs')],
+      [join(cwd, 'scripts/check/kernel-budget.mjs')],
       { cwd },
       (error, stdout, stderr) => {
         const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
@@ -20,7 +20,7 @@ const run = (cwd: string): Promise<{ code: number; stdout: string; stderr: strin
     )
   })
 
-describe('scripts/check-kernel-budget.mjs', () => {
+describe('scripts/check/kernel-budget.mjs', () => {
   it('当前源码在预算内', async () => {
     const result = await run(ROOT)
     expect(result.code, `${result.stderr}\n${result.stdout}`).toBe(0)
@@ -32,8 +32,8 @@ describe('scripts/check-kernel-budget.mjs', () => {
     const dir = mkdtempSync(join(tmpdir(), 'kernel-budget-'))
     try {
       cpSync(
-        join(ROOT, 'scripts/check-kernel-budget.mjs'),
-        join(dir, 'scripts/check-kernel-budget.mjs'),
+        join(ROOT, 'scripts/check/kernel-budget.mjs'),
+        join(dir, 'scripts/check/kernel-budget.mjs'),
         {
           recursive: true,
         },

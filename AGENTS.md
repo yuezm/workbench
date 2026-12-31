@@ -9,7 +9,7 @@
 
 ## 验证入口
 
-- 改动与推送前跑 `pnpm check:fast`（pre-push 同此）；全量 `pnpm check:all` 归 PR CI；质量底线与门槛见 `CONSTRAINTS.md`
+- 编辑后跑 `pnpm gate:edit`（pre-push 同组成）；PR 全量 `pnpm gate:pr` 归 PR CI；阶段与维度命名见 `README.md`「命令」；质量底线与门槛见 `CONSTRAINTS.md`
 - 测试里起子进程做「非托管 / 干净环境」断言时显式剔除 `WORKBENCH_*`，不假设父进程环境干净
 
 ## 开发隔离

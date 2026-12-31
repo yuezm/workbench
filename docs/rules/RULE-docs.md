@@ -80,7 +80,7 @@ status: active
 
 ## 体检阈值
 
-判定命令：`node scripts/doc-lint.mjs docs`（任何 error 或 warn 都会非零退出，「与基线一致」不算通过）。
+判定命令：`node scripts/check/doc-lint.mjs docs`（任何 error 或 warn 都会非零退出，「与基线一致」不算通过）。
 脚本管结构、命名与红线，行为真伪由代码、测试与行为验证回答。
 
 <!-- prettier-ignore -->

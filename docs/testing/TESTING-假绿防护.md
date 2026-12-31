@@ -34,21 +34,21 @@ status: active
 
 ## 变异测试的范围与运行
 
-「哪些代码值得变异」单一来源是 `scripts/mutation-targets.mjs`（`SCAN_ROOTS` / `SCAN_EXCLUDE` / `mutateGlobs()`），
-三处消费方由 `pnpm check:guards` 的 `scripts/check-mutation-scope.mjs` 核对一致：
+「哪些代码值得变异」单一来源是 `scripts/mutation/targets.mjs`（`SCAN_ROOTS` / `SCAN_EXCLUDE` / `mutateGlobs()`），
+三处消费方由 `pnpm check:guards` 的 `scripts/check/mutation-scope.mjs` 核对一致：
 
 | 消费方                             | 用法                                                  |
 | ---------------------------------- | ----------------------------------------------------- |
-| `scripts/mutation-scope.mjs`       | 按 `SCAN_ROOTS − SCAN_EXCLUDE` 过滤本次改动文件       |
+| `scripts/mutation/run.mjs`         | 按 `SCAN_ROOTS − SCAN_EXCLUDE` 过滤本次改动文件       |
 | `stryker.config.json`              | `mutate` 由 `mutateGlobs()` 展开，`break` 为 80       |
-| `scripts/check-mutation-scope.mjs` | 核对配置与清单一致、清单路径存在、`ignoreStatic` 开启 |
+| `scripts/check/mutation-scope.mjs` | 核对配置与清单一致、清单路径存在、`ignoreStatic` 开启 |
 
 - 只变异 `packages/core/kernel/src` 与 `packages/core/protocol/src` 减去排除名单：host / server / client 的 IO 变异大多被 mock 吸收。
 - 排除纯类型、纯常量、纯路由与纯查表文件（如 `packages/core/kernel/src/decide.ts` 只做命令路由），否则只产变异噪音。
 - **路径必须写全仓相对路径**（`packages/core/...`）：写 `src/...` 旧路径会让排除过滤静默失效，纯类型文件照样被变异。
 - `ignoreStatic: true` 的理由：静态变异体（模块级常量）每个都要重跑全量用例，却只占变异体小头、占耗时大头；
   关掉后常量改用**字面量边界断言**钉住，代价是改错常量不再由变异测试兜底。
-- 变异测试比单测慢一个数量级，不进 `check:fast`，只在合并前或定期任务跑。
+- 变异测试比单测慢一个数量级，不进 `gate:edit` / `gate:pre-push`，只在合并前或定期任务跑。
 
 ### 怎么跑
 
@@ -56,7 +56,7 @@ status: active
 - `pnpm check:mutation -- packages/core/kernel/src/core/cron.ts --incremental`：定点复核单文件并复用增量缓存。
 - `pnpm check:mutation -- --scan --dry-run`：先打印全量扫描范围再决定是否真跑（全量成本为数十分钟级）。
 
-### CI 基准解析顺序（`scripts/mutation-scope.mjs`）
+### CI 基准解析顺序（`scripts/mutation/run.mjs`）
 
 | 顺序 | 来源                             | 说明                           |
 | ---- | -------------------------------- | ------------------------------ |

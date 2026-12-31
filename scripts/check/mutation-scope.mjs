@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 守住变异评分门槛不被下调，并确保范围单一来源、排除清单不含不存在路径。
 import { existsSync, readFileSync } from 'node:fs'
-import { mutateGlobs, SCAN_EXCLUDE, SCAN_ROOTS } from './mutation-targets.mjs'
+import { mutateGlobs, SCAN_EXCLUDE, SCAN_ROOTS } from '../mutation/targets.mjs'
 
 const MIN_BREAK_THRESHOLD = 80
 
@@ -18,7 +18,7 @@ if (extra.length > 0) problems.push(`stryker.config.json 的 mutate 多了：${e
 
 for (const path of [...SCAN_ROOTS, ...SCAN_EXCLUDE]) {
   if (!existsSync(path))
-    problems.push(`变异清单里的路径不存在（改名 / 删除后要同步 mutation-targets.mjs）：${path}`)
+    problems.push(`变异清单里的路径不存在（改名 / 删除后要同步 mutation/targets.mjs）：${path}`)
 }
 
 const breakThreshold = config.thresholds?.break

@@ -4,7 +4,7 @@ import { existsSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
-const USAGE = `用法: node scripts/export-db.mjs --db <数据库文件> --out <输出文件>
+const USAGE = `用法: node scripts/db/export-db.mjs --db <数据库文件> --out <输出文件>
 
 只读导出 ai-workflow 数据库的全部业务表为 JSON（user_version + 每表行数 + 行数据）：
   --db   数据库文件路径（应用退出后运行）

@@ -16,7 +16,7 @@ status: active
   `@workbench/plugins-kit`（`packages/plugins/kit`）与 `@workbench/plugins-registry`（`packages/plugins/registry`）。
 - 具体插件之间互不 import；跨插件复用只放 `@workbench/plugins-kit` 纯函数。
 - `plugins/registry` 是装配清单例外：它 import 各具体内置插件包并导出 `executors` / `channels` / `sources` 清单，由
-  `scripts/check-packages.mjs` 的包依赖白名单放行；宿主只收注入清单，不 import 具体插件实现。
+  `scripts/check/packages.mjs` 的包依赖白名单放行；宿主只收注入清单，不 import 具体插件实现。
 
 ## plugins 分册
 

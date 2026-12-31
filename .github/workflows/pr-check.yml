@@ -39,7 +39,7 @@ jobs:
       # 拉取目标分支远端引用供 diff 基线解析（CONSTRAINTS_BASE）
       - name: Fetch base branch ref
         run: git fetch origin ${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}
-      - run: pnpm check:all
+      - run: pnpm gate:pr
         env:
           CONSTRAINTS_BASE: origin/${{ github.base_ref }}
       # 失败时上传各闸门完整日志与覆盖率报告（控制台摘要只留前 80 行关键行，可能被截断）

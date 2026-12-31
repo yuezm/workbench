@@ -15,7 +15,7 @@ status: active
 | 单元 | `tests/**`（主体镜像 `packages/*/src`） | Vitest | 纯逻辑与孤立组件；内核状态转移与钳制规则 |
 | 契约 | `tests/server/`、`tests/api/` 等 | Vitest（node 环境） | 三动词载荷、应答信封、SSE 帧与桥接形状不漂移 |
 | E2E | `tests/e2e/*.spec.ts` | Playwright + 独立服务进程 | 构建产物真实服务与 Chromium 的关键路径 |
-| 性质/变异 | 内联在 `tests/**`；范围见 `scripts/mutation-targets.mjs` | fast-check / Stryker | 不变量穷举与断言有效性自检（见假绿防护分册） |
+| 性质/变异 | 内联在 `tests/**`；范围见 `scripts/mutation/targets.mjs` | fast-check / Stryker | 不变量穷举与断言有效性自检（见假绿防护分册） |
 
 测试文件统一放 `tests/`，夹具放 `tests/support/`，包内 `src/` 只放产品代码。`tests/` 现有目录为
 `architecture.test.ts` 与 `e2e/`、`host/`、`kernel/`、`plugins/`、`protocol/`、`renderer/`、`sdk/`、`server/`、`sim/`、
@@ -43,15 +43,16 @@ status: active
   3. 守卫只在不可构造状态下成立 → 把纯判定抽成模块级导出函数单测，产品路径上的守卫原样保留。
   - 编译期穷尽的类型兜底允许豁免覆盖率计数（如 `packages/host/host/src/commands.ts` 的 `valueOf`：switch 内不写 `default:`，
     在 switch 外用 `const unhandled: never = command` 断言穷尽，新增命令漏写分支时编译失败；这段不可达返回放在
-    `/* v8 ignore start */ ... /* v8 ignore stop */` 之间由 v8 覆盖率豁免，全量阈值与 `scripts/check-diff-coverage.mjs`
+    `/* v8 ignore start */ ... /* v8 ignore stop */` 之间由 v8 覆盖率豁免，全量阈值与 `scripts/check/diff-coverage.mjs`
     的改动行阈值都不计它）。它由类型检查而非测试运行保证。
   - 除上述类型穷尽兜底外，禁止删保护性守卫，也不得用 v8 ignore 注释掩盖可测的运行时分支来凑覆盖率数字。
 
 ## 提交钩子
 
-- `pre-commit`：`lint-staged` → `pnpm check:guards` → `pnpm check:types`。
+- `pre-commit`：`lint-staged` → `pnpm gate:pre-commit`。
 - `commit-msg`：commitlint（Conventional Commits）。
-- `pre-push`：执行 `check:fast`（`scripts/git/pre-push.mjs` 并行跑类型 / lint / guards / 单测），任一失败即拒绝推送。
-- `check:all`：重检查只在 PR 的 GitHub Actions（`.github/workflows/pr-check.yml`）执行。
+- `pre-push`：执行 `gate:pre-push`（`scripts/gate/run.mjs` 并行跑类型 / lint / guards / 单测），任一失败即拒绝推送。
+- `gate:edit`：编辑后人工执行，与 `gate:pre-push` 共用同一份步骤定义（`scripts/gate/stages.mjs`）。
+- `gate:pr`：重检查只在 PR 的 GitHub Actions（`.github/workflows/pr-check.yml`）执行。
   通过只打摘要；失败只打失败步骤的重跑命令 + 关键输出，完整日志落 `.scratch/checks/`（CI 失败时一并上传 artifact）。
 - `.husky/` 下钩子文件必须保持 LF 行尾。

@@ -44,7 +44,7 @@ flowchart TB
 
 浏览器只经同源 HTTP + 一条 SSE 长连接访问服务；没有 IPC、没有窗口、没有安装包。
 
-依赖方向（包名 + ESLint + `scripts/check-packages.mjs` 三重强制；编码边界纪律见 [RULE-coding.md](../rules/RULE-coding.md)）：
+依赖方向（包名 + ESLint + `scripts/check/packages.mjs` 三重强制；编码边界纪律见 [RULE-coding.md](../rules/RULE-coding.md)）：
 
 ```
 @workbench/kernel       ──▶ @workbench/protocol；不 import node:* / 时钟 / 随机数 / 网络
@@ -154,9 +154,9 @@ Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段�
 
 ## 规模与性能预算
 
-- **内核规模**：行数预算由 `scripts/check-kernel-budget.mjs` 机检并接入 `pnpm check:guards`（含 `core/` 合计、`scopes/` 单文件与 `decide.ts`
+- **内核规模**：行数预算由 `scripts/check/kernel-budget.mjs` 机检并接入 `pnpm check:guards`（含 `core/` 合计、`scopes/` 单文件与 `decide.ts`
   的行数上限），具体阈值数字以脚本常量为准，此处不抄；内核零第三方运行时依赖。
-- **性能基线测量**：`scripts/bench.mjs` 是手工基线测量工具，输出实测读数（表格或 `--json`），无 CI 阈值断言、非门禁。
+- **性能基线测量**：`scripts/perf/bench.mjs` 是手工基线测量工具，输出实测读数（表格或 `--json`），无 CI 阈值断言、非门禁。
   默认造数规模 `FACTS = 100_000` 条事实、`TASKS = 5_000` 个任务（可用 `--facts` / `--tasks` 覆盖），采样次数默认 `SAMPLES = 200`。
   输出指标包括：「装载 + decide」p50/p99（`decideP50Ms` / `decideP99Ms`）、「装载 + tick」p50/p99（`tickP50Ms` / `tickP99Ms`）、
   全量重建耗时（`rebuildMs`）与投影最新时的启动增量耗时（`startupMs`）及库体积（`dbBytes`）。

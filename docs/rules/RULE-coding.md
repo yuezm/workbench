@@ -17,7 +17,7 @@ status: active
 - `core/` 不得 import `scopes/`；`decide.ts` 只做表驱动分派，不写业务分支；业务分支按域放进 `scopes/` 纯函数。
 - 内核源码与依赖不出现具体产品名与第三方运行时依赖；新增外部协议差异一律写成插件。
 
-机检：ESLint `no-restricted-imports`、`tests/kernel/purity.test.ts`、`scripts/check-kernel-budget.mjs`。
+机检：ESLint `no-restricted-imports`、`tests/kernel/purity.test.ts`、`scripts/check/kernel-budget.mjs`。
 
 ## 依赖方向与副作用归属
 
@@ -32,7 +32,7 @@ status: active
   不额外引入状态管理或路由库；UI 文案用简体中文；表单草稿等 UI 状态只存本地 state，不用 effect 做双向同步冗余 state。
 
 机检：ESLint `no-restricted-imports`、`tests/architecture.test.ts`、
-`scripts/check-packages.mjs`、`scripts/check-ui-rules.mjs`。
+`scripts/check/packages.mjs`、`scripts/check/ui-rules.mjs`。
 
 ## 视图装载与输入边界
 
@@ -56,7 +56,7 @@ status: active
 
 ## npm scripts 与验证纪律
 
-- 闸门命名与四区约定见 `README.md`「命令」：判定项目好坏的脚本一律以 `check` 开头，不复述清单。
+- 闸门命名与四区约定见 `README.md`「命令」：`gate:<阶段>` 是生命周期闸门，`check:<维度>` 是单维度检查，不复述清单。
 - 不为单次调试或局部场景往 `package.json` 新增零散 script；一次性脚本放 `.scratch/` 或用 `node scripts/...` 直接跑。
 
 ## 测试与源码目录边界

@@ -1,24 +1,41 @@
 #!/usr/bin/env node
 /**
- * 统一门禁 runner：按 package.json 的 check:all:steps 并行执行全部闸门。
+ * 阶段闸门 runner：按 scripts/gate/stages.mjs 的阶段定义并行执行闸门步骤。
  * 通过时每步只打一行；失败时把完整日志落盘，只在终端输出「重跑命令 + 关键报错行」。
- * 本地 pre-push 只跑 package.json 的 check:fast；全量由 PR 的 GitHub Actions（.github/workflows/pr-check.yml）执行。
+ * 用法：node scripts/gate/run.mjs <阶段> [--list]
  */
 import { spawn } from 'node:child_process'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { STAGES } from './stages.mjs'
 
 const root = process.cwd()
-const pkg = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8'))
-const chain = pkg.scripts?.['check:all:steps']
-const steps = String(chain ?? '')
-  .split('&&')
-  .map((step) => step.trim())
-  .filter((step) => step !== '')
+const argv = process.argv.slice(2)
+const stages = Object.entries(STAGES)
+const listOnly = argv.includes('--list')
+const stage = argv.find((arg) => !arg.startsWith('-'))
+const passthrough = argv.filter((arg) => arg !== stage && arg !== '--list')
 
-if (steps.length === 0) {
-  console.error('[check-all] package.json 缺少 check:all:steps')
+function fail(message) {
+  console.error(`[gate] ${message}`)
   process.exit(1)
+}
+
+if (listOnly) {
+  const entries = stage === undefined ? stages : stages.filter(([name]) => name === stage)
+  if (entries.length === 0) fail(`未知阶段：${stage}（可用：${stages.map(([n]) => n).join('、')}）`)
+  for (const [name, steps] of entries) {
+    console.log(`gate:${name}`)
+    for (const step of steps) console.log(`  ${step}`)
+  }
+  process.exit(0)
+}
+
+if (stage === undefined) fail(`缺少阶段名（可用：${stages.map(([n]) => n).join('、')}）`)
+const steps = STAGES[stage]
+if (steps === undefined) fail(`未知阶段：${stage}（可用：${stages.map(([n]) => n).join('、')}）`)
+if (passthrough.length > 0) {
+  fail(`阶段 ${stage} 不接受额外参数；需要单维度参数请直接跑对应的 check:* 命令`)
 }
 
 const labelOf = (command) => {
@@ -108,9 +125,10 @@ const safeName = (label, index) =>
   `${String(index + 1).padStart(2, '0')}-${label.replace(/[^a-zA-Z0-9._-]+/g, '-')}.log`
 
 const started = Date.now()
-console.log(`[check-all] 并行执行 ${steps.length} 项闸门：${steps.map(labelOf).join('、')}`)
+const prefix = `[gate:${stage}]`
+console.log(`${prefix} 并行执行 ${steps.length} 项检查：${steps.map(labelOf).join('、')}`)
 console.log(
-  `[check-all] 完整日志：${resolve(logDir)
+  `${prefix} 完整日志：${resolve(logDir)
     .slice(root.length + 1)
     .replace(/\\/g, '/')}/`,
 )
@@ -131,13 +149,13 @@ for (const result of results) {
 
 const failed = results.filter((result) => result.code !== 0)
 if (failed.length > 0) {
-  console.error(`\n[check-all] ${failed.length} 项闸门失败：`)
+  console.error(`\n${prefix} ${failed.length} 项检查失败：`)
   for (const result of failed) {
     const relativeLog = resolve(result.logFile)
       .slice(root.length + 1)
       .replace(/\\/g, '/')
     console.error(
-      `\n[check-all] ✗ ${result.label} 失败（退出码 ${result.code}，${result.seconds.toFixed(1)}s）`,
+      `\n${prefix} ✗ ${result.label} 失败（退出码 ${result.code}，${result.seconds.toFixed(1)}s）`,
     )
     console.error(`  单步重跑：${result.command}`)
     console.error(`  完整日志：${relativeLog}`)
@@ -152,5 +170,5 @@ if (failed.length > 0) {
   }
   process.exitCode = 1
 } else {
-  console.log(`[check-all] 全部闸门通过（${((Date.now() - started) / 1000).toFixed(1)}s）`)
+  console.log(`${prefix} 全部闸门通过（${((Date.now() - started) / 1000).toFixed(1)}s）`)
 }

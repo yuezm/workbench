@@ -7,7 +7,7 @@ status: active
 
 > 约束写前端组件的人与 agent（界面应该「做成什么样」的实现纪律与覆盖层组件契约）；设计层次、评审标准与
 > 迭代方法见 [RULE-ui-design.md](./RULE-ui-design.md)。token 数值以 `global.css` 为准，
-> 机检由 `scripts/check-ui-rules.mjs`（`pnpm check:guards`）执行。
+> 机检由 `scripts/check/ui-rules.mjs`（`pnpm check:guards`）执行。
 > 主题偏好行为见 [SPEC-shell.md](../specs/SPEC-shell.md)；具体页面/弹窗行为见对应 app SPEC（如 `SPEC-ai-workflow-界面.md`）。
 
 ## 0. 基座与组件归属
@@ -106,7 +106,8 @@ status: active
 
 ## 5. 检查方式
 
-机械检查命令 `pnpm check:guards`（并入 `check:fast` 与 pre-commit），覆盖：圆角刻度上限与 `rounded-3xl/4xl`、任意值圆角、`backdrop-blur` 玻璃拟态、
+机械检查命令 `pnpm check:guards`（经 `gate:edit` / `gate:pre-push` 与 pre-commit 执行），覆盖：
+圆角刻度上限与 `rounded-3xl/4xl`、任意值圆角、`backdrop-blur` 玻璃拟态、
 调色板外色值与 Tailwind 内置色类（`off-palette-color` / `off-palette-utility`）、前景对比度下限、字阶越界、表单静默校验（`silent-validation-guard`）、
 纯文字 `ghost` 按钮（`invisible-text-button`）。
 

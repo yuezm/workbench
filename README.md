@@ -29,7 +29,7 @@ pnpm dev          # 数据目录默认 .scratch/dev-data，不碰 ~/.workbench
 ```
 
 浏览器打开 **`http://127.0.0.1:5173`**（Vite dev server，`/api` 代理到 `127.0.0.1:9001`）。`pnpm dev` 不产出 `out/web`，
-访问 9001 端口看不到 HMR 页面。`pnpm dev` 的具体实现见 `scripts/dev.mjs`。
+访问 9001 端口看不到 HMR 页面。`pnpm dev` 的具体实现见 `scripts/dev/dev.mjs`。
 
 ## 配置
 
@@ -87,7 +87,7 @@ docker run -d --name workbench \
 
 ## 命令
 
-分四区。**闸门（判定项目好坏）一律以 `check` 开头**；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
+分四区。**判定项目好坏的命令分两层**：`gate:<阶段>` 是生命周期某阶段要过的闸门，`check:<维度>` 是单维度检查；其余命令不参与判定，也不该当作「这个项目现在是好的」的证据。
 
 **构建**
 
@@ -97,19 +97,31 @@ docker run -d --name workbench \
 | `pnpm build`     | 产出 `out/server` + `out/web`（类型门见 `check:types`） |
 | `pnpm build:web` | 只产出 Web 产物                                         |
 
-**检查（闸门，`check` 前缀）**
+**阶段闸门（`gate` 前缀）**
 
-| 命令                  | 用途                                                                                                                                                                                     |
-| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm check:fast`     | 快速判断：类型 + lint（ESLint）+ guards + 单测                                                                                                                                           |
-| `pnpm check:all`      | 全量判断：并行执行 `check:all:steps` 的全部闸门 + E2E，由 PR 上的 GitHub Actions（`PR Review`）执行；通过只打摘要，失败只打失败步骤的重跑命令与关键输出（完整日志在 `.scratch/checks/`） |
-| `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                                                                                                        |
-| `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则；只输出 error）                                                                                                                                    |
-| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                                                                                                  |
-| `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                                                                                                       |
-| `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                                                                                                         |
-| `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`）                                                                                |
-| `pnpm check:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核                                                                                            |
+组成单一来源是 `scripts/gate/stages.mjs`，`node scripts/gate/run.mjs <阶段> --list` 可打印某阶段的步骤。
+
+| 命令                   | 触发                                            | 组成                           |
+| ---------------------- | ----------------------------------------------- | ------------------------------ |
+| `pnpm gate:edit`       | agent 编辑后人工执行                            | 类型 + lint + guards + 单测    |
+| `pnpm gate:pre-commit` | `.husky/pre-commit`（lint-staged 前置）         | guards + 类型                  |
+| `pnpm gate:pre-push`   | `.husky/pre-push`（与 edit 共用同一份步骤定义） | 类型 + lint + guards + 单测    |
+| `pnpm gate:pr`         | PR 上的 GitHub Actions（`PR Review`）           | edit + 覆盖率 + 依赖审计 + E2E |
+| `pnpm gate:merge`      | 合并前 / 定时                                   | 变异测试：默认本次改动         |
+
+`gate:*` 并行执行各步骤；通过只打摘要，失败只打失败步骤的重跑命令 + 关键输出，完整日志落 `.scratch/checks/`（CI 失败时一并上传 artifact）。
+
+**单维度检查（`check` 前缀）**
+
+| 命令                  | 用途                                                                                                      |
+| --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                         |
+| `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则；只输出 error）                                                     |
+| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                   |
+| `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                        |
+| `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                          |
+| `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`） |
+| `pnpm check:mutation` | 变异测试：默认本次改动，`-- --scan` 全量，`-- packages/core/kernel/src/core/cron.ts` 定点复核             |
 
 **工具型**
 
@@ -144,7 +156,7 @@ workbench/
 │   └── client/                         # 浏览器端：shell / kernel-store / bridge / ui-primitives / ui-kit / app-ai-workflow
 ├── tests/                 # 按层镜像 packages/*/src 与 apps/*/src；e2e 在 tests/e2e
 ├── docs/                  # 架构、规格、决策与测试策略
-├── scripts/               # 构建与门禁脚本（dev / floor-guard / check-* / sim-*）
+├── scripts/               # 按领域分：gate / check / build / dev / git / db / sim / perf / probe / lib / harness
 └── vite.server.config.mts / vite.web.config.mts   # 服务端与 Web 的构建配置
 ```
 

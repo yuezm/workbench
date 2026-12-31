@@ -1,6 +1,6 @@
 /** 脚本直接加载仓库 TS 需 vite SSR 与共享包别名，别名与构建同源以免漂移。 */
 import { createServer } from 'vite'
-import { workspaceAliases } from './workspace-aliases.mjs'
+import { workspaceAliases } from '../build/workspace-aliases.mjs'
 
 export async function createLoader() {
   const server = await createServer({

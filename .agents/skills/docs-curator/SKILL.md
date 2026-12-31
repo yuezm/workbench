@@ -8,8 +8,8 @@ description: 检查并调整项目文档的结构与冗余：跑零依赖体检�
 ## 判定器
 
 ```bash
-node scripts/doc-lint.mjs docs          # 人读摘要
-node scripts/doc-lint.mjs docs --json    # 全量明细
+node scripts/check/doc-lint.mjs docs          # 人读摘要
+node scripts/check/doc-lint.mjs docs --json    # 全量明细
 ```
 
 任何 error 或 warn 都会非零退出：目标是把全库清到 `error 0 / warn 0`，「与基线一样」不算达标。
@@ -64,7 +64,7 @@ SPEC / ARCHITECTURE / RULE 职责混写（`doc-lint` 覆盖不全，按 `RULE-do
 
 只在这三种情况下停：
 
-1. **跨目录搬迁或槽位目录增删**：改动会波及 `docs/AGENTS.md` §二、`doc-rules.json`、`scripts/doc-lint.mjs`、代码注释与测试。
+1. **跨目录搬迁或槽位目录增删**：改动会波及 `docs/AGENTS.md` §二、`doc-rules.json`、`scripts/check/doc-lint.mjs`、代码注释与测试。
 2. **合并两篇内容有冲突的文档**：谁对谁错需要业务判断（例如两份 SPEC 排序键或超时状态口径不一致，只报不改）。
 3. **删除整篇现行文档**：内容可能还有引用价值（新规则下「改造历史」文件除外，按 `archive-misplaced` 处理）。
 

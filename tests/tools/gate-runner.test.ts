@@ -1,12 +1,21 @@
 // @vitest-environment node
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { STAGES } from '../../scripts/gate/stages.mjs'
 
 const ROOT = resolve(import.meta.dirname, '../..')
-const SCRIPT = resolve(ROOT, 'scripts/check-all.mjs')
+const SCRIPT = resolve(ROOT, 'scripts/gate/run.mjs')
 
 interface RunResult {
   code: number
@@ -14,17 +23,26 @@ interface RunResult {
   stderr: string
 }
 
-function fixture(scripts: Record<string, string>, files: Record<string, string> = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'check-all-'))
-  writeFileSync(join(dir, 'package.json'), JSON.stringify({ scripts }))
+function fixture(
+  stages: Record<string, string[]>,
+  files: Record<string, string> = {},
+  args: readonly string[] = ['test'],
+) {
+  const dir = mkdtempSync(join(tmpdir(), 'gate-runner-'))
+  mkdirSync(join(dir, 'scripts/gate'), { recursive: true })
+  cpSync(SCRIPT, join(dir, 'scripts/gate/run.mjs'))
+  writeFileSync(
+    join(dir, 'scripts/gate/stages.mjs'),
+    `export const STAGES = ${JSON.stringify(stages)}\n`,
+  )
   for (const [name, content] of Object.entries(files)) {
     writeFileSync(join(dir, name), content)
   }
-  const run = (): Promise<RunResult> =>
+  const run = (extraArgs: readonly string[] = args): Promise<RunResult> =>
     new Promise((done) => {
       execFile(
         process.execPath,
-        [SCRIPT],
+        [join(dir, 'scripts/gate/run.mjs'), ...extraArgs],
         { cwd: dir, timeout: 30_000, windowsHide: true },
         (error, stdout, stderr) => {
           const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
@@ -49,10 +67,10 @@ const waitForPeer = (own: string, peer: string): string =>
     'process.exit(1)',
   ].join('\n')
 
-describe('scripts/check-all.mjs', () => {
-  it('并行执行 check:all:steps 的全部步骤，通过时只打摘要', async () => {
+describe('scripts/gate/run.mjs', () => {
+  it('并行执行阶段定义的全部步骤，通过时只打摘要', async () => {
     const { dir, run } = fixture(
-      { 'check:all:steps': 'node a.mjs && node b.mjs' },
+      { test: ['node a.mjs', 'node b.mjs'] },
       {
         'a.mjs': waitForPeer('a.started', 'b.started'),
         'b.mjs': waitForPeer('b.started', 'a.started'),
@@ -75,7 +93,7 @@ describe('scripts/check-all.mjs', () => {
 
   it('某一步失败时等其它步骤结束，只输出失败步骤的重跑命令与关键输出', async () => {
     const { dir, run } = fixture(
-      { 'check:all:steps': 'node a.mjs && node b.mjs' },
+      { test: ['node a.mjs', 'node b.mjs'] },
       {
         'a.mjs':
           "console.log('boom-from-a'); console.error('error TS2322: err-from-a'); process.exit(3)",
@@ -94,7 +112,10 @@ describe('scripts/check-all.mjs', () => {
       expect(result.stderr).toContain('boom-from-a')
       expect(result.stderr).toContain('error TS2322: err-from-a')
       expect(result.stderr).not.toContain('ok-b')
-      expect(existsSync(join(dir, 'b.ran'))).toBe(true)
+      const runsDir = join(dir, '.scratch', 'checks')
+      const runDir = join(runsDir, readdirSync(runsDir)[0])
+      expect(readdirSync(runDir)).toHaveLength(2)
+      expect(readFileSync(join(runDir, readdirSync(runDir)[0]), 'utf8')).toContain('boom-from-a')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -107,7 +128,7 @@ describe('scripts/check-all.mjs', () => {
       "console.log('src/a.ts(3,5): error TS2322: bad type')",
       'process.exit(1)',
     ].join('\n')
-    const { dir, run } = fixture({ 'check:all:steps': 'node noisy.mjs' }, { 'noisy.mjs': noisy })
+    const { dir, run } = fixture({ test: ['node noisy.mjs'] }, { 'noisy.mjs': noisy })
     try {
       const result = await run()
       expect(result.code).toBe(1)
@@ -132,14 +153,46 @@ describe('scripts/check-all.mjs', () => {
     }
   }, 60_000)
 
-  it('缺少 check:all:steps 时报错退出', async () => {
-    const { dir, run } = fixture({})
+  it('缺少或未知阶段时报错退出', async () => {
+    const empty = fixture({})
+    try {
+      const missing = await empty.run([])
+      expect(missing.code).toBe(1)
+      expect(missing.stderr).toContain('缺少阶段名')
+      const unknown = await empty.run(['nope'])
+      expect(unknown.code).toBe(1)
+      expect(unknown.stderr).toContain('未知阶段：nope')
+    } finally {
+      rmSync(empty.dir, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  it('--list 打印阶段组成', async () => {
+    const { dir, run } = fixture({ test: ['node a.mjs'] }, {}, ['test', '--list'])
     try {
       const result = await run()
-      expect(result.code).toBe(1)
-      expect(result.stderr).toContain('缺少 check:all:steps')
+      expect(result.code).toBe(0)
+      expect(result.stdout).toContain('gate:test')
+      expect(result.stdout).toContain('node a.mjs')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }
   }, 60_000)
+
+  it('真实阶段表与 package.json 脚本对齐，旧 check:fast / check:all 已移除', () => {
+    const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>
+    }
+    for (const [stage, steps] of Object.entries(STAGES)) {
+      expect(pkg.scripts[`gate:${stage}`], `gate:${stage}`).toBeDefined()
+      for (const step of steps) {
+        const match = /^pnpm run ([\w:-]+)$/.exec(step)
+        if (match !== null) expect(pkg.scripts[match[1]], match[1]).toBeDefined()
+      }
+    }
+    expect(STAGES['pre-push']).toEqual(STAGES.edit)
+    expect(pkg.scripts['check:fast']).toBeUndefined()
+    expect(pkg.scripts['check:all']).toBeUndefined()
+    expect(pkg.scripts['check:all:steps']).toBeUndefined()
+  })
 })

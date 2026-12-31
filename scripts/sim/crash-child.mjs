@@ -1,8 +1,8 @@
 /** 写进程被父进程随机 SIGKILL，用于验证已确认写入不丢与重启自愈。 */
-import { createLoader } from './ts-loader.mjs'
+import { createLoader } from '../lib/ts-loader.mjs'
 
 const [dbPath, seedArg] = process.argv.slice(2)
-if (dbPath === undefined) throw new Error('用法：node scripts/sim-crash-child.mjs <dbPath> [seed]')
+if (dbPath === undefined) throw new Error('用法：node scripts/sim/crash-child.mjs <dbPath> [seed]')
 
 let state = Number(seedArg ?? 1) >>> 0
 const rng = () => {

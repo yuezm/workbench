@@ -1,4 +1,4 @@
-// 由 scripts/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。
+// 由 scripts/build/gen-workspace-paths.mjs 生成，不要手改；改包清单后跑 `pnpm gen:paths`。
 {
   "compilerOptions": {
     "paths": {

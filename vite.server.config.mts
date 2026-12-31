@@ -2,7 +2,7 @@ import { mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { build as viteBuild, defineConfig } from 'vite'
 import type { Plugin } from 'vite'
-import { workspaceAliases } from './scripts/workspace-aliases.mjs'
+import { workspaceAliases } from './scripts/build/workspace-aliases.mjs'
 
 /** Node 内置保持 external 由运行时提供，产物可直接由 node 运行。 */
 const externalNodeBuiltins = (id: string): boolean =>
@@ -16,7 +16,7 @@ export const buildMcpServerBundle = async (outDir: string): Promise<void> => {
     logLevel: 'error',
     resolve: { alias: [...workspaceAliases] },
     build: {
-      ssr: resolve('scripts/mcp-server-entry.mjs'),
+      ssr: resolve('scripts/build/mcp-server-entry.mjs'),
       outDir: resolve(outDir),
       emptyOutDir: false,
       target: 'node22',

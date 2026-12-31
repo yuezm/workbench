@@ -221,7 +221,11 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return { path: 'merge', input: headSha === undefined ? selector : { ...selector, headSha } }
   }
 
-  const dispatch = (parsed: ParsedBody, call: ConnectorCallContext): Promise<unknown> => {
+  /** 平台分派只覆盖普通操作；护栏在 handle 中单独处理，这里用 Exclude 保证 switch 穷尽。 */
+  const dispatch = (
+    parsed: Exclude<ParsedBody, { path: 'mergeGuard' }>,
+    call: ConnectorCallContext,
+  ): Promise<unknown> => {
     // 分派到统一适配器接口：未实现该操作的平台适配器会以 unsupported_operation 拒绝。
     const adapter = adapterOf(call)
     switch (parsed.path) {
@@ -233,9 +237,6 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
         return adapter.mergeStatus(call, parsed.selector)
       case 'merge':
         return adapter.merge(call, parsed.input)
-      case 'mergeGuard':
-        // 护栏自己解析目标并归一错误；这里不应到达，防御性返回。
-        throw new ConnectorError('internal', '合并护栏不应经平台分派')
     }
   }
 

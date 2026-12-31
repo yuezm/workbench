@@ -324,6 +324,14 @@ describe('票 07：确认卡 head 提交与合并失败卡', () => {
     const bare = mergeFailedCardText({ reasons: [], prUrl: null })
     expect(bare).toContain('- 未给出具体原因')
     expect(bare).toContain('PR/MR 链接：未提供')
+    // 空白 PR 链接按未提供处理；首尾空白被去掉
+    const blank = mergeFailedCardText({ reasons: ['CI 未通过'], prUrl: '   ' })
+    expect(blank).toContain('PR/MR 链接：未提供')
+    const padded = mergeFailedCardText({
+      reasons: ['CI 未通过'],
+      prUrl: '  https://github.com/acme/demo/pull/12  ',
+    })
+    expect(padded).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
   })
 
   it('合并失败卡 Ask 通过协议回执校验', () => {

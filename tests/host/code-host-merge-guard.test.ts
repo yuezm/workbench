@@ -241,6 +241,15 @@ describe('合并护栏 · 确认卡核对', () => {
     })
     expect(result.reasons[0]).toContain('暂不合并')
     expect(adapter.calls).toEqual(['mergeStatus'])
+
+    // 选项下标越界（已答但 options 缺项）：如实写「未知选项」，仍按未选确认合并拒绝
+    const outOfRange = await runMergeGuard({
+      selector: {},
+      card: confirmCard({ optionIndex: 9 }),
+      target: ready(fakeAdapter()),
+    })
+    expect(outOfRange).toMatchObject({ decision: 'rejected', code: 'confirm_card_not_approved' })
+    expect(outOfRange.reasons[0]).toContain('未知选项')
   })
 
   it('确认卡正文缺 head 提交号（旧卡）：拒绝 confirm_head_unknown', async () => {
@@ -327,6 +336,16 @@ describe('合并护栏 · 平台目标不可用与 CI 复核', () => {
     const second = await runMergeGuard({ selector: {}, card: confirmCard(), target: ready(plain) })
     expect(second).toMatchObject({ decision: 'rejected', code: 'ci_error', detail: null })
     expect(second.reasons[0]).toContain('boom')
+
+    // 非 Error 抛出值（如字符串）：同样归为拒绝原因，不向上抛
+    const raw = fakeAdapter({
+      ciStatus: vi.fn(async () => {
+        throw 'raw-failure'
+      }),
+    })
+    const third = await runMergeGuard({ selector: {}, card: confirmCard(), target: ready(raw) })
+    expect(third).toMatchObject({ decision: 'rejected', code: 'ci_error', detail: null })
+    expect(third.reasons[0]).toContain('raw-failure')
   })
 
   it('CI 不通过：失败列出失败检查名、无失败明细写明平台结论、timeout 与等待中各自说明；不调合并', async () => {
@@ -515,14 +534,15 @@ describe('do-merge 执行命令输出（注入 fetch）', () => {
   }
 
   async function run(
-    value: MergeGuardResult | Error,
+    value: MergeGuardResult | Error | unknown,
     options: { env?: NodeJS.ProcessEnv; selector?: PrSelector; response?: () => Response } = {},
   ): Promise<{ code: number; out: string[]; err: string[]; fetchMock: ReturnType<typeof vi.fn> }> {
     const out: string[] = []
     const err: string[] = []
     const fetchMock = vi.fn(async () => {
       if (options.response !== undefined) return options.response()
-      if (value instanceof Error) throw value
+      // 非护栏结果对象（Error 或任意抛出值）都按 fetch 抛错处理
+      if (typeof value !== 'object' || value === null || !('decision' in value)) throw value
       return new Response(JSON.stringify({ ok: true, value }), { status: 200 })
     })
     const code = await runDoMerge(
@@ -631,6 +651,16 @@ describe('do-merge 执行命令输出（注入 fetch）', () => {
     expect(netText).not.toContain('wbc_unit_token')
     expect(parseReceiptBlock(netText)?.ask?.[0]?.text).toContain('PR/MR 链接：未提供')
 
+    // 非 Error 抛出值（字符串）：如实写进原因
+    const rawThrown = await run('raw-network-failure')
+    expect(rawThrown.code).toBe(0)
+    expect(rawThrown.out.join('\n')).toContain('无法连接连接器服务：raw-network-failure')
+    expect(parseReceiptBlock(rawThrown.out.join('\n'))?.ask).toHaveLength(1)
+
+    // 环境里带平台凭据（GH_TOKEN）：输出同样脱敏
+    const withGh = await run(merged, { env: { ...ENV, GH_TOKEN: 'ghp_platform_secret' } })
+    expect(withGh.out.join('\n')).not.toContain('ghp_platform_secret')
+
     const nonJson = await run(merged, {
       response: () => new Response('<html>502</html>', { status: 502 }),
     })
@@ -678,6 +708,17 @@ describe('do-merge 执行命令输出（注入 fetch）', () => {
     expect(code).toBe(2)
     expect(out).toEqual([])
     expect(err.join('\n')).toContain('WORKBENCH_CONNECTOR_TOKEN')
+
+    // 令牌缺失（只有地址）同样退出 2
+    const noToken = await runDoMerge(
+      { selector: {} },
+      {
+        env: { WORKBENCH_CONNECTOR_TOKEN: 'wbc_unit_token' },
+        stdout: () => undefined,
+        stderr: () => undefined,
+      },
+    )
+    expect(noToken).toBe(2)
   })
 })
 
@@ -803,6 +844,27 @@ describe('服务层 merge-guard：cardsOfTask、目标解析与路由校验', ()
       detail: 'not_a_repo',
       prUrl: PR_URL,
     })
+
+    // git 抛出非 ConnectorError（普通错误 / 非 Error 值）：统一归为 internal 拒绝，不向上抛
+    const boomService = serviceOf({
+      cards: [confirmCard()],
+      git: () => {
+        throw new Error('git exploded')
+      },
+    })
+    const boom = await boomService.mergeGuard(issue(boomService), { number: 12 })
+    expect(boom).toMatchObject({ decision: 'rejected', code: 'platform_error', detail: 'internal' })
+    expect(boom.reasons[0]).toContain('git exploded')
+
+    const rawService = serviceOf({
+      cards: [confirmCard()],
+      git: () => {
+        throw 'raw-git-failure'
+      },
+    })
+    const raw = await rawService.mergeGuard(issue(rawService), { number: 12 })
+    expect(raw).toMatchObject({ decision: 'rejected', code: 'platform_error', detail: 'internal' })
+    expect(raw.reasons[0]).toContain('raw-git-failure')
   })
 
   it('不支持的托管平台：拒绝 platform_error，detail 为 unsupported_platform', async () => {

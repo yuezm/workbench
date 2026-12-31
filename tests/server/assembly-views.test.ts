@@ -1,5 +1,6 @@
 // @vitest-environment node
 /** 这些分支依赖真插件目录、执行器注册表与库，只在真装配中可达。 */
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -8,6 +9,7 @@ import type { Project, RuntimeExecutorChoice } from '@workbench/protocol/entitie
 import type { PluginView } from '@workbench/protocol/plugins'
 import type { SystemDependency } from '@workbench/protocol/system-deps'
 import { createWorkbench, type Workbench } from '@workbench/bundle-base'
+import { gitTargetEnv } from '@workbench/host/git-branches'
 
 const created: string[] = []
 let workbench: Workbench | null = null
@@ -60,8 +62,32 @@ describe('宿主视图', () => {
 
   it('git.branches：真实 git 仓库返回本地分支，非 git 临时目录返回空数组', async () => {
     const wb = await boot()
-    const repoBranches = await wb.router.query('git.branches', { path: process.cwd() })
-    expect(repoBranches).toContain('main')
+    const repo = mkdtempSync(path.join(tmpdir(), 'wb-git-repo-'))
+    created.push(repo)
+    const git = (args: string[]): void => {
+      execFileSync('git', ['-C', repo, ...args], {
+        stdio: 'ignore',
+        env: gitTargetEnv(process.env),
+      })
+    }
+    git(['init', '-q', '-b', 'main'])
+    git([
+      '-c',
+      'user.name=verify',
+      '-c',
+      'user.email=verify@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'init',
+    ])
+    git(['branch', 'feature/demo'])
+    git(['checkout', '-q', '--detach', 'HEAD'])
+    await expect(wb.router.query('git.branches', { path: repo })).resolves.toEqual([
+      'feature/demo',
+      'main',
+    ])
 
     const plainDir = mkdtempSync(path.join(tmpdir(), 'wb-plain-dir-'))
     created.push(plainDir)

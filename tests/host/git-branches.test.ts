@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -11,6 +12,10 @@ const dirs: string[] = []
 afterEach(() => {
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
+
+const git = (cwd: string, args: string[]): void => {
+  execFileSync('git', ['-C', cwd, ...args], { stdio: 'ignore', env: gitTargetEnv(process.env) })
+}
 
 const result = (code: number | null, stdout = '') => ({
   code,
@@ -44,7 +49,7 @@ describe('listLocalBranches', () => {
     expect(run).not.toHaveBeenCalled()
   })
 
-  it('按 trim 后的路径调 git branch --list，分行去空白、去重并排序（兼容 CRLF）', async () => {
+  it('按 trim 后的路径调 git for-each-ref，分行去空白、去重并排序（兼容 CRLF）', async () => {
     const run = vi.fn<CommandRunner>(async () =>
       result(0, 'release/v3.4.6\r\nmain\r\nfeature/x\nmain\n  develop  \n\n'),
     )
@@ -56,7 +61,7 @@ describe('listLocalBranches', () => {
     ])
     expect(run).toHaveBeenCalledWith(
       'git',
-      ['-C', 'D:/Codes/repo', 'branch', '--list', '--format=%(refname:short)'],
+      ['-C', 'D:/Codes/repo', 'for-each-ref', '--format=%(refname:short)', 'refs/heads'],
       3000,
     )
   })
@@ -71,10 +76,24 @@ describe('listLocalBranches', () => {
     expect(await listLocalBranches('D:/not-repo', rejected)).toEqual([])
   })
 
-  it('默认 runner 真跑本机 git：本仓库能列出 main，非 git 目录返回空数组', async () => {
-    const repoBranches = await listLocalBranches(process.cwd())
-    expect(repoBranches).toContain('main')
-    expect(repoBranches).toEqual([...new Set(repoBranches)].sort())
+  it('默认 runner 真跑本机 git：临时仓库列出本地分支（分离 HEAD 不含伪条目），非 git 目录返回空数组', async () => {
+    const repo = mkdtempSync(path.join(tmpdir(), 'wb-git-repo-'))
+    dirs.push(repo)
+    git(repo, ['init', '-q', '-b', 'main'])
+    git(repo, [
+      '-c',
+      'user.name=verify',
+      '-c',
+      'user.email=verify@example.com',
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'init',
+    ])
+    git(repo, ['branch', 'feature/demo'])
+    git(repo, ['checkout', '-q', '--detach', 'HEAD'])
+    expect(await listLocalBranches(repo)).toEqual(['feature/demo', 'main'])
 
     const dir = mkdtempSync(path.join(tmpdir(), 'wb-not-git-'))
     dirs.push(dir)

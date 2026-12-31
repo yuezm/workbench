@@ -32,9 +32,10 @@ export async function listLocalBranches(
   const cwd = (target ?? '').trim()
   if (cwd === '') return []
   try {
+    // 用 for-each-ref 只取 refs/heads，避免 `git branch` 在分离 HEAD 时混入「(HEAD detached at …)」伪条目。
     const result = await run(
       'git',
-      ['-C', cwd, 'branch', '--list', '--format=%(refname:short)'],
+      ['-C', cwd, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'],
       LIST_TIMEOUT_MS,
     )
     if (result.code !== 0) return []

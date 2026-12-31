@@ -75,7 +75,8 @@ status: active
 - `runtimes.all` / `runtimes.statuses` / `runtimes.workloads`（无参）：连接清单、健康状态与 running/queued 负载。
 - `runtimes.executors`（无参）：执行器选择项（`RuntimeExecutorChoice` 列表，顺序同注册表）。
 - `runtimes.detected`（无参）：宿主只读的本机运行时检测结果；`runtimes.models`（`runtimeId`）：模型列表。
-- `git.branches`（`path` 可选）：指定目录所属 git 仓库的本地分支名（排序去重）；路径为空、目录不存在、非 git 仓库或 git 不可用时返回空数组（不抛错）。
+- `git.branches`（`path` 可选）：指定目录所属 git 仓库的本地分支名（只取 `refs/heads`，不含分离 HEAD 伪条目；排序去重）；
+  路径为空、目录不存在、非 git 仓库或 git 不可用时返回空数组（不抛错）。
 - `runtimes.default-workdir`（无参）：默认目录任务与未指定 `cwd` 的脚本实际使用的默认工作目录。
 - `system.dependencies`（无参）：现场探测 Node.js / Git / GitHub CLI（依赖页取 `node`/`git`，GitHub 连接页取 `gh`），不落库、不含 token。
 - `agents.all` / `workflows.all` / `projects.all`（无参）：智能体、工作流（含阶段）、工作区清单。

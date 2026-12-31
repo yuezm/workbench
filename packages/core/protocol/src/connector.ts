@@ -19,7 +19,7 @@ export const CONNECTOR_PATHS = {
 
 export interface SubmitChangeRequest {
   title: string
-  body?: string
+  body: string
   /** 源分支；省略时取当前仓库 HEAD 的分支名。 */
   head?: string
   /** 目标分支；省略时取工作区主分支。 */

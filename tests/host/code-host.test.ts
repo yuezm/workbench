@@ -139,8 +139,9 @@ function failingGhBin(): string {
 
 function connectorEnv(apiUrl: string, bin: string, token?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...cleanEnv(), GITHUB_API_URL: apiUrl, PATH: bin }
-  if (token !== undefined) env.GH_TOKEN = token
+  delete env.GH_TOKEN
   delete env.GITHUB_TOKEN
+  if (token !== undefined) env.GH_TOKEN = token
   return env
 }
 
@@ -312,6 +313,258 @@ describe('GitHub 适配器 · 提交变更', () => {
     })
     await expect(gitlab.merge(callCtx(repo.dir))).rejects.toMatchObject({
       code: 'unsupported_operation',
+    })
+  })
+})
+
+describe('GitHub 适配器 · 凭据与错误分支', () => {
+  it('GITHUB_TOKEN 兜底；gh auth token 成功时作为最后一个来源', async () => {
+    const api = await fakeGitHub((req, res) => {
+      if (req.method === 'GET') json(res, 200, [])
+      else json(res, 201, { number: 1, html_url: 'https://github.com/acme/demo/pull/1' })
+    })
+    const repo = makeRepo()
+    const withGithubToken = connectorEnv(api.url, failingGhBin())
+    withGithubToken.GITHUB_TOKEN = 'github-token'
+    const service = createGitHubConnector({ env: withGithubToken })
+    await service.submitChange({ title: 't', body: '' }, callCtx(repo.dir))
+    expect(api.requests[0].headers.authorization).toBe('Bearer github-token')
+
+    const bin = mkdtempSync(join(tmpdir(), 'fake-gh-ok-'))
+    cleanups.push(() => rmSync(bin, { recursive: true, force: true }))
+    if (process.platform === 'win32') {
+      writeFileSync(join(bin, 'gh.cmd'), '@echo off\r\necho gh-login-token\r\n')
+    } else {
+      const gh = join(bin, 'gh')
+      writeFileSync(gh, '#!/bin/sh\necho gh-login-token\n')
+      chmodSync(gh, 0o755)
+    }
+    const viaGh = createGitHubConnector({ env: connectorEnv(api.url, bin) })
+    await viaGh.submitChange({ title: 't', body: '' }, callCtx(repo.dir))
+    expect(api.requests[api.requests.length - 1].headers.authorization).toBe(
+      'Bearer gh-login-token',
+    )
+  }, 60_000)
+
+  it('省略 head 时取当前分支；不是 git 仓库或分支名非法时拒绝', async () => {
+    const api = await fakeGitHub((req, res) => {
+      if (req.method === 'GET') json(res, 200, [])
+      else json(res, 201, { number: 1, html_url: 'https://github.com/acme/demo/pull/1' })
+    })
+    const repo = makeRepo()
+    const service = createGitHubConnector({
+      env: connectorEnv(api.url, failingGhBin(), 'test-token'),
+    })
+    const result = await service.submitChange({ title: 't', body: '' }, callCtx(repo.dir))
+    expect(result.head).toBe('feat/x')
+    await expect(
+      service.submitChange({ title: 't', body: '' }, callCtx('/definitely-not-a-repo-dir')),
+    ).rejects.toMatchObject({ code: 'not_a_repo' })
+    await expect(
+      service.submitChange(
+        { title: 't', body: '', head: 'feat/x', target: 'bad target' },
+        callCtx(repo.dir),
+      ),
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+    await expect(
+      service.submitChange({ title: '   ', body: '' }, callCtx(repo.dir)),
+    ).rejects.toMatchObject({ code: 'invalid_request' })
+  }, 60_000)
+
+  it('推送失败：报 push_failed 并脱敏 token', async () => {
+    const repo = makeRepo()
+    gitOk(repo.dir, ['remote', 'set-url', '--push', 'origin', join(repo.bare, 'missing.git')])
+    const service = createGitHubConnector({
+      env: connectorEnv('http://127.0.0.1:1', failingGhBin(), 'test-token'),
+    })
+    const failure = await service
+      .submitChange({ title: 't', body: '' }, callCtx(repo.dir))
+      .catch((error: unknown) => error)
+    expect(failure).toBeInstanceOf(ConnectorError)
+    expect((failure as ConnectorError).code).toBe('push_failed')
+  }, 60_000)
+
+  it('平台请求失败：查询/创建/更新抛错、HTTP 非 2xx、响应缺字段都归一为 platform_error 且脱敏', async () => {
+    const repo = makeRepo()
+    const baseEnv = connectorEnv('http://127.0.0.1:1', failingGhBin(), 'secret-token')
+    const ctx = callCtx(repo.dir)
+    const scenarios: Array<[typeof fetch, string]> = [
+      [
+        (async () => {
+          throw new Error('boom secret-token')
+        }) as unknown as typeof fetch,
+        '查询已有 PR 失败',
+      ],
+      [
+        (async () =>
+          new Response('denied secret-token', { status: 403 })) as unknown as typeof fetch,
+        '查询已有 PR 失败（HTTP 403）',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[]', { status: 200 })
+            : Promise.reject(new Error('post boom secret-token'))) as unknown as typeof fetch,
+        '创建 PR 失败',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[]', { status: 200 })
+            : new Response('bad secret-token', { status: 422 })) as unknown as typeof fetch,
+        '创建 PR 失败（HTTP 422）',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[]', { status: 200 })
+            : new Response('{"number":1}', { status: 201 })) as unknown as typeof fetch,
+        '平台响应缺少 PR 编号或链接',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[{"number":5}]', { status: 200 })
+            : new Response('{"message":"bad secret-token"}', {
+                status: 500,
+              })) as unknown as typeof fetch,
+        '更新 PR 失败（HTTP 500）',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[{"number":5}]', { status: 200 })
+            : Promise.reject(new Error('patch boom'))) as unknown as typeof fetch,
+        '更新 PR 失败',
+      ],
+    ]
+    for (const [fetchImpl, expected] of scenarios) {
+      const service = createGitHubConnector({ env: baseEnv, fetch: fetchImpl })
+      const failure = await service
+        .submitChange({ title: 't', body: '' }, ctx)
+        .catch((error: unknown) => error)
+      expect(failure).toBeInstanceOf(ConnectorError)
+      expect((failure as ConnectorError).code).toBe('platform_error')
+      expect((failure as ConnectorError).message).toContain(expected)
+      expect((failure as ConnectorError).message).not.toContain('secret-token')
+    }
+  }, 60_000)
+})
+
+describe('连接器服务 · handle 与输入校验', () => {
+  it('handle：未授权/路径未知/请求体非法分别回稳定错误码', async () => {
+    const service = createCodeHostService({ env: cleanEnv() })
+    const ctxWithCwd = { ...ctx, cwd: '/definitely-not-a-repo-dir' }
+    const token = service.tokens.issue(ctxWithCwd)
+    const path = '/api/connector/submit-change'
+
+    expect(
+      await service.handle({ pathname: '/api/connector/other', token, body: {} }),
+    ).toMatchObject({
+      status: 404,
+      body: { ok: false, error: { code: 'not_found' } },
+    })
+    expect(await service.handle({ pathname: path, token: null, body: {} })).toMatchObject({
+      status: 401,
+      body: { ok: false, error: { code: 'unauthorized' } },
+    })
+    expect(await service.handle({ pathname: path, token: 'wbc_nope', body: {} })).toMatchObject({
+      status: 401,
+    })
+    const invalidBodies: Array<[unknown, string]> = [
+      [null, '请求体必须是 JSON 对象'],
+      [{}, '缺少 PR 标题（title）'],
+      [{ title: '   ' }, '缺少 PR 标题（title）'],
+      [{ title: 1 }, 'PR 标题（title）必须是字符串'],
+      [{ title: 't', body: 1 }, 'PR 正文（body）必须是字符串'],
+      [{ title: 't', head: 1 }, '源分支（head）必须是字符串'],
+      [{ title: 't', target: 1 }, '目标分支（target）必须是字符串'],
+    ]
+    for (const [body, message] of invalidBodies) {
+      const response = await service.handle({ pathname: path, token, body })
+      expect(response.status).toBe(400)
+      expect(response.body).toMatchObject({
+        ok: false,
+        error: { code: 'invalid_request', message },
+      })
+    }
+    // 合法请求体但目录不是仓库：not_a_repo
+    const notRepo = await service.handle({ pathname: path, token, body: { title: 't' } })
+    expect(notRepo).toMatchObject({
+      status: 400,
+      body: { ok: false, error: { code: 'not_a_repo' } },
+    })
+  })
+
+  it('handle：远端不是 GitHub 时回 unsupported_platform；正常请求回 200 信封', async () => {
+    const api = await fakeGitHub((req, res) => {
+      if (req.method === 'GET') json(res, 200, [])
+      else json(res, 201, { number: 9, html_url: 'https://github.com/acme/demo/pull/9' })
+    })
+    const repo = makeRepo()
+    const service = createCodeHostService({
+      env: connectorEnv(api.url, failingGhBin(), 'test-token'),
+    })
+    const token = service.tokens.issue({ ...ctx, cwd: repo.dir })
+    const ok = await service.handle({
+      pathname: '/api/connector/submit-change',
+      token,
+      body: { title: 'feat: x', target: 'main', head: 'feat/x' },
+    })
+    expect(ok.status).toBe(200)
+    expect(ok.body).toMatchObject({
+      ok: true,
+      value: { action: 'created', number: 9, head: 'feat/x', target: 'main' },
+    })
+    expect(api.requests[1].body).toEqual({
+      title: 'feat: x',
+      head: 'feat/x',
+      base: 'main',
+      body: '',
+    })
+
+    gitOk(repo.dir, ['remote', 'set-url', 'origin', 'git@gitlab.com:acme/demo.git'])
+    const unsupported = await service.handle({
+      pathname: '/api/connector/submit-change',
+      token,
+      body: { title: 'feat: x' },
+    })
+    expect(unsupported.status).toBe(501)
+    expect(unsupported.body).toMatchObject({ ok: false, error: { code: 'unsupported_platform' } })
+  }, 60_000)
+
+  it('handle：非 ConnectorError 的意外异常归为 internal', async () => {
+    const service = createCodeHostService({
+      env: cleanEnv(),
+      git: () => {
+        throw 'git 炸了'
+      },
+    })
+    const token = service.tokens.issue({ ...ctx, cwd: '/w' })
+    const response = await service.handle({
+      pathname: '/api/connector/submit-change',
+      token,
+      body: { title: 't' },
+    })
+    expect(response).toEqual({
+      status: 500,
+      body: { ok: false, error: { code: 'internal', message: 'git 炸了' } },
+    })
+    const errorService = createCodeHostService({
+      env: cleanEnv(),
+      git: () => {
+        throw new Error('git 抛错')
+      },
+    })
+    const token2 = errorService.tokens.issue({ ...ctx, cwd: '/w' })
+    const second = await errorService.handle({
+      pathname: '/api/connector/submit-change',
+      token: token2,
+      body: { title: 't' },
+    })
+    expect(second).toMatchObject({
+      status: 500,
+      body: { ok: false, error: { code: 'internal', message: 'git 抛错' } },
     })
   })
 })

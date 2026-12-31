@@ -29,6 +29,7 @@ export function cleanGitEnv(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   return env
 }
 
+/** 失败统一为 code 1：调用方只关心成败与 stderr，不把平台退出码语义带出去。 */
 export const runGit: GitRunner = (cwd, args) => {
   const result = spawnSync('git', args, {
     cwd,
@@ -37,8 +38,8 @@ export const runGit: GitRunner = (cwd, args) => {
     windowsHide: true,
   })
   return {
-    code: result.status ?? 1,
+    code: result.status === 0 ? 0 : 1,
     stdout: result.stdout ?? '',
-    stderr: result.stderr ?? result.error?.message ?? '',
+    stderr: result.stderr ?? '',
   }
 }

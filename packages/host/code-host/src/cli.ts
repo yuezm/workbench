@@ -21,28 +21,28 @@ const HELP = [
   `  ${CONNECTOR_ENV_KEYS.tokenKey}    绑定当前任务/阶段/运行的短期令牌`,
 ].join('\n')
 
-interface SubmitArgs {
-  title: string
-  body: string
-  target?: string
-  head?: string
-}
-
 const VALUE_FLAGS = new Set(['--title', '--body', '--target', '--head'])
 
-function parseSubmit(argv: string[]): SubmitArgs | string {
+type Parsed =
+  | { ok: true; title: string; body: string; target?: string; head?: string }
+  | { ok: false; error: string }
+
+function parseSubmit(argv: string[]): Parsed {
   const values: Record<string, string> = {}
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index]
-    if (!VALUE_FLAGS.has(flag)) return `不认识的参数：${flag}`
+    if (!VALUE_FLAGS.has(flag)) return { ok: false, error: `不认识的参数：${flag}` }
     const value = argv[index + 1]
-    if (value === undefined || value.startsWith('--')) return `参数 ${flag} 缺少取值`
+    if (value === undefined || value.startsWith('--')) {
+      return { ok: false, error: `参数 ${flag} 缺少取值` }
+    }
     values[flag] = value
     index += 1
   }
   const title = (values['--title'] ?? '').trim()
-  if (title === '') return '缺少 --title（PR/MR 标题）'
+  if (title === '') return { ok: false, error: '缺少 --title（PR/MR 标题）' }
   return {
+    ok: true,
     title,
     body: values['--body'] ?? '',
     ...(values['--target'] === undefined ? {} : { target: values['--target'] }),
@@ -52,12 +52,8 @@ function parseSubmit(argv: string[]): SubmitArgs | string {
 
 /** 子进程输出里可能带令牌或平台凭据：全部替换成 *** 后再写 stdout/stderr。 */
 function secretsOf(env: NodeJS.ProcessEnv): string[] {
-  return [
-    env[CONNECTOR_ENV_KEYS.tokenKey],
-    env.GH_TOKEN,
-    env.GITHUB_TOKEN,
-    env.GITLAB_TOKEN,
-  ].filter((value): value is string => typeof value === 'string' && value !== '')
+  const keys = [CONNECTOR_ENV_KEYS.tokenKey, 'GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN']
+  return keys.map((key) => (env[key] ?? '').trim()).filter((value) => value !== '')
 }
 
 export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number> {
@@ -65,68 +61,61 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
   const writeOut = (text: string): void => io.stdout(redactSecrets(text, secrets))
   const writeErr = (text: string): void => io.stderr(redactSecrets(text, secrets))
 
-  if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h' || argv[0] === 'help') {
+  if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
     writeOut(HELP)
     return 0
   }
-  const [command, ...rest] = argv
-  if (command !== 'submit') {
-    writeErr(`不认识的子命令：${command}（可用：submit）`)
+  if (argv[0] !== 'submit') {
+    writeErr(`不认识的子命令：${argv[0]}（可用：submit）`)
     return 2
   }
-  const parsed = parseSubmit(rest)
-  if (typeof parsed === 'string') {
-    writeErr(parsed)
+  const parsed = parseSubmit(argv.slice(1))
+  if (!parsed.ok) {
+    writeErr(parsed.error)
     return 2
   }
 
-  const baseUrl = (io.env[CONNECTOR_ENV_KEYS.url] ?? '').trim().replace(/\/+$/, '')
+  const baseUrl = (io.env[CONNECTOR_ENV_KEYS.url] ?? '').trim().replace(/\/+$/u, '')
   const token = (io.env[CONNECTOR_ENV_KEYS.tokenKey] ?? '').trim()
-  if (baseUrl === '') {
-    writeErr(`缺少连接器服务地址：环境变量 ${CONNECTOR_ENV_KEYS.url} 未设置（只能由宿主注入）`)
-    return 2
-  }
-  if (token === '') {
-    writeErr(`缺少连接器令牌：环境变量 ${CONNECTOR_ENV_KEYS.tokenKey} 未设置（只能由宿主注入）`)
+  if (baseUrl === '' || token === '') {
+    writeErr(
+      `缺少连接器环境：需要宿主注入 ${CONNECTOR_ENV_KEYS.url} 与 ${CONNECTOR_ENV_KEYS.tokenKey}`,
+    )
     return 2
   }
 
-  const fetchImpl = io.fetch ?? fetch
+  const fetchImpl = io.fetch ?? globalThis.fetch
+  const payload = {
+    title: parsed.title,
+    body: parsed.body,
+    ...(parsed.target === undefined ? {} : { target: parsed.target }),
+    ...(parsed.head === undefined ? {} : { head: parsed.head }),
+  }
   let response: Response
   try {
     response = await fetchImpl(`${baseUrl}${CONNECTOR_PATHS.submitChange}`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        title: parsed.title,
-        body: parsed.body,
-        ...(parsed.target === undefined ? {} : { target: parsed.target }),
-        ...(parsed.head === undefined ? {} : { head: parsed.head }),
-      }),
+      body: JSON.stringify(payload),
     })
   } catch (error) {
     writeErr(`无法连接连接器服务：${error instanceof Error ? error.message : String(error)}`)
     return 1
   }
   const raw = await response.text()
-  let payload: unknown
+  let envelope: { ok?: boolean; value?: unknown; error?: { code?: string; message?: string } }
   try {
-    payload = JSON.parse(raw)
+    envelope = JSON.parse(raw) as typeof envelope
   } catch {
     writeErr(`连接器返回了非 JSON 响应（HTTP ${response.status}）`)
     return 1
-  }
-  const envelope = payload as {
-    ok?: boolean
-    value?: unknown
-    error?: { code?: string; message?: string }
   }
   if (response.ok && envelope.ok === true) {
     writeOut(JSON.stringify(envelope.value))
     return 0
   }
-  writeErr(
-    `连接器调用失败（${envelope.error?.code ?? `HTTP ${response.status}`}）：${envelope.error?.message ?? raw}`,
-  )
+  const code = envelope.error?.code ?? `HTTP ${response.status}`
+  const message = envelope.error?.message ?? raw
+  writeErr(`连接器调用失败（${code}）：${message}`)
   return 1
 }

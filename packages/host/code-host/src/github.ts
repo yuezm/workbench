@@ -27,8 +27,7 @@ function ghAuthToken(env: NodeJS.ProcessEnv): string {
     windowsHide: true,
     shell: process.platform === 'win32',
   })
-  const value = (gh.stdout ?? '').trim()
-  return gh.status === 0 ? value : ''
+  return gh.status === 0 ? String(gh.stdout).trim() : ''
 }
 
 /** 凭据解析顺序：GH_TOKEN → GITHUB_TOKEN → gh auth token；缺失返回 null，绝不回显已有值。 */
@@ -53,7 +52,7 @@ function githubHeaders(token: string): Record<string, string> {
   }
 }
 
-/** 错误体只留短摘录并脱敏：平台回显的请求头里可能带 token。 */
+/** 错误体只留短摘录并脱敏：平台回显的请求体里可能带 token。 */
 function excerpt(text: string, token: string): string {
   return redactSecrets(text.slice(0, 300), [token])
 }
@@ -79,7 +78,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     input: SubmitChangeRequest,
     ctx: ConnectorCallContext,
   ): Promise<SubmitChangeResult> => {
-    const title = (input.title ?? '').trim()
+    const title = input.title.trim()
     if (title === '') throw new ConnectorError('invalid_request', '缺少 PR 标题（title）')
     const head = (input.head ?? '').trim() || currentBranch(ctx.cwd)
     const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
@@ -126,7 +125,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     } catch (error) {
       throw new ConnectorError(
         'platform_error',
-        `查询已有 PR 失败：${excerpt(error instanceof Error ? error.message : String(error), auth.token)}`,
+        `查询已有 PR 失败：${excerpt(String(error), auth.token)}`,
       )
     }
     if (!lookup.ok) {
@@ -136,10 +135,11 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       )
     }
     const listed: unknown = await lookup.json()
-    const existing = Array.isArray(listed)
-      ? (listed[0] as Record<string, unknown> | undefined)
-      : undefined
-    const body = (input.body ?? '').trim()
+    const existing =
+      Array.isArray(listed) && typeof listed[0]?.number === 'number'
+        ? (listed[0] as { number: number })
+        : null
+    const body = input.body
 
     const send = async (
       action: 'created' | 'updated',
@@ -160,7 +160,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       } catch (error) {
         throw new ConnectorError(
           'platform_error',
-          `${action === 'created' ? '创建' : '更新'} PR 失败：${excerpt(error instanceof Error ? error.message : String(error), auth.token)}`,
+          `${action === 'created' ? '创建' : '更新'} PR 失败：${excerpt(String(error), auth.token)}`,
         )
       }
       const raw = await response.text()
@@ -177,10 +177,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       return { action, platform: 'github', number: data.number, url: data.html_url, head, target }
     }
 
-    if (existing !== undefined && typeof existing.number === 'number') {
-      return send('updated', existing.number)
-    }
-    return send('created', null)
+    return existing === null ? send('created', null) : send('updated', existing.number)
   }
 
   const unsupported = async (): Promise<never> => {

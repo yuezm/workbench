@@ -31,9 +31,10 @@ export function createTokenRegistry(): TokenRegistry {
     },
     revokeRun(runId) {
       const digest = byRun.get(runId)
-      if (digest === undefined) return
-      byDigest.delete(digest)
-      byRun.delete(runId)
+      if (digest !== undefined) {
+        byDigest.delete(digest)
+        byRun.delete(runId)
+      }
     },
     revokeAll() {
       byDigest.clear()

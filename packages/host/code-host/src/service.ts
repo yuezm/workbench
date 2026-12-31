@@ -24,10 +24,9 @@ export interface ConnectorHttpRequest {
   body: unknown
 }
 
-export interface ConnectorHttpResponse {
-  status: number
-  body: { ok: true; value: unknown } | { ok: false; error: { code: string; message: string } }
-}
+export type ConnectorHttpResponse =
+  | { status: number; body: { ok: true; value: unknown } }
+  | { status: number; body: { ok: false; error: { code: string; message: string } } }
 
 export interface CodeHostService {
   readonly tokens: TokenRegistry
@@ -35,27 +34,30 @@ export interface CodeHostService {
   handle(request: ConnectorHttpRequest): Promise<ConnectorHttpResponse>
 }
 
+function readString(raw: Record<string, unknown>, key: string, label: string): string | undefined {
+  const value = raw[key]
+  if (value === undefined) return undefined
+  if (typeof value !== 'string') throw new ConnectorError('invalid_request', `${label}必须是字符串`)
+  return value
+}
+
 function readSubmitInput(body: unknown): SubmitChangeRequest {
   if (body === null || typeof body !== 'object') {
     throw new ConnectorError('invalid_request', '请求体必须是 JSON 对象')
   }
   const raw = body as Record<string, unknown>
-  if (typeof raw.title !== 'string')
+  const title = readString(raw, 'title', 'PR 标题（title）')
+  if (title === undefined || title.trim() === '') {
     throw new ConnectorError('invalid_request', '缺少 PR 标题（title）')
-  if (raw.body !== undefined && typeof raw.body !== 'string') {
-    throw new ConnectorError('invalid_request', 'PR 正文（body）必须是字符串')
   }
-  if (raw.head !== undefined && typeof raw.head !== 'string') {
-    throw new ConnectorError('invalid_request', '源分支（head）必须是字符串')
-  }
-  if (raw.target !== undefined && typeof raw.target !== 'string') {
-    throw new ConnectorError('invalid_request', '目标分支（target）必须是字符串')
-  }
+  const text = readString(raw, 'body', 'PR 正文（body）') ?? ''
+  const head = readString(raw, 'head', '源分支（head）')
+  const target = readString(raw, 'target', '目标分支（target）')
   return {
-    title: raw.title,
-    body: typeof raw.body === 'string' ? raw.body : '',
-    ...(typeof raw.head === 'string' ? { head: raw.head } : {}),
-    ...(typeof raw.target === 'string' ? { target: raw.target } : {}),
+    title,
+    body: text,
+    ...(head === undefined ? {} : { head }),
+    ...(target === undefined ? {} : { target }),
   }
 }
 
@@ -75,11 +77,6 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return remote
   }
 
-  const callContext = (ctx: ConnectorContext): ConnectorCallContext => ({
-    ...ctx,
-    remote: resolveRemote(ctx.cwd),
-  })
-
   const adapterOf = (ctx: ConnectorCallContext): CodeHostConnector => {
     if (ctx.remote.host !== 'github.com') {
       throw new ConnectorError('unsupported_platform', `暂不支持的代码托管平台：${ctx.remote.host}`)
@@ -87,13 +84,22 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return adapters.github as CodeHostConnector
   }
 
+  const verify = (token: string | null): ConnectorContext => {
+    const ctx: ConnectorContext | null = token === null ? null : tokens.verify(token)
+    if (ctx === null) throw new ConnectorError('unauthorized', '连接器令牌无效或已失效')
+    return ctx
+  }
+
+  const callOf = (ctx: ConnectorContext): ConnectorCallContext => ({
+    ...ctx,
+    remote: resolveRemote(ctx.cwd),
+  })
+
   const submitChange = async (
     token: string | null,
     input: SubmitChangeRequest,
   ): Promise<SubmitChangeResult> => {
-    const ctx = token === null ? null : tokens.verify(token)
-    if (ctx === null) throw new ConnectorError('unauthorized', '连接器令牌无效或已失效')
-    const call = callContext(ctx)
+    const call = callOf(verify(token))
     return adapterOf(call).submitChange(input, call)
   }
 
@@ -102,16 +108,17 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
       if (request.pathname !== CONNECTOR_PATHS.submitChange) {
         throw new ConnectorError('not_found', `没有这个连接器接口：${request.pathname}`)
       }
-      const value = await submitChange(request.token, readSubmitInput(request.body))
+      // 先验令牌再看请求体：未授权调用不应从校验信息里探测请求形状。
+      const ctx = verify(request.token)
+      const input = readSubmitInput(request.body)
+      const call = callOf(ctx)
+      const value = await adapterOf(call).submitChange(input, call)
       return { status: 200, body: { ok: true, value } }
     } catch (error) {
       const failure =
         error instanceof ConnectorError
           ? error
-          : new ConnectorError(
-              'invalid_request',
-              error instanceof Error ? error.message : String(error),
-            )
+          : new ConnectorError('internal', error instanceof Error ? error.message : String(error))
       return {
         status: connectorHttpStatus(failure.code),
         body: { ok: false, error: { code: failure.code, message: failure.message } },

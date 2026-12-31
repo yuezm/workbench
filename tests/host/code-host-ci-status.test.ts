@@ -463,6 +463,24 @@ describe('GitHub 适配器 · 查询 CI 状态', () => {
       expect(result.scope).toBe('all')
     }
 
+    // 保护接口网络错误但后续检查接口正常：回退全部检查并给出结论
+    const protectionNetDown = (async (url: string) => {
+      if (url.includes('/protection/')) throw new Error('net down')
+      if (url.includes('/check-runs'))
+        return new Response(
+          JSON.stringify({ check_runs: [run('build', 'completed', 'success')] }),
+          { status: 200 },
+        )
+      if (url.includes('/status'))
+        return new Response(JSON.stringify({ statuses: [] }), { status: 200 })
+      return new Response(JSON.stringify(prFixture()), { status: 200 })
+    }) as unknown as typeof fetch
+    const fallbackOk = await createGitHubConnector({
+      env: connectorEnv('http://127.0.0.1:1', failingGhBin(), 't'),
+      fetch: protectionNetDown,
+    }).ciStatus(callCtx(''), { number: 12 })
+    expect(fallbackOk).toMatchObject({ status: 'passed', scope: 'all', noChecks: false })
+
     // 保护接口网络错误：回退全部检查；后续检查接口同样失败时暴露为临时错误
     const fetchImpl = (async (url: string) => {
       if (url.includes('/protection/')) throw new Error('net down')
@@ -502,6 +520,31 @@ describe('GitHub 适配器 · 查询 CI 状态', () => {
       'rate_limited',
     )
     expect(isTransientConnectorError(failure.code)).toBe(true)
+  })
+
+  it('检查运行/提交状态响应缺少列表字段时按空数组处理', async () => {
+    const bare = await fakeGitHub(
+      defaultTable({
+        [CHECK_RUNS]: (_req, res) => json(res, 200, {}),
+        [STATUSES]: (_req, res) => json(res, 200, { statuses: [status('legacy', 'success')] }),
+      }),
+    )
+    const onlyStatuses = await createGitHubConnector({
+      env: connectorEnv(bare.url, failingGhBin(), 't'),
+    }).ciStatus(callCtx(''), { number: 12 })
+    expect(onlyStatuses).toMatchObject({ status: 'passed', scope: 'all', noChecks: false })
+    expect(onlyStatuses.checks.map((check) => check.name)).toEqual(['legacy'])
+
+    const bare2 = await fakeGitHub(defaultTable({ [STATUSES]: (_req, res) => json(res, 200, {}) }))
+    const noStatuses = await createGitHubConnector({
+      env: connectorEnv(bare2.url, failingGhBin(), 't'),
+    }).ciStatus(callCtx(''), { number: 12 })
+    expect(noStatuses).toMatchObject({
+      status: 'waiting',
+      noChecks: true,
+      scope: 'none',
+      checks: [],
+    })
   })
 
   it('仓库没有任何检查：noChecks 标记、状态等待、范围 none；有检查在等待时 noChecks 为 false', async () => {
@@ -554,6 +597,15 @@ describe('GitHub 适配器 · 查询 CI 状态', () => {
       'not_a_repo',
     )
 
+    const listFail = await fakeGitHub(
+      defaultTable({ [PR_LIST_PREFIX]: (_req, res) => json(res, 404, { message: 'Not Found' }) }),
+    )
+    await expectConnectorError(
+      createGitHubConnector({ env: connectorEnv(listFail.url, failingGhBin(), 't') }).ciStatus(
+        callCtx(repo.dir),
+      ),
+      'not_found',
+    )
     const emptyList = await fakeGitHub(
       defaultTable({ [PR_LIST_PREFIX]: (_req, res) => json(res, 200, []) }),
     )
@@ -1040,6 +1092,20 @@ describe('连接器服务 · handle 与路由（ci-status / merge-status / merge
     })
     const mergeRequest = api.requests.find((item) => item.method === 'PUT')
     expect(mergeRequest?.body).toEqual({ merge_method: 'merge', sha: HEAD_SHA })
+
+    // 请求体里同时给 number 与 head/target：number 优先，其余字段保留
+    const byNumber = await service.handle({
+      pathname: '/api/connector/ci-status',
+      token,
+      body: { number: 12, head: 'feat/ignored', target: 'main' },
+    })
+    expect(byNumber.status).toBe(200)
+    const mergeByHead = await service.handle({
+      pathname: '/api/connector/merge',
+      token,
+      body: { number: 12, head: 'feat/x', target: 'main' },
+    })
+    expect(mergeByHead.status).toBe(200)
 
     // 直接调用服务方法（供阶段命令复用）
     expect((await service.ciStatus(token, { number: 12 })).headSha).toBe(HEAD_SHA)

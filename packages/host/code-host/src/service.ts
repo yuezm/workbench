@@ -187,6 +187,7 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
   }
 
   const dispatch = (parsed: ParsedBody, call: ConnectorCallContext): Promise<unknown> => {
+    // 分派到统一适配器接口：未实现该操作的平台适配器会以 unsupported_operation 拒绝。
     const adapter = adapterOf(call)
     switch (parsed.path) {
       case 'submit':

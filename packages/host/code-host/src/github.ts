@@ -211,7 +211,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     const rateLimited =
       response.status === 429 ||
       response.headers.get('x-ratelimit-remaining') === '0' ||
-      /rate limit/iu.test(raw)
+      (response.status === 403 && /rate limit/iu.test(raw))
     if (!response.ok) {
       return { ok: false, status: response.status, raw, data: null, rateLimited }
     }
@@ -307,6 +307,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
   ): Promise<string[] | null> => {
     let result: ApiResult
     try {
+      // 强制 protection 接口可区分网络失败：其余接口网络失败走 platform_unavailable（临时错误）
       result = await send(
         auth,
         'GET',

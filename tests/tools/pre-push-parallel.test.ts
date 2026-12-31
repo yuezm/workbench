@@ -50,9 +50,9 @@ const waitForPeer = (own: string, peer: string): string =>
   ].join('\n')
 
 describe('scripts/git/pre-push.mjs', () => {
-  it('并行执行 check:all 的全部步骤', async () => {
+  it('并行执行 check:fast 的全部步骤', async () => {
     const { dir, run } = fixture(
-      { 'check:all': 'node a.mjs && node b.mjs' },
+      { 'check:fast': 'node a.mjs && node b.mjs' },
       {
         'a.mjs': waitForPeer('a.started', 'b.started'),
         'b.mjs': waitForPeer('b.started', 'a.started'),
@@ -71,7 +71,7 @@ describe('scripts/git/pre-push.mjs', () => {
 
   it('某一步失败时等其它步骤结束并带输出失败', async () => {
     const { dir, run } = fixture(
-      { 'check:all': 'node a.mjs && node b.mjs' },
+      { 'check:fast': 'node a.mjs && node b.mjs' },
       {
         'a.mjs': "console.log('boom-from-a'); console.error('err-from-a'); process.exit(3)",
         'b.mjs':
@@ -92,12 +92,12 @@ describe('scripts/git/pre-push.mjs', () => {
     }
   }, 60_000)
 
-  it('缺少 check:all 时报错退出', async () => {
+  it('缺少 check:fast 时报错退出', async () => {
     const { dir, run } = fixture({})
     try {
       const result = await run()
       expect(result.code).toBe(1)
-      expect(result.stderr).toContain('缺少 check:all')
+      expect(result.stderr).toContain('缺少 check:fast')
     } finally {
       rmSync(dir, { recursive: true, force: true })
     }

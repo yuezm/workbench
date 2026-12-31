@@ -2,7 +2,7 @@
 /**
  * 统一门禁 runner：按 package.json 的 check:all:steps 并行执行全部闸门。
  * 通过时每步只打一行；失败时把完整日志落盘，只在终端输出「重跑命令 + 关键报错行」。
- * pre-push 仍按 package.json 的 check:all 执行，最终也会走到这里。
+ * 本地 pre-push 只跑 package.json 的 check:fast；全量由 PR 的 GitHub Actions（.github/workflows/pr-check.yml）执行。
  */
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'

@@ -1,20 +1,20 @@
 #!/usr/bin/env node
-/** pre-push：按 package.json 的 check:all 步骤并行执行，闸门集合不另维护。 */
+/** pre-push：按 package.json 的 check:fast 步骤并行执行（重检查交给 PR 的 GitHub Actions）。 */
 import { spawn } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 
 const root = process.cwd()
-const checkAll = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).scripts?.[
-  'check:all'
+const checkFast = JSON.parse(readFileSync(resolve(root, 'package.json'), 'utf8')).scripts?.[
+  'check:fast'
 ]
-const steps = String(checkAll ?? '')
+const steps = String(checkFast ?? '')
   .split('&&')
   .map((step) => step.trim())
   .filter((step) => step !== '')
 
 if (steps.length === 0) {
-  console.error('[pre-push] package.json 缺少 check:all')
+  console.error('[pre-push] package.json 缺少 check:fast')
   process.exit(1)
 }
 

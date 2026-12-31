@@ -121,12 +121,15 @@ function parseWaitCi(
   if (typeof values === 'string') return { ok: false, error: values }
   const payload = selectorPayload(values)
   if (typeof payload === 'string') return { ok: false, error: payload }
-  let maxWaitMinutes: number = CI_WAIT_DEFAULTS.maxWaitMinutes
-  if (values['--max-wait-minutes'] !== undefined) {
-    const parsed = parseMaxWaitMinutes(values['--max-wait-minutes'])
-    if (typeof parsed === 'string') return { ok: false, error: parsed }
-    maxWaitMinutes = parsed
+  const rawMax = values['--max-wait-minutes']
+  if (rawMax === undefined) {
+    return {
+      ok: true,
+      args: { selector: payload, maxWaitMinutes: CI_WAIT_DEFAULTS.maxWaitMinutes },
+    }
   }
+  const maxWaitMinutes = parseMaxWaitMinutes(rawMax)
+  if (typeof maxWaitMinutes === 'string') return { ok: false, error: maxWaitMinutes }
   return { ok: true, args: { selector: payload, maxWaitMinutes } }
 }
 
@@ -161,7 +164,7 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
     }
     return runWaitCi(parsed.args, {
       env: io.env,
-      ...(io.fetch === undefined ? {} : { fetch: io.fetch }),
+      ...(io.fetch ? { fetch: io.fetch } : {}),
       stdout: writeOut,
       stderr: writeErr,
     })

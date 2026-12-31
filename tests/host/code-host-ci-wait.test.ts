@@ -128,6 +128,14 @@ describe('等CI 检查命令 · 参数与帮助', () => {
     })
     expect(res.code).toBe(2)
     expect(res.err.join('\n')).toContain('缺少连接器环境')
+    const noToken = await waitCi({
+      env: { WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001', WORKBENCH_CONNECTOR_TOKEN: '' },
+    })
+    expect(noToken.code).toBe(2)
+    const noUrl = await waitCi({
+      env: { WORKBENCH_CONNECTOR_URL: '', WORKBENCH_CONNECTOR_TOKEN: 'wbc_secret' },
+    })
+    expect(noUrl.code).toBe(2)
   })
 })
 
@@ -164,8 +172,13 @@ describe('等CI 检查命令 · 等待与通过', () => {
     })
     expect(passed.code).toBe(0)
     expect(parseReceiptBlock(passed.text)).toBeNull()
-    expect(passed.text).toContain('CI 通过')
+    expect(passed.text).toContain('CI 通过（全部检查）')
     expect(passed.text).toContain('PR/MR #12')
+    const requiredPassed = await waitCi({
+      dir: stateDir(),
+      result: result({ status: 'passed', scope: 'required' }),
+    })
+    expect(requiredPassed.text).toContain('CI 通过（必过检查）')
     expect(() => readFileSync(stateFile)).toThrow()
   })
 
@@ -269,6 +282,36 @@ describe('等CI 检查命令 · 失败卡', () => {
     const ask = parseReceiptBlock(res.text)?.ask?.[0]
     expect(ask?.text).toContain('无失败明细')
     expect(ask?.text).toContain('PR/MR #12')
+    const empty = await waitCi({
+      result: result({ status: 'failed', checks: [] }),
+    })
+    const emptyAsk = parseReceiptBlock(empty.text)?.ask?.[0]
+    expect(emptyAsk?.text).toContain('CI 结论为失败')
+    expect(emptyAsk?.text).toContain('失败检查：无失败明细（平台结论为失败）')
+    const noChecksField = await waitCi({
+      result: result({ status: 'waiting', noChecks: true, scope: 'none', checks: [] }),
+    })
+    expect(noChecksField.text).toContain('宽限 30 秒')
+  })
+
+  it('超长检查名截断后仍带省略号与原始状态', async () => {
+    const longName = 'x'.repeat(100)
+    const res = await waitCi({
+      result: result({
+        status: 'failed',
+        checks: [{ name: longName, url: 'https://example.com/1', state: 'failed', raw: 'failure' }],
+      }),
+    })
+    const text = parseReceiptBlock(res.text)?.ask?.[0].text ?? ''
+    expect(text).toContain(`${'x'.repeat(80)}…：failure（https://example.com/1）`)
+    expect(text).not.toContain('x'.repeat(81))
+    const short = await waitCi({
+      result: result({
+        status: 'failed',
+        checks: [{ name: 'lint', url: null, state: 'failed', raw: 'failure' }],
+      }),
+    })
+    expect(parseReceiptBlock(short.text)?.ask?.[0].text).toContain('- lint：failure（（无链接））')
   })
 
   it('必过范围写进正文；无链接的失败检查写（无链接）', async () => {
@@ -450,6 +493,11 @@ describe('等CI 检查命令 · 错误归类', () => {
     })
     expect(parseReceiptBlock(thrown.text)?.later).toBe('2027-01-01T00:02:00.000Z')
     expect(thrown.text).toContain('无法连接连接器服务：ECONNREFUSED')
+    const thrownString = await waitCi({
+      dir: stateDir(),
+      fetchThrows: 'boom' as unknown as Error,
+    })
+    expect(thrownString.text).toContain('无法连接连接器服务：boom')
     expect(
       JSON.parse(readFileSync(join(dir, 'ci-wait-task-1-stage-ci.json'), 'utf8')),
     ).toMatchObject({
@@ -491,13 +539,15 @@ describe('等CI 检查命令 · 错误归类', () => {
     }
   })
 
-  it('错误信封缺少 code/message 时按 HTTP 状态兜底', async () => {
+  it('错误信封缺少 code/message 时按 HTTP 状态兜底；ok:true 但非 2xx 也按 HTTP 兜底', async () => {
     const res = await waitCi({
       response: { status: 418, body: { ok: false, error: {} } },
     })
     const ask = parseReceiptBlock(res.text)?.ask?.[0]
     expect(ask?.text).toContain('错误码：HTTP 418')
     expect(ask?.text).toContain('详情：')
+    const weird = await waitCi({ response: { status: 500, body: { ok: true } } })
+    expect(parseReceiptBlock(weird.text)?.ask?.[0].text).toContain('错误码：HTTP 500')
   })
 
   it('成功状态但信封 ok 不为 true 时按 HTTP 兜底为确定性失败卡', async () => {
@@ -518,6 +568,18 @@ describe('等CI 检查命令 · 状态文件健壮性', () => {
     writeFileSync(file, JSON.stringify({ headSha: 5, startedAt: 'bad' }))
     const badShape = await waitCi({ dir, now: '2027-01-01T00:03:00.000Z' })
     expect(parseReceiptBlock(badShape.text)?.later).toBe('2027-01-01T00:05:00.000Z')
+    writeFileSync(file, 'null')
+    expect(
+      parseReceiptBlock((await waitCi({ dir, now: '2027-01-01T00:04:00.000Z' })).text)?.later,
+    ).toBe('2027-01-01T00:06:00.000Z')
+    writeFileSync(file, JSON.stringify({ headSha: 5, startedAt: '2027-01-01T00:00:00.000Z' }))
+    expect(
+      parseReceiptBlock((await waitCi({ dir, now: '2027-01-01T00:04:30.000Z' })).text)?.later,
+    ).toBe('2027-01-01T00:06:30.000Z')
+    writeFileSync(file, JSON.stringify({ startedAt: '2027-01-01T00:00:00.000Z' }))
+    const noHeadKey = await waitCi({ dir, now: '2027-01-01T00:05:00.000Z' })
+    expect(parseReceiptBlock(noHeadKey.text)?.later).toBe('2027-01-01T00:07:00.000Z')
+    writeFileSync(file, JSON.stringify({ headSha: HEAD, startedAt: '2027-01-01T00:00:00.000Z' }))
     writeFileSync(file, JSON.stringify({ headSha: HEAD, startedAt: '2027-01-01T00:00:00.000Z' }))
     expect(
       parseReceiptBlock((await waitCi({ dir, now: '2027-01-01T00:01:00.000Z' })).text)?.later,
@@ -536,6 +598,15 @@ describe('等CI 检查命令 · 状态文件健壮性', () => {
     expect(readFileSync(join(envDir, 'ci-wait-default-st_age_1.json'), 'utf8')).toContain(
       'startedAt',
     )
+  })
+
+  it('状态目录不可写时不拦本轮结论（按无状态继续输出回执）', async () => {
+    const dir = stateDir()
+    const blocker = join(dir, 'blocker')
+    writeFileSync(blocker, 'not a directory')
+    const res = await waitCi({ dir: blocker, now: '2027-01-01T00:00:00.000Z' })
+    expect(res.code).toBe(0)
+    expect(parseReceiptBlock(res.text)?.later).toBe('2027-01-01T00:02:00.000Z')
   })
 
   it('未配置状态目录时落系统临时目录（可由状态文件读出）', async () => {
@@ -591,10 +662,67 @@ describe('等CI 检查命令 · CLI 分派', () => {
     }
     expect(await runCodeHostCli(['wait-ci', '--bogus', 'x'], io)).toBe(2)
     expect(err.at(-1)).toContain('不认识的参数')
+    expect(await runCodeHostCli(['wait-ci', '--pr'], io)).toBe(2)
+    expect(err.at(-1)).toContain('缺少取值')
     expect(await runCodeHostCli(['wait-ci', '--pr', '0'], io)).toBe(2)
     expect(err.at(-1)).toContain('正整数')
     expect(await runCodeHostCli(['wait-ci', '--max-wait-minutes', '0'], io)).toBe(2)
     expect(err.at(-1)).toContain('正整数')
-    expect(await runCodeHostCli(['wait-ci', '--max-wait-minutes', '10'], io)).toBe(0)
+    // 不带 --max-wait-minutes 走默认上限；不注入 fetch 时走全局 fetch
+    const stub = vi.fn(
+      async () => new Response(JSON.stringify({ ok: true, value: result() }), { status: 200 }),
+    )
+    vi.stubGlobal('fetch', stub)
+    try {
+      const okOut: string[] = []
+      expect(
+        await runCodeHostCli(['wait-ci'], {
+          env: { ...env, WORKBENCH_CONNECTOR_STATE_DIR: stateDir() },
+          stdout: (line) => okOut.push(line),
+          stderr: (line) => err.push(line),
+        }),
+      ).toBe(0)
+      expect(okOut.join('\n')).toContain('"later"')
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    // env 键完全缺失（undefined）时按空串处理并报缺少连接器环境
+    expect(
+      await runCodeHostCli(['wait-ci'], {
+        env: {},
+        stdout: () => undefined,
+        stderr: (line: string) => err.push(line),
+      }),
+    ).toBe(2)
+    expect(err.at(-1)).toContain('缺少连接器环境')
+    // 注入 fetch 走成功路径
+    expect(
+      await runCodeHostCli(['wait-ci', '--max-wait-minutes', '10'], {
+        ...io,
+        fetch: (async () =>
+          new Response(JSON.stringify({ ok: true, value: result() }), {
+            status: 200,
+          })) as unknown as typeof fetch,
+      }),
+    ).toBe(0)
+    // 注入 io.now 固定时钟
+    const fixed = await runWaitCi(
+      { selector: {}, maxWaitMinutes: 60 },
+      {
+        env: {
+          WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+          WORKBENCH_CONNECTOR_TOKEN: 'wbc_secret',
+          WORKBENCH_CONNECTOR_STATE_DIR: stateDir(),
+        },
+        fetch: (async () =>
+          new Response(JSON.stringify({ ok: true, value: result() }), {
+            status: 200,
+          })) as unknown as typeof fetch,
+        now: () => new Date('2027-01-01T00:00:00.000Z'),
+        stdout: () => undefined,
+        stderr: () => undefined,
+      },
+    )
+    expect(fixed).toBe(0)
   })
 })

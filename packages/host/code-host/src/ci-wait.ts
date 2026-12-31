@@ -54,8 +54,6 @@ export interface WaitCiArgs {
   maxWaitMinutes: number
 }
 
-type StatusName = 'waiting' | 'passed' | 'failed'
-
 type Outcome =
   | { kind: 'later'; headSha: string | null; summary: string }
   | { kind: 'passed'; headSha: string | null; summary: string }
@@ -65,10 +63,6 @@ interface WaitState {
   headSha: string | null
   /** 本轮等待起点（ISO）；head 变化或首次检查时写入。 */
   startedAt: string
-  /** 最后一次见到的状态（摘要用）。 */
-  status?: StatusName
-  /** 最后一次见到的结果说明（等待中的检查 / 无 CI / 临时错误）。 */
-  detail?: string
 }
 
 const STATE_FILE_RE = /[^A-Za-z0-9._-]/gu
@@ -111,30 +105,29 @@ function readState(file: string): WaitState | null {
   }
   if (typeof parsed !== 'object' || parsed === null) return null
   const record = parsed as Record<string, unknown>
-  if (typeof record.startedAt !== 'string' || Number.isNaN(Date.parse(record.startedAt)))
+  if (typeof record.startedAt !== 'string' || Number.isNaN(Date.parse(record.startedAt))) {
     return null
-  if (record.headSha !== null && typeof record.headSha !== 'string') return null
-  const state: WaitState = {
-    headSha: typeof record.headSha === 'string' ? record.headSha : null,
-    startedAt: record.startedAt,
   }
-  if (record.status === 'waiting' || record.status === 'passed' || record.status === 'failed') {
-    state.status = record.status
-  }
-  if (typeof record.detail === 'string') state.detail = record.detail
-  return state
+  const startedAt = record.startedAt
+  if (record.headSha === undefined || record.headSha === null) return { headSha: null, startedAt }
+  if (typeof record.headSha !== 'string') return null
+  return { headSha: record.headSha, startedAt }
 }
 
 function writeState(file: string, state: WaitState): void {
-  mkdirSync(join(file, '..'), { recursive: true })
-  writeFileSync(file, JSON.stringify(state))
+  try {
+    mkdirSync(join(file, '..'), { recursive: true })
+    writeFileSync(file, JSON.stringify(state))
+  } catch {
+    // 状态写不进去不拦本轮结论（宽限与计时退化为每轮重新起算）。
+  }
 }
 
 function clearState(file: string): void {
   try {
     rmSync(file, { force: true })
   } catch {
-    // 状态文件清不掉不影响本轮结论：下轮 head/结论会覆盖它。
+    // 状态清不掉不影响本轮结论：下轮结论会覆盖或再清。
   }
 }
 
@@ -142,7 +135,6 @@ const clip = (text: string, limit: number): string =>
   text.length <= limit ? text : `${text.slice(0, limit)}…`
 
 function checksDigest(checks: readonly CiCheckResult[]): string {
-  if (checks.length === 0) return '（无检查明细）'
   const lines = checks.map((check) => {
     const name = clip(check.name, CHECK_NAME_LIMIT)
     const url = check.url === null ? '（无链接）' : check.url
@@ -249,11 +241,7 @@ export function decideWaitCi(input: {
   // 等待：先处理无 CI 的宽限与总等待上限。
   if (result.noChecks) {
     if (elapsedMs < graceMs) {
-      const next: WaitState = {
-        ...base,
-        status: 'waiting',
-        detail: '暂无检查（宽限期内）',
-      }
+      const next: WaitState = { ...base }
       return {
         outcome: {
           kind: 'later',
@@ -291,12 +279,14 @@ export function decideWaitCi(input: {
     }
   }
 
-  const next: WaitState = { ...base, status: 'waiting', detail: '等待检查结果' }
+  const next: WaitState = { ...base }
   return {
     outcome: { kind: 'later', headSha: result.headSha, summary: waitSummary(result) },
     next,
   }
 }
+
+const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 type Envelope =
   { ok: true; value: CiStatusResult } | { ok: false; error: { code?: string; message?: string } }
@@ -321,7 +311,7 @@ async function queryCiStatus(
     return {
       ok: false,
       code: 'platform_unavailable',
-      message: `无法连接连接器服务：${error instanceof Error ? error.message : String(error)}`,
+      message: `无法连接连接器服务：${errText(error)}`,
       transient: true,
     }
   }
@@ -395,7 +385,7 @@ function transientOutcome(input: {
       headSha: base.headSha,
       summary: `CI 查询遇到临时错误，稍后继续复查：${detail}`,
     },
-    next: { ...base, status: 'waiting', detail },
+    next: { ...base },
   }
 }
 
@@ -429,8 +419,7 @@ export async function runWaitCi(args: WaitCiArgs, io: WaitCiIo): Promise<number>
   const nowMs = now().getTime()
   const file = statePath(io.env)
   const state = readState(file)
-  const fetchImpl = io.fetch ?? globalThis.fetch
-  const queried = await queryCiStatus(fetchImpl, baseUrl, token, args.selector)
+  const queried = await queryCiStatus(io.fetch ?? globalThis.fetch, baseUrl, token, args.selector)
   let decision: { outcome: Outcome; next: WaitState | null }
   if (!queried.ok) {
     decision = queried.transient

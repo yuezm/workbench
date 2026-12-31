@@ -17,7 +17,14 @@ import {
   MERGE_CONFIRM_CHOICE_INDEX,
   MERGE_CONFIRM_OPTIONS,
   MERGE_CONFIRM_OPTION_ACTIONS,
+  MERGE_FAILED_CARD_TITLE,
+  MERGE_FAILED_OPTIONS,
+  MERGE_FAILED_OPTION_ACTIONS,
   isMergeConfirmCard,
+  mergeFailedAsk,
+  mergeFailedCardText,
+  parseMergeConfirmHeadSha,
+  parseMergeConfirmPrUrl,
   mergeBlockedAsk,
   mergeBlockedCardText,
   mergeConfirmAsk,
@@ -258,5 +265,102 @@ describe('确认合并阶段说明', () => {
       })
       expect(result.ok).toBe(true)
     }
+  })
+})
+
+describe('票 07：确认卡 head 提交与合并失败卡', () => {
+  it('给出 headSha 时确认卡正文追加「head 提交：<sha>」行；省略或空白时不加（旧卡正文不变）', () => {
+    const withHead = mergeConfirmCardText(confirmInput({ headSha: HEAD }))
+    expect(withHead).toBe(`${mergeConfirmCardText(confirmInput())}\nhead 提交：${HEAD}`)
+    expect(parseMergeConfirmHeadSha(withHead)).toBe(HEAD)
+    expect(mergeConfirmCardText(confirmInput({ headSha: null }))).toBe(
+      mergeConfirmCardText(confirmInput()),
+    )
+    expect(mergeConfirmCardText(confirmInput({ headSha: '   ' }))).toBe(
+      mergeConfirmCardText(confirmInput()),
+    )
+  })
+
+  it('parseMergeConfirmHeadSha：无该行、格式不对返回 null；大写归一为小写', () => {
+    expect(parseMergeConfirmHeadSha(mergeConfirmCardText(confirmInput()))).toBeNull()
+    expect(parseMergeConfirmHeadSha('head 提交：not-a-sha')).toBeNull()
+    expect(parseMergeConfirmHeadSha('head 提交：abc123')).toBeNull()
+    expect(parseMergeConfirmHeadSha('head 提交：ABCDEF1234567')).toBe('abcdef1234567')
+    expect(parseMergeConfirmHeadSha(`x\nhead 提交：${HEAD}\ny`)).toBe(HEAD)
+  })
+
+  it('合并失败卡：选项与去向平行（重试合并→原地重跑、退回写代码→写代码、原地等待→原地等待），正文含原因与 PR 链接', () => {
+    expect(MERGE_FAILED_CARD_TITLE).toBe('合并失败')
+    expect([...MERGE_FAILED_OPTIONS]).toEqual(['重试合并（推荐）', '退回写代码', '原地等待'])
+    expect(MERGE_FAILED_OPTION_ACTIONS).toEqual([
+      { do: 'retry' },
+      { do: 'goto', stage: '写代码' },
+      { do: 'await' },
+    ])
+    expect(MERGE_FAILED_OPTIONS).toHaveLength(MERGE_FAILED_OPTION_ACTIONS.length)
+    const text = mergeFailedCardText({
+      reasons: ['确认卡未选择确认合并', '  ', 'CI 不通过'],
+      prUrl: 'https://github.com/acme/demo/pull/12',
+    })
+    expect(text).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+    expect(text).toContain('失败原因：')
+    expect(text).toContain('- 确认卡未选择确认合并\n- CI 不通过')
+    expect(text).not.toContain('-   ')
+    const ask = mergeFailedAsk({
+      reasons: ['确认卡未选择确认合并'],
+      prUrl: 'https://github.com/acme/demo/pull/12',
+    })
+    expect(ask).toEqual({
+      title: MERGE_FAILED_CARD_TITLE,
+      text: mergeFailedCardText({
+        reasons: ['确认卡未选择确认合并'],
+        prUrl: 'https://github.com/acme/demo/pull/12',
+      }),
+      options: [...MERGE_FAILED_OPTIONS],
+      optionActions: [...MERGE_FAILED_OPTION_ACTIONS],
+    })
+    expect(ask.key).toBeUndefined()
+    // 无原因 / 无 PR 链接时如实说明
+    const bare = mergeFailedCardText({ reasons: [], prUrl: null })
+    expect(bare).toContain('- 未给出具体原因')
+    expect(bare).toContain('PR/MR 链接：未提供')
+    // 空白 PR 链接按未提供处理；首尾空白被去掉
+    const blank = mergeFailedCardText({ reasons: ['CI 未通过'], prUrl: '   ' })
+    expect(blank).toContain('PR/MR 链接：未提供')
+    const padded = mergeFailedCardText({
+      reasons: ['CI 未通过'],
+      prUrl: '  https://github.com/acme/demo/pull/12  ',
+    })
+    expect(padded).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+  })
+
+  it('合并失败卡 Ask 通过协议回执校验', () => {
+    const result = validateInput({
+      type: 'run.receipt',
+      runId: 'run-1',
+      receipt: {
+        status: 'succeeded',
+        leaseId: 'run-1:1',
+        turn: 1,
+        ask: [
+          mergeFailedAsk({
+            reasons: ['head 已变化'],
+            prUrl: 'https://github.com/acme/demo/pull/12',
+          }),
+        ],
+      },
+    })
+    expect(result.ok).toBe(true)
+  })
+})
+
+describe('票 07：确认卡正文解析 PR 链接', () => {
+  it('解析「PR/MR 链接：<url>」；未提供或非链接返回 null', () => {
+    expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput()))).toBe(
+      'https://github.com/acme/demo/pull/12',
+    )
+    expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput({ prUrl: '' })))).toBeNull()
+    expect(parseMergeConfirmPrUrl('PR/MR 链接：not-a-url')).toBeNull()
+    expect(parseMergeConfirmPrUrl('没有任何链接')).toBeNull()
   })
 })

@@ -49,6 +49,7 @@ export const VIEW_IDS = [
   'runs.stale-chat',
   'cards.open',
   'cards.byRun',
+  'cards.byTask',
   'runs.waiting',
   'tasks.executing',
   'projects.executing',
@@ -173,6 +174,7 @@ export interface ViewArgs {
   'run.events': { runId: string }
   'run.last-event-seq': { runId: string }
   'cards.byRun': { runId: string }
+  'cards.byTask': { taskId: string }
   'runtimes.models': { runtimeId: string }
   'thread.byId': { threadId: string }
   'conversations.byThread': { threadId: string }
@@ -260,6 +262,7 @@ export const VIEW_PARAM_FIELDS: Partial<Record<ViewId, string>> = {
   'run.events': 'runId',
   'run.last-event-seq': 'runId',
   'cards.byRun': 'runId',
+  'cards.byTask': 'taskId',
   'runtimes.models': 'runtimeId',
   'thread.byId': 'threadId',
   'conversations.byThread': 'threadId',
@@ -317,6 +320,8 @@ export interface ViewResults {
   'cards.open': Card[]
   /** 某个 run 的全部卡片（含已答、已关闭），按 `createdAt` 升序。 */
   'cards.byRun': Card[]
+  /** 某个任务（含其各 run）的全部卡片，按 createdAt 升序。 */
+  'cards.byTask': Card[]
   'runs.waiting': WaitingRun[]
   /** 存在 queued/running/waiting run 的 taskId 去重集合。 */
   'tasks.executing': string[]

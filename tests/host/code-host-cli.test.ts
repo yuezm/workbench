@@ -51,6 +51,7 @@ describe('连接器 CLI · 参数与帮助', () => {
       expect(await runCodeHostCli(argv, io)).toBe(0)
       expect(out.join('\n')).toContain('submit --title')
       expect(out.join('\n')).toContain('WORKBENCH_CONNECTOR_URL')
+      expect(out.join('\n')).toContain('do-merge [--pr')
       expect(err).toEqual([])
     }
   })
@@ -68,12 +69,19 @@ describe('连接器 CLI · 参数与帮助', () => {
       [['merge', '--bogus', 'x'], '不认识的参数：--bogus'],
       [['ci-status', '--head-sha', 'abc'], '不认识的参数：--head-sha'],
       [['merge', '--head-sha'], '参数 --head-sha 缺少取值'],
+      [['do-merge', '--bogus', 'x'], '不认识的参数：--bogus'],
+      [['do-merge', '--pr', '0'], '参数 --pr 必须是正整数'],
+      [['do-merge', '--pr'], '参数 --pr 缺少取值'],
+      [['do-merge', '--head-sha', 'abc'], '不认识的参数：--head-sha'],
     ]
     for (const [argv, expected] of cases) {
       const { io, err } = capture(BASE_ENV)
       expect(await runCodeHostCli(argv, io)).toBe(2)
       expect(err.join('\n')).toContain(expected)
     }
+    const unknown = capture(BASE_ENV)
+    expect(await runCodeHostCli(['deploy'], unknown.io)).toBe(2)
+    expect(unknown.err.join('\n')).toContain('wait-ci / do-merge')
   })
 
   it('缺宿主注入的环境：退出 2 并说明缺哪个键', async () => {
@@ -154,6 +162,44 @@ describe('连接器 CLI · 调用与输出', () => {
     for (const line of ['ci-status [--pr', 'merge-status [--pr', 'merge [--pr']) {
       expect(out.join('\n')).toContain(line)
     }
+  })
+
+  it('do-merge：POST 到 merge-guard 路由，选择参数映射为 JSON 字段；成功摘要原样写出', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            ok: true,
+            value: {
+              decision: 'merged',
+              platform: 'github',
+              pr: { number: 12, url: 'https://github.com/acme/demo/pull/12' },
+              prUrl: 'https://github.com/acme/demo/pull/12',
+              code: null,
+              reasons: [],
+              detail: null,
+              merge: {
+                platform: 'github',
+                merged: true,
+                pr: { number: 12, url: 'https://github.com/acme/demo/pull/12' },
+                mergeCommitSha: 'abc',
+                sourceBranchDeleted: true,
+                warnings: [],
+              },
+            },
+          }),
+          { status: 200 },
+        ),
+    )
+    const { io, out, err } = capture(BASE_ENV, fetchMock as unknown as typeof fetch)
+    expect(await runCodeHostCli(['do-merge', '--pr', '12', '--head', 'feat/x'], io)).toBe(0)
+    expect(err).toEqual([])
+    expect(out.join('\n')).toContain('已合并：github PR/MR #12')
+    expect(fetchMock).toHaveBeenCalledWith('http://127.0.0.1:9001/api/connector/merge-guard', {
+      method: 'POST',
+      headers: { authorization: 'Bearer wbc_secret', 'content-type': 'application/json' },
+      body: JSON.stringify({ number: 12, head: 'feat/x' }),
+    })
   })
 
   it('连接失败、非 JSON 响应、错误信封、无信封错误：退出 1 且错误脱敏', async () => {
@@ -362,6 +408,32 @@ describe('连接器 CLI · 默认 fetch', () => {
       expect(await runCodeHostCli(['submit', '--title', 't'], io)).toBe(0)
       expect(out).toEqual(['{"ok":1}'])
       expect(stub).toHaveBeenCalledTimes(1)
+
+      // do-merge 同样走全局 fetch：返回被拒绝的结果时输出合并失败卡
+      const guardStub = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              ok: true,
+              value: {
+                decision: 'rejected',
+                platform: null,
+                pr: null,
+                prUrl: null,
+                code: 'no_confirm_card',
+                reasons: ['没有找到确认卡'],
+                detail: null,
+                merge: null,
+              },
+            }),
+            { status: 200 },
+          ),
+      )
+      vi.stubGlobal('fetch', guardStub)
+      const guard = capture(BASE_ENV)
+      expect(await runCodeHostCli(['do-merge'], guard.io)).toBe(0)
+      expect(guard.out.join('\n')).toContain('合并失败')
+      expect(guardStub).toHaveBeenCalledTimes(1)
     } finally {
       vi.unstubAllGlobals()
     }

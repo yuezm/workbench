@@ -4,6 +4,7 @@ import {
   type CiStatusRequest,
   type CiStatusResult,
   type ConnectorPath,
+  type MergeGuardResult,
   type MergeRequest,
   type MergeResult,
   type MergeStatusRequest,
@@ -12,11 +13,13 @@ import {
   type SubmitChangeRequest,
   type SubmitChangeResult,
 } from '@workbench/protocol/connector'
+import type { Card } from '@workbench/protocol/entities'
 import { ConnectorError, connectorHttpStatus } from './error'
 import { createGitHubConnector } from './github'
 import { createGitLabConnector, gitlabMatches } from './gitlab'
 import { runGit, type GitRunner } from './git'
 import { parseRemote } from './parse-remote'
+import { latestMergeConfirmCard, runMergeGuard, type MergeGuardTarget } from './merge-guard'
 import { createTokenRegistry, type TokenRegistry } from './token'
 import type { CodeHostConnector, ConnectorCallContext, ConnectorContext } from './types'
 
@@ -24,6 +27,8 @@ export interface CodeHostServiceOptions {
   env: NodeJS.ProcessEnv
   fetch?: typeof fetch
   git?: GitRunner
+  /** 按任务查询全部卡片（宿主 store 的 cards.byTask）；未注入时合并护栏找不到确认卡一律拒绝。 */
+  cardsOfTask?: (taskId: string) => readonly Card[]
 }
 
 export interface ConnectorHttpRequest {
@@ -43,6 +48,7 @@ export interface CodeHostService {
   ciStatus(token: string | null, input?: CiStatusRequest): Promise<CiStatusResult>
   mergeStatus(token: string | null, input?: MergeStatusRequest): Promise<MergeStatusResult>
   merge(token: string | null, input?: MergeRequest): Promise<MergeResult>
+  mergeGuard(token: string | null, input?: PrSelector): Promise<MergeGuardResult>
   handle(request: ConnectorHttpRequest): Promise<ConnectorHttpResponse>
 }
 
@@ -170,11 +176,38 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     return adapterOf(call).merge(call, input)
   }
 
+  /** 合并护栏：确认卡 → CI → head → 可合并性 → 平台合并；定位仓库/平台失败也归为拒绝结果。 */
+  const mergeGuard = async (
+    token: string | null,
+    input: PrSelector = {},
+  ): Promise<MergeGuardResult> => {
+    const ctx = verify(token)
+    const cards = ctx.taskId === null ? [] : (options.cardsOfTask?.(ctx.taskId) ?? [])
+    const card = latestMergeConfirmCard(cards)
+    let target: MergeGuardTarget
+    try {
+      const call = callOf(ctx)
+      target = { kind: 'ready', adapter: adapterOf(call), call }
+    } catch (error) {
+      const failure =
+        error instanceof ConnectorError
+          ? error
+          : new ConnectorError('internal', error instanceof Error ? error.message : String(error))
+      target = {
+        kind: 'unavailable',
+        reason: `无法定位仓库或代码托管平台：${failure.message}`,
+        detail: failure.code,
+      }
+    }
+    return runMergeGuard({ selector: input, card, target })
+  }
+
   type ParsedBody =
     | { path: 'submit'; input: SubmitChangeRequest }
     | { path: 'ciStatus'; selector: PrSelector }
     | { path: 'mergeStatus'; selector: PrSelector }
     | { path: 'merge'; input: MergeRequest }
+    | { path: 'mergeGuard'; selector: PrSelector }
 
   /** 按路由解析并校验请求体；解析在远端解析之前，非法请求体先报 invalid_request。 */
   const parseBody = (pathname: ConnectorPath, body: unknown): ParsedBody => {
@@ -184,10 +217,15 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     const { selector, headSha } = splitSelector(readSelector(body))
     if (pathname === CONNECTOR_PATHS.ciStatus) return { path: 'ciStatus', selector }
     if (pathname === CONNECTOR_PATHS.mergeStatus) return { path: 'mergeStatus', selector }
+    if (pathname === CONNECTOR_PATHS.mergeGuard) return { path: 'mergeGuard', selector }
     return { path: 'merge', input: headSha === undefined ? selector : { ...selector, headSha } }
   }
 
-  const dispatch = (parsed: ParsedBody, call: ConnectorCallContext): Promise<unknown> => {
+  /** 平台分派只覆盖普通操作；护栏在 handle 中单独处理，这里用 Exclude 保证 switch 穷尽。 */
+  const dispatch = (
+    parsed: Exclude<ParsedBody, { path: 'mergeGuard' }>,
+    call: ConnectorCallContext,
+  ): Promise<unknown> => {
     // 分派到统一适配器接口：未实现该操作的平台适配器会以 unsupported_operation 拒绝。
     const adapter = adapterOf(call)
     switch (parsed.path) {
@@ -210,8 +248,10 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
       // 先验令牌再看请求体：未授权调用不应从校验信息里探测请求形状。
       const ctx = verify(request.token)
       const parsed = parseBody(request.pathname as ConnectorPath, request.body)
-      const call = callOf(ctx)
-      const value = await dispatch(parsed, call)
+      const value =
+        parsed.path === 'mergeGuard'
+          ? await mergeGuard(request.token, parsed.selector)
+          : await dispatch(parsed, callOf(ctx))
       return { status: 200, body: { ok: true, value } }
     } catch (error) {
       const failure =
@@ -225,5 +265,5 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     }
   }
 
-  return { tokens, submitChange, ciStatus, mergeStatus, merge, handle }
+  return { tokens, submitChange, ciStatus, mergeStatus, merge, mergeGuard, handle }
 }

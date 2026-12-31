@@ -14,6 +14,7 @@ export type CommandRunner = (
   file: string,
   args: string[],
   timeoutMs: number,
+  env?: NodeJS.ProcessEnv,
 ) => Promise<CommandResult>
 
 export interface SystemDepsOptions {
@@ -33,12 +34,12 @@ const GH_LOGIN_HINT =
   '执行 gh auth login --hostname github.com --git-protocol ssh，或设置 GH_TOKEN。'
 
 /** execFile 带超时；只用于探测，不经过 shell，参数是固定清单。 */
-export const runCommand: CommandRunner = (file, args, timeoutMs) =>
+export const runCommand: CommandRunner = (file, args, timeoutMs, env) =>
   new Promise((resolve) => {
     execFile(
       file,
       args,
-      { timeout: timeoutMs, windowsHide: true, encoding: 'utf8' },
+      { timeout: timeoutMs, windowsHide: true, encoding: 'utf8', env: env ?? process.env },
       (error, stdout, stderr) => {
         resolve({
           code: error === null ? 0 : typeof error.code === 'number' ? error.code : null,

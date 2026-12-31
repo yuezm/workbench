@@ -76,6 +76,7 @@ export const VIEW_IDS = [
   'authority.current',
   'mandates.byTask',
   'system.dependencies',
+  'git.branches',
 ] as const
 
 /** 宿主视图由装配根注入只读函数，不读投影、不写库、不发失效，与 DB 视图共用 `query`。 */
@@ -87,6 +88,7 @@ export const HOST_VIEW_IDS = [
   'run.approvals',
   'runtimes.default-workdir',
   'system.dependencies',
+  'git.branches',
 ] as const
 
 export type HostViewId = (typeof HOST_VIEW_IDS)[number]
@@ -182,6 +184,7 @@ export interface ViewArgs {
   'rules.preview': RulePreviewArgs
   'rules.next': RuleNextArgs
   'mandates.byTask': { taskId: string }
+  'git.branches': { path?: string }
 }
 
 /** 预演参数：一条事件样本（只用于匹配，不入账）。 */
@@ -354,6 +357,8 @@ export interface ViewResults {
   'mandates.byTask': Mandate | null
   /** 宿主现场探测 Node / Git / GitHub CLI 的安装与登录状态；不落库、不含 token。 */
   'system.dependencies': SystemDependency[]
+  /** 指定目录所在 git 仓库的本地分支（排序去重）；非 git 仓库或 git 不可用时为空数组。 */
+  'git.branches': string[]
 }
 
 export type ViewParams<T extends ViewId> = T extends keyof ViewArgs ? ViewArgs[T] : undefined

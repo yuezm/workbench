@@ -922,6 +922,8 @@ describe('queryView：M5 客户端视图（tasks.executing / runtimes.statuses /
     expect((workdir as StoreError).code).toBe('invalid_input')
     const systemDeps = captureError(() => queryView(db, 'system.dependencies'))
     expect((systemDeps as StoreError).code).toBe('invalid_input')
+    const branches = captureError(() => queryView(db, 'git.branches', { path: '/repo' }))
+    expect((branches as StoreError).code).toBe('invalid_input')
   })
 })
 

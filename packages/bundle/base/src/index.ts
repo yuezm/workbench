@@ -25,6 +25,7 @@ import { createProcessRegistry, registryOwnerOf } from '@workbench/host/process-
 import { bootDowntimeMs, reconcile } from '@workbench/host/reconcile'
 import { createScheduler, type Scheduler } from '@workbench/host/scheduler'
 import { detectSystemDependencies } from '@workbench/host/system-deps'
+import { listLocalBranches } from '@workbench/host/git-branches'
 import { ensureProjectAgents } from '@workbench/host/project-agents'
 import { openDatabase } from '@workbench/host-store/db'
 import { secureDataDir } from '@workbench/host/secure-dir'
@@ -284,6 +285,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     defaultWorkdir,
     plugins: pluginViews,
     systemDeps: () => detectSystemDependencies({ env }),
+    branches: (target) => listLocalBranches(target),
   })
   const router = createCommandRouter({
     store,

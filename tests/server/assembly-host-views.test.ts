@@ -59,6 +59,7 @@ const baseDeps = (overrides: Partial<Parameters<typeof hostViewOf>[0]> = {}) =>
     defaultWorkdir: '/work/default',
     plugins: () => [],
     systemDeps: async () => [],
+    branches: async () => [],
     ...overrides,
   }) satisfies Parameters<typeof hostViewOf>[0]
 
@@ -177,6 +178,15 @@ describe('hostViewOf：宿主只读视图', () => {
   it('runtimes.default-workdir：回装配根解析出的默认目录', async () => {
     const hostView = hostViewOf(baseDeps({ defaultWorkdir: '/tmp/wb' }))
     expect(await hostView('runtimes.default-workdir', undefined)).toBe('/tmp/wb')
+  })
+
+  it('git.branches：把 path 透传给装配根注入的分支查询；缺参透传 undefined', async () => {
+    const branches = vi.fn(async () => ['develop', 'main'])
+    const hostView = hostViewOf(baseDeps({ branches }))
+    await expect(hostView('git.branches', { path: '/repo' })).resolves.toEqual(['develop', 'main'])
+    expect(branches).toHaveBeenNthCalledWith(1, '/repo')
+    await hostView('git.branches', undefined)
+    expect(branches).toHaveBeenNthCalledWith(2, undefined)
   })
 })
 

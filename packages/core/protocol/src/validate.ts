@@ -1527,6 +1527,11 @@ const MULTI_PARAM_VIEWS: Partial<Record<ViewId, MultiParamView>> = {
     check: checkRulePreviewParams,
   },
   'rules.next': { allowed: ['now', 'timezone'], check: checkRuleNextParams },
+  'git.branches': {
+    allowed: ['path'],
+    check: (record) =>
+      foreignKey(record, ['path']) ?? optionalText(record['path'], 'path', COMMAND_LIMITS.workdir),
+  },
 }
 
 /**

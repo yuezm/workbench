@@ -13,6 +13,9 @@ status: active
 - [ADR：内核不读时钟、随机数、文件与网络](./ADR-kernel-is-pure.md) · 2026-11-04
 - [ADR：事实日志只追加，投影表可重建](./ADR-facts-append-only.md) · 2026-11-04
 - [ADR：传输只有一处——api-http 三动词 + SSE](./ADR-single-transport.md) · 2026-11-04
+- [ADR：代码托管连接器内置在宿主](./ADR-code-host-connector-in-host.md) · 2027-01-01
+- [ADR：等 CI 走独立脚本阶段并用 later 复查](./ADR-ci-wait-script-stage-later.md) · 2027-01-01
+- [ADR：拍板卡选项带去向，带去向的卡不过期](./ADR-card-option-exit.md) · 2027-01-01
 
 ## 写法
 

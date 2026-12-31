@@ -164,6 +164,40 @@ describe('stagedToolInput：逐工具映射与校验', () => {
     }
   })
 
+  it('ask_user 选项去向：optionActions 透传到回执块，非法项被拒', () => {
+    const actions = [{ do: 'goto', stage: '写代码' }, { do: 'retry' }]
+    expect(
+      stagedToolInput('ask_user', {
+        title: 'T',
+        options: ['1', '2'],
+        optionActions: actions,
+      }).block,
+    ).toEqual({ ask: [{ title: 'T', options: ['1', '2'], optionActions: actions }] })
+    // 不给 optionActions 时输出与旧形状一致（不补空键）
+    expect(stagedToolInput('ask_user', { title: 'T', options: ['1'] }).block).toEqual({
+      ask: [{ title: 'T', options: ['1'] }],
+    })
+    // 数量与选项不等 / 未知动作：整次调用被拒
+    expect(
+      stagedToolInput('ask_user', {
+        title: 'T',
+        options: ['1', '2'],
+        optionActions: [{ do: 'retry' }],
+      }).block,
+    ).toBeNull()
+    expect(
+      stagedToolInput('ask_user', {
+        title: 'T',
+        options: ['1'],
+        optionActions: [{ do: 'merge' }],
+      }).block,
+    ).toBeNull()
+    // 工具参数 schema 声明了 optionActions
+    const def = listMcpToolDefinitions(['ask_user'])[0]
+    const props = (def?.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}
+    expect(props.optionActions).toBeDefined()
+  })
+
   it('ask_user / emit_event / spawn_tasks / report_deliverables 可选字段传值时完整透传', () => {
     expect(
       stagedToolInput('ask_user', { title: 'T', text: '说明', options: ['1'], key: 'k1' }).block,

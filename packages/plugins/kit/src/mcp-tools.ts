@@ -6,7 +6,11 @@
  */
 import type { ReceiptBlock, ReceiptParse } from './receipt-fields'
 import { receiptFromObject } from './receipt-fields'
-import { ACCEPTANCE_LIMITS, DELIVERABLE_LIMITS } from '@workbench/protocol/entities'
+import {
+  ACCEPTANCE_LIMITS,
+  DELIVERABLE_LIMITS,
+  OPTION_ACTION_KINDS,
+} from '@workbench/protocol/entities'
 import { REVIEW_LIMITS, REVIEW_SEVERITIES, FINDING_DISPOSITIONS } from '@workbench/protocol/review'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 import { THREAD_LIMITS } from '@workbench/protocol/thread'
@@ -108,12 +112,27 @@ const SPECS: Record<McpToolName, ToolSpec> = {
   ask_user: {
     name: 'ask_user',
     description:
-      '向人发起拍板卡（发出去后本任务本轮结束时挂起等人回答；本轮多次调用只保留最后一次）。需要人做决定、方案有歧义或不可逆操作前必须先问时使用，只提一个问题，多个待定项写进 text 分行。选项二选一或给明确候选。',
+      '向人发起拍板卡（发出去后本任务本轮结束时挂起等人回答；本轮多次调用只保留最后一次）。需要人做决定、方案有歧义或不可逆操作前必须先问时使用，只提一个问题，多个待定项写进 text 分行。选项二选一或给明确候选。可选 optionActions 与 options 等长，给选项附去向：goto 阶段名 / retry 原地重跑 / await 原地等待 / close 结束归档；带任何去向的卡不过期。',
     schema: obj(
       {
         title: str(COMMAND_LIMITS.title, '要人拍板的问题标题'),
         text: str(COMMAND_LIMITS.description, '背景与需要人知道的取舍说明（可空）'),
         options: listOf(str(COMMAND_LIMITS.title, '一个候选选项'), COMMAND_LIMITS.askOptions, 1),
+        optionActions: listOf(
+          {
+            anyOf: [
+              { type: 'null' },
+              obj(
+                {
+                  do: { type: 'string', enum: [...OPTION_ACTION_KINDS] },
+                  stage: str(COMMAND_LIMITS.optionStage, '仅 goto 使用：目标阶段名'),
+                },
+                ['do'],
+              ),
+            ],
+          },
+          COMMAND_LIMITS.askOptions,
+        ),
         key: str(COMMAND_LIMITS.id, '同一决策的稳定标识（可选）'),
       },
       ['title', 'options'],
@@ -124,6 +143,7 @@ const SPECS: Record<McpToolName, ToolSpec> = {
           title: args.title,
           ...(args.text !== undefined ? { text: args.text } : {}),
           options: args.options,
+          ...(args.optionActions !== undefined ? { optionActions: args.optionActions } : {}),
           ...(args.key !== undefined ? { key: args.key } : {}),
         },
       ],

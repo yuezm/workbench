@@ -232,6 +232,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   -- M12 卡片类型；M55 增 stall（机器停机要人接手）：改 CHECK 必须重建表（rebuildLegacyCards）
   kind TEXT NOT NULL DEFAULT 'ask' CHECK (kind IN ('ask','notice','stall')),
   options_json TEXT NOT NULL DEFAULT '[]',
+  option_actions_json TEXT NOT NULL DEFAULT '[]',
   key TEXT,
   version INTEGER NOT NULL DEFAULT 1,
   status TEXT NOT NULL CHECK (status IN ('open','answered','resolved')),
@@ -667,6 +668,15 @@ export const CARDS_M43_ADD_COLUMN_SQL: Readonly<
 > = {
   delivery_refs_json: "ALTER TABLE cards ADD COLUMN delivery_refs_json TEXT NOT NULL DEFAULT '{}'",
   answered_by_ref: 'ALTER TABLE cards ADD COLUMN answered_by_ref TEXT',
+}
+
+export const CARDS_OPTION_EXIT_ADDED_COLUMNS = ['option_actions_json'] as const
+
+export const CARDS_OPTION_EXIT_ADD_COLUMN_SQL: Readonly<
+  Record<(typeof CARDS_OPTION_EXIT_ADDED_COLUMNS)[number], string>
+> = {
+  option_actions_json:
+    "ALTER TABLE cards ADD COLUMN option_actions_json TEXT NOT NULL DEFAULT '[]'",
 }
 
 export const TASKS_M8_ADDED_COLUMNS = ['spawned_by_run_id', 'batch_no', 'spawn_key'] as const

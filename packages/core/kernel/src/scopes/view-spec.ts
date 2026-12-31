@@ -128,8 +128,21 @@ export function viewSpec(input: Input): ProjectionTable[] {
         'task_comments',
       ]
     case 'card.answer':
-      // 校验卡片 open / 下标合法（cards）、run 仍 waiting（runs）；续接读同 run 的其余 open 卡（cards）
-      return ['runs', 'cards']
+      // 校验卡片 open / 下标合法（cards）、run 仍 waiting（runs）；续接读同 run 的其余 open 卡（cards）；
+      // 选项去向按阶段名流转（tasks / workflows / workflow_stages）并复用进入阶段效果
+      return [
+        'runs',
+        'cards',
+        'tasks',
+        'workflows',
+        'workflow_stages',
+        'agents',
+        'runtimes',
+        'projects',
+        'threads',
+        'review_reports',
+        'task_comments',
+      ]
     case 'card.resolve':
       // 只改卡片状态；run 状态不动
       return ['cards']

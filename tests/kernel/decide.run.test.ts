@@ -1207,6 +1207,7 @@ describe('kernel/decide run.receipt 回执', () => {
             text: '',
             kind: 'ask',
             options: ['好'],
+            optionActions: [],
             key: null,
             version: 1,
             status: 'open',

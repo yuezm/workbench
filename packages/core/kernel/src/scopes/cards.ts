@@ -75,7 +75,7 @@ export function cardsFromReceipt(
     if (existing) {
       const optionActions = ask.optionActions ? [...ask.optionActions] : []
       const actionsChanged =
-        JSON.stringify(existing.optionActions ?? []) !== JSON.stringify(optionActions)
+        JSON.stringify(existing.optionActions) !== JSON.stringify(optionActions)
       const card: Card = {
         ...existing,
         title: ask.title,

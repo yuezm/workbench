@@ -1336,6 +1336,74 @@ describe('validateQuery（M5：query 动词入口）', () => {
     ).toBe('externalRef最长 200 个字符')
   })
 
+  it('receipt.ask 的选项去向：四种动作、与选项等长、阶段名上限；缺省按无去向', () => {
+    const askReceipt = (ask: unknown): unknown => ({
+      type: 'run.receipt',
+      runId: 'run-1',
+      receipt: { status: 'succeeded', leaseId: 'run-1:1', turn: 1, ask: [ask] },
+    })
+    const base = { title: '怎么选', options: ['A', 'B'] }
+    // 缺省或全 null：旧回执照常通过
+    expect(validateInput(askReceipt(base)).ok).toBe(true)
+    expect(validateInput(askReceipt({ ...base, optionActions: [null, null] })).ok).toBe(true)
+    // 四种动作都接受
+    expect(
+      validateInput(
+        askReceipt({
+          ...base,
+          options: ['A', 'B', 'C', 'D'],
+          optionActions: [
+            { do: 'goto', stage: '写代码' },
+            { do: 'retry' },
+            { do: 'await' },
+            { do: 'close' },
+          ],
+        }),
+      ).ok,
+    ).toBe(true)
+    expect(validateInput(askReceipt({ ...base, optionActions: [null, { do: 'retry' }] })).ok).toBe(
+      true,
+    )
+    // 未知动作、非对象、非数组
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'merge' }, null] })).ok).toBe(
+      false,
+    )
+    expect(validateInput(askReceipt({ ...base, optionActions: [42, null] })).ok).toBe(false)
+    expect(validateInput(askReceipt({ ...base, optionActions: { do: 'retry' } })).ok).toBe(false)
+    // 数量必须与选项一致
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'retry' }] })).ok).toBe(false)
+    expect(
+      validateInput(
+        askReceipt({ ...base, optionActions: [{ do: 'retry' }, null, { do: 'close' }] }),
+      ).ok,
+    ).toBe(false)
+    // goto 必须有非空阶段名且不超过上限
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'goto' }, null] })).ok).toBe(
+      false,
+    )
+    expect(
+      validateInput(askReceipt({ ...base, optionActions: [{ do: 'goto', stage: '  ' }, null] })).ok,
+    ).toBe(false)
+    expect(
+      validateInput(
+        askReceipt({
+          ...base,
+          optionActions: [{ do: 'goto', stage: longText(COMMAND_LIMITS.optionStage + 1) }, null],
+        }),
+      ).ok,
+    ).toBe(false)
+    // 非 goto 动作不接受 stage 字段
+    expect(
+      validateInput(
+        askReceipt({ ...base, optionActions: [{ do: 'retry', stage: '写代码' }, null] }),
+      ).ok,
+    ).toBe(false)
+    // 拒绝信息指向 optionActions 下标
+    const bad = validateInput(askReceipt({ ...base, optionActions: [null, { do: 'merge' }] }))
+    expect(bad.ok).toBe(false)
+    expect(bad.ok ? '' : bad.message).toContain('receipt.ask[0].optionActions[1]')
+  })
+
   it('receipt.notes：逐条 ≤2000 字、≤100 条（M6.5）', () => {
     const receipt = (notes: unknown): unknown => ({
       type: 'run.receipt',

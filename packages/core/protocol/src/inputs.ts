@@ -18,6 +18,7 @@ import type { EventIdentity } from './authority'
 import type {
   GateCheck,
   GateVerdict,
+  OptionAction,
   RunDeliverablesInput,
   RunErrorCode,
   RunEventRow,
@@ -51,6 +52,8 @@ export interface Ask {
   text?: string
   /** 可选项文案；回答时回传下标 */
   options: string[]
+  /** 与 `options` 平行的选项去向；缺省表示全部选项无去向。 */
+  optionActions?: (OptionAction | null)[]
   /** 稳定键；重复回执按它去重。 */
   key?: string
 }

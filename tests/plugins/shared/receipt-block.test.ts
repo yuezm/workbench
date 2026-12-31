@@ -153,6 +153,39 @@ describe('parseReceiptBlock：键与字段', () => {
     expect(parseReceiptBlock(blockOf({ ask: [], notices: [], events: [] }))).toBeNull()
   })
 
+  it('ask 选项去向：合法的 goto / retry / await / close 透传，非法形状丢弃 ask 键', () => {
+    const actions = [
+      { do: 'goto', stage: '写代码' },
+      { do: 'retry' },
+      { do: 'await' },
+      { do: 'close' },
+    ]
+    const valid = askOf({ options: ['A', 'B', 'C', 'D'], optionActions: actions })
+    expect(parseReceiptBlock(blockOf({ ask: [valid] }))).toEqual({ ask: [valid] })
+    // 全 null 也接受（无去向）
+    const none = askOf({ optionActions: [null, null] })
+    expect(parseReceiptBlock(blockOf({ ask: [none] }))).toEqual({ ask: [none] })
+    // 非法：未知动作、数量不等、goto 缺阶段 / 阶段超限、非 goto 带 stage、非数组
+    for (const ask of [
+      askOf({ optionActions: [{ do: 'merge' }, null] }),
+      askOf({ optionActions: [{ do: 'retry' }] }),
+      askOf({ optionActions: [{ do: 'retry' }, null, null] }),
+      askOf({ optionActions: [{ do: 'goto' }, null] }),
+      askOf({ optionActions: [{ do: 'goto', stage: '   ' }, null] }),
+      askOf({
+        optionActions: [{ do: 'goto', stage: 'x'.repeat(COMMAND_LIMITS.optionStage + 1) }, null],
+      }),
+      askOf({ optionActions: [{ do: 'retry', stage: '写代码' }, null] }),
+      askOf({ optionActions: [{ do: 'close' }, 'retry'] }),
+      askOf({ optionActions: 'not-array' }),
+      askOf({ optionActions: [null] }),
+    ]) {
+      expect(parseReceiptBlock(blockOf({ ask: [ask], notices: ['同块照常生效'] }))).toEqual({
+        notices: ['同块照常生效'],
+      })
+    }
+  })
+
   it('ask 选项为空 / 条数超限 / 标题超限 / 选项超限：只丢 ask（同块 notices 照常）', () => {
     const tooManyOptions = Array.from(
       { length: COMMAND_LIMITS.askOptions + 1 },

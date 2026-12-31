@@ -1,6 +1,11 @@
 /** 文本与工具通道共用校验：这里做更严的语义前置过滤，protocol 只兜形状；坏键只丢自身，不连坐同块其它键。 */
 import type { GateCheck, GateVerdict, RunDeliverablesInput } from '@workbench/protocol/entities'
-import { ACCEPTANCE_LIMITS, DELIVERABLE_LIMITS, GATE_VERDICTS } from '@workbench/protocol/entities'
+import {
+  ACCEPTANCE_LIMITS,
+  DELIVERABLE_LIMITS,
+  GATE_VERDICTS,
+  OPTION_ACTION_KINDS,
+} from '@workbench/protocol/entities'
 import type { Ask, RawEvent, Receipt, SpawnTask } from '@workbench/protocol/inputs'
 import type { FindingAddress, ReviewFindingInput } from '@workbench/protocol/review'
 import { FINDING_DISPOSITIONS, REVIEW_LIMITS, REVIEW_SEVERITIES } from '@workbench/protocol/review'
@@ -38,6 +43,15 @@ const isOptionalString = (value: unknown): boolean =>
 const isEnum = (value: unknown, allowed: readonly string[]): boolean =>
   typeof value === 'string' && allowed.includes(value)
 
+/** 单个选项去向：null 表示该选项无去向；goto 须带非空阶段名，其余动作不接受 stage。 */
+const isOptionAction = (value: unknown): boolean => {
+  if (value === null) return true
+  if (!isRecord(value)) return false
+  if (!isEnum(value.do, OPTION_ACTION_KINDS)) return false
+  if (value.do === 'goto') return isText(value.stage, COMMAND_LIMITS.optionStage)
+  return value.stage === undefined || value.stage === null
+}
+
 const parseAskList = (value: unknown): Ask[] | null => {
   if (!Array.isArray(value) || value.length > COMMAND_LIMITS.receiptItems) return null
   for (const entry of value) {
@@ -49,6 +63,11 @@ const parseAskList = (value: unknown): Ask[] | null => {
     if (entry.options.length === 0 || entry.options.length > COMMAND_LIMITS.askOptions) return null
     for (const option of entry.options) {
       if (!isText(option, COMMAND_LIMITS.title)) return null
+    }
+    if (entry.optionActions !== undefined && entry.optionActions !== null) {
+      if (!Array.isArray(entry.optionActions)) return null
+      if (entry.optionActions.length !== entry.options.length) return null
+      if (!entry.optionActions.every(isOptionAction)) return null
     }
     if (!isOptionalText(entry.key, COMMAND_LIMITS.id)) return null
   }

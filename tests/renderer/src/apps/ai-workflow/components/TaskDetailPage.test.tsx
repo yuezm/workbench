@@ -427,7 +427,11 @@ describe('TaskDetailPage', () => {
     await screen.findByRole('heading', { name: '任务A' })
     expect(screen.getByRole('region', { name: '任务信息' })).toHaveTextContent('th1')
     const threadButton = screen.getByRole('button', { name: '打开线程' })
-    expect(threadButton).toHaveTextContent('线程')
+    // 与其他阶段动作统一成纯图标按钮：不直出文字，悬停给 Tooltip
+    expect(threadButton).not.toHaveTextContent('线程')
+    expect(threadButton.querySelector('svg')).not.toBeNull()
+    await user.hover(threadButton)
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('打开线程')
     await user.click(threadButton)
     expect(onOpenThread).toHaveBeenCalledWith('th1')
   })

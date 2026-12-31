@@ -574,8 +574,10 @@ export function receiveRun(
     return done(facts)
   }
   // 只有 later（无 ask/notices）时不落终态：回 queued 到点复查，不重建会话。
+  // 脚本轮没有会话与续接提示：保留原 prompt，到点照常重跑同一脚本。
   if (receipt.later && (receipt.notices?.length ?? 0) === 0) {
-    facts.push(hostDraft('run.queued', { run: resumedRun(run, laterPrompt(), receipt.later) }, now))
+    const prompt = run.script !== null && run.script !== undefined ? run.prompt : laterPrompt()
+    facts.push(hostDraft('run.queued', { run: resumedRun(run, prompt, receipt.later) }, now))
     return done(facts)
   }
   // 闸门脚本「跑完但没过」按 succeeded 落，否则 failed 边永远走不到；业务结论交给 verdict。

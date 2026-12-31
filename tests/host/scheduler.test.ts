@@ -2632,11 +2632,15 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     expect(issued).toHaveLength(1)
     expect(issued[0].runId).toBeTruthy()
     expect(issued[0].leaseId).toBe(`${issued[0].runId}:1`)
-    expect(captured?.env).toEqual({
+    const agentEnv = captured?.env as Record<string, string>
+    expect(agentEnv).toMatchObject({
       KEEP_ME: '1',
       WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
       WORKBENCH_CONNECTOR_TOKEN: 'wbc_real',
     })
+    expect(agentEnv.WORKBENCH_CONNECTOR_TASK_ID).toBeTruthy()
+    expect(agentEnv.WORKBENCH_CONNECTOR_STAGE_ID).toBeTruthy()
+    expect(agentEnv.WORKBENCH_CONNECTOR_STATE_DIR).toBeUndefined()
   })
 
   it('脚本轮：同样注入连接器环境并剔除脚本自带同名键；运行结束撤销令牌', async () => {
@@ -2697,7 +2701,11 @@ describe('createScheduler：代码托管连接器环境变量', () => {
       }),
       {
         connector: {
-          issue: () => ({ url: 'http://127.0.0.1:9001', token: 'wbc_real' }),
+          issue: () => ({
+            url: 'http://127.0.0.1:9001',
+            token: 'wbc_real',
+            stateDir: '/data/connector-state',
+          }),
           revoke: (runId) => revoked.push(String(runId)),
         },
       },
@@ -2705,11 +2713,15 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     scheduler.wake()
     await scheduler.idle()
 
-    expect(captured?.env).toEqual({
+    const scriptEnv = captured?.env as Record<string, string>
+    expect(scriptEnv).toMatchObject({
       CI: '1',
       WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
       WORKBENCH_CONNECTOR_TOKEN: 'wbc_real',
     })
+    expect(scriptEnv.WORKBENCH_CONNECTOR_TASK_ID).toBe(task.id)
+    expect(scriptEnv.WORKBENCH_CONNECTOR_STAGE_ID).toBe(stageIds[0])
+    expect(scriptEnv.WORKBENCH_CONNECTOR_STATE_DIR).toBe('/data/connector-state')
     expect(revoked).toHaveLength(1)
   })
 

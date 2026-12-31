@@ -331,6 +331,24 @@ describe('createConnectorEnvSource', () => {
     const issued = source.connector.issue(run, 'run-1:1')
     expect(tokens.verify(issued.token)?.mainBranch).toBe('')
   })
+
+  it('配置 stateDir 时随签发结果返回（「等CI」状态目录）；空串不返回', () => {
+    const tokens = createTokenRegistry()
+    const withDir = createConnectorEnvSource({
+      service: { tokens },
+      mainBranchOf: () => null,
+      stateDir: '/data/connector-state',
+    })
+    withDir.setUrl('http://127.0.0.1:9001')
+    expect(withDir.connector.issue(run, 'run-1:1').stateDir).toBe('/data/connector-state')
+    const emptyDir = createConnectorEnvSource({
+      service: { tokens },
+      mainBranchOf: () => null,
+      stateDir: '',
+    })
+    emptyDir.setUrl('http://127.0.0.1:9001')
+    expect(emptyDir.connector.issue(run, 'run-1:1').stateDir).toBeUndefined()
+  })
 })
 
 describe('连接器 CLI · 默认 fetch', () => {

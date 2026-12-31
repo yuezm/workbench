@@ -3,7 +3,7 @@ import type { CodeHostService } from '@workbench/host-code-host'
 import type { RunRow } from '@workbench/protocol/entities'
 
 export interface ConnectorSchedulerBinding {
-  issue(run: RunRow, leaseId: string): { url: string; token: string }
+  issue(run: RunRow, leaseId: string): { url: string; token: string; stateDir?: string }
   revoke(runId: string): void
 }
 
@@ -19,6 +19,8 @@ export interface ConnectorEnvSource {
 export function createConnectorEnvSource(deps: {
   service: Pick<CodeHostService, 'tokens'>
   mainBranchOf: (run: RunRow) => string | null
+  /** 宿主数据目录下的连接器状态目录（「等CI」检查命令跨轮保存计时与宽限）；缺省不注入。 */
+  stateDir?: string
 }): ConnectorEnvSource {
   let baseUrl: string | null = null
   return {
@@ -33,7 +35,13 @@ export function createConnectorEnvSource(deps: {
           cwd: run.cwd,
           mainBranch: (deps.mainBranchOf(run) ?? '').trim(),
         })
-        return { url: baseUrl, token }
+        return {
+          url: baseUrl,
+          token,
+          ...(deps.stateDir === undefined || deps.stateDir === ''
+            ? {}
+            : { stateDir: deps.stateDir }),
+        }
       },
       revoke: (runId) => {
         deps.service.tokens.revokeRun(runId)

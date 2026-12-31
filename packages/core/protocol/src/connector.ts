@@ -2,12 +2,18 @@
 export const CONNECTOR_ENV_KEYS = {
   url: 'WORKBENCH_CONNECTOR_URL',
   tokenKey: 'WORKBENCH_CONNECTOR_TOKEN',
+  taskId: 'WORKBENCH_CONNECTOR_TASK_ID',
+  stageId: 'WORKBENCH_CONNECTOR_STAGE_ID',
+  stateDir: 'WORKBENCH_CONNECTOR_STATE_DIR',
 } as const
 
-/** 阶段子进程环境里宿主注入的两个键：子进程自带同名键一律剔除。 */
+/** 阶段子进程环境里宿主注入的连接器键：子进程自带同名键一律剔除。 */
 export const CONNECTOR_RESERVED_ENV_KEYS: readonly string[] = [
   CONNECTOR_ENV_KEYS.url,
   CONNECTOR_ENV_KEYS.tokenKey,
+  CONNECTOR_ENV_KEYS.taskId,
+  CONNECTOR_ENV_KEYS.stageId,
+  CONNECTOR_ENV_KEYS.stateDir,
 ]
 
 /** 短期令牌前缀；服务端据此与主 API 口令区分，令牌本身只经 Authorization 头传递。 */

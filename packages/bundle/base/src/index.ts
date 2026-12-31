@@ -261,6 +261,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
   const connectorSource = createConnectorEnvSource({
     service: connector,
     mainBranchOf: (run) => mainBranchOfRun(store, run),
+    stateDir: path.join(dataDir, 'connector-state'),
   })
   const scheduler: Scheduler = createScheduler({
     dispatch: passthroughDispatch(effects),

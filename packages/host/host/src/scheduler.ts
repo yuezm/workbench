@@ -105,7 +105,15 @@ export interface SchedulerDeps {
   mainBranchOf?: (run: RunRow) => string | null
   /** 代码托管连接器：每轮签发绑定 run/任务/阶段的短期令牌，运行结束撤销。 */
   connector?: {
-    issue(run: RunRow, leaseId: string): { url: string; token: string }
+    issue(
+      run: RunRow,
+      leaseId: string,
+    ): {
+      url: string
+      token: string
+      /** 「等CI」检查命令跨轮保存状态用的宿主数据目录（不在用户仓库内）。 */
+      stateDir?: string
+    }
     revoke(runId: Id): void
   }
   /** 写入口吞掉单次失败后必须从这里留痕，否则回执写不进去时外部完全看不到。 */
@@ -387,7 +395,15 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     if (deps.connector === undefined) return {}
     try {
       const issued = deps.connector.issue(run, leaseId)
-      return { [CONNECTOR_ENV_KEYS.url]: issued.url, [CONNECTOR_ENV_KEYS.tokenKey]: issued.token }
+      return {
+        [CONNECTOR_ENV_KEYS.url]: issued.url,
+        [CONNECTOR_ENV_KEYS.tokenKey]: issued.token,
+        ...(run.taskId === null ? {} : { [CONNECTOR_ENV_KEYS.taskId]: run.taskId }),
+        ...(run.stageId === null ? {} : { [CONNECTOR_ENV_KEYS.stageId]: run.stageId }),
+        ...(issued.stateDir === undefined || issued.stateDir === ''
+          ? {}
+          : { [CONNECTOR_ENV_KEYS.stateDir]: issued.stateDir }),
+      }
     } catch (error) {
       deps.log?.(
         `[scheduler] 签发连接器令牌失败：${error instanceof Error ? error.message : String(error)}`,

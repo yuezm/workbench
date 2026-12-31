@@ -665,6 +665,31 @@ describe('kernel/decide run.receipt later 约时间复查', () => {
     expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(false)
   })
 
+  it('脚本 run：later 仍回 queued 到点复查，但保留脚本原 prompt 且不续接会话', () => {
+    const scriptRun = running({
+      agentId: null,
+      script: {
+        runtimeId: 'rt-1',
+        steps: [{ label: '等CI', args: ['wait-ci'] }],
+        cwd: null,
+        env: {},
+        timeoutMs: null,
+      },
+      prompt: '脚本上下文',
+      sessionId: null,
+    })
+    const decision = receive(view({ runs: [scriptRun] }), receipt({ later: LATER }))
+    expect(types(decision)).toEqual(['run.queued'])
+    expect(queuedRun(decision)).toMatchObject({
+      status: 'queued',
+      turn: 2,
+      resumeSessionId: null,
+      notBefore: LATER,
+      prompt: '脚本上下文',
+    })
+    expect(decision.facts.some((fact) => fact.type === 'run.succeeded')).toBe(false)
+  })
+
   it('带 notices 时 later 不生效：按正常终态收口（信息卡照常入账）', () => {
     const decision = receive(
       view({ runs: [running()] }),

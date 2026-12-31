@@ -13,9 +13,11 @@ import {
 } from '@workbench/protocol/http'
 import type { IpcResponse } from '@workbench/protocol/ipc'
 import type { CommandRouter } from '@workbench/host/commands'
+import type { CodeHostService } from '@workbench/host-code-host'
+import { CONNECTOR_PATHS } from '@workbench/protocol/connector'
 import { asLarkAction, runLarkAction, type LarkAdmin } from '@workbench/host/lark-admin'
 import { StoreError } from '@workbench/host-store/index'
-import type { Authenticator } from './auth'
+import { bearerToken, type Authenticator } from './auth'
 import type { EventStream } from './event-stream'
 import { cacheControlOf, contentTypeOf, resolveStaticFile } from '@workbench/host-frontend-static'
 
@@ -34,6 +36,8 @@ export interface ApiDeps {
   auth: Authenticator
   router: CommandRouter
   lark?: LarkAdmin
+  /** 宿主内置代码托管连接器；未装配时连接器路由回 501。 */
+  connector?: CodeHostService
   /** 参数已归一化（body 必有）：空串由 POST /api/notify 入口补齐，宿主侧不再兜底。 */
   notify(payload: { title: string; body: string }): void
   events: EventStream
@@ -179,6 +183,21 @@ export async function handleRequest(
           : `没有这个页面：${pathname}（Web 产物目录：${deps.webDir}）`,
       )
     }
+    return
+  }
+
+  // 连接器路由独立鉴权（只认宿主签发的短期连接器令牌），主 API 口令与浏览器会话都不能调。
+  if (pathname === CONNECTOR_PATHS.submitChange) {
+    if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', '连接器路由只支持 POST')
+    if (!isSameOrigin(req)) throw new HttpError(403, 'forbidden_origin', '拒绝跨站请求')
+    if (deps.connector === undefined)
+      throw new HttpError(501, 'unsupported', '代码托管连接器未装配')
+    const result = await deps.connector.handle({
+      pathname,
+      token: bearerToken(req.headers.authorization),
+      body: await readJsonBody(req),
+    })
+    sendJson(res, result.status, result.body)
     return
   }
 

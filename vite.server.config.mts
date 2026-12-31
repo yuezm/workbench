@@ -33,11 +33,37 @@ export const buildMcpServerBundle = async (outDir: string): Promise<void> => {
   })
 }
 
+/** 连接器命令行客户端单文件：与 MCP server 同样的内联打包方式，随服务产物落到 out/server。 */
+export const buildCodeHostCliBundle = async (outDir: string): Promise<void> => {
+  mkdirSync(outDir, { recursive: true })
+  await viteBuild({
+    configFile: false,
+    logLevel: 'error',
+    resolve: { alias: [...workspaceAliases] },
+    build: {
+      ssr: resolve('scripts/build/code-host-cli-entry.mjs'),
+      outDir: resolve(outDir),
+      emptyOutDir: false,
+      target: 'node22',
+      sourcemap: false,
+      minify: false,
+      rollupOptions: {
+        external: externalNodeBuiltins,
+        output: {
+          format: 'cjs',
+          entryFileNames: 'workbench-code-host.cjs',
+        },
+      },
+    },
+  })
+}
+
 /** 回执工具须与产物同目录，供宿主解析下发与全局注册；SSR 下 emitFile 空转，故用 closeBundle。 */
 const copyReceiptMcpServer = (): Plugin => ({
   name: 'build-workbench-mcp-server',
   async closeBundle(): Promise<void> {
     await buildMcpServerBundle(resolve('out/server'))
+    await buildCodeHostCliBundle(resolve('out/server'))
   },
 })
 

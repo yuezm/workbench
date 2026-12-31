@@ -11,6 +11,7 @@ export type ConnectorErrorCode =
   | 'unsupported_operation'
   | 'push_failed'
   | 'platform_error'
+  | 'internal'
 
 export class ConnectorError extends Error {
   constructor(
@@ -34,6 +35,7 @@ const STATUS: Record<ConnectorErrorCode, number> = {
   unsupported_operation: 501,
   push_failed: 502,
   platform_error: 502,
+  internal: 500,
 }
 
 export function connectorHttpStatus(code: ConnectorErrorCode): number {

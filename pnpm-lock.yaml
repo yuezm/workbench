@@ -156,6 +156,9 @@ importers:
       '@workbench/host':
         specifier: workspace:*
         version: link:../../host/host
+      '@workbench/host-code-host':
+        specifier: workspace:*
+        version: link:../../host/code-host
       '@workbench/host-frontend-static':
         specifier: workspace:*
         version: link:../../host/frontend-static

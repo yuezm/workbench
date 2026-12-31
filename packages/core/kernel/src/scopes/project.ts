@@ -105,6 +105,7 @@ export function normalizeCard(row: Card): Card {
     deliveryGivenUp: legacy.deliveryGivenUp ?? false,
     deliveryRefs: legacy.deliveryRefs ?? {},
     answeredByRef: legacy.answeredByRef ?? null,
+    optionActions: legacy.optionActions ?? [],
   }
 }
 

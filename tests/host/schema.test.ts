@@ -801,6 +801,7 @@ describe('cards 投影（M4）', () => {
       'text',
       'kind',
       'options_json',
+      'option_actions_json',
       'key',
       'version',
       'status',

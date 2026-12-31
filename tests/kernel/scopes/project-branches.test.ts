@@ -89,6 +89,14 @@ describe('normalizeCard：老行没有投递账与回答人', () => {
     expect(normalizeCard(legacyCard({ kind: 'stall' })).kind).toBe('stall')
   })
 
+  it('老行没有选项去向：归一成空数组（全无去向）', () => {
+    expect(normalizeCard(legacyCard()).optionActions).toEqual([])
+    const actions = [{ do: 'retry' as const }, null]
+    expect(
+      normalizeCard(legacyCard({ options: ['好', '不好'], optionActions: actions })).optionActions,
+    ).toEqual(actions)
+  })
+
   it('不挂 run 的卡：runId 空串 / 缺字段一律折成 null（写 NULL 才满足 cards 的外键）', () => {
     expect(normalizeCard(legacyCard({ runId: '' })).runId).toBeNull()
     expect(normalizeCard(legacyCard({ runId: undefined })).runId).toBeNull()

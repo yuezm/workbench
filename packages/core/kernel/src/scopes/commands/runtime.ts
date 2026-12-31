@@ -164,8 +164,7 @@ export function updateProject(
   const name = patch.name?.trim() || current.name
   const path = patch.path === undefined ? current.path : patch.path.trim()
   if (!path) return reject('invalid_input', '工作区文件夹必填')
-  const mainBranch =
-    patch.mainBranch === undefined ? (current.mainBranch ?? '') : (patch.mainBranch?.trim() ?? '')
+  const mainBranch = patch.mainBranch === undefined ? current.mainBranch : patch.mainBranch.trim()
   if (mainBranch !== '' && !isValidBranchName(mainBranch)) {
     return reject('invalid_input', '工作区主分支不是合法的 git 分支名')
   }

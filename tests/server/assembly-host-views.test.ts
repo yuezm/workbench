@@ -485,5 +485,14 @@ describe('mainBranchOfRun：按 run 归属工作区解析主分支', () => {
         runRow(),
       ),
     ).toBeNull()
+    expect(
+      mainBranchOfRun(empty, runRow({ taskId: null, purpose: 'chat', conversationId: null })),
+    ).toBeNull()
+    expect(
+      mainBranchOfRun(
+        reader({ 'task.byId': { id: 't1', projectId: 'pj-gone' }, 'projects.all': [] }),
+        runRow(),
+      ),
+    ).toBeNull()
   })
 })

@@ -54,6 +54,8 @@ export interface MergeConfirmCardInput {
   prUrl: string
   /** PR/MR 编号：给出时标题带编号 */
   prNumber?: number | null
+  /** 确认时 PR/MR 的 head 提交号；给出时正文带「head 提交：<sha>」，合并护栏据此核对 head 未变。 */
+  headSha?: string | null
 }
 
 const fieldOrMissing = (value: string): string => {
@@ -70,7 +72,19 @@ export function mergeConfirmCardText(input: MergeConfirmCardInput): string {
     `代码评审结论：${fieldOrMissing(input.review)}`,
     `验收结论：${fieldOrMissing(input.acceptance)}`,
     `PR/MR 链接：${fieldOrMissing(input.prUrl)}`,
+    ...(headShaOf(input) === null ? [] : [`head 提交：${headShaOf(input)}`]),
   ].join('\n')
+}
+
+const headShaOf = (input: MergeConfirmCardInput): string | null => {
+  const sha = (input.headSha ?? '').trim()
+  return sha === '' ? null : sha
+}
+
+/** 从确认卡正文解析「head 提交：<sha>」；没有该行或格式不对返回 null（合并护栏按无法核对拒绝）。 */
+export function parseMergeConfirmHeadSha(text: string): string | null {
+  const match = /^head 提交：([0-9a-fA-F]{7,64})\s*$/mu.exec(text)
+  return match === null ? null : match[1].toLowerCase()
 }
 
 /** 确认卡 Ask：标题带 PR 编号（如有），键固定 `merge`，选项与去向固定。 */
@@ -111,6 +125,43 @@ export function mergeBlockedAsk(status: MergeStatusResult): Ask {
   }
 }
 
+/** 合并失败卡（票 07）：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
+export const MERGE_FAILED_CARD_TITLE = '合并失败'
+export const MERGE_FAILED_OPTIONS = ['重试合并（推荐）', '退回写代码', '原地等待'] as const
+export const MERGE_FAILED_OPTION_ACTIONS: readonly (OptionAction | null)[] = [
+  { do: 'retry' },
+  { do: 'goto', stage: '写代码' },
+  { do: 'await' },
+]
+
+export interface MergeFailedCardInput {
+  /** 拒绝或报错原因（中文可读），逐条列出 */
+  reasons: readonly string[]
+  /** PR/MR 链接；尚未查到时为 null */
+  prUrl: string | null
+}
+
+/** 合并失败卡正文：逐条写清失败原因并附 PR/MR 链接。 */
+export function mergeFailedCardText(input: MergeFailedCardInput): string {
+  const reasons = input.reasons.map((reason) => reason.trim()).filter((reason) => reason !== '')
+  const url = input.prUrl === null || input.prUrl.trim() === '' ? '未提供' : input.prUrl.trim()
+  return [
+    `PR/MR 链接：${url}`,
+    '失败原因：',
+    ...(reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 未给出具体原因']),
+  ].join('\n')
+}
+
+/** 合并失败卡 Ask：不设键（避免被护栏误认成确认卡），选项与去向固定。 */
+export function mergeFailedAsk(input: MergeFailedCardInput): Ask {
+  return {
+    title: MERGE_FAILED_CARD_TITLE,
+    text: mergeFailedCardText(input),
+    options: [...MERGE_FAILED_OPTIONS],
+    optionActions: [...MERGE_FAILED_OPTION_ACTIONS],
+  }
+}
+
 /** 合并护栏判据：键为 `merge`、已作答、所选选项正是确认合并项。 */
 export function isMergeConfirmCard(
   card: Pick<Card, 'key' | 'status' | 'optionIndex' | 'options'>,
@@ -129,7 +180,7 @@ export const CONFIRM_MERGE_STAGE_INSTRUCTIONS = `### 目标
 - 用连接器命令查询合并状态（宿主已注入连接器环境变量，不要手写地址与令牌）：
   \`node out/server/workbench-code-host.cjs merge-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]\`
   stdout 输出 JSON：\`mergeable\`（是否可合并）、\`reasons\`（不可合并原因）、\`mergeableState\`（平台原始状态）、\`pr\`（\`number\` / \`url\` / \`headSha\` / \`head\` / \`target\`）。
-- 可合并（\`mergeable\` 为 true）：调用 \`ask_user\` 发不过期的确认卡——\`key\` 为 \`"merge"\`，标题如「确认合并 PR #12」，\`text\` 分行列出：任务、方案、影响范围、代码评审结论、验收结论、PR/MR 链接；选项固定三个：\`确认合并（推荐）\`、\`暂不合并\`、\`退回修改\`；\`optionActions\` 与之一一对应：\`{"do":"goto","stage":"合并"}\`、\`{"do":"await"}\`、\`{"do":"goto","stage":"写代码"}\`。
+- 可合并（\`mergeable\` 为 true）：调用 \`ask_user\` 发不过期的确认卡——\`key\` 为 \`"merge"\`，标题如「确认合并 PR #12」，\`text\` 分行列出：任务、方案、影响范围、代码评审结论、验收结论、PR/MR 链接、\`head 提交：<pr.headSha>\`（取自 merge-status 输出的 \`pr.headSha\`，合并护栏据此核对 head 未变）；选项固定三个：\`确认合并（推荐）\`、\`暂不合并\`、\`退回修改\`；\`optionActions\` 与之一一对应：\`{"do":"goto","stage":"合并"}\`、\`{"do":"await"}\`、\`{"do":"goto","stage":"写代码"}\`。
 - 不可合并（\`mergeable\` 为 false）：不要发确认卡，改发「不可合并」失败卡——\`key\` 为 \`"merge-blocked"\`，标题「不可合并」，\`text\` 逐条写出 \`reasons\` 与 \`mergeableState\` 并附 PR/MR 链接；选项固定三个：\`重新检查（推荐）\`、\`退回写代码\`、\`暂不处理\`；\`optionActions\` 依次为 \`{"do":"retry"}\`、\`{"do":"goto","stage":"写代码"}\`、\`{"do":"await"}\`。
 - 连接器报错或凭据不足时不要猜结果：把错误原样写进正文，走本阶段失败出口或发卡说明。
 

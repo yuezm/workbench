@@ -30,6 +30,7 @@ const card = (over: Partial<Card> = {}): Card => ({
   text: '',
   kind: 'ask',
   options: ['好', '不好'],
+  optionActions: [],
   key: null,
   version: 1,
   status: 'open',

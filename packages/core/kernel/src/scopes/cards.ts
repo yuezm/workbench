@@ -11,7 +11,9 @@ import { STALL_REMIND_DELAYS_MS } from '@workbench/protocol/channels'
 import type { CardAnswerCommand } from '@workbench/protocol/commands'
 import type { Receipt } from '@workbench/protocol/inputs'
 import type { Actor, Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
+import { hasOptionExit } from '../core/option-exit'
 import { answerPrompt, expiredPrompt } from './prompt'
+import { optionExitAnswer } from './card-exit'
 import { plusMs } from './run'
 
 const HOST: Actor = { kind: 'host', via: 'scheduler' }
@@ -71,11 +73,15 @@ export function cardsFromReceipt(
     const key = ask.key ?? null
     const existing = key === null ? undefined : open.find((card) => card.key === key)
     if (existing) {
+      const optionActions = ask.optionActions ? [...ask.optionActions] : []
+      const actionsChanged =
+        JSON.stringify(existing.optionActions ?? []) !== JSON.stringify(optionActions)
       const card: Card = {
         ...existing,
         title: ask.title,
         text: ask.text ?? '',
         options: [...ask.options],
+        optionActions,
         version: existing.version + 1,
         delivery: 'pending',
         deliveryRef: null,
@@ -90,7 +96,14 @@ export function cardsFromReceipt(
         at: now,
         payload: {
           card,
-          changes: ['title', 'text', 'options', 'version', 'delivery'],
+          changes: [
+            'title',
+            'text',
+            'options',
+            ...(actionsChanged ? ['optionActions'] : []),
+            'version',
+            'delivery',
+          ],
         },
       })
       cardIds.push(card.id)
@@ -106,6 +119,7 @@ export function cardsFromReceipt(
       text: ask.text ?? '',
       kind: 'ask',
       options: [...ask.options],
+      optionActions: ask.optionActions ? [...ask.optionActions] : [],
       key,
       version: 1,
       status: 'open',
@@ -137,6 +151,7 @@ export function cardsFromReceipt(
       text: '',
       kind: 'notice',
       options: [],
+      optionActions: [],
       key: null,
       version: 1,
       status: 'open',
@@ -290,6 +305,7 @@ export function expiredCardFacts(
   for (const card of view.cards.values()) {
     // 不挂 run 的卡（进入「会喊人」阶段开的停机卡）没有「等的哪一轮」，无从续接
     if (card.status !== 'open' || card.kind !== 'ask' || card.runId === null) continue
+    if (hasOptionExit(card)) continue
     if (expiredAt(card) > now) continue
     const run = view.runs.get(card.runId)
     if (!run || run.status !== 'waiting' || run.purpose !== 'stage') continue
@@ -331,7 +347,7 @@ export function answerFacts(
   view: View,
   input: CardAnswerCommand,
   now: Iso,
-  _env: Environment,
+  env: Environment,
 ): Decision {
   const card = view.cards.get(input.cardId)
   if (!card)
@@ -412,6 +428,11 @@ export function answerFacts(
     updatedAt: now,
   }
   const note = input.note?.trim() ?? ''
+  const action = card.optionActions?.[input.optionIndex] ?? null
+  if (action !== null) {
+    return optionExitAnswer(view, answered, action, run, by, byRef, note, now, env)
+  }
+
   const facts: FactDraft[] = [
     {
       type: 'card.answered',

@@ -1,0 +1,140 @@
+/**
+ * 「确认合并」阶段的卡片口径与阶段说明（共享常量，连接器脚本与工作流配置复用）。
+ *
+ * 确认卡是不过期的拍板卡（带选项去向），不可合并时改发失败卡说明原因。
+ * 选项文案与去向按下标平行；确认项固定在 `MERGE_CONFIRM_CHOICE_INDEX`，合并护栏按 `isMergeConfirmCard` 识别。
+ */
+import type { Card } from './entities'
+import type { OptionAction } from './entities'
+import type { Ask } from './inputs'
+import type { MergeStatusResult } from './connector'
+
+export const CONFIRM_MERGE_STAGE_NAME = '确认合并'
+
+/** 确认卡稳定键：同一 run 内重复发卡原地更新，合并护栏也按它找最近一张已答的确认卡。 */
+export const MERGE_CONFIRM_CARD_KEY = 'merge'
+export const MERGE_CONFIRM_CARD_TITLE = '确认合并'
+
+export const MERGE_CONFIRM_OPTIONS = ['确认合并（推荐）', '暂不合并', '退回修改'] as const
+export const MERGE_CONFIRM_OPTION_ACTIONS: readonly (OptionAction | null)[] = [
+  { do: 'goto', stage: '合并' },
+  { do: 'await' },
+  { do: 'goto', stage: '写代码' },
+]
+
+/** 确认项文案与下标（推荐项恒在第一位）。 */
+export const MERGE_CONFIRM_CHOICE = MERGE_CONFIRM_OPTIONS[0]
+export const MERGE_CONFIRM_CHOICE_INDEX = 0
+
+/** 不可合并卡（失败卡）：不占用确认卡的键，避免被合并护栏误认为确认卡。 */
+export const MERGE_BLOCKED_CARD_KEY = 'merge-blocked'
+export const MERGE_BLOCKED_CARD_TITLE = '不可合并'
+
+export const MERGE_BLOCKED_OPTIONS = ['重新检查（推荐）', '退回写代码', '暂不处理'] as const
+export const MERGE_BLOCKED_OPTION_ACTIONS: readonly (OptionAction | null)[] = [
+  { do: 'retry' },
+  { do: 'goto', stage: '写代码' },
+  { do: 'await' },
+]
+
+export const MERGE_BLOCKED_CHOICE_INDEX = 0
+
+export interface MergeConfirmCardInput {
+  /** 任务标题与原始需求 */
+  task: string
+  /** 目的与解决方案 */
+  solution: string
+  /** 影响范围：文件 / 模块 / 行为变化 */
+  impact: string
+  /** 代码评审结论（verdict 与主要发现） */
+  review: string
+  /** 验收结论（verdict 与依据） */
+  acceptance: string
+  /** PR/MR 链接 */
+  prUrl: string
+  /** PR/MR 编号：给出时标题带编号 */
+  prNumber?: number | null
+}
+
+const fieldOrMissing = (value: string): string => {
+  const trimmed = value.trim()
+  return trimmed === '' ? '（未提供）' : trimmed
+}
+
+/** 确认卡正文：列齐任务、方案、影响范围、代码评审与验收结论、PR/MR 链接。 */
+export function mergeConfirmCardText(input: MergeConfirmCardInput): string {
+  return [
+    `任务：${fieldOrMissing(input.task)}`,
+    `方案：${fieldOrMissing(input.solution)}`,
+    `影响范围：${fieldOrMissing(input.impact)}`,
+    `代码评审结论：${fieldOrMissing(input.review)}`,
+    `验收结论：${fieldOrMissing(input.acceptance)}`,
+    `PR/MR 链接：${fieldOrMissing(input.prUrl)}`,
+  ].join('\n')
+}
+
+/** 确认卡 Ask：标题带 PR 编号（如有），键固定 `merge`，选项与去向固定。 */
+export function mergeConfirmAsk(input: MergeConfirmCardInput): Ask {
+  const title =
+    input.prNumber === undefined || input.prNumber === null
+      ? MERGE_CONFIRM_CARD_TITLE
+      : `${MERGE_CONFIRM_CARD_TITLE} PR #${input.prNumber}`
+  return {
+    title,
+    text: mergeConfirmCardText(input),
+    options: [...MERGE_CONFIRM_OPTIONS],
+    optionActions: [...MERGE_CONFIRM_OPTION_ACTIONS],
+    key: MERGE_CONFIRM_CARD_KEY,
+  }
+}
+
+/** 不可合并卡正文：逐条列不可合并原因与平台可合并状态，并附 PR/MR 链接。 */
+export function mergeBlockedCardText(status: MergeStatusResult): string {
+  const reasons = status.reasons.map((reason) => reason.trim()).filter((reason) => reason !== '')
+  const lines = [
+    `PR/MR 链接：${status.pr.url}`,
+    `平台可合并状态：${status.mergeableState === null ? '未提供' : status.mergeableState}`,
+    '不可合并原因：',
+    ...(reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 平台未给出具体原因']),
+  ]
+  return lines.join('\n')
+}
+
+/** 不可合并卡 Ask：键固定 `merge-blocked`，选项与去向固定（推荐项为原地重跑）。 */
+export function mergeBlockedAsk(status: MergeStatusResult): Ask {
+  return {
+    title: MERGE_BLOCKED_CARD_TITLE,
+    text: mergeBlockedCardText(status),
+    options: [...MERGE_BLOCKED_OPTIONS],
+    optionActions: [...MERGE_BLOCKED_OPTION_ACTIONS],
+    key: MERGE_BLOCKED_CARD_KEY,
+  }
+}
+
+/** 合并护栏判据：键为 `merge`、已作答、所选选项正是确认合并项。 */
+export function isMergeConfirmCard(
+  card: Pick<Card, 'key' | 'status' | 'optionIndex' | 'options'>,
+): boolean {
+  if (card.key !== MERGE_CONFIRM_CARD_KEY) return false
+  if (card.status !== 'answered' || card.optionIndex === null) return false
+  return card.options[card.optionIndex] === MERGE_CONFIRM_CHOICE
+}
+
+/** 「确认合并」阶段的说明文本（目标 / 产出 / 边界三段，按工作流阶段配置口径写）。 */
+export const CONFIRM_MERGE_STAGE_INSTRUCTIONS = `### 目标
+在真正合并之前把这次交付讲清楚，向平台确认 PR/MR 当前可合并，再请人拍板是否合并。
+
+### 产出
+- 先读齐上下文：任务标题与需求、方案与影响范围、代码评审结论、验收结论、PR/MR 链接与编号。
+- 用连接器命令查询合并状态（宿主已注入连接器环境变量，不要手写地址与令牌）：
+  \`node out/server/workbench-code-host.cjs merge-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]\`
+  stdout 输出 JSON：\`mergeable\`（是否可合并）、\`reasons\`（不可合并原因）、\`mergeableState\`（平台原始状态）、\`pr\`（\`number\` / \`url\` / \`headSha\` / \`head\` / \`target\`）。
+- 可合并（\`mergeable\` 为 true）：调用 \`ask_user\` 发不过期的确认卡——\`key\` 为 \`"merge"\`，标题如「确认合并 PR #12」，\`text\` 分行列出：任务、方案、影响范围、代码评审结论、验收结论、PR/MR 链接；选项固定三个：\`确认合并（推荐）\`、\`暂不合并\`、\`退回修改\`；\`optionActions\` 与之一一对应：\`{"do":"goto","stage":"合并"}\`、\`{"do":"await"}\`、\`{"do":"goto","stage":"写代码"}\`。
+- 不可合并（\`mergeable\` 为 false）：不要发确认卡，改发「不可合并」失败卡——\`key\` 为 \`"merge-blocked"\`，标题「不可合并」，\`text\` 逐条写出 \`reasons\` 与 \`mergeableState\` 并附 PR/MR 链接；选项固定三个：\`重新检查（推荐）\`、\`退回写代码\`、\`暂不处理\`；\`optionActions\` 依次为 \`{"do":"retry"}\`、\`{"do":"goto","stage":"写代码"}\`、\`{"do":"await"}\`。
+- 连接器报错或凭据不足时不要猜结果：把错误原样写进正文，走本阶段失败出口或发卡说明。
+
+### 边界
+- 只查询与发卡，不自行合并、不调用合并接口、不删分支、不 force push、不改写历史；实际合并由人在卡片上确认后交给「合并」阶段执行。
+- 不重写评审或验收结论，只转述已有结论；缺失的写「未提供」并说明原因。
+- 不修改代码、测试或阈值；需要返工时让卡片上的「退回修改 / 退回写代码」把人送到「写代码」。
+- 参考做法（可合并、可跳过）：用文本回执的 \`ask\` 块发同样形状的卡。`

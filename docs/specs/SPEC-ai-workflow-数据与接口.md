@@ -27,7 +27,10 @@ status: active
   `reasoningEffort`（`null` = 模型默认）、`maxConcurrent`（1–8，默认 1）、`permissionMode`（`read-only` / `workspace-write` /
   `danger-full-access`，与 `run.access` / `mandate.scope.access` 的映射与上限见 [SPEC-authority.md](./SPEC-authority.md)）、
   `env`（键值对象）。
-- `Project`（界面称「工作区」）：`name`、`path`（本地文件夹绝对路径）、`description`；名称与路径在集合内唯一。
+- `Project`（界面称「工作区」）：`name`、`path`（本地文件夹绝对路径）、`description`、`mainBranch`（git 主分支名，如 `main` /
+  `release/v3.4.6`；空串表示未设置，恒为 trim 后的字符串）；名称与路径在集合内唯一。`mainBranch` 非空时须为合法 git 分支名形状（≤200
+  字符，不得含空白、控制字符、`~ ^ : ? * [ \`、`..`、`@{`、`//`，不得为 `@`、以 `-` 开头、以 `/` 或 `.` 开头/结尾、以 `.lock`
+  结尾或任一 `path` 段以 `.` 开头）；只校形状，不探测仓库。创建缺省为空串；更新缺省保持原值，空串/纯空白清空。
 
 ### 工作流与阶段
 
@@ -104,6 +107,7 @@ status: active
 - 运行时：`runtime.create`（宿主先按 `executorKey` manifest 补齐 `command`/`profile` 等缺省并探测，失败不落库）、`runtime.update`（保存后重探测并更新
   `lastProbe`，探测失败不拒绝保存）、`runtime.remove`、`runtime.probe`（产 `runtime.probed`）。不支持探测的执行器返回可读错误。
 - 智能体与工作区：`agent.create` / `agent.update` / `agent.remove`，`project.create` / `project.update` / `project.remove`。
+  `project.create` / `project.update` 对 `mainBranch` trim 与形状校验，非法拒绝 `invalid_input`；
   `agent.remove` 被工作流阶段或对话（含已归档对话）引用时拒绝；`project.remove` 在该工作区下存在未结束的阶段运行任务
   （内核 `activeTaskIds`：存在 `purpose='stage'` 且状态为 `queued` / `running` / `waiting` 的 run 的任务）时拒绝。
 - 工作流：`workflow.create` / `workflow.update` / `workflow.remove`；删除工作流产 `stage.deleted` / `task.removed` /

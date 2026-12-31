@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react'
 import type { Project, ProjectInput } from '@workbench/protocol/entities'
+import { isValidBranchName } from '@workbench/protocol/branch'
 import { Button } from '@workbench/client-ui-primitives/button'
 import {
   Dialog,
@@ -22,11 +23,12 @@ export interface ProjectDialogProps {
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
 
-type ProjectField = 'name' | 'path'
+type ProjectField = 'name' | 'path' | 'mainBranch'
 
 const FIELD_CONTROL: Record<ProjectField, string> = {
   name: '工作区名称',
   path: '文件夹路径',
+  mainBranch: '主分支',
 }
 
 function focusControl(form: HTMLFormElement, label: string): void {
@@ -43,6 +45,7 @@ export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps)
   const [name, setName] = useState(project?.name ?? '')
   const [path, setPath] = useState(project?.path ?? '')
   const [description, setDescription] = useState(project?.description ?? '')
+  const [mainBranch, setMainBranch] = useState(project?.mainBranch ?? '')
   const [busy, setBusy] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<Partial<Record<ProjectField, string>>>({})
   const [pickerOpen, setPickerOpen] = useState(false)
@@ -57,6 +60,10 @@ export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps)
   const validate = (): { field: ProjectField; message: string } | null => {
     if (name.trim() === '') return { field: 'name', message: '工作区名称必填' }
     if (path.trim() === '') return { field: 'path', message: '文件夹路径必填' }
+    const branch = mainBranch.trim()
+    if (branch !== '' && !isValidBranchName(branch)) {
+      return { field: 'mainBranch', message: '主分支不是合法的 git 分支名' }
+    }
     return null
   }
 
@@ -81,7 +88,12 @@ export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps)
     setBusy(true)
     try {
       await onSave(
-        { name: name.trim(), path: path.trim(), description: description.trim() },
+        {
+          name: name.trim(),
+          path: path.trim(),
+          description: description.trim(),
+          mainBranch: mainBranch.trim(),
+        },
         project?.id,
       )
     } catch (e) {
@@ -160,6 +172,22 @@ export function ProjectDialog({ project, onSave, onCancel }: ProjectDialogProps)
                 </span>
               )}
             </div>
+
+            <Field
+              label="主分支"
+              hint="留空表示未设置；修改后从下一次运行开始生效"
+              error={fieldErrors.mainBranch ?? null}
+            >
+              <Input
+                aria-label="主分支"
+                placeholder="main / release/v3.4.6"
+                value={mainBranch}
+                onChange={(e) => {
+                  setMainBranch(e.target.value)
+                  clearError('mainBranch')
+                }}
+              />
+            </Field>
 
             <Field label="备注">
               <Textarea

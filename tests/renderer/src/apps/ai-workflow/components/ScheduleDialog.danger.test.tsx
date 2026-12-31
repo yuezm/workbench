@@ -1,7 +1,12 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
-import type { Agent, Project, WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
+import type {
+  Agent,
+  Project,
+  WorkflowStage,
+  WorkflowWithStages,
+} from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import { ScheduleDialog } from '@workbench/client-app-ai-workflow/components/ScheduleDialog'
 
@@ -46,10 +51,7 @@ const gateWorkflow: WorkflowWithStages = {
   name: '研发',
   description: '',
   createdAt: 't',
-  stages: [
-    stage('w1-s0', 'w1', '待办', 0),
-    stage('w1-s1', 'w1', '评审', 1, { maxFails: 3 }),
-  ],
+  stages: [stage('w1-s0', 'w1', '待办', 0), stage('w1-s1', 'w1', '评审', 1, { maxFails: 3 })],
 }
 
 const agents = [
@@ -63,6 +65,7 @@ const projects: Project[] = [
     name: '工作台',
     path: 'D:\\Codes\\workbench',
     description: '',
+    mainBranch: '',
     createdAt: 't',
     updatedAt: 't',
   },
@@ -118,9 +121,7 @@ describe('ScheduleDialog 权限与闸门边界', () => {
       />,
     )
 
-    expect(
-      screen.getByText('该智能体使用完全访问权限，不能作为定时任务目标。'),
-    ).toBeInTheDocument()
+    expect(screen.getByText('该智能体使用完全访问权限，不能作为定时任务目标。')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('完全访问权限的智能体不能用于定时任务')).toBeInTheDocument()
     expect(onSubmit).not.toHaveBeenCalled()

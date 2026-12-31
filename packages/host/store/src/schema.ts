@@ -120,6 +120,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   name TEXT NOT NULL,
   path TEXT NOT NULL,
   description TEXT NOT NULL DEFAULT '',
+  main_branch TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );`

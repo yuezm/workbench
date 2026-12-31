@@ -94,6 +94,7 @@ const project: Project = {
   name: '工作台',
   path: 'D:\\proj',
   description: '',
+  mainBranch: '',
   createdAt: CREATED,
   updatedAt: CREATED,
 }
@@ -166,9 +167,7 @@ describe('validateRuleBatch：智能体目标', () => {
   })
 
   it('事件规则不能指向智能体', () => {
-    const result = validateRuleBatch(view(), [
-      eventRule({ to: { agentId: 'ag-1' } }),
-    ])
+    const result = validateRuleBatch(view(), [eventRule({ to: { agentId: 'ag-1' } })])
     expect(result).toEqual({ error: '规则「Issue 进研发」: 事件规则只能指向工作流' })
   })
 
@@ -198,9 +197,7 @@ describe('decide clock.tick：智能体目标定时规则', () => {
       'rule.fired',
     ])
 
-    const conversation = (
-      decision.facts[0]?.payload as { conversation: Conversation }
-    ).conversation
+    const conversation = (decision.facts[0]?.payload as { conversation: Conversation }).conversation
     expect(conversation).toMatchObject({
       id: 'conversation-1',
       title: '早报',
@@ -323,7 +320,11 @@ describe('manualTriggerFacts / rule.trigger：智能体目标', () => {
       env(),
     )
     expect(decision.reject).toBeUndefined()
-    expect(types(decision.facts)).toEqual(['conversation.created', 'message.appended', 'run.queued'])
+    expect(types(decision.facts)).toEqual([
+      'conversation.created',
+      'message.appended',
+      'run.queued',
+    ])
     expect(decision.facts[0]?.actor).toEqual({ kind: 'owner', via: 'ui' })
     const run = (decision.facts[2]?.payload as { run: RunRow }).run
     expect(run).toMatchObject({ purpose: 'chat', ruleId: 'rule-1', rulesVersion: 2, taskId: null })
@@ -397,23 +398,14 @@ describe('事件路径与预演跳过智能体目标', () => {
   })
 
   it('nextRuleFires 给智能体目标的 cron 规则也算出下一次触发', () => {
-    const rows: RuleNextFire[] = nextRuleFires(
-      view({ rules: [agentRule()] }),
-      NOW,
-      'UTC',
-    )
+    const rows: RuleNextFire[] = nextRuleFires(view({ rules: [agentRule()] }), NOW, 'UTC')
     expect(rows[0]?.nextAt).toBe('2026-11-06T09:00:00.000Z')
   })
 })
 
 describe('rule.trigger 工作流目标仍建任务', () => {
   it('智能体目标分支不影响工作流目标', () => {
-    const decision = manualTriggerFacts(
-      view({ rules: [eventRule()] }),
-      'rule-event',
-      NOW,
-      env(),
-    )
+    const decision = manualTriggerFacts(view({ rules: [eventRule()] }), 'rule-event', NOW, env())
     expect(decision.facts.some((fact) => fact.type === 'task.created')).toBe(true)
     const task = decision.facts.find((fact) => fact.type === 'task.created')?.payload as {
       task: Task

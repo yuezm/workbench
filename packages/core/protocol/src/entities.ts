@@ -138,6 +138,8 @@ export interface Project {
   /** 本地文件夹绝对路径（工作目录） */
   path: string
   description: string
+  /** git 主分支名（如 main / release/v3.4.6）；空串表示未设置 */
+  mainBranch: string
   createdAt: string
   updatedAt: string
 }
@@ -146,6 +148,8 @@ export interface ProjectInput {
   name: string
   path: string
   description?: string
+  /** 可选主分支名；创建缺省为空串，更新缺省保持原值，空串/纯空白清空 */
+  mainBranch?: string
 }
 
 // ---------- 智能体 ----------

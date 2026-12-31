@@ -1,7 +1,12 @@
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Agent, Project, WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
+import type {
+  Agent,
+  Project,
+  WorkflowStage,
+  WorkflowWithStages,
+} from '@workbench/protocol/entities'
 import type { AutomationRule } from '@workbench/protocol/rules'
 import { SchedulesManager } from '@workbench/client-app-ai-workflow/components/SchedulesManager'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
@@ -49,6 +54,7 @@ const project: Project = {
   name: '工作台',
   path: 'D:\\Codes\\workbench',
   description: '',
+  mainBranch: '',
   createdAt: 't',
   updatedAt: 't',
 }
@@ -289,11 +295,7 @@ describe('SchedulesManager', () => {
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
     expect(kernel.dispatched[0]).toMatchObject({
       type: 'rules.replace',
-      rules: [
-        eventRule,
-        { id: 'r-wf', enabled: false },
-        agentCron,
-      ],
+      rules: [eventRule, { id: 'r-wf', enabled: false }, agentCron],
     })
   })
 

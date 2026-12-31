@@ -54,6 +54,8 @@ status: active
 | `resumeSessionId?` / `fallbackPrompt?` | 续接会话 id，及续接被拒后带完整历史的重试提示词 |
 | `timeoutMs, contextFile?, signal` | 超时（`deadlineAt - now`）、资料文件路径（非指令）、中止信号 |
 
+`Turn.env` 另含宿主按 run 归属工作区注入的 `WORKBENCH_MAIN_BRANCH`（工作区 `mainBranch` 非空时；智能体/脚本自带同名键被剔除）。
+
 `ExecutorIO` 提供 `emit(event: RunEvent)`（事件 `type` 只取 `status` / `text` / `thinking` / `tool_call` / `tool_result`；
 token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可选 `session(id)` 与 `process(pid)`（spawn 即报，供崩溃对账）。
 

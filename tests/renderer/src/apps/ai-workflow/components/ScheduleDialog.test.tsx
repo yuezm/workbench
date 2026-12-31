@@ -58,6 +58,7 @@ const projects: Project[] = [
     name: '工作台',
     path: 'D:\\Codes\\workbench',
     description: '',
+    mainBranch: '',
     createdAt: 't',
     updatedAt: 't',
   },

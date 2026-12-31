@@ -1,4 +1,5 @@
 /** 宿主只负责领取与执行收尾；领取顺序由内核决定，执行器异常或无回执必须补兜底终态。 */
+import { MAIN_BRANCH_ENV_KEY } from '@workbench/protocol/branch'
 import { RUN_ERROR_CODES } from '@workbench/protocol/entities'
 import type {
   Agent,
@@ -99,6 +100,8 @@ export interface SchedulerDeps {
   framesOf?: (runId: Id) => RunEvent[]
   /** 聊天续接失效时重试用的完整历史；不提供则退回当前 prompt。 */
   chatFallbackPrompt?: (run: RunRow) => string | null
+  /** 当前工作区主分支；返回 null/空白表示未设置（不注入 WORKBENCH_MAIN_BRANCH）。 */
+  mainBranchOf?: (run: RunRow) => string | null
   /** 写入口吞掉单次失败后必须从这里留痕，否则回执写不进去时外部完全看不到。 */
   log?: (line: string) => void
   /** MCP 回执工具暂存配置：注入子进程 env，run 正常结束时把暂存块合并进 Receipt。 */
@@ -384,9 +387,14 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     const baseEnv = target.kind === 'agent' ? target.agent.env : target.script.env
     const mcpEnv = staged?.env ?? {}
     // 回执上下文只经 mcpEnv 显式写入 MCP 配置：混进智能体进程环境会污染它起的子进程（测试、脚本）。
-    const agentEnv = Object.fromEntries(
-      Object.entries(baseEnv).filter(([key]) => !RESERVED_MCP_KEYS.has(key)),
+    const agentEnv: Record<string, string> = Object.fromEntries(
+      Object.entries(baseEnv).filter(
+        ([key]) => !RESERVED_MCP_KEYS.has(key) && key !== MAIN_BRANCH_ENV_KEY,
+      ),
     )
+    // 工作区主分支是唯一权威：智能体/脚本自带同名键已剔除，只在工作区设置非空时注入。
+    const mainBranch = (deps.mainBranchOf?.(run) ?? '').trim()
+    if (mainBranch !== '') agentEnv[MAIN_BRANCH_ENV_KEY] = mainBranch
     return {
       runId: run.id,
       leaseId,

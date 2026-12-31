@@ -1,4 +1,5 @@
 /** 只校验不可信输入的形状，不抛异常；引用、唯一性与流转由 `decide` 判断。 */
+import { MAIN_BRANCH_LIMITS, isValidBranchName } from './branch'
 import { COMMAND_NAMES, type Command, type CommandName } from './commands'
 import { AUTHORITY_LIMITS, ACCEPT_MODES, ADMISSION_CELLS, IDENTITY_KINDS } from './authority'
 import {
@@ -536,6 +537,19 @@ const checkTaskPatch = (value: unknown): Check => {
     : null
 }
 
+/** 主分支：可选字符串；trim 后非空须为合法 git 分支名形状。 */
+const checkMainBranch = (value: unknown): Check => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== 'string') return 'input.mainBranch必须是字符串'
+  const branch = value.trim()
+  if (branch.length > MAIN_BRANCH_LIMITS.maxChars) {
+    return `input.mainBranch最长 ${MAIN_BRANCH_LIMITS.maxChars} 个字符`
+  }
+  return branch !== '' && !isValidBranchName(branch)
+    ? 'input.mainBranch不是合法的 git 分支名'
+    : null
+}
+
 /** 项目输入：名称与文件夹路径都必填；patch 里可只改其中一项（空串由内核拒）。 */
 const checkProjectInput = (value: unknown, partial: boolean): Check => {
   const input = asRecord(value)
@@ -547,7 +561,10 @@ const checkProjectInput = (value: unknown, partial: boolean): Check => {
     ? optionalText(input.path, 'input.path', COMMAND_LIMITS.workdir)
     : required(input.path, 'input.path', COMMAND_LIMITS.workdir)
   return (
-    name ?? path ?? optionalText(input.description, 'input.description', COMMAND_LIMITS.description)
+    name ??
+    path ??
+    optionalText(input.description, 'input.description', COMMAND_LIMITS.description) ??
+    checkMainBranch(input.mainBranch)
   )
 }
 

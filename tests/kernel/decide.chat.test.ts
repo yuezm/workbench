@@ -78,6 +78,7 @@ const project = (over: Partial<Project> = {}): Project => ({
   name: '工作台',
   path: 'D:/work',
   description: '',
+  mainBranch: '',
   createdAt: CREATED,
   updatedAt: CREATED,
   ...over,

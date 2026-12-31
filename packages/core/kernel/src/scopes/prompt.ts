@@ -10,6 +10,7 @@ import type {
 } from '@workbench/protocol/entities'
 import type { ReceiptIssue } from '@workbench/protocol/inputs'
 import { numberedAcceptance } from '@workbench/protocol/acceptance'
+import { MAIN_BRANCH_ENV_KEY } from '@workbench/protocol/branch'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import { TASK_COMMENT_LIMITS } from '@workbench/protocol/task-comment'
 import type { ReviewReport } from '@workbench/protocol/review'
@@ -220,6 +221,17 @@ export const handoffSourceText = (source: HandoffSource | null | undefined, leve
 ${summary}`
 }
 
+/** 工作区主分支：本地配置（非外部事件），声明为切分支、worktree、合并基线、回执与提 PR/MR 的硬约束。 */
+export const mainBranchText = (mainBranch: string | null | undefined, level = 2): string => {
+  const branch = mainBranch?.trim() ?? ''
+  if (branch === '') return ''
+  return `${heading(level, '工作区主分支（硬约束）')}
+本工作区主分支是 \`${branch}\`。
+- 新建分支、创建 worktree、判断合并基线、回执 \`deliverables.base\` 以及提 PR/MR 的目标分支都以它为准。
+- 宿主已把同样的值注入子进程环境变量 \`${MAIN_BRANCH_ENV_KEY}\`；脚本或技能可直接读取。
+- 仓库默认分支与它不一致时，以工作区设置为准。`
+}
+
 /** Instructions 必须带段标题以标明全局约束而非任务内容，正文按标题层级下移。 */
 export const systemPromptText = (prompt: string, level = 1): string => {
   const body = prompt.trim()
@@ -287,12 +299,14 @@ export const taskPrompt = (
     handoffSource?: HandoffSource | null
     review?: ReviewReport | null
     delivery?: DeliveryCoordinate | null
+    mainBranch?: string | null
   },
 ): string =>
   [
     heading(1, '本轮任务提示词'),
     systemPromptText(agent.systemPrompt, 2),
     taskParagraph(task, 2),
+    mainBranchText(options?.mainBranch, 2),
     deliveryCoordinateText(options?.delivery, 2),
     handoffSourceText(options?.handoffSource, 2),
     stageParagraph(stage, task),

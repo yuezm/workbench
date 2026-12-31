@@ -864,6 +864,7 @@ describe('kernel/review 提升为文档（M14 S5）', () => {
     name: 'P',
     path: 'D:/work',
     description: '',
+    mainBranch: '',
     createdAt: CREATED,
     updatedAt: CREATED,
   }

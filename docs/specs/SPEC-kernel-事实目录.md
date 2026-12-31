@@ -15,7 +15,8 @@ status: active
 - `workflow.removed`：`workflow`（tombstone）
 - `stage.created` / `stage.updated`：`stage`（整行）
 - `stage.deleted`：阶段 id / tombstone
-- `project.created` / `project.updated`：`project`（`id/name/path/description/createdAt/updatedAt`）
+- `project.created` / `project.updated`：`project`（`id/name/path/description/mainBranch/createdAt/updatedAt`；
+  旧事实缺 `mainBranch` 投影归一为空串）
 - `project.removed`：`project`（tombstone）
 - `task.created`：`task`（含 origin、workflowId、threadId、projectId）
 - `task.updated`：`task`（整行）

@@ -41,6 +41,8 @@ status: active
   脚本 `cwd` 留空或归属默认目录的任务用默认目录 `WORKBENCH_WORKDIR` 或 `~/.workbench`。
 - `maxConcurrent`：1–8，默认 1。
 - `env`：≤32 项键值对，键匹配 `^[A-Za-z_][A-Za-z0-9_]*$`（≤64 字符），值 ≤1000 字符；只追加/覆盖业务变量，不覆盖执行器权限与会话保留变量。
+  宿主另按 run 归属工作区的 `mainBranch` 注入 `WORKBENCH_MAIN_BRANCH`（agent 与脚本轮都注入，未设置不注入；智能体/脚本自带同名键被剔除），
+  工作区设置是唯一权威。
 
 ## 探测与健康
 

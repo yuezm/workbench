@@ -32,7 +32,7 @@ function wf(id: string, name: string, stageNames: string[]): WorkflowWithStages 
 const workflows = [wf('w1', '研发', ['待办', '审核']), wf('w2', '写作', ['草稿'])]
 
 function project(id: string, name: string, path: string): Project {
-  return { id, name, path, description: '', createdAt: 't', updatedAt: 't' }
+  return { id, name, path, description: '', mainBranch: '', createdAt: 't', updatedAt: 't' }
 }
 
 const projects = [

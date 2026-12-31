@@ -183,3 +183,52 @@ describe('scripts/check/packages.mjs', () => {
     }
   }, 60_000)
 })
+
+describe('scripts/check/packages.mjs · 代码托管连接器归属', () => {
+  it('客户端依赖宿主连接器包时判定越界（连接器只在宿主，不进 Web 端）', async () => {
+    const { dir, run } = fixture({
+      ...healthyTree,
+      'packages/host/code-host/package.json': manifest('@workbench/host-code-host', {
+        '@workbench/protocol': 'workspace:*',
+      }),
+      'packages/host/code-host/src/index.ts': 'export const connector = 1\n',
+      'packages/client/shell/package.json': manifest('@workbench/client-shell', {
+        '@workbench/protocol': 'workspace:*',
+        '@workbench/host-code-host': 'workspace:*',
+      }),
+    })
+    try {
+      const result = await run()
+      expect(result.code).toBe(1)
+      expect(result.stderr).toContain('依赖方向不允许')
+      expect(result.stderr).toContain('@workbench/host-code-host')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
+  }, 60_000)
+
+  it('真实仓库里 @workbench/host-code-host 不被任何客户端域包依赖', async () => {
+    const result = await new Promise<RunResult>((done) => {
+      execFile(
+        process.execPath,
+        [join(ROOT, 'scripts/check/packages.mjs'), '--json'],
+        { cwd: ROOT },
+        (error, stdout, stderr) => {
+          const code = error === null ? 0 : typeof error.code === 'number' ? error.code : 1
+          done({ code, stdout, stderr })
+        },
+      )
+    })
+    expect(result.code, result.stderr).toBe(0)
+    const report = JSON.parse(result.stdout) as {
+      packages: Array<{ name: string; key: string; deps: string[] }>
+    }
+    const connector = report.packages.find((pkg) => pkg.name === '@workbench/host-code-host')
+    expect(connector?.key).toBe('host/code-host')
+    for (const pkg of report.packages) {
+      if (pkg.key === 'client' || pkg.key.startsWith('client/') || pkg.key === 'app:web') {
+        expect(pkg.deps, `${pkg.name} 不应依赖连接器`).not.toContain('@workbench/host-code-host')
+      }
+    }
+  }, 60_000)
+})

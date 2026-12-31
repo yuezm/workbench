@@ -74,3 +74,27 @@ describe('startWorkbenchServer：交给 HTTP 层的回调', () => {
     expect(() => deps.listDirs('/definitely-not-a-dir')).toThrow(/目录不存在/u)
   })
 })
+
+describe('startWorkbenchServer：连接器装配', () => {
+  it('把 workbench.connector 交给 HTTP 层，监听后回填连接器地址', async () => {
+    const connector = { handle: async () => ({ status: 200, body: { ok: true, value: null } }) }
+    const urls: string[] = []
+    const workbench: Workbench = {
+      ...fakeWorkbench(),
+      connector: connector as unknown as Workbench['connector'],
+      setConnectorUrl: (url) => urls.push(url),
+    }
+    const server = await startWorkbenchServer({
+      config,
+      assemble: async () => workbench,
+      log: () => undefined,
+    })
+    try {
+      const deps = captured.deps as ApiDeps
+      expect(deps.connector).toBe(connector)
+      expect(urls).toEqual([server.url])
+    } finally {
+      await server.stop()
+    }
+  })
+})

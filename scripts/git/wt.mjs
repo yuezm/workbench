@@ -16,7 +16,8 @@ const HELP = [
   '  rm    回收目录与 worktree 元数据，不删分支；有未提交改动不删，分支未合入基线不删',
   '  list  列出仓库的全部 worktree',
   '',
-  '  --base        基线，默认 origin/HEAD，其次本地 main / master',
+  '  --base        基线，默认 origin/HEAD，其次 origin/main、origin/master，再本地 main / master',
+  '  --no-fetch    不先同步远端引用（离线或确认 origin/* 已新时用）',
   '  --repo        主仓路径，默认当前目录所在仓库的主 worktree',
   '  --no-install  建树后不装依赖（默认按 lockfile 跑 pnpm install --frozen-lockfile / npm ci）',
   '  --force       只跳过「已合并」检查，有未提交改动仍然不删',
@@ -28,7 +29,15 @@ function fail(message) {
 }
 
 function parse(argv) {
-  const opts = { action: null, topic: null, repo: null, base: null, install: true, force: false }
+  const opts = {
+    action: null,
+    topic: null,
+    repo: null,
+    base: null,
+    install: true,
+    fetch: true,
+    force: false,
+  }
   const positional = []
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i]
@@ -37,6 +46,8 @@ function parse(argv) {
       process.exit(0)
     } else if (arg === '--no-install') {
       opts.install = false
+    } else if (arg === '--no-fetch') {
+      opts.fetch = false
     } else if (arg === '--force' || arg === '-f') {
       opts.force = true
     } else if (arg === '--repo' || arg === '--base') {
@@ -79,14 +90,42 @@ function defaultBase(repo) {
     allowFail: true,
   })
   if (remoteHead.code === 0 && remoteHead.out !== '') return remoteHead.out
-  for (const name of ['main', 'master']) {
-    const local = git(['rev-parse', '--verify', '--quiet', `refs/heads/${name}`], {
+  const candidates = [
+    ['origin/main', 'refs/remotes/origin/main'],
+    ['origin/master', 'refs/remotes/origin/master'],
+    ['main', 'refs/heads/main'],
+    ['master', 'refs/heads/master'],
+  ]
+  for (const [name, ref] of candidates) {
+    const exists = git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`], {
       cwd: repo,
       allowFail: true,
     })
-    if (local.code === 0) return name
+    if (exists.code === 0) return name
   }
   fail('找不到默认基线分支，请用 --base 指定')
+}
+
+/** 同步远端引用，保证默认基线（origin/*）不是旧的；只动引用，不碰任何工作树。 */
+function fetchOrigin(repo) {
+  const remote = git(['remote', 'get-url', 'origin'], { cwd: repo, allowFail: true })
+  if (remote.code !== 0) {
+    console.log('[wt] 没有 origin 远端，跳过同步')
+    return
+  }
+  console.log('[wt] git fetch origin --prune')
+  const fetched = git(['fetch', 'origin', '--prune'], { cwd: repo, allowFail: true })
+  if (fetched.code !== 0) {
+    fail(
+      `git fetch origin 失败，无法确认基线是否最新；修好网络/凭据后重试，或加 --no-fetch 用本地已有引用继续：\n${fetched.err}`,
+    )
+  }
+}
+
+/** 基线提交落到输出里，建完树一眼能看出新旧。 */
+function describeBase(repo, base) {
+  const info = git(['log', '-1', '--format=%h %cs %s', base], { cwd: repo, allowFail: true })
+  return info.code === 0 && info.out !== '' ? `${base}（${info.out}）` : base
 }
 
 function install(dir) {
@@ -116,6 +155,7 @@ function create(opts) {
     console.log(`[wt] 分支：${branch === '' ? '(未知)' : branch}`)
     return
   }
+  if (opts.fetch) fetchOrigin(repo)
   const base = opts.base ?? defaultBase(repo)
   const baseCheck = git(['rev-parse', '--verify', '--quiet', `${base}^{commit}`], {
     cwd: repo,
@@ -129,7 +169,7 @@ function create(opts) {
   })
   if (branchCheck.code === 0) fail(`分支 ${branch} 已存在；换一个 topic，或先回收/删除旧工作树`)
   git(['worktree', 'prune'], { cwd: repo, allowFail: true })
-  console.log(`[wt] 建工作树 ${dir}（分支 ${branch}，基线 ${base}）`)
+  console.log(`[wt] 建工作树 ${dir}（分支 ${branch}，基线 ${describeBase(repo, base)}）`)
   const added = git(['worktree', 'add', '-b', branch, dir, base], { cwd: repo, allowFail: true })
   if (added.code !== 0) fail(`git worktree add 失败：${added.err === '' ? added.out : added.err}`)
   const leaked = git(['config', '--local', '--get-regexp', '^(credential|http)\\.'], {

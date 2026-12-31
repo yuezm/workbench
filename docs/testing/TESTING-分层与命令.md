@@ -51,6 +51,7 @@ status: active
 
 - `pre-commit`：`lint-staged` → `pnpm check:guards` → `pnpm check:types`。
 - `commit-msg`：commitlint（Conventional Commits）。
-- `pre-push`：执行 `check:all`（`scripts/check-all.mjs` 并行跑 `check:all:steps`），任一失败即拒绝推送。
-- `check:all` 输出：通过只打摘要；失败只打失败步骤的重跑命令 + 关键输出，完整日志落 `.scratch/checks/`。
+- `pre-push`：执行 `check:fast`（`scripts/git/pre-push.mjs` 并行跑类型 / lint / guards / 单测），任一失败即拒绝推送。
+- `check:all`：重检查只在 PR 的 GitHub Actions（`.github/workflows/pr-check.yml`）执行。
+  通过只打摘要；失败只打失败步骤的重跑命令 + 关键输出，完整日志落 `.scratch/checks/`（CI 失败时一并上传 artifact）。
 - `.husky/` 下钩子文件必须保持 LF 行尾。

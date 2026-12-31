@@ -9,7 +9,7 @@
 
 ## 验证入口
 
-- 日常改动跑 `pnpm check:fast`；交付前跑 `pnpm check:all`（质量底线与数字门槛见 `CONSTRAINTS.md`）。
+- 日常改动与推送前跑 `pnpm check:fast`（`pre-push` 同此）；全量 `pnpm check:all` 由 PR 的 GitHub Actions 执行（质量底线与数字门槛见 `CONSTRAINTS.md`）。
 
 ## 开发隔离
 

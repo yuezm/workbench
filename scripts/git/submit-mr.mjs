@@ -65,7 +65,7 @@ const HELP = [
   '  --label <name>             MR / PR 标签，可重复',
   '  --allow-dirty              允许已跟踪文件的未提交改动',
   '  --allow-untracked          允许未跟踪文件',
-  '  --no-verify                跳过 git 自己的 pre-push 钩子（本仓默认启用 .githooks）',
+  '  --no-verify                跳过 git 自己的 pre-push 钩子（本仓默认启用 .husky）',
   '  --no-fetch                 不先 fetch 目标分支（默认会 fetch，避免返工时重复提交）',
   '  --dry-run                  只打印将执行的命令（GitHub 通道含 PR 请求）',
   '  --no-auto-merge            兼容旧调用：现在就是默认行为，不设自动合并',

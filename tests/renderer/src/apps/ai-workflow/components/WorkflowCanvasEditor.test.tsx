@@ -24,11 +24,27 @@ import { moveStageToIndex } from '@workbench/client-app-ai-workflow/model/stage-
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 import type { NormalizedStage } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
+function stageRows(): HTMLElement[] {
+  return within(screen.getByRole('list', { name: '阶段列表' }))
+    .getAllByRole('button')
+    .filter((button) => button.getAttribute('aria-label')?.startsWith('阶段 ') === true)
+}
+
+function stageRow(index: number): HTMLElement {
+  const row = stageRows()[index - 1]
+  if (row === undefined) throw new Error(`missing stage row ${index}`)
+  return row
+}
+
+function queryStageRow(index: number): HTMLElement | null {
+  return stageRows()[index - 1] ?? null
+}
+
 /** 拖一行到另一行（序号 1 基，与左侧列表一致）：整行是拖拽源与落点，抓到目标行松手 */
 function dragStageRow(from: number, to: number): void {
-  fireEvent.dragStart(screen.getByRole('button', { name: `阶段${from}` }))
-  fireEvent.dragOver(screen.getByRole('button', { name: `阶段${to}` }))
-  fireEvent.drop(screen.getByRole('button', { name: `阶段${to}` }))
+  fireEvent.dragStart(stageRow(from))
+  fireEvent.dragOver(stageRow(to))
+  fireEvent.drop(stageRow(to))
 }
 
 const agent: Agent = {
@@ -115,7 +131,7 @@ function workflowFromInput(input: WorkflowInput): WorkflowWithStages {
 }
 
 /** 阶段属性表单测试适配器：画布页走真实 workflow.create/update 派发，再转给旧的 onSave 断言。 */
-function WorkflowEditor({
+function CanvasWorkflowEditor({
   workflow,
   initial,
   onSave,
@@ -239,13 +255,13 @@ function savedStage(draft: WorkflowInput, name: string): StageInput {
   return stage
 }
 
-describe('WorkflowEditor', () => {
+describe('CanvasWorkflowEditor', () => {
   it('新建：填名称、加阶段、改类型与流转目标、删阶段并保存', async () => {
     kernel.setView('agents.all', undefined, [agent])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const onCancel = vi.fn()
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={onCancel} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={onCancel} />)
 
     // 空白草稿就是四件套，默认展开「待办」：类型可编辑（名称与位置锁着）
     await waitFor(() =>
@@ -324,11 +340,11 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [agent])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     // 顺序固定：待办 → 已阻塞 → 已完成 → 已取消
     for (const [index, name] of ['待办', '已阻塞', '已完成', '已取消'].entries()) {
-      expect(screen.getByRole('button', { name: `阶段${index + 1}` }).textContent).toContain(name)
+      expect(stageRow(index + 1).textContent).toContain(name)
     }
 
     // 名称只读、带「内置」徽标与类别；没有删除、没有拖动抓手
@@ -341,11 +357,11 @@ describe('WorkflowEditor', () => {
     expect(screen.queryByRole('button', { name: '拖动排序：阶段1' })).not.toBeInTheDocument()
 
     // 类别跟着内置键走：已取消是「已关闭」
-    await user.click(screen.getByRole('button', { name: '阶段4' }))
+    await user.click(stageRow(4))
     expect(screen.getByText('已关闭')).toBeInTheDocument()
 
     // 其它字段照常可编辑：把「待办」改成交给智能体并绑定智能体
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     await choose(user, '阶段1类型', '智能体')
     await choose(user, '阶段1智能体', 'coder')
     await user.type(screen.getByLabelText('工作流名称'), '研发')
@@ -364,7 +380,7 @@ describe('WorkflowEditor', () => {
   it('阶段详情按谁来做 / 出口 / 验收 / 派单 / 子任务分组，自建阶段不显示「进行中」徽标', async () => {
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={workflowWith([
           { name: '开发', instructions: '写代码' },
           { name: '评审', judge: { maxFails: 3 }, acceptance: ['测试通过'] },
@@ -381,7 +397,7 @@ describe('WorkflowEditor', () => {
     expect(screen.queryByText('进行中')).not.toBeInTheDocument()
 
     // 闸门阶段才有验收（待办 → 开发 → 评审，评审是第 3 个阶段）
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByRole('textbox', { name: '阶段3名称' })).toHaveValue('评审')
     expect(screen.getByText('验收')).toBeInTheDocument()
     expect(screen.queryByText('进行中')).not.toBeInTheDocument()
@@ -396,11 +412,11 @@ describe('WorkflowEditor', () => {
       BUILTIN_SPECS[3],
     ])
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
 
     // 默认展开第一个自己添加的阶段（进行中）
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     // 上游 Select 的触发器不带 value 属性：改成打开浮层看哪一项是选中项
     await user.click(screen.getByRole('combobox', { name: '阶段1完成时去向' }))
     expect(screen.getByRole('option', { name: '进入指定阶段' })).toHaveAttribute(
@@ -413,7 +429,7 @@ describe('WorkflowEditor', () => {
       '进行中',
     )
     // 第二段详情要点左侧才展开
-    fireEvent.click(screen.getByRole('button', { name: '阶段2' }))
+    fireEvent.click(stageRow(2))
     await user.click(screen.getByRole('combobox', { name: '阶段2出错时去向' }))
     expect(screen.getByRole('option', { name: '进入指定阶段' })).toHaveAttribute(
       'data-state',
@@ -426,10 +442,10 @@ describe('WorkflowEditor', () => {
   it('工作流没有描述时描述输入框留空', () => {
     const existing = workflowOf([])
     existing.description = undefined as unknown as string
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
     expect(screen.getByLabelText('工作流描述')).toHaveValue('')
     // 视图里一个阶段都没有：编辑器补出四件套，不至于落到空态
-    expect(screen.getByRole('button', { name: '阶段4' })).toBeInTheDocument()
+    expect(stageRow(4)).toBeInTheDocument()
   })
 
   it('拖动阶段：只在用户区块里重排，并同步重映射流转目标下标', async () => {
@@ -440,16 +456,14 @@ describe('WorkflowEditor', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 左侧列表：序号 + 名称，用来断言重排结果（内置阶段占首尾）
     const order = (): (string | null)[] =>
-      ['阶段2', '阶段3', '阶段4'].map(
-        (name) => screen.getByRole('button', { name }).textContent ?? null,
-      )
+      [2, 3, 4].map((index) => stageRow(index).textContent ?? null)
 
     // 选中第三个阶段（C）再拖到 B 的位置：顺序变为 A、C、B，选中跟着 C 走
-    await user.click(screen.getByRole('button', { name: '阶段4' }))
+    await user.click(stageRow(4))
     dragStageRow(4, 3)
     expect(order()).toEqual(['2A', '3C', '4B'])
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('C')
@@ -518,7 +532,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     // 内置「待办」不是终态：派单照常可配（名称与位置才锁）
     await user.type(screen.getByLabelText('工作流名称'), '派单流')
@@ -574,7 +588,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('工作流名称'), '派单流')
     await choose(user, '阶段1类型', '智能体')
@@ -638,10 +652,10 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
 
     // 默认展开第一个自己添加的阶段（进行中）；派单挂在「待办」上，点开它
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     expect(
       await screen.findByRole('combobox', { name: '阶段1派单1目标工作流' }),
     ).toBeInTheDocument()
@@ -652,9 +666,9 @@ describe('WorkflowEditor', () => {
     )
     expect(screen.getByRole('combobox', { name: '阶段1派单1目标阶段' })).toHaveTextContent('发布')
     // 进行中没配派单：它一行都没有
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     expect(screen.queryByRole('combobox', { name: '阶段2派单1目标阶段' })).not.toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
 
     // 当前工作流不在候选里
     await user.click(screen.getByRole('combobox', { name: '阶段1派单1目标工作流' }))
@@ -752,10 +766,10 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [agent])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
 
     // 原来指向「写作 / 草稿」（不派活）：照原值回显，不再就地提示
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     expect(screen.getByRole('combobox', { name: '阶段2派单1目标阶段' })).toHaveTextContent('草稿')
     expect(screen.queryByText(/不派活/)).not.toBeInTheDocument()
 
@@ -785,7 +799,7 @@ describe('WorkflowEditor', () => {
     ])
     kernel.setView('workflows.all', undefined, [])
     kernel.setView('agents.all', undefined, [])
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
     // 目标的 id 仍原样回传（不在候选里，下拉按未设置展示），目标阶段候选为空
     expect(screen.getByRole('combobox', { name: '阶段1派单1目标工作流' })).toHaveTextContent(
       '选择工作流',
@@ -803,10 +817,16 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={{ ...existing, stages }} onSave={onSave} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor
+        workflow={{ ...existing, stages }}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    )
 
     // 默认展开第一个自己添加的阶段；内置「待办」要自己点开
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     await choose(user, '阶段1子任务落点阶段', '进行中')
     await choose(user, '阶段1子任务完成后', '唤醒父 Agent')
     await choose(user, '阶段1允许拆子任务', '禁止')
@@ -827,7 +847,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 缺省 quick：触发器显示「所有任务」
     expect(screen.getByRole('combobox', { name: '阶段2最低档位' })).toHaveTextContent('所有任务')
@@ -850,19 +870,19 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 默认展开第一个自己添加的阶段：已有说明回显
     expect(screen.getByLabelText('阶段2要干什么')).toHaveValue('读需求，出方案')
     await user.clear(screen.getByLabelText('阶段2要干什么'))
     await user.type(screen.getByLabelText('阶段2要干什么'), '读需求，列改动文件')
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByLabelText('阶段3要干什么')).toHaveValue('')
     await user.type(screen.getByLabelText('阶段3要干什么'), '按方案实现并自测')
 
     // 回到阶段 2：草稿仍在
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     expect(screen.getByLabelText('阶段2要干什么')).toHaveValue('读需求，列改动文件')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -880,21 +900,19 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [])
     kernel.setView('workflows.all', undefined, [])
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     const order = (): (string | null)[] =>
-      ['阶段2', '阶段3', '阶段4'].map(
-        (name) => screen.getByRole('button', { name }).textContent ?? null,
-      )
+      [2, 3, 4].map((index) => stageRow(index).textContent ?? null)
 
     // 展开 A，把 C 拖到 B 的位置：A 仍在展开，C 进到第 3 行
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     dragStageRow(4, 3)
     expect(order()).toEqual(['2A', '3C', '4B'])
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('A')
 
     // 展开 B（现在第 4 行），把 C 拖回去：B 被让到第 3 行，展开项跟着走
-    await user.click(screen.getByRole('button', { name: '阶段4' }))
+    await user.click(stageRow(4))
     expect(screen.getByLabelText('阶段4名称')).toHaveValue('B')
     dragStageRow(3, 4)
     expect(order()).toEqual(['2A', '3B', '4C'])
@@ -905,14 +923,14 @@ describe('WorkflowEditor', () => {
     const user = userEvent.setup()
     kernel.setView('agents.all', undefined, [])
     kernel.setView('workflows.all', undefined, [])
-    render(<WorkflowEditor workflow={null} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
-    expect(screen.getByRole('button', { name: '阶段5' })).toBeInTheDocument()
+    expect(stageRow(5)).toBeInTheDocument()
     await confirmDelete(user)
 
     // 内置四件套一个都不少，右侧回到内置阶段（名称只读、没有删除入口）
-    expect(screen.queryByRole('button', { name: '阶段5' })).not.toBeInTheDocument()
+    expect(queryStageRow(5)).not.toBeInTheDocument()
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('已阻塞')
     expect(screen.getByLabelText('阶段2名称')).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
@@ -932,7 +950,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // C 拖到 B 的位置：B 从下标 3 被挤到 4，A 指向 B 的下标要同步 +1
     dragStageRow(4, 3)
@@ -961,7 +979,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // A 拖到 B 的位置：B 从下标 3 被挤到 2，C 指向 B 的下标要同步 -1
     dragStageRow(2, 3)
@@ -989,9 +1007,15 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={{ ...existing, stages }} onSave={onSave} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor
+        workflow={{ ...existing, stages }}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    )
 
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     // 先设为非空再清空：每次选空项都应落回 null（清空即回默认）
     await choose(user, '阶段1子任务落点阶段', '待办2')
     await choose(user, '阶段1子任务落点阶段', '跟随当前阶段')
@@ -1016,9 +1040,9 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     await choose(user, '阶段3类型', '智能体闸门')
 
     // 切到闸门即自动交给智能体，并给出默认 3 次护栏
@@ -1063,9 +1087,9 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     // 还原：类型显示为闸门，护栏与两侧出口的目标阶段按下标回填
     expect(screen.getByRole('combobox', { name: '阶段3类型' })).toHaveTextContent('智能体闸门')
     expect(screen.getByRole('combobox', { name: '阶段3放行护栏' })).toHaveTextContent('2 次')
@@ -1107,7 +1131,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await choose(user, '阶段2类型', '不交接')
 
@@ -1165,7 +1189,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await choose(user, '阶段2类型', '交给用户')
 
@@ -1229,7 +1253,7 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 闸门只判定：护栏与通过 / 未通过 / 出错三行在，子任务不在；派单可以配（跑完没结论不算离开）
     expect(screen.getByRole('combobox', { name: '阶段2放行护栏' })).toBeInTheDocument()
@@ -1288,13 +1312,13 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [agent])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    for (const [position, name] of [
-      ['阶段3', '已完成'],
-      ['阶段4', '已取消'],
+    for (const [position, name, rowName] of [
+      ['阶段3', '已完成', '阶段 已完成，智能体，内置'],
+      ['阶段4', '已取消', '阶段 已取消，智能体，内置'],
     ] as const) {
-      await user.click(screen.getByRole('button', { name: position }))
+      await user.click(screen.getByRole('button', { name: rowName }))
       expect(screen.getByLabelText(`${position}名称`)).toHaveValue(name)
       // 派单不渲染，取而代之的是一句说明
       expect(
@@ -1352,10 +1376,10 @@ describe('WorkflowEditor', () => {
     kernel.setView('agents.all', undefined, [agent])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 「评审」是第 2 行（待办之后）；闸门只判定，跑完没结论不算离开
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     await user.click(screen.getByRole('button', { name: '阶段2新增派单' }))
     await user.click(screen.getByRole('combobox', { name: '阶段2派单1触发' }))
     expect(screen.queryByRole('option', { name: '跑完时' })).not.toBeInTheDocument()
@@ -1383,14 +1407,14 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 插入前：A = 阶段2、「已阻塞」= 阶段3
-    expect(screen.getByRole('button', { name: '阶段3' }).textContent).toContain('已阻塞')
+    expect(stageRow(3).textContent).toContain('已阻塞')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
 
     // 插入后：新阶段占第 3 行，「已阻塞」被挤到第 4 行，并且新阶段直接展开
-    expect(screen.getByRole('button', { name: '阶段4' }).textContent).toContain('已阻塞')
+    expect(stageRow(4).textContent).toContain('已阻塞')
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('阶段2')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1415,13 +1439,13 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 默认展开第一个自己添加的阶段（方案）；补出来的「待办」要点开看
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     expect(screen.getByLabelText('阶段1名称')).toHaveValue('待办')
     expect(screen.getByLabelText('阶段1名称')).toHaveAttribute('readonly')
-    expect(screen.getByRole('button', { name: '阶段6' }).textContent).toContain('已取消')
+    expect(stageRow(6).textContent).toContain('已取消')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1454,7 +1478,7 @@ describe('WorkflowEditor', () => {
   })
 })
 
-describe('WorkflowEditor 校验与失败反馈', () => {
+describe('CanvasWorkflowEditor 校验与失败反馈', () => {
   beforeEach(() => {
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [])
@@ -1463,7 +1487,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
   it('名称为空点保存：不发命令，名称下方就地给必填提示', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1481,21 +1505,21 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={workflowWith([{ name: '进行中' }])}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     await user.clear(screen.getByLabelText('阶段2名称'))
     // 展开回阶段 1：保存时应自动跳回出错的阶段 2
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(stageRow(1))
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('阶段名称必填')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '阶段2' })).toHaveAttribute('aria-current', 'true')
+    expect(stageRow(2)).toHaveAttribute('aria-current', 'true')
     expect(onSave).not.toHaveBeenCalled()
   })
 
@@ -1503,29 +1527,29 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={workflowWith([{ name: '进行中' }, { name: '收尾' }])}
         onSave={onSave}
         onCancel={vi.fn()}
       />,
     )
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     await user.clear(screen.getByLabelText('阶段3名称'))
     await user.type(screen.getByLabelText('阶段3名称'), ' 进行中 ')
     // 展开回阶段 2：保存时应自动跳回重复的阶段 3
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('阶段名称「进行中」重复，请保持阶段名唯一')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '阶段3' })).toHaveAttribute('aria-current', 'true')
+    expect(stageRow(3)).toHaveAttribute('aria-current', 'true')
     expect(onSave).not.toHaveBeenCalled()
   })
 
   it('空白草稿直接保存：内置阶段不算「没有阶段」，只报工作流名称必填', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1559,7 +1583,9 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     }
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} initial={stale} onSave={onSave} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor workflow={null} initial={stale} onSave={onSave} onCancel={vi.fn()} />,
+    )
 
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1591,20 +1617,27 @@ describe('WorkflowEditor 校验与失败反馈', () => {
       ],
     }
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} initial={initial} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor
+        workflow={null}
+        initial={initial}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
 
     // 切到别的阶段：阶段面板里看不到这条错误了，但页脚仍要说清楚哪里不对
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
   })
 
   it('保存失败：就地展示原因、草稿不丢、按钮恢复可点', async () => {
     const onSave = vi.fn().mockRejectedValue(new Error('磁盘写不进去'))
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1618,7 +1651,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     // 桥接可能抛出非 Error 值：错误文案统一转成字符串
     const onSave = vi.fn().mockRejectedValue('磁盘写不进去')
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1631,7 +1664,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
   it('保存提进行中：按钮文案交代原因，且不接受第二次点击', async () => {
     const onSave = vi.fn(() => new Promise<void>(() => {}))
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1645,7 +1678,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
   it('保存前 trim：名称两端空格不落库', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.type(screen.getByLabelText('工作流名称'), '  研发  ')
     // 内置阶段的名称改不了，trim 只作用在自己添加的阶段上
@@ -1674,10 +1707,10 @@ describe('WorkflowEditor 校验与失败反馈', () => {
       { name: 'B', exits: { done: { goto: 'C' } } },
       { name: 'C' },
     ])
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 B：C 从下标 4 前移到 3，A 的「完成时」出口要跟着改
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1695,7 +1728,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
   })
 })
 
-describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
+describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
   beforeEach(() => {
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [])
@@ -1714,10 +1747,16 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     )
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={{ ...existing, stages }} onSave={onSave} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor
+        workflow={{ ...existing, stages }}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    )
 
     // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（进入已阻塞）
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByRole('combobox', { name: '阶段3通过时去向' })).toHaveTextContent(
       '进入指定阶段',
     )
@@ -1731,7 +1770,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     // 目标没还原出来：保存前拦住并定位到出口小节；重新选好目标后才能保存
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('「判定」的流转目标还没选，请选择目标阶段')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '阶段3' })).toHaveAttribute('aria-current', 'true')
+    expect(stageRow(3)).toHaveAttribute('aria-current', 'true')
     expect(screen.getByText('出口', { selector: '[data-stage-section="exit"]' })).toHaveFocus()
     expect(onSave).not.toHaveBeenCalled()
 
@@ -1752,17 +1791,17 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 B：A 的「完成时」正好指向它，清成 null 后保存被拦下，不会静默指到 C
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('「A」的流转目标还没选，请选择目标阶段')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
 
     // 重新给 A 选好目标 C 后再保存：C 指向 A 的下标也不受删除影响
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     await choose(user, '阶段2完成时目标阶段', 'C')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1788,10 +1827,10 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 A：判定阶段还在，它的判定者要保住，出口跟着重映射
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1820,7 +1859,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // C 拖到判定的位置：C 从下标 3 移到 2，判定的「通过时」要跟着改
     dragStageRow(4, 3)
@@ -1853,9 +1892,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     // 先换成别的动作，再选回「默认」：这一行从出口表里收回去，由内核补缺省
     await choose(user, '阶段3通过时去向', '停在这里等人')
     await choose(user, '阶段3未通过时去向', '结束并归档')
@@ -1887,7 +1926,14 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
         },
       ],
     }
-    render(<WorkflowEditor workflow={null} initial={initial} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(
+      <CanvasWorkflowEditor
+        workflow={null}
+        initial={initial}
+        onSave={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    )
 
     expect(screen.getByLabelText('阶段1要干什么')).toHaveValue('')
   })
@@ -1900,9 +1946,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [existing])
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     // 交智能体的执行阶段：要干什么在，验收与轮次都不在
     expect(screen.getByLabelText('阶段2要干什么')).toBeInTheDocument()
     expect(screen.queryByLabelText('阶段2验收')).not.toBeInTheDocument()
@@ -1919,7 +1965,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1942,9 +1988,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     // 提示写清判定者的义务：checks 里带 acceptance 序号，漏一条算没给结论
     expect(screen.getByText(/checks 带 acceptance 序号/)).toBeInTheDocument()
     const acceptance = screen.getByLabelText('阶段3验收')
@@ -1982,9 +2028,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [existing])
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByLabelText('阶段3验收')).toHaveValue(
       '1. pnpm check 退出码 0\n2) 覆盖每条 Given/When/Then',
     )
@@ -2002,9 +2048,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByText(/只要求一条全 0 的 checks/)).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: '阶段3验收序号' })).not.toBeInTheDocument()
 
@@ -2023,9 +2069,9 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     kernel.setView('workflows.all', undefined, [existing])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(stageRow(3))
     expect(screen.getByRole('combobox', { name: '阶段3单轮超时' })).toHaveTextContent('10 分钟')
     await choose(user, '阶段3单轮超时', '默认（60 分钟）')
 
@@ -2120,7 +2166,7 @@ describe('出口表的健壮性（M32）', () => {
     kernel.setView('workflows.all', undefined, [broken])
     kernel.setView('agents.all', undefined, [agent])
 
-    render(<WorkflowEditor workflow={broken} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={broken} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
       '默认（下一阶段）',
@@ -2134,7 +2180,7 @@ describe('出口表：没有原地重跑（M34）', () => {
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [existing])
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('combobox', { name: '阶段2出错时去向' }))
     expect(await screen.findByRole('option', { name: '停在这里等人' })).toBeInTheDocument()
@@ -2144,7 +2190,7 @@ describe('出口表：没有原地重跑（M34）', () => {
   }, 30_000)
 })
 
-describe('WorkflowEditor：阶段脚本（M40）', () => {
+describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
   const commandRuntime: Runtime = {
     id: 'rt-cmd',
     name: '本机命令',
@@ -2171,7 +2217,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime, dshRuntime, spareRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
@@ -2220,7 +2266,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
@@ -2277,7 +2323,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 少一行 `script: s.script` 就会整块不渲染：这条断言防的就是那个回归
     await waitFor(() =>
@@ -2318,7 +2364,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 切之前是智能体阶段：三块都在
     expect(screen.getByLabelText('阶段2要干什么')).toHaveValue('逐条实现验收项')
@@ -2349,7 +2395,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 智能体闸门：验收逐条展示
     expect(screen.getByLabelText('阶段2验收')).toBeInTheDocument()
@@ -2398,7 +2444,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     ])
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('runtimes.all', undefined, [commandRuntime])
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     expect(screen.getByLabelText('阶段2验收')).toHaveValue('')
     expect(screen.getByText('没有验收条目：只按退出码判。')).toBeInTheDocument()
@@ -2420,7 +2466,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('workflows.all', undefined, [existing, other])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '阶段2新增派单' }))
     await user.click(screen.getByRole('combobox', { name: '阶段2派单1触发' }))
@@ -2443,7 +2489,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [dshRuntime])
     const onSave = vi.fn()
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
@@ -2473,7 +2519,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [npmRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
@@ -2511,7 +2557,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [legacyRuntime])
     const onSave = vi.fn()
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
@@ -2534,7 +2580,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
     kernel.setView('runtimes.all', undefined, [{ ...commandRuntime, enabled: false }])
     const onSave = vi.fn()
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -2543,7 +2589,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
   })
 })
 
-describe('WorkflowEditor：从其它阶段复制脚本配置（M49）', () => {
+describe('CanvasWorkflowEditor：从其它阶段复制脚本配置（M49）', () => {
   const commandRuntime: Runtime = {
     id: 'rt-cmd',
     name: '本机命令',
@@ -2592,10 +2638,10 @@ describe('WorkflowEditor：从其它阶段复制脚本配置（M49）', () => {
     kernel.setView('runtimes.all', undefined, [commandRuntime])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 展开第二个脚本阶段，再把第一阶段整套复制过来
-    fireEvent.click(screen.getByRole('button', { name: '阶段3' }))
+    fireEvent.click(stageRow(3))
     await choose(user, '阶段3复制脚本配置', '自测A')
 
     expect(screen.getByLabelText('阶段3步骤1标签')).toHaveValue('类型')
@@ -2658,11 +2704,11 @@ const draftStage = (over: Partial<StageInput> & { name: string }): StageInput =>
   ...over,
 })
 
-describe('WorkflowEditor：脏投影与未配字段的兜底', () => {
+describe('CanvasWorkflowEditor：脏投影与未配字段的兜底', () => {
   it('出口指向的阶段 id 为空（脏投影）：还原成「未指定」，不下标错位', async () => {
     const existing = workflowWith([{ name: 'A', exits: { done: { goto: 'B' } } }, { name: 'B' }])
     existing.stages[1]!.exits = { done: { do: 'goto', stageId: null as unknown as string } }
-    render(<WorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
       '进入指定阶段',
@@ -2676,7 +2722,7 @@ describe('WorkflowEditor：脏投影与未配字段的兜底', () => {
     const existing = workflowWith([{ name: 'A', exits: { done: 'await', errored: 'close' } }])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
       '停在这里等人',
@@ -2694,7 +2740,7 @@ describe('WorkflowEditor：脏投影与未配字段的兜底', () => {
     const existing = workflowWith([{ name: 'G', judge: { maxFails: 3 } }])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     await choose(user, '阶段2放行护栏', '不设护栏')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -2711,7 +2757,7 @@ describe('WorkflowEditor：脏投影与未配字段的兜底', () => {
     ])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
-    render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     const toggle = screen.getByRole('switch', { name: '阶段2进入时提醒我' })
     await user.click(toggle)
@@ -2721,7 +2767,7 @@ describe('WorkflowEditor：脏投影与未配字段的兜底', () => {
   })
 })
 
-describe('WorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', () => {
+describe('CanvasWorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', () => {
   const cmdRuntime: Runtime = {
     id: 'rt-cmd',
     name: '本机命令',
@@ -2739,7 +2785,7 @@ describe('WorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', ()
     const onSave = vi.fn()
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -2764,7 +2810,7 @@ describe('WorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', ()
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -2800,7 +2846,7 @@ describe('WorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', ()
     kernel.setView('runtimes.all', undefined, [cmdRuntime])
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -2855,7 +2901,7 @@ describe('WorkflowEditor：脚本阶段的老数据与复制（M40 / M49）', ()
   })
 })
 
-describe('WorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
+describe('CanvasWorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
   it('阶段没有 handoffs 字段：按「不派单」渲染，点「+ 派单」补一条；保存时归一成数组', async () => {
     const other = workflowOf([{ name: '待办', entryMode: 'none' }])
     other.id = 'w-other'
@@ -2864,7 +2910,7 @@ describe('WorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -2894,7 +2940,7 @@ describe('WorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
     )
 
     // 展开 A（阶段2）：没有 handoffs 字段 → 显示「不派单」
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(stageRow(2))
     expect(screen.getByText('不派单。')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '阶段2新增派单' }))
     expect(screen.getByRole('combobox', { name: '阶段2派单1目标工作流' })).toBeInTheDocument()
@@ -2914,7 +2960,7 @@ describe('WorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
 
   it('闸门阶段缺 acceptance 字段（老数据）：验收输入框按空处理', async () => {
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -2932,7 +2978,7 @@ describe('WorkflowEditor：老数据缺 handoffs / acceptance 字段', () => {
   })
 })
 
-describe('WorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', () => {
+describe('CanvasWorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', () => {
   const cmdRuntime: Runtime = {
     id: 'rt-cmd',
     name: '本机命令',
@@ -2950,7 +2996,7 @@ describe('WorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', ()
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -3010,7 +3056,7 @@ describe('WorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', ()
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',
@@ -3033,7 +3079,7 @@ describe('WorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', ()
   })
 })
 
-describe('WorkflowEditor：一个阶段挂两条派单（M29）', () => {
+describe('CanvasWorkflowEditor：一个阶段挂两条派单（M29）', () => {
   it('改第二条的目标工作流 / 话题，改第一条的触发与目标阶段：逐行只动自己那一行', async () => {
     const w2 = workflowOf([{ name: '待办', entryMode: 'none' }, { name: '实现' }])
     w2.id = 'w2'
@@ -3045,7 +3091,7 @@ describe('WorkflowEditor：一个阶段挂两条派单（M29）', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
     render(
-      <WorkflowEditor
+      <CanvasWorkflowEditor
         workflow={null}
         initial={{
           name: '自测',

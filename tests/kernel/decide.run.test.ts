@@ -3810,15 +3810,18 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
       ...over,
     })
 
-  const commentText = (facts: Array<{ type: string; payload: unknown }>): string[] =>
+  interface CommentRow {
+    id: string
+    taskId: string
+    author: string
+    text: string
+    createdAt: string
+  }
+
+  const commentsOf = (facts: ReadonlyArray<{ type: string; payload: unknown }>): CommentRow[] =>
     facts
       .filter((fact) => fact.type === 'task.comment_added')
-      .map(
-        (fact) =>
-          (fact.payload as { comment: { author: string; text: string } }).comment.author +
-          '|' +
-          (fact.payload as { comment: { text: string } }).comment.text,
-      )
+      .map((fact) => (fact.payload as { comment: CommentRow }).comment)
 
   it('自建阶段执行出错且未配 errored 出口：同批进已阻塞，记移动、系统评论与停机卡，不产 stage.errored、不派活', () => {
     const decision = receive(
@@ -3826,6 +3829,8 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
       'run-1',
       receipt({ status: 'failed', errorCode: 'run_failed' }),
     )
+    const expectedText =
+      '阶段「写代码」出错（触发键 errored）：任务已进入「已阻塞」，处理完拖回该阶段即可继续。'
 
     expect(decision.reject).toBeUndefined()
     expect(decision.facts.map((fact) => fact.type)).toEqual([
@@ -3834,24 +3839,35 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
       'task.comment_added',
       'card.opened',
     ])
-    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
-    expect(moved?.payload).toMatchObject({ from: 'st-1', to: 'st-blocked' })
-    expect((moved?.payload as { task: Task }).task).toMatchObject({
-      currentStageId: 'st-blocked',
-      gateFailsByStage: {},
-      updatedAt: NOW,
+    expect(decision.facts[0].payload).toEqual({
+      run: settledRow(running(), { status: 'failed', errorCode: 'run_failed' }),
     })
-
-    const [entry] = commentText(decision.facts)
-    expect(entry?.startsWith('system|')).toBe(true)
-    expect(entry).toContain('errored')
-    expect(entry).toContain('写代码')
-    expect(entry).toContain('处理完拖回该阶段即可继续')
-
-    const opened = decision.facts.find((fact) => fact.type === 'card.opened')
-    const row = (opened?.payload as { card: Card }).card
-    expect(row).toMatchObject({ kind: 'stall', taskId: 't-1', runId: 'run-1', status: 'open' })
-    expect(row.title).toContain('任务停机待接手')
+    expect(decision.facts[1].payload).toEqual({
+      task: task({ currentStageId: 'st-blocked', updatedAt: NOW }),
+      from: 'st-1',
+      to: 'st-blocked',
+    })
+    expect(commentsOf(decision.facts)).toEqual([
+      {
+        id: 'task-comment-new-1',
+        taskId: 't-1',
+        author: 'system',
+        text: expectedText,
+        createdAt: NOW,
+      },
+    ])
+    expect(decision.facts[3].payload).toEqual({
+      card: card({
+        id: 'card-new-1',
+        title: '任务停机待接手：任务',
+        text: expectedText,
+        kind: 'stall',
+        options: [STALL_CARD_ACK],
+        key: 'stall',
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    })
   })
 
   it('同任务视图里已有未关闭停机卡：原地更新该卡，不重复开新卡', () => {
@@ -3894,21 +3910,75 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
         findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
       }),
     )
+    const expectedTask = task({
+      currentStageId: 'st-blocked',
+      updatedAt: NOW,
+      tier: 'standard',
+    })
+    const failedText =
+      '阶段「审代码」未通过（触发键 failed）：任务已进入「已阻塞」，处理完拖回该阶段即可继续。'
 
     expect(decision.reject).toBeUndefined()
-    const types = decision.facts.map((fact) => fact.type)
-    expect(types).not.toContain('stage.errored')
-    expect(types).not.toContain('run.queued')
-    expect(types).toContain('task.moved')
-    expect(types).toContain('card.opened')
-    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
-    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
-    expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({})
-    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
-    const texts = commentText(decision.facts)
-    expect(texts.some((text) => text.startsWith('system|') && text.includes('failed'))).toBe(true)
-    const target = texts.find((text) => text.includes('处理完拖回该阶段即可继续'))
-    expect(target).toContain('审代码')
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'review.reported',
+      'run.succeeded',
+      'task.tier_changed',
+      'task.moved',
+      'task.comment_added',
+      'task.comment_added',
+      'card.opened',
+    ])
+    expect(decision.facts[1].payload).toEqual({
+      run: {
+        ...settledRow(running({ stageId: 'st-2' }), { status: 'succeeded' }),
+        verdict: 'fail',
+      },
+    })
+    expect(decision.facts[2].payload).toEqual({
+      task: task({
+        currentStageId: 'st-2',
+        updatedAt: NOW,
+        gateFailsByStage: { 'st-2': 1, other: 2 },
+        tier: 'standard',
+      }),
+      from: 'quick',
+      to: 'standard',
+      signal: 'gate-fails',
+      reason: '闸门已连续未通过 2 次',
+    })
+    expect(decision.facts[3].payload).toEqual({
+      task: expectedTask,
+      from: 'st-2',
+      to: 'st-blocked',
+    })
+    expect(commentsOf(decision.facts)).toEqual([
+      {
+        id: 'task-comment-new-1',
+        taskId: 't-1',
+        author: 'system',
+        text: '闸门「审代码」未通过（退出码 未知），已进入「已阻塞」；这一轮没有可回流的输出。',
+        createdAt: NOW,
+      },
+      {
+        id: 'task-comment-new-2',
+        taskId: 't-1',
+        author: 'system',
+        text: failedText,
+        createdAt: NOW,
+      },
+    ])
+    expect(decision.facts[6].payload).toEqual({
+      card: card({
+        id: 'card-new-1',
+        title: '任务停机待接手：任务',
+        text: failedText,
+        kind: 'stall',
+        options: [STALL_CARD_ACK],
+        key: 'stall',
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    })
   })
 
   it('闸门未通过已达 maxFails：按护栏放行改走 passed，打降级标签并清空预算，不落已阻塞', () => {
@@ -3927,14 +3997,54 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
         findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
       }),
     )
+    const expectedTask = task({
+      currentStageId: 'st-done',
+      updatedAt: NOW,
+      tier: 'standard',
+      labels: ['gate:degraded'],
+    })
 
-    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
-    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-done' })
-    const taskAfter = (moved?.payload as { task: Task }).task
-    expect(taskAfter.labels).toContain('gate:degraded')
-    expect(taskAfter.gateFailsByStage).toEqual({})
-    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(false)
-    expect(commentText(decision.facts).some((text) => text.includes('按配置放行'))).toBe(true)
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'review.reported',
+      'run.succeeded',
+      'task.tier_changed',
+      'task.moved',
+      'task.finished',
+      'task.comment_added',
+    ])
+    expect(decision.facts[1].payload).toEqual({
+      run: {
+        ...settledRow(running({ stageId: 'st-2' }), { status: 'succeeded' }),
+        verdict: 'fail',
+      },
+    })
+    expect(decision.facts[2].payload).toEqual({
+      task: task({
+        currentStageId: 'st-2',
+        updatedAt: NOW,
+        gateFailsByStage: { 'st-2': 1 },
+        tier: 'standard',
+      }),
+      from: 'quick',
+      to: 'standard',
+      signal: 'gate-fails',
+      reason: '闸门已连续未通过 1 次',
+    })
+    expect(decision.facts[3].payload).toEqual({
+      task: expectedTask,
+      from: 'st-2',
+      to: 'st-done',
+    })
+    expect(decision.facts[4].payload).toEqual({ task: expectedTask, outcome: 'done' })
+    expect(commentsOf(decision.facts)).toEqual([
+      {
+        id: 'task-comment-new-1',
+        taskId: 't-1',
+        author: 'system',
+        text: '闸门「审代码」已连续 2 次未通过，按配置放行（任务已打 gate:degraded 标签）。已重置各闸门评审预算，下游验收须按事实重新判定，不得因本闸门降级而跳过。',
+        createdAt: NOW,
+      },
+    ])
   })
 
   it('显式配置的 await 仍原地停住：无移动、无评论、无停机卡', () => {
@@ -3957,6 +4067,9 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
     )
 
     expect(decision.facts.map((fact) => fact.type)).toEqual(['run.failed'])
+    expect(decision.facts[0].payload).toEqual({
+      run: settledRow(running(), { status: 'failed', errorCode: 'run_failed' }),
+    })
   })
 
   it('内置阶段保持旧缺省：出错原地等待，不因本条进已阻塞', () => {
@@ -3982,6 +4095,12 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
     )
 
     expect(decision.facts.map((fact) => fact.type)).toEqual(['run.failed'])
+    expect(decision.facts[0].payload).toEqual({
+      run: settledRow(running({ stageId: 'st-todo' }), {
+        status: 'failed',
+        errorCode: 'run_failed',
+      }),
+    })
   })
 
   it('脚本闸门未通过且未配 failed 出口：同样默认进已阻塞，不消耗预算', () => {
@@ -4013,18 +4132,74 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
       'run-1',
       receipt({ status: 'failed', errorCode: 'exit_nonzero', exitCode: 1 }),
     )
+    const expectedTask = task({
+      currentStageId: 'st-blocked',
+      updatedAt: NOW,
+      tier: 'standard',
+    })
+    const failedText =
+      '阶段「跑检查」未通过（触发键 failed）：任务已进入「已阻塞」，处理完拖回该阶段即可继续。'
 
     expect(decision.reject).toBeUndefined()
-    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
-    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
-    expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({})
-    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
-    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(true)
-    expect(
-      commentText(decision.facts).some(
-        (text) => text.includes('failed') && text.includes('处理完拖回该阶段即可继续'),
-      ),
-    ).toBe(true)
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'run.succeeded',
+      'task.tier_changed',
+      'task.moved',
+      'task.comment_added',
+      'task.comment_added',
+      'card.opened',
+    ])
+    expect(decision.facts[0].payload).toEqual({
+      run: settledRow(running({ stageId: 'st-2', agentId: null, script }), {
+        status: 'succeeded',
+        exitCode: 1,
+      }),
+    })
+    expect(decision.facts[1].payload).toEqual({
+      task: task({
+        currentStageId: 'st-2',
+        updatedAt: NOW,
+        gateFailsByStage: { 'st-2': 1 },
+        tier: 'standard',
+      }),
+      from: 'quick',
+      to: 'standard',
+      signal: 'gate-fails',
+      reason: '闸门已连续未通过 1 次',
+    })
+    expect(decision.facts[2].payload).toEqual({
+      task: expectedTask,
+      from: 'st-2',
+      to: 'st-blocked',
+    })
+    expect(commentsOf(decision.facts)).toEqual([
+      {
+        id: 'task-comment-new-1',
+        taskId: 't-1',
+        author: 'system',
+        text: '闸门「跑检查」未通过（退出码 1），已进入「已阻塞」；这一轮没有可回流的输出。',
+        createdAt: NOW,
+      },
+      {
+        id: 'task-comment-new-2',
+        taskId: 't-1',
+        author: 'system',
+        text: failedText,
+        createdAt: NOW,
+      },
+    ])
+    expect(decision.facts[5].payload).toEqual({
+      card: card({
+        id: 'card-new-1',
+        title: '任务停机待接手：任务',
+        text: failedText,
+        kind: 'stall',
+        options: [STALL_CARD_ACK],
+        key: 'stall',
+        createdAt: NOW,
+        updatedAt: NOW,
+      }),
+    })
   })
 
   it('闸门显式把 failed 配成原地等待：停留原位并累计预算，不落已阻塞', () => {
@@ -4049,14 +4224,12 @@ describe('kernel/decide 缺省失败进入已阻塞', () => {
       }),
     )
 
-    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
-    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(false)
-    expect(
-      decision.facts.some(
-        (fact) =>
-          fact.type === 'task.comment_added' &&
-          (fact.payload as { comment: { text: string } }).comment.text.includes('已阻塞'),
-      ),
-    ).toBe(false)
+    expect(decision.facts.map((fact) => fact.type)).toEqual(['review.reported', 'run.succeeded'])
+    expect(decision.facts[1].payload).toEqual({
+      run: {
+        ...settledRow(running({ stageId: 'st-2' }), { status: 'succeeded' }),
+        verdict: 'fail',
+      },
+    })
   })
 })

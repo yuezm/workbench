@@ -67,7 +67,9 @@ test('从清单进入阶段画布：添加阶段、保存后刷新仍生效', as
   await expect(row).toBeVisible()
   await row.click()
   await expect(page).toHaveURL(workflowUrl)
-  await expect(page.getByRole('button', { name: '阶段2', exact: true })).toContainText('实现')
+  await expect(page.getByRole('button', { name: '阶段 实现，不交接', exact: true })).toContainText(
+    '实现',
+  )
   await expect(page.getByLabel('阶段2名称')).toHaveValue('实现')
 
   // 改阶段名后保存，刷新页面仍停在画布且改动生效
@@ -78,7 +80,9 @@ test('从清单进入阶段画布：添加阶段、保存后刷新仍生效', as
   await page.reload()
   await expect(page.getByLabel('工作流名称')).toHaveValue('画布流程')
   await expect(page.getByLabel('阶段2名称')).toHaveValue('开发')
-  await expect(page.getByRole('button', { name: '阶段2', exact: true })).toContainText('开发')
+  await expect(page.getByRole('button', { name: '阶段 开发，不交接', exact: true })).toContainText(
+    '开发',
+  )
 
   // 回清单也看到改名后的阶段链
   await page.getByRole('button', { name: '返回工作流' }).click()
@@ -104,23 +108,28 @@ test('从模板新建进入空白草稿：保存前不落库，保存后替换�
   await page.getByRole('menuitem', { name: '使用模板 事故复盘' }).click()
   await expect(page).toHaveURL(/\/settings\/workflows\/new\?template=incident-postmortem$/)
   await expect(page.getByLabel('工作流名称')).toHaveValue('事故复盘')
-  for (const [number, name] of [
-    [2, '事故响应'],
-    [3, '恢复确认'],
-    [4, '时间线梳理'],
-    [5, '根因分析'],
-    [6, '复盘评审'],
-    [7, '改进跟踪'],
-  ] as const) {
-    await expect(page.getByRole('button', { name: `阶段${number}`, exact: true })).toContainText(
-      name,
-    )
+  const templateStages = [
+    ['事故响应', '不交接'],
+    ['恢复确认', '交给用户'],
+    ['时间线梳理', '智能体'],
+    ['根因分析', '智能体'],
+    ['复盘评审', '交给用户'],
+    ['改进跟踪', '智能体'],
+  ] as const
+  for (const [name, category] of templateStages) {
+    await expect(
+      page.getByRole('button', { name: `阶段 ${name}，${category}`, exact: true }),
+    ).toContainText(name)
   }
 
   // 模板只是草稿预填：保存前不落库；智能体按模板约定由用户逐个选择
   await page.getByLabel('工作流名称').fill('模板流程')
-  for (const number of [4, 5, 7]) {
-    await page.getByRole('button', { name: `阶段${number}`, exact: true }).click()
+  for (const [number, name] of [
+    [4, '时间线梳理'],
+    [5, '根因分析'],
+    [7, '改进跟踪'],
+  ] as const) {
+    await page.getByRole('button', { name: `阶段 ${name}，智能体`, exact: true }).click()
     await page.getByRole('combobox', { name: `阶段${number}智能体` }).click()
     await page.getByRole('option', { name: 'e2e 假智能体' }).click()
   }
@@ -135,18 +144,11 @@ test('从模板新建进入空白草稿：保存前不落库，保存后替换�
 
   await page.reload()
   await expect(page.getByLabel('工作流名称')).toHaveValue('模板流程')
-  for (const [number, name] of [
-    [2, '事故响应'],
-    [3, '恢复确认'],
-    [4, '时间线梳理'],
-    [5, '根因分析'],
-    [6, '复盘评审'],
-    [7, '改进跟踪'],
-  ] as const) {
-    await expect(page.getByRole('button', { name: `阶段${number}`, exact: true })).toContainText(
-      name,
-    )
+  for (const [name, category] of templateStages) {
+    await expect(
+      page.getByRole('button', { name: `阶段 ${name}，${category}`, exact: true }),
+    ).toContainText(name)
   }
-  await page.getByRole('button', { name: '阶段4', exact: true }).click()
+  await page.getByRole('button', { name: '阶段 时间线梳理，智能体', exact: true }).click()
   await expect(page.getByRole('combobox', { name: '阶段4智能体' })).toContainText('e2e 假智能体')
 })

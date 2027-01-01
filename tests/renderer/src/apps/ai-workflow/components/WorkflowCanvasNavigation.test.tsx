@@ -1,116 +1,16 @@
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  Agent,
-  Runtime,
-  StageExitGuard,
-  StageExits,
-  WorkflowStage,
-  WorkflowWithStages,
-} from '@workbench/protocol/entities'
+import type { WorkflowWithStages } from '@workbench/protocol/entities'
 import { AiWorkflowPage } from '@workbench/client-app-ai-workflow/AiWorkflowPage'
 import { resetEntityOrderForTest } from '@workbench/client-app-ai-workflow/model/entity-order'
 import { SIDEBAR_COLLAPSED_KEY } from '@workbench/client-app-ai-workflow/model/sidebar'
 import { resetThemeForTest } from '@workbench/client-ui-kit/theme'
 import { resetOpenTargetForTest } from '@workbench/client-shell/openTarget'
+import { seedCanvasViews, workflowOf } from '../../../../../support/workflow-canvas-fixtures'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 let kernel: FakeKernel
-
-const coder: Agent = {
-  id: 'ag1',
-  name: 'coder',
-  description: '',
-  runtimeId: 'r1',
-  systemPrompt: '',
-  model: null,
-  reasoningEffort: null,
-  maxConcurrent: 1,
-  permissionMode: 'workspace-write',
-  env: {},
-  createdAt: 't',
-}
-const reviewer: Agent = { ...coder, id: 'ag2', name: 'reviewer' }
-const commandRuntime: Runtime = {
-  id: 'rt1',
-  name: '本机命令',
-  executorKey: 'command',
-  command: 'pnpm',
-  profile: '',
-  argsTemplate: '',
-  enabled: true,
-  createdAt: 't',
-  lastProbe: null,
-}
-
-interface StageSpec {
-  name: string
-  entryMode: WorkflowStage['entryMode']
-  builtin?: WorkflowStage['builtin']
-  agentId?: string | null
-  judge?: WorkflowStage['judge']
-  exits?: Partial<Record<StageExitGuard, string | 'await' | 'close'>>
-}
-
-function workflowOf(specs: StageSpec[], name = '研发交付'): WorkflowWithStages {
-  const ids = specs.map((_, index) => `s${index}`)
-  const idByName = new Map(specs.map((spec, index) => [spec.name, ids[index]]))
-  const wfId = 'w1'
-  return {
-    id: wfId,
-    name,
-    description: '日常交付',
-    createdAt: 't',
-    stages: specs.map((spec, index) => {
-      const exits: StageExits = {}
-      for (const [guard, target] of Object.entries(spec.exits ?? {})) {
-        if (target === undefined) continue
-        exits[guard as StageExitGuard] =
-          target === 'await' || target === 'close'
-            ? { do: target }
-            : { do: 'goto', stageId: idByName.get(target) ?? 'missing' }
-      }
-      return {
-        id: ids[index],
-        workflowId: wfId,
-        name: spec.name,
-        position: index,
-        entryMode: spec.entryMode,
-        builtin: spec.builtin ?? null,
-        agentId:
-          spec.agentId === undefined ? (spec.entryMode === 'agent' ? 'ag1' : null) : spec.agentId,
-        exits,
-        judge: spec.judge ?? null,
-        handoffs: [],
-      }
-    }),
-  }
-}
-
-function editableWorkflow(): WorkflowWithStages {
-  return workflowOf([
-    { name: '待办', entryMode: 'none', builtin: 'todo' },
-    { name: '写代码', entryMode: 'agent', agentId: 'ag1' },
-    { name: '评审', entryMode: 'agent', agentId: 'ag2', judge: { maxFails: 2 } },
-    { name: '交付', entryMode: 'user' },
-    { name: '已阻塞', entryMode: 'none', builtin: 'blocked' },
-    { name: '已完成', entryMode: 'none', builtin: 'done' },
-    { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
-  ])
-}
-
-function seed(workflows: WorkflowWithStages[] = [editableWorkflow()]): void {
-  kernel.setView('projects.all', undefined, [])
-  kernel.setView('workflows.all', undefined, workflows)
-  kernel.setView('agents.all', undefined, [coder, reviewer])
-  kernel.setView('tasks.unassigned', undefined, [])
-  kernel.setView('cards.open', undefined, [])
-  kernel.setView('plugins.all', undefined, [])
-  kernel.setView('projects.executing', undefined, { projectIds: [], unassigned: false })
-  kernel.setView('runtimes.all', undefined, [commandRuntime])
-  kernel.setView('rules.all', undefined, { version: 0, rules: [] })
-}
 
 beforeEach(() => {
   kernel = installFakeKernel()
@@ -129,7 +29,7 @@ afterEach(() => {
 
 describe('工作流画布导航：入口切换与离开确认', () => {
   it('清单行主体、行尾编辑与新建菜单（空白 / 模板）都进入画布页并预填，保存前不落库', async () => {
-    seed()
+    seedCanvasViews(kernel)
     window.history.replaceState(null, '', '/settings/workflows')
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -182,7 +82,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
   }, 30_000)
 
   it('有未保存改动时返回工作流、切换设置栏目都先确认；继续编辑保留草稿，放弃后离开', async () => {
-    seed()
+    seedCanvasViews(kernel)
     window.history.replaceState(null, '', '/settings/workflows/w1')
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -222,7 +122,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
   }, 30_000)
 
   it('浏览器后退遇到未保存改动：恢复画布地址并确认，继续编辑留下、放弃后回到目标页', async () => {
-    seed()
+    seedCanvasViews(kernel)
     window.history.replaceState(null, '', '/settings/workflows/w1')
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -256,7 +156,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
   }, 30_000)
 
   it('既有工作流保存成功后留在画布页且清除未保存状态，返回清单不再确认', async () => {
-    seed()
+    seedCanvasViews(kernel)
     window.history.replaceState(null, '', '/settings/workflows/w1')
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
@@ -281,7 +181,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
   }, 30_000)
 
   it('新建保存成功后地址替换为 /settings/workflows/<新 id> 并留在画布，视图刷新后也不会被当成未知工作流', async () => {
-    seed([])
+    seedCanvasViews(kernel, [])
     window.history.replaceState(null, '', '/settings/workflows/new')
     let created: WorkflowWithStages = {
       ...workflowOf(

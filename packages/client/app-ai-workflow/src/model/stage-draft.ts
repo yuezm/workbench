@@ -2,14 +2,12 @@
 import {
   BUILTIN_STAGE_KEYS,
   BUILTIN_STAGE_NAMES,
-  STAGE_EXIT_GUARDS,
   duplicateStageNameMessage,
   type BuiltinStageKey,
   type Runtime,
   type StageExitGuard,
   type StageExitInput,
   type StageInput,
-  type WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { stripAcceptanceOrdinal } from '@workbench/protocol/acceptance'
 import { entryKindOf } from './stage-form'
@@ -17,9 +15,9 @@ import { cleanScript } from './stage-script'
 
 export type NormalizedStage = StageInput & { exits: readonly StageExitInput[] }
 
-export interface WorkflowDraft {
+export interface CanvasDraft {
   name: string
-  description?: string
+  description: string
   stages: NormalizedStage[]
 }
 
@@ -208,58 +206,6 @@ export interface DraftErrors {
   formSection?: DraftErrorSection
 }
 
-function indexOfId(workflow: WorkflowWithStages, id: string | null): number {
-  if (!id) return -1
-  return workflow.stages.findIndex((s) => s.id === id)
-}
-
-/** 既有工作流还原为草稿：流转目标按 id 转回下标；保留 builtin 键供内核锁名锁位 */
-export function toDraft(workflow: WorkflowWithStages | null): WorkflowDraft {
-  if (!workflow) {
-    return {
-      name: '',
-      description: '',
-      stages: withBuiltinStages([]),
-    }
-  }
-  const stages = workflow.stages.map((s) => {
-    // 出口表按 id 还原下标；视图缺 exits（半迁移或老库）按未配置处理，避免脏行打挂弹窗
-    const source = s.exits ?? {}
-    const exits: StageExitInput[] = STAGE_EXIT_GUARDS.flatMap<StageExitInput>((guard) => {
-      const exit = source[guard]
-      if (exit === undefined) return []
-      if (exit.do !== 'goto') return [{ on: guard, do: exit.do }]
-      const index = indexOfId(workflow, exit.stageId)
-      return [{ on: guard, do: 'goto' as const, stageIndex: index >= 0 ? index : null }]
-    })
-    return {
-      id: s.id,
-      name: s.name,
-      entryMode: s.entryMode,
-      builtin: s.builtin ?? null,
-      agentId: s.agentId,
-      // 必须带回脚本配置，否则编辑既有脚本阶段时脚本块消失并被内核拒收
-      script: s.script ?? null,
-      exits,
-      handoffs: s.handoffs,
-      subtaskStageId: s.subtaskStageId ?? null,
-      onChildrenSettled: s.onChildrenSettled ?? null,
-      spawnPolicy: s.spawnPolicy ?? null,
-      instructions: s.instructions ?? '',
-      acceptance: s.acceptance ?? [],
-      runTimeoutMs: s.runTimeoutMs ?? null,
-      notifyOnPark: s.notifyOnPark ?? false,
-      minTier: s.minTier ?? 'quick',
-      judge: s.judge === null ? null : { maxFails: s.judge.maxFails },
-    }
-  })
-  return {
-    name: workflow.name,
-    description: workflow.description,
-    stages: withBuiltinStages(stages),
-  }
-}
-
 /** 保存前归一不展示字段：内核会拒收这些不可见配置，instructions 留待切回智能体 */
 function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
   const kind = entryKindOf(stage)
@@ -328,7 +274,7 @@ export function pruneStage(stage: NormalizedStage): NormalizedStage {
 }
 
 /** 草稿转保存输入：名称去空白，逐阶段运行保存前归一 */
-export function draftToInput(draft: WorkflowDraft): WorkflowDraft & { description: string } {
+export function draftToInput(draft: CanvasDraft): CanvasDraft {
   return {
     ...draft,
     name: draft.name.trim(),
@@ -382,10 +328,7 @@ function scriptAcceptanceError(stage: NormalizedStage, label: string): string | 
 }
 
 /** 前端只拦必填、失效引用与明显保存必被拒的语义；其余规则仍归内核 */
-export function validateDraft(
-  draft: WorkflowDraft,
-  scriptRuntimes: readonly Runtime[],
-): DraftErrors {
+export function validateDraft(draft: CanvasDraft, scriptRuntimes: readonly Runtime[]): DraftErrors {
   const scriptRuntimeIds = scriptRuntimes.map((runtime) => runtime.id)
   const errors: DraftErrors = {}
   if (draft.name.trim() === '') errors.name = '工作流名称必填'

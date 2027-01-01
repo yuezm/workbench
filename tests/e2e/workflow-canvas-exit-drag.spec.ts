@@ -139,7 +139,7 @@ test('画布拖线配置出口：跳转/覆盖/等待/归档/自指无效/Esc �
   await expect(card('写代码')).toBeVisible()
   await expect(card('评审')).toBeVisible()
   // 新加阶段会选中最后一张，先切回写代码看属性面板
-  await page.getByRole('button', { name: '阶段2', exact: true }).click()
+  await page.getByRole('button', { name: '阶段 写代码，智能体', exact: true }).click()
 
   const orderBefore = await stageOrder()
   const storageBefore = await page.evaluate(() =>

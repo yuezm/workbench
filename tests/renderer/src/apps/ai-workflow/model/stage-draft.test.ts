@@ -1,11 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import type {
-  Runtime,
-  StageExitInput,
-  StageInput,
-  WorkflowWithStages,
-} from '@workbench/protocol/entities'
+import type { Runtime, StageExitInput, StageInput } from '@workbench/protocol/entities'
 import {
   addUserStage,
   builtinKeyOfName,
@@ -25,12 +20,11 @@ import {
   setExitTarget,
   setExitValue,
   stageIdAfterWorkflowChange,
-  toDraft,
   userStageRange,
   validateDraft,
   withBuiltinStages,
   type NormalizedStage,
-  type WorkflowDraft,
+  type CanvasDraft,
 } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
 /** 插入或排序时须同步重映射出口表中的 goto 下标，否则流转指向错误阶段。 */
@@ -477,185 +471,6 @@ describe('阶段缺 exits 字段（老数据）', () => {
   })
 })
 
-describe('toDraft（既有工作流还原为草稿）', () => {
-  const workflow = (): WorkflowWithStages => ({
-    id: 'w',
-    name: '研发',
-    description: '说明',
-    createdAt: 't',
-    stages: [
-      {
-        id: 's0',
-        workflowId: 'w',
-        name: '待办',
-        position: 0,
-        entryMode: 'none',
-        agentId: null,
-        exits: {},
-        judge: null,
-        handoffs: [],
-      },
-      {
-        id: 's1',
-        workflowId: 'w',
-        name: '开发',
-        position: 1,
-        entryMode: 'agent',
-        agentId: 'ag1',
-        exits: {
-          done: { do: 'goto', stageId: 's2' },
-          errored: { do: 'await' },
-        },
-        judge: null,
-        handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
-        subtaskStageId: 's2',
-        onChildrenSettled: 'wake',
-        spawnPolicy: 'off',
-        instructions: '写代码',
-        acceptance: [],
-        runTimeoutMs: 600_000,
-        notifyOnPark: true,
-        minTier: 'full',
-      },
-      {
-        id: 's2',
-        workflowId: 'w',
-        name: '评审',
-        position: 2,
-        entryMode: 'agent',
-        agentId: 'ag1',
-        exits: { passed: { do: 'goto', stageId: 'gone' }, failed: { do: 'close' } },
-        judge: { maxFails: 2 },
-        handoffs: [],
-      },
-      {
-        id: 's3',
-        workflowId: 'w',
-        name: '已阻塞',
-        position: 3,
-        entryMode: 'none',
-        agentId: null,
-        builtin: 'blocked',
-        exits: {},
-        judge: null,
-        handoffs: [],
-      },
-    ],
-  })
-
-  it('没有工作流：空白草稿带四个内置阶段', () => {
-    expect(toDraft(null)).toEqual({
-      name: '',
-      description: '',
-      stages: withBuiltinStages([]),
-    })
-  })
-
-  it('阶段 id 转回下标，await / close 原样保留，缺失的流转目标落成未指定', () => {
-    const draft = toDraft(workflow())
-    expect(draft.name).toBe('研发')
-    expect(draft.description).toBe('说明')
-    expect(names(draft.stages)).toEqual(['待办', '开发', '评审', '已阻塞', '已完成', '已取消'])
-    expect(builtins(draft.stages)).toEqual(['todo', null, null, 'blocked', 'done', 'cancelled'])
-    expect(draft.stages[1]).toMatchObject({
-      id: 's1',
-      entryMode: 'agent',
-      agentId: 'ag1',
-      exits: [
-        { on: 'done', do: 'goto', stageIndex: 2 },
-        { on: 'errored', do: 'await' },
-      ],
-      handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
-      subtaskStageId: 's2',
-      onChildrenSettled: 'wake',
-      spawnPolicy: 'off',
-      instructions: '写代码',
-      acceptance: [],
-      runTimeoutMs: 600_000,
-      notifyOnPark: true,
-      minTier: 'full',
-      judge: null,
-      script: null,
-    })
-    expect(draft.stages[2]).toMatchObject({
-      exits: [
-        { on: 'passed', do: 'goto', stageIndex: null },
-        { on: 'failed', do: 'close' },
-      ],
-      judge: { maxFails: 2 },
-    })
-    // 视图里缺省的可选字段按草稿默认值补齐
-    expect(draft.stages[0]).toMatchObject({
-      name: '待办',
-      builtin: 'todo',
-      instructions: '',
-      acceptance: [],
-      notifyOnPark: false,
-      minTier: 'quick',
-      script: null,
-    })
-  })
-
-  it('老数据缺可选字段与空流转目标：按未配置/未指定还原', () => {
-    const raw = {
-      id: 'w',
-      name: '旧',
-      description: '',
-      createdAt: 't',
-      stages: [
-        {
-          id: 's0',
-          workflowId: 'w',
-          name: '待办',
-          position: 0,
-          entryMode: 'none',
-          builtin: 'todo',
-          agentId: null,
-          exits: {},
-          judge: null,
-          handoffs: [],
-        },
-        {
-          id: 's1',
-          workflowId: 'w',
-          name: '开发',
-          position: 1,
-          entryMode: 'agent',
-          agentId: 'ag1',
-          judge: null,
-          exits: {
-            done: { do: 'goto', stageId: '' },
-            errored: { do: 'goto', stageId: null },
-          },
-        },
-        { id: 's2', workflowId: 'w', name: '走', position: 2, entryMode: 'none', judge: null },
-      ],
-    } as unknown as WorkflowWithStages
-    const draft = toDraft(raw)
-    const dev = draft.stages.find((stage) => stage.id === 's1')!
-    expect(dev.exits).toEqual([
-      { on: 'done', do: 'goto', stageIndex: null },
-      { on: 'errored', do: 'goto', stageIndex: null },
-    ])
-    expect(dev).toMatchObject({
-      builtin: null,
-      script: null,
-      subtaskStageId: null,
-      onChildrenSettled: null,
-      spawnPolicy: null,
-      instructions: '',
-      acceptance: [],
-      runTimeoutMs: null,
-      notifyOnPark: false,
-      minTier: 'quick',
-      judge: null,
-    })
-    const walk = draft.stages.find((stage) => stage.id === 's2')!
-    expect(walk.exits).toEqual([])
-    expect(walk.handoffs).toBeUndefined()
-  })
-})
-
 describe('validateDraft（保存前校验）', () => {
   const runtime = (over: Partial<Runtime> = {}): Runtime => ({
     id: 'rt',
@@ -669,7 +484,7 @@ describe('validateDraft（保存前校验）', () => {
     lastProbe: null,
     ...over,
   })
-  const draftOf = (stages: readonly StageInput[], name = '流'): WorkflowDraft => ({
+  const draftOf = (stages: readonly StageInput[], name = '流'): CanvasDraft => ({
     name,
     description: '',
     stages: withBuiltinStages(stages),
@@ -828,7 +643,7 @@ describe('validateDraft（保存前校验）', () => {
 
 describe('draftToInput（保存前归一）', () => {
   it('名称去空白、按入口类别收掉不展示字段、终态清空出口与派单', () => {
-    const draft: WorkflowDraft = {
+    const draft: CanvasDraft = {
       name: ' 研发 ',
       description: '说明',
       stages: [
@@ -904,7 +719,7 @@ describe('draftToInput（保存前归一）', () => {
         },
         { id: 'n1', name: '人', entryMode: 'none', exits: [] },
       ],
-    } as unknown as WorkflowDraft
+    } as unknown as CanvasDraft
     const input = draftToInput(raw)
     expect(input.description).toBe('')
     expect(input.stages[0]).toMatchObject({

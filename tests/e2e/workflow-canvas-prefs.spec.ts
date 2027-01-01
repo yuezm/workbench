@@ -136,7 +136,7 @@ async function listStageNames(): Promise<string[]> {
     .getByRole('button')
     .evaluateAll((nodes) =>
       nodes
-        .filter((node) => /^阶段\d+$/.test(node.getAttribute('aria-label') ?? ''))
+        .filter((node) => /^阶段 /.test(node.getAttribute('aria-label') ?? ''))
         .map((node) => node.textContent?.replace(/^\d+/, '').trim() ?? ''),
     )
 }
@@ -261,7 +261,7 @@ test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且�
   await launchFresh({ width: 1440, height: 900 })
   await createWorkflow('布局流程', ['实现', '评审'])
   // 给实现加智能体类型，画出默认出口连线与标签（检查出口标签不被裁切）
-  await page.getByRole('button', { name: '阶段2', exact: true }).click()
+  await page.getByRole('button', { name: '阶段 实现，不交接', exact: true }).click()
   await chooseOption('阶段2类型', ['ArrowDown'])
   await expect(page.locator('[data-edge-id]')).toHaveCount(2)
 
@@ -426,14 +426,14 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await page.keyboard.press('Control+A')
   await page.keyboard.type('评审')
 
-  // 阶段列表项读屏：可访问名仍是 阶段N，说明补充阶段名与类别
-  const stage2 = page.getByRole('button', { name: '阶段2', exact: true })
-  const stage3 = page.getByRole('button', { name: '阶段3', exact: true })
-  await expect(stage2).toHaveAccessibleDescription('实现，不交接')
-  await expect(stage3).toHaveAccessibleDescription('评审，不交接')
+  // 阶段列表项读屏：可访问名本身含阶段名与类别，内置另标
+  const stage2 = page.getByRole('button', { name: '阶段 实现，不交接', exact: true })
+  const stage3 = page.getByRole('button', { name: '阶段 评审，不交接', exact: true })
+  await expect(stage2).toBeVisible()
+  await expect(stage3).toBeVisible()
   await expect(
-    page.getByRole('button', { name: '阶段1', exact: true }),
-  ).toHaveAccessibleDescription('待办，不交接，内置')
+    page.getByRole('button', { name: '阶段 待办，不交接，内置', exact: true }),
+  ).toBeVisible()
   await expect(page.getByRole('group', { name: '阶段 实现，不交接' })).toBeVisible()
   await expect(page.getByRole('group', { name: '阶段 待办，不交接，内置' })).toBeVisible()
   await expect(page.getByRole('group', { name: '结束并归档' })).toBeVisible()
@@ -453,6 +453,7 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   // 键盘把阶段类型切到智能体，出现完成/出错出口手柄与配置项
   await chooseOption('阶段2类型', ['ArrowDown'])
   await expect(page.getByRole('group', { name: '阶段 实现，智能体' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '阶段 实现，智能体', exact: true })).toBeVisible()
   await expect(page.getByLabel('实现 完成出口')).toHaveCount(1)
   await expect(page.getByLabel('实现 出错出口')).toHaveCount(1)
   await expect(page.getByRole('combobox', { name: '阶段2完成时去向' })).toBeVisible()
@@ -491,14 +492,13 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await handle2.focus()
   await page.keyboard.press('ArrowDown')
   expect(await listStageNames()).toEqual(['待办', '评审', '实现', '已阻塞', '已完成', '已取消'])
-  await expect(page.getByRole('button', { name: '阶段3', exact: true })).toHaveAttribute(
-    'aria-current',
-    'true',
-  )
+  await expect(
+    page.getByRole('button', { name: '阶段 实现，智能体', exact: true }),
+  ).toHaveAttribute('aria-current', 'true')
   await expect(page.getByLabel('阶段3名称')).toHaveValue('实现')
 
   // 键盘删除自建阶段：列表选中评审 → 属性面板删除 → 对话框回车确认
-  const reviewButton = page.getByRole('button', { name: '阶段2', exact: true })
+  const reviewButton = page.getByRole('button', { name: '阶段 评审，不交接', exact: true })
   await reviewButton.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByLabel('阶段2名称')).toHaveValue('评审')
@@ -515,7 +515,7 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await expect(page.getByRole('group', { name: '阶段 实现，智能体' })).toBeVisible()
 
   // Esc 取消画布选中：属性面板回到指标，不关闭页面也不弹离开确认
-  const keepButton = page.getByRole('button', { name: '阶段2', exact: true })
+  const keepButton = page.getByRole('button', { name: '阶段 实现，智能体', exact: true })
   await keepButton.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByLabel('阶段2名称')).toHaveValue('实现')

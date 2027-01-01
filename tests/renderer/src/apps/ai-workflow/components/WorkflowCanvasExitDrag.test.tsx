@@ -1,14 +1,6 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  Agent,
-  Runtime,
-  StageExitGuard,
-  StageExits,
-  StageInput,
-  WorkflowStage,
-  WorkflowWithStages,
-} from '@workbench/protocol/entities'
+import type { StageExitGuard, WorkflowWithStages } from '@workbench/protocol/entities'
 import { WorkflowCanvasPage } from '@workbench/client-app-ai-workflow/components/WorkflowCanvasPage'
 import {
   CANVAS_LAYOUT,
@@ -16,91 +8,10 @@ import {
   canvasGuardsOf,
   layoutCanvas,
 } from '@workbench/client-app-ai-workflow/model/canvas'
+import { dragWorkflow, seedCanvasViews } from '../../../../../support/workflow-canvas-fixtures'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 let kernel: FakeKernel
-
-const coder: Agent = {
-  id: 'ag1',
-  name: 'coder',
-  description: '',
-  runtimeId: 'r1',
-  systemPrompt: '',
-  model: null,
-  reasoningEffort: null,
-  maxConcurrent: 1,
-  permissionMode: 'workspace-write',
-  env: {},
-  createdAt: 't',
-}
-
-const commandRuntime: Runtime = {
-  id: 'rt1',
-  name: '本机命令',
-  executorKey: 'command',
-  command: 'pnpm',
-  profile: '',
-  argsTemplate: '',
-  enabled: true,
-  createdAt: 't',
-  lastProbe: null,
-}
-
-interface StageSpec {
-  name: string
-  entryMode: WorkflowStage['entryMode']
-  builtin?: WorkflowStage['builtin']
-  exits?: Partial<Record<StageExitGuard, string | 'await' | 'close'>>
-  judge?: StageInput['judge']
-}
-
-function workflowOf(specs: StageSpec[], name = '研发交付'): WorkflowWithStages {
-  const ids = specs.map((_, index) => `s${index}`)
-  const idByName = new Map(specs.map((spec, index) => [spec.name, ids[index]]))
-  return {
-    id: 'w1',
-    name,
-    description: '日常交付',
-    createdAt: 't',
-    stages: specs.map((spec, index) => {
-      const exits: StageExits = {}
-      for (const [guard, target] of Object.entries(spec.exits ?? {})) {
-        if (target === undefined) continue
-        exits[guard as StageExitGuard] =
-          target === 'await' || target === 'close'
-            ? { do: target }
-            : { do: 'goto', stageId: idByName.get(target) ?? 'missing' }
-      }
-      return {
-        id: ids[index],
-        workflowId: 'w1',
-        name: spec.name,
-        position: index,
-        entryMode: spec.entryMode,
-        builtin: spec.builtin ?? null,
-        agentId: spec.entryMode === 'agent' ? 'ag1' : null,
-        exits,
-        judge: spec.judge == null ? null : { maxFails: spec.judge.maxFails ?? null },
-        handoffs: [],
-        instructions: '',
-        acceptance: [],
-        script: null,
-      }
-    }),
-  }
-}
-
-function dragWorkflow(): WorkflowWithStages {
-  return workflowOf([
-    { name: '待办', entryMode: 'none', builtin: 'todo' },
-    { name: '写代码', entryMode: 'agent' },
-    { name: '评审', entryMode: 'agent' },
-    { name: '交付', entryMode: 'user' },
-    { name: '已阻塞', entryMode: 'none', builtin: 'blocked' },
-    { name: '已完成', entryMode: 'none', builtin: 'done' },
-    { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
-  ])
-}
 
 interface Rect {
   x: number
@@ -338,9 +249,7 @@ async function dragExit(geometry: Geometry, options: DragOptions): Promise<void>
 
 beforeEach(() => {
   kernel = installFakeKernel()
-  kernel.setView('agents.all', undefined, [coder])
-  kernel.setView('runtimes.all', undefined, [commandRuntime])
-  kernel.setView('workflows.all', undefined, [dragWorkflow()])
+  seedCanvasViews(kernel, [dragWorkflow()])
 })
 
 afterEach(() => {
@@ -438,7 +347,7 @@ describe('阶段画布出口拖线', () => {
       expect(edgeEl('s2:done')).toHaveAttribute('data-edge-dashed', 'false')
 
       // 选中评审看属性面板同步
-      fireEvent.click(screen.getByRole('button', { name: '阶段3' }))
+      fireEvent.click(screen.getByRole('button', { name: '阶段 评审，智能体' }))
       expect(screen.getByRole('combobox', { name: '阶段3完成时去向' })).toHaveTextContent(
         '结束并归档',
       )
@@ -549,8 +458,8 @@ describe('阶段画布出口拖线', () => {
 })
 
 function selectStage(name: string): void {
-  const index = Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]')).findIndex(
-    (card) => card.dataset.stageName === name,
-  )
-  fireEvent.click(screen.getByRole('button', { name: `阶段${index + 1}` }))
+  const rows = within(screen.getByRole('list', { name: '阶段列表' })).getAllByRole('button')
+  const row = rows.find((button) => button.getAttribute('aria-label')?.startsWith(`阶段 ${name}，`))
+  if (row === undefined) throw new Error(`missing stage row ${name}`)
+  fireEvent.click(row)
 }

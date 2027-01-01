@@ -1,116 +1,18 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type {
-  Agent,
-  Runtime,
-  StageExitGuard,
-  StageExits,
-  StageInput,
-  WorkflowInput,
-  WorkflowStage,
-  WorkflowWithStages,
-} from '@workbench/protocol/entities'
+import type { WorkflowInput, WorkflowWithStages } from '@workbench/protocol/entities'
 import { WorkflowCanvasPage } from '@workbench/client-app-ai-workflow/components/WorkflowCanvasPage'
 import { canvasPositionsStorageKey } from '@workbench/client-app-ai-workflow/model/canvas-positions'
+import {
+  editableWorkflow,
+  seedCanvasViews,
+  workflowOf,
+  type StageSpec,
+} from '../../../../../support/workflow-canvas-fixtures'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 let kernel: FakeKernel
-
-const coder: Agent = {
-  id: 'ag1',
-  name: 'coder',
-  description: '',
-  runtimeId: 'r1',
-  systemPrompt: '',
-  model: null,
-  reasoningEffort: null,
-  maxConcurrent: 1,
-  permissionMode: 'workspace-write',
-  env: {},
-  createdAt: 't',
-}
-const reviewer: Agent = { ...coder, id: 'ag2', name: 'reviewer' }
-
-const commandRuntime: Runtime = {
-  id: 'rt1',
-  name: '本机命令',
-  executorKey: 'command',
-  command: 'pnpm',
-  profile: '',
-  argsTemplate: '',
-  enabled: true,
-  createdAt: 't',
-  lastProbe: null,
-}
-
-interface StageSpec {
-  name: string
-  entryMode: WorkflowStage['entryMode']
-  builtin?: WorkflowStage['builtin']
-  agentId?: string | null
-  judge?: StageInput['judge']
-  exits?: Partial<Record<StageExitGuard, string | 'await' | 'close'>>
-  script?: WorkflowStage['script']
-  acceptance?: readonly string[]
-  instructions?: string
-}
-
-/** 按名字描述流转目标，内部换成视图里的阶段 id（界面再按 id 还原成下标）。 */
-function workflowOf(specs: StageSpec[], name = '研发交付'): WorkflowWithStages {
-  const ids = specs.map((_, index) => `s${index}`)
-  const idByName = new Map(specs.map((spec, index) => [spec.name, ids[index]]))
-  return {
-    id: 'w1',
-    name,
-    description: '日常交付',
-    createdAt: 't',
-    stages: specs.map((spec, index) => {
-      const exits: StageExits = {}
-      for (const [guard, target] of Object.entries(spec.exits ?? {})) {
-        if (target === undefined) continue
-        exits[guard as StageExitGuard] =
-          target === 'await' || target === 'close'
-            ? { do: target }
-            : { do: 'goto', stageId: idByName.get(target) ?? 'missing' }
-      }
-      return {
-        id: ids[index],
-        workflowId: 'w1',
-        name: spec.name,
-        position: index,
-        entryMode: spec.entryMode,
-        builtin: spec.builtin ?? null,
-        agentId:
-          spec.agentId === undefined ? (spec.entryMode === 'agent' ? 'ag1' : null) : spec.agentId,
-        exits,
-        judge: spec.judge == null ? null : { maxFails: spec.judge.maxFails ?? null },
-        handoffs: [],
-        instructions: spec.instructions ?? '',
-        acceptance: [...(spec.acceptance ?? [])],
-        script: spec.script ?? null,
-      }
-    }),
-  }
-}
-
-function editableWorkflow(): WorkflowWithStages {
-  return workflowOf([
-    { name: '待办', entryMode: 'none', builtin: 'todo' },
-    { name: '写代码', entryMode: 'agent', agentId: 'ag1' },
-    { name: '评审', entryMode: 'agent', agentId: 'ag2', judge: { maxFails: 2 } },
-    { name: '交付', entryMode: 'user' },
-    { name: '已阻塞', entryMode: 'none', builtin: 'blocked' },
-    { name: '已完成', entryMode: 'none', builtin: 'done' },
-    { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
-  ])
-}
-
-function seedViews(workflows: WorkflowWithStages[] = [editableWorkflow()]): void {
-  kernel.setView('agents.all', undefined, [coder, reviewer])
-  kernel.setView('runtimes.all', undefined, [commandRuntime])
-  kernel.setView('workflows.all', undefined, workflows)
-}
 
 function cardOf(name: string): HTMLElement {
   const cards = document.querySelectorAll<HTMLElement>(
@@ -168,7 +70,7 @@ function renderCanvas(
 
 beforeEach(() => {
   kernel = installFakeKernel()
-  seedViews()
+  seedCanvasViews(kernel)
 })
 
 afterEach(() => {
@@ -207,7 +109,10 @@ describe('工作流画布：选中、属性面板与阶段指标', () => {
 
     // 默认选中第一个自建阶段（写代码 = 下标 1 = 列表第 2 项）
     expect(cardOf('写代码')).toHaveAttribute('aria-current', 'true')
-    expect(screen.getByRole('button', { name: '阶段2' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 写代码，智能体' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('写代码')
     expect(screen.queryByRole('region', { name: '阶段指标' })).not.toBeInTheDocument()
 
@@ -215,16 +120,19 @@ describe('工作流画布：选中、属性面板与阶段指标', () => {
     fireEvent.click(cardOf('评审'))
     expect(cardOf('评审')).toHaveAttribute('aria-current', 'true')
     expect(cardOf('写代码')).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('button', { name: '阶段3' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 评审，智能体闸门' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('评审')
 
     // 点列表项：高亮与属性面板切到交付
-    await user.click(screen.getByRole('button', { name: '阶段4' }))
+    await user.click(screen.getByRole('button', { name: '阶段 交付，交给用户' }))
     expect(cardOf('交付')).toHaveAttribute('aria-current', 'true')
     expect(screen.getByLabelText('阶段4名称')).toHaveValue('交付')
 
     // 内置阶段：名称只读、没有删除入口
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(screen.getByRole('button', { name: '阶段 待办，不交接，内置' }))
     expect(screen.getByLabelText('阶段1名称')).toHaveValue('待办')
     expect(screen.getByLabelText('阶段1名称')).toHaveAttribute('readonly')
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
@@ -277,7 +185,7 @@ describe('工作流画布：选中、属性面板与阶段指标', () => {
   })
 
   it('未选中时显示指标：过滤全 0 阶段、按档位拆分、列与 Tooltip 沿用口径；无数据给空态', async () => {
-    seedViews()
+    seedCanvasViews(kernel)
     kernel.setView(
       'workflow.stage-metrics',
       { workflowId: 'w1' },
@@ -404,18 +312,27 @@ describe('工作流画布：增删、排序与出口编辑', () => {
       '已取消',
       '已阻塞',
     ])
-    expect(screen.getByRole('button', { name: '阶段5' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 阶段4，不交接' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段5名称')).toHaveValue('阶段4')
     expect(cardOf('阶段4')).toHaveAttribute('aria-current', 'true')
 
     // 列表里的「添加阶段」
     await user.click(within(sidebar).getByRole('button', { name: '添加阶段' }))
-    expect(screen.getByRole('button', { name: '阶段6' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 阶段5，不交接' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段6名称')).toHaveValue('阶段5')
 
     // 画布空白双击：新增并选中
     fireEvent.doubleClick(screen.getByRole('region', { name: '阶段画布' }))
-    expect(screen.getByRole('button', { name: '阶段7' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 阶段6，不交接' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段7名称')).toHaveValue('阶段6')
     expect(names()).toHaveLength(10)
 
@@ -435,7 +352,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
       { name: '已完成', entryMode: 'none', builtin: 'done' },
       { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
     ])
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     kernel.onDispatch((() => ({ facts: [], value: null })) as never)
     const user = userEvent.setup()
     const { onDirtyChange } = renderCanvas(wf)
@@ -446,13 +363,13 @@ describe('工作流画布：增删、排序与出口编辑', () => {
     expect(edgeOf('s3:errored')?.textContent).toBe('出错 → A')
 
     // 选中 B：删除前先确认并说明会清掉指向它的出口；取消则保留
-    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.click(screen.getByRole('button', { name: '阶段 B，智能体' }))
     await user.click(screen.getByRole('button', { name: '删除' }))
     const dialog = screen.getByRole('dialog', { name: '删除阶段' })
     expect(dialog).toHaveTextContent('删除阶段「B」会清掉指向它的出口，且不可撤销。')
     await user.click(within(dialog).getByRole('button', { name: '取消' }))
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '阶段3' })).toHaveTextContent('B')
+    expect(screen.getByRole('button', { name: '阶段 B，智能体' })).toHaveTextContent('B')
 
     // 确认删除 B：A 的完成出口清空（不静默指到 C），C 的出错出口仍然指向 A 且下标前移
     await user.click(screen.getByRole('button', { name: '删除' }))
@@ -470,7 +387,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('C')
 
     // A 的完成出口变成未指定：保存前拦住并定位到出口小节；重选 C 后可保存且下标是删除后的新下标
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(screen.getByRole('button', { name: '阶段 A，智能体' }))
     expect(screen.getByRole('combobox', { name: '阶段2完成时目标阶段' })).toHaveTextContent(
       '选择阶段',
     )
@@ -491,7 +408,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
     expect(onDirtyChange).toHaveBeenCalledWith(true)
 
     // 内置阶段没有删除入口
-    await user.click(screen.getByRole('button', { name: '阶段1' }))
+    await user.click(screen.getByRole('button', { name: '阶段 待办，不交接，内置' }))
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
   }, 30_000)
 
@@ -505,7 +422,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
       { name: '已完成', entryMode: 'none', builtin: 'done' },
       { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
     ])
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     kernel.onDispatch((() => ({ facts: [], value: null })) as never)
     const user = userEvent.setup()
     renderCanvas(wf)
@@ -515,8 +432,8 @@ describe('工作流画布：增删、排序与出口编辑', () => {
     expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '拖动排序：阶段2' }))
     await user.keyboard('{ArrowDown}')
-    expect(screen.getByRole('button', { name: '阶段2' }).textContent).toContain('B')
-    expect(screen.getByRole('button', { name: '阶段3' }).textContent).toContain('A')
+    expect(screen.getByRole('button', { name: '阶段 B，智能体' }).textContent).toContain('B')
+    expect(screen.getByRole('button', { name: '阶段 A，智能体' }).textContent).toContain('A')
     // 取消选中状态不被排序改变：属性面板仍是指标
     expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
     expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
@@ -550,7 +467,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
       { name: '已完成', entryMode: 'none', builtin: 'done' },
       { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
     ])
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     const user = userEvent.setup()
     renderCanvas(wf)
 
@@ -561,7 +478,7 @@ describe('工作流画布：增删、排序与出口编辑', () => {
     expect(edgeOf('s1:errored')).toHaveAttribute('data-edge-dashed', 'true')
 
     // 完成 → 进入指定阶段 → 选 C：立即出现实线，默认虚线消失；出错仍保持默认虚线
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(screen.getByRole('button', { name: '阶段 A，智能体' }))
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     expect(edgeOf('s1:done')).toBeNull()
     expect(screen.getByRole('combobox', { name: '阶段2完成时目标阶段' })).toHaveTextContent(
@@ -606,7 +523,7 @@ describe('工作流画布：草稿、保存与校验', () => {
   })
 
   it('新建保存：调用 workflow.create 提交去空白后的草稿，成功后交给 onCreated；返回值为空也恢复可保存', async () => {
-    seedViews([])
+    seedCanvasViews(kernel, [])
     let created: WorkflowWithStages | null = null
     const handler = vi.fn((command: { type: string; input: WorkflowInput }) => {
       if (command.type !== 'workflow.create') return { facts: [], value: null }
@@ -683,7 +600,7 @@ describe('工作流画布：草稿、保存与校验', () => {
       { name: '已完成', entryMode: 'none', builtin: 'done' },
       { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
     ])
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     let updateCommand: WorkflowInput | null = null
     kernel.onDispatch(((command: { type: string; id?: string; input: WorkflowInput }) => {
       if (command.type !== 'workflow.update') return { facts: [], value: null }
@@ -733,7 +650,7 @@ describe('工作流画布：草稿、保存与校验', () => {
 
   it('既有工作流保存：返回实体时采用返回定义并夹住选中；查询失败时按原草稿提交', async () => {
     const wf = editableWorkflow()
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     const returned: WorkflowWithStages = {
       ...editableWorkflow(),
       name: '服务端归一名称',
@@ -749,11 +666,14 @@ describe('工作流画布：草稿、保存与校验', () => {
     const { unmount } = renderCanvas(wf)
 
     // 先选中最后的已取消（下标 5? editable 是 6），返回值只有 5 个阶段，选中应被夹到最后一个
-    await user.click(screen.getByRole('button', { name: '阶段7' }))
+    await user.click(screen.getByRole('button', { name: '阶段 已取消，不交接，内置' }))
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(dispatchedInput).not.toBeNull())
     await waitFor(() => expect(screen.getByLabelText('工作流名称')).toHaveValue('服务端归一名称'))
-    expect(screen.getByRole('button', { name: '阶段6' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 已取消，不交接，内置' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.queryByLabelText('阶段7名称')).not.toBeInTheDocument()
     unmount()
 
@@ -774,7 +694,7 @@ describe('工作流画布：草稿、保存与校验', () => {
 
   it('保存失败：错误显示在工具条下方、草稿保留、按钮恢复可点', async () => {
     const wf = editableWorkflow()
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     kernel.onDispatch((() => {
       throw new Error('磁盘写不进去')
     }) as never)
@@ -802,14 +722,17 @@ describe('工作流画布：草稿、保存与校验', () => {
     expect(kernel.dispatched).toHaveLength(0)
     first.unmount()
 
-    seedViews()
+    seedCanvasViews(kernel)
     renderCanvas(editableWorkflow())
-    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(screen.getByRole('button', { name: '阶段 写代码，智能体' }))
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '写代码')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('「写代码」的流转目标不能指向自己')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '阶段2' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 写代码，智能体' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByText('出口', { selector: '[data-stage-section="exit"]' })).toHaveFocus()
     expect(kernel.dispatched).toHaveLength(0)
   }, 30_000)
@@ -972,7 +895,7 @@ describe('工作流画布：卡片坐标偏好', () => {
 })
 
 describe('工作流画布：可访问名、选中态与 Esc', () => {
-  it('卡片、列表项、出口手柄与图标按钮有可访问名；列表项带阶段名与类别说明；Esc 被消费并取消选中', async () => {
+  it('卡片、列表项、出口手柄与图标按钮有可访问名；列表项可访问名带阶段名与类别；Esc 被消费并取消选中', async () => {
     const user = userEvent.setup()
     renderCanvas(editableWorkflow())
 
@@ -982,15 +905,13 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
     expect(cardOf('写代码')).toHaveAttribute('aria-current', 'true')
     expect(cardOf('评审')).not.toHaveAttribute('aria-current')
 
-    // 列表项：保留位置名，另以可访问描述读出阶段名、类别与内置
-    const row = screen.getByRole('button', { name: '阶段2' })
+    // 列表项与卡片同一口径：可访问名本身含阶段名与类别，内置另带「内置」
+    const row = screen.getByRole('button', { name: '阶段 写代码，智能体' })
     expect(row).toHaveAttribute('aria-current', 'true')
-    const descId = row.getAttribute('aria-describedby')!
-    expect(document.getElementById(descId)).toHaveTextContent('写代码，智能体')
-    const builtinRow = screen.getByRole('button', { name: '阶段1' })
-    expect(document.getElementById(builtinRow.getAttribute('aria-describedby')!)).toHaveTextContent(
-      '待办，不交接，内置',
-    )
+    const builtinRow = screen.getByRole('button', { name: '阶段 待办，不交接，内置' })
+    expect(builtinRow).toHaveAccessibleName('阶段 待办，不交接，内置')
+    expect(screen.getByRole('button', { name: '阶段 评审，智能体闸门' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '阶段 交付，交给用户' })).toBeInTheDocument()
 
     // 出口手柄按触发键命名；排序抓手是带操作名的图标按钮
     expect(screen.getByLabelText('写代码 完成出口')).toBeInTheDocument()
@@ -998,7 +919,7 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
     expect(screen.getByRole('button', { name: '拖动排序：阶段2' })).toBeInTheDocument()
 
     // 键盘在列表选中另一阶段，再按 Esc：事件被消费（不会触发出栈离开），回到阶段指标
-    const row3 = screen.getByRole('button', { name: '阶段3' })
+    const row3 = screen.getByRole('button', { name: '阶段 评审，智能体闸门' })
     row3.focus()
     await user.keyboard('{Enter}')
     expect(row3).toHaveAttribute('aria-current', 'true')
@@ -1019,7 +940,10 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
     const add = within(toolbar).getByRole('button', { name: '添加阶段' })
     add.focus()
     await user.keyboard('{Enter}')
-    expect(screen.getByRole('button', { name: '阶段5' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByRole('button', { name: '阶段 阶段4，不交接' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    )
     expect(screen.getByLabelText('阶段5名称')).toHaveValue('阶段4')
 
     // 聚焦属性面板的删除按钮回车打开二次确认；再键盘确认删除
@@ -1033,7 +957,9 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
     await user.keyboard('{Enter}')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     // 被删的是刚加的阶段4；原已阻塞顺延到阶段5，内置阶段没有删除入口
-    expect(screen.getByRole('button', { name: '阶段5' })).toHaveTextContent('已阻塞')
+    expect(screen.getByRole('button', { name: '阶段 已阻塞，不交接，内置' })).toHaveTextContent(
+      '已阻塞',
+    )
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
@@ -1048,12 +974,12 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
       { name: '已完成', entryMode: 'none', builtin: 'done' },
       { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
     ])
-    seedViews([wf])
+    seedCanvasViews(kernel, [wf])
     const user = userEvent.setup()
     renderCanvas(wf)
 
     // 列表聚焦回车选中 B
-    const rowB = screen.getByRole('button', { name: '阶段3' })
+    const rowB = screen.getByRole('button', { name: '阶段 B，智能体' })
     rowB.focus()
     expect(rowB).toHaveFocus()
     await user.keyboard('{Enter}')
@@ -1064,8 +990,8 @@ describe('工作流画布：可访问名、选中态与 Esc', () => {
     handle.focus()
     expect(handle).toHaveFocus()
     await user.keyboard('{ArrowUp}')
-    expect(screen.getByRole('button', { name: '阶段2' })).toHaveTextContent('B')
-    expect(screen.getByRole('button', { name: '阶段3' })).toHaveTextContent('A')
+    expect(screen.getByRole('button', { name: '阶段 B，智能体' })).toHaveTextContent('B')
+    expect(screen.getByRole('button', { name: '阶段 A，智能体' })).toHaveTextContent('A')
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('B')
 
     // 完成时去向：默认 → 进入指定阶段 → 选 A → 结束并归档 → 停在这里等人 → 回默认

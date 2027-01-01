@@ -1,7 +1,6 @@
 import {
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -44,22 +43,20 @@ import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
 import {
   CANVAS_ENTRY_CHIP,
-  CANVAS_ENTRY_LABEL,
   CANVAS_GUARD_LABEL,
   CANVAS_LAYOUT,
   CANVAS_TERMINAL_LABEL,
   buildCanvasGraph,
   canvasDraftFor,
-  canvasEntryKind,
   canvasGuardsOf,
-  canvasStageName,
+  canvasStageAccessibleName,
   layoutCanvas,
   type CanvasDraft,
   type CanvasEdge,
-  type CanvasEntryKind,
   type CanvasGraph,
   type CanvasLayout,
 } from '../model/canvas'
+import { edgeLabelPoint, loopPath } from '../model/canvas-geometry'
 import {
   applyExitDrop,
   canvasDropFromHit,
@@ -74,6 +71,7 @@ import {
   type CanvasPositions,
 } from '../model/canvas-positions'
 import { STAGE_KIND_META } from '../model/stage-kinds'
+import { ENTRY_KIND_LABEL, entryKindOf } from '../model/stage-form'
 import {
   addUserStage,
   draftToInput,
@@ -105,8 +103,8 @@ export interface WorkflowCanvasPageProps {
 
 type StageNodeData = {
   stageName: string
+  accessibleName: string
   index: number
-  entryKind: CanvasEntryKind
   entryLabel: string
   entryChip: string
   builtin: boolean
@@ -129,16 +127,33 @@ type CanvasEdgeData = {
   edge: CanvasEdge
 }
 
-type CanvasFlowEdge = Edge<CanvasEdgeData, 'canvas'>
+export type CanvasFlowEdge = Edge<CanvasEdgeData, 'canvas'>
+
+/**
+ * 出口手柄在卡片内的纵向位置：卡片内边距 12 + 头部行 20 + 行距 8 + 分隔边框与上内边距 9
+ * + 首个出口行（min-h-5）半高 10 = 59；之后每行高 20 加行距 4，步进 24。
+ * 手柄挂在行容器外（相对卡片定位），移动端头部换行时仍与出口行对齐靠这组推导值。
+ */
+const HANDLE_TOP = 59
+const HANDLE_ROW_STEP = 24
 
 /** 只在 ViewportPortal 里叠加标签；路径由自定义连线单画（svg 在无测量环境的测试里也能渲染节点）。 */
 function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
-  const { stageName, index, entryKind, entryLabel, entryChip, builtin, guards, waits, notice } =
-    data
+  const {
+    stageName,
+    accessibleName,
+    index,
+    entryLabel,
+    entryChip,
+    builtin,
+    guards,
+    waits,
+    notice,
+  } = data
   return (
     <div
       role="group"
-      aria-label={`阶段 ${stageName}，${CANVAS_ENTRY_LABEL[entryKind]}${builtin ? '，内置' : ''}`}
+      aria-label={accessibleName}
       aria-current={data.selected ? 'true' : undefined}
       data-stage-card=""
       data-stage-index={index}
@@ -153,7 +168,7 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
         'relative flex w-full flex-col gap-2 rounded-xl border p-3 text-sm',
         builtin
           ? 'border-dashed border-border bg-muted text-muted-foreground'
-          : 'border-border bg-card text-foreground shadow-xs',
+          : 'border-border bg-card text-foreground',
         data.selected && 'border-primary/50 ring-2 ring-primary/30',
       )}
     >
@@ -218,7 +233,7 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
                 isConnectableEnd={false}
                 aria-label={`${stageName} ${CANVAS_GUARD_LABEL[guard]}出口`}
                 style={{
-                  top: 59 + guardIndex * 24,
+                  top: HANDLE_TOP + guardIndex * HANDLE_ROW_STEP,
                   background: 'var(--card)',
                   borderColor: 'var(--primary)',
                 }}
@@ -260,15 +275,7 @@ function TerminalNode({ data }: NodeProps<TerminalFlowNode>): ReactElement {
   )
 }
 
-/* v8 ignore start -- React Flow 只在真实布局测量出节点/句柄后挂载自定义边；jsdom 不测量，
-   连线种类、虚线与标签已由渲染测试断言，这两处只做 SVG 路径绘制 */
-function loopPath(sourceX: number, sourceY: number, targetX: number, targetY: number): string {
-  const lift = Math.max(72, Math.min(120, Math.abs(sourceX - targetX) * 0.25))
-  const bend = Math.max(48, Math.abs(sourceX - targetX) / 2)
-  return `M ${sourceX},${sourceY} C ${sourceX + bend},${sourceY - lift} ${targetX - bend},${targetY - lift} ${targetX},${targetY}`
-}
-
-function CanvasEdgeShape({
+export function CanvasEdgeShape({
   id,
   sourceX,
   sourceY,
@@ -295,7 +302,6 @@ function CanvasEdgeShape({
         })[0]
   return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
 }
-/* v8 ignore stop */
 
 const nodeTypes = { stage: StageCardNode, terminal: TerminalNode }
 const edgeTypes = { canvas: CanvasEdgeShape }
@@ -307,30 +313,6 @@ const CANVAS_MIN_FLOW_WIDTH = 720
 const CANVAS_MIN_FLOW_HEIGHT = 420
 /** fitView 留白 0.2、最小缩放 0.2：画布尺寸至少为内容跨度的 1/3 才不会压到缩放下限而裁切 */
 const FIT_FRAMING_DIVISOR = 3
-
-function edgeLabelPoint(
-  edge: CanvasEdge,
-  source: { x: number; y: number },
-  target: { x: number; y: number },
-  index: number,
-): { x: number; y: number } {
-  const sourceX = source.x + CANVAS_LAYOUT.nodeWidth
-  const sourceY = source.y + CANVAS_LAYOUT.nodeHeight / 2
-  const targetX = target.x
-  const targetY = target.y + CANVAS_LAYOUT.nodeHeight / 2
-  if (edge.kind === 'loop') {
-    const lift = Math.max(72, Math.min(120, Math.abs(sourceX - targetX) * 0.25))
-    return {
-      x: (sourceX + targetX) / 2,
-      y: Math.min(sourceY, targetY) - lift - 12,
-    }
-  }
-  const spread = ((index % 3) - 1) * 14
-  return {
-    x: (sourceX + targetX) / 2,
-    y: (sourceY + targetY) / 2 + spread,
-  }
-}
 
 function CanvasEdgeLabels({
   graph,
@@ -384,7 +366,7 @@ function buildNodes(
 ): CanvasFlowNode[] {
   const nodes: CanvasFlowNode[] = layout.slots.map((slot) => {
     const stage = draftStages[slot.index]
-    const entryKind = canvasEntryKind(stage)
+    const entryKind = entryKindOf(stage)
     const key = slot.key
     return {
       id: key,
@@ -401,11 +383,11 @@ function buildNodes(
       focusable: false,
       data: {
         stageName: slot.stageName,
+        accessibleName: canvasStageAccessibleName(stage, slot.index),
         index: slot.index,
-        entryKind,
-        entryLabel: CANVAS_ENTRY_LABEL[entryKind],
+        entryLabel: ENTRY_KIND_LABEL[entryKind],
         entryChip: CANVAS_ENTRY_CHIP[entryKind],
-        builtin: stage.builtin != null && stage.builtin !== undefined,
+        builtin: stage.builtin != null,
         guards: canvasGuardsOf(stage),
         waits: graph.waits[key] ?? {},
         notice:
@@ -726,7 +708,6 @@ function CanvasEditor({
   }
 
   const range = userStageRange(draft.stages)
-  const descIdPrefix = useId()
   const stage = selected === null ? undefined : draft.stages[selected]
   const stageErrors = selected !== null && errors.stageIndex === selected ? errors : null
   const formError = stageErrors?.form ?? errors.form
@@ -822,7 +803,7 @@ function CanvasEditor({
                 setDraft((current) => ({ ...current, name: event.target.value }))
                 setErrors((current) => ({ ...current, name: undefined }))
               }}
-              className="h-8 bg-card text-sm font-medium"
+              className="bg-card font-medium"
             />
           </Field>
           <Input
@@ -832,7 +813,7 @@ function CanvasEditor({
             onChange={(event) =>
               setDraft((current) => ({ ...current, description: event.target.value }))
             }
-            className="h-8 min-w-48 flex-1 basis-48 bg-card text-sm"
+            className="min-w-48 flex-1 basis-48 bg-card"
           />
         </div>
         <div className="flex shrink-0 items-center gap-1.5">
@@ -871,7 +852,6 @@ function CanvasEditor({
               const isActive = index === selected
               const movable = item.builtin == null
               const key = stageKeys[index]
-              const descriptionId = `${descIdPrefix}-stage-${index}`
               return (
                 <li
                   key={key}
@@ -885,8 +865,7 @@ function CanvasEditor({
                 >
                   <button
                     type="button"
-                    aria-label={`阶段${index + 1}`}
-                    aria-describedby={descriptionId}
+                    aria-label={canvasStageAccessibleName(item, index)}
                     aria-current={isActive ? 'true' : undefined}
                     className={cn(
                       'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors duration-150 outline-none',
@@ -914,9 +893,6 @@ function CanvasEditor({
                     />
                     <span className="truncate">{item.name || `阶段${index + 1}`}</span>
                   </button>
-                  <span id={descriptionId} className="sr-only">
-                    {`${canvasStageName(item, index)}，${CANVAS_ENTRY_LABEL[canvasEntryKind(item)]}${item.builtin != null ? '，内置' : ''}`}
-                  </span>
 
                   {/* 抓手支持鼠标拖行与聚焦后按 ↑ / ↓；内置阶段无抓手 */}
                   {movable && (

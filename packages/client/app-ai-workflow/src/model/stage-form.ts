@@ -12,22 +12,44 @@ import type {
 /** 闸门在 UI 单列进入方式，与协议阶段类别是两件事 */
 export type EntryKind = EntryMode | 'gate' | 'script-gate'
 
+/** 类型下拉的展示顺序；文案与画布类别徽标共用 ENTRY_KIND_LABEL */
+export const ENTRY_KINDS: readonly EntryKind[] = [
+  'none',
+  'agent',
+  'script',
+  'gate',
+  'script-gate',
+  'user',
+]
+
+export const ENTRY_KIND_LABEL: Record<EntryKind, string> = {
+  none: '不交接',
+  agent: '智能体',
+  script: '执行脚本',
+  gate: '智能体闸门',
+  'script-gate': '脚本闸门',
+  user: '交给用户',
+}
+
 export function entryKindOf(stage: StageInput): EntryKind {
   if (!stage.judge) return stage.entryMode
   // 闸门有两种判定者：智能体（回执 verdict）与脚本（退出码），类型下拉分开列
   return stage.entryMode === 'script' ? 'script-gate' : 'gate'
 }
 
-export function hasFlowDetail(stage: StageInput): boolean {
+function hasExecutionDetail(stage: StageInput): boolean {
   const kind = entryKindOf(stage)
   return kind === 'agent' || kind === 'gate' || kind === 'script' || kind === 'script-gate'
 }
 
-/** 交接与拆子任务只属于真干活的智能体阶段：闸门只判定过没过，不交接、不拆子任务。 */
-/** 派单挂在「离开阶段」上：会跑单的阶段（交给智能体 / 闸门 / 执行脚本）才有自动触发条件。 */
+/** 出口、验收与单轮超时只属于会跑单或判定的阶段；不交接与交给用户没有流转细则。 */
+export function hasFlowDetail(stage: StageInput): boolean {
+  return hasExecutionDetail(stage)
+}
+
+/** 派单挂在「离开阶段」上：会跑单或判定的阶段才有自动触发条件。 */
 export function hasHandoffDetail(stage: StageInput): boolean {
-  const kind = entryKindOf(stage)
-  return kind === 'agent' || kind === 'gate' || kind === 'script' || kind === 'script-gate'
+  return hasExecutionDetail(stage)
 }
 
 export function hasRelayDetail(stage: StageInput): boolean {
@@ -130,15 +152,19 @@ export const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: st
   failed: { label: '未通过时', fallback: '默认（进入已阻塞）' },
 }
 
-export function exitRowsFor(stage: StageInput): StageExitGuard[] {
-  return stage.judge ? ['passed', 'failed', 'errored'] : ['done', 'errored']
+/** 阶段可产生的出口触发键；不交接与交给用户没有出口。画布手柄与属性面板共用这一份口径。 */
+export function exitGuardsOf(stage: StageInput): StageExitGuard[] {
+  const kind = entryKindOf(stage)
+  if (kind === 'gate' || kind === 'script-gate') return ['passed', 'failed', 'errored']
+  if (kind === 'agent' || kind === 'script') return ['done', 'errored']
+  return []
 }
 
 export function exitOf(
-  stage: { exits: readonly StageExitInput[] },
+  stage: { exits?: readonly StageExitInput[] },
   guard: StageExitGuard,
 ): StageExitInput | undefined {
-  return stage.exits.find((exit) => exit.on === guard)
+  return (stage.exits ?? []).find((exit) => exit.on === guard)
 }
 
 /** 引用已失效时回落空串，让 Select 显示占位文案而不是一片空白 */

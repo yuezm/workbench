@@ -1,4 +1,4 @@
-/** 阶段画布的只读模型：入口类别、自动布局、出口连线与草稿推导（不改流转语义）。 */
+/** 阶段画布的只读模型：自动布局、出口连线与草稿推导，不写回工作流定义。 */
 import {
   STAGE_EXIT_GUARDS,
   type StageExitGuard,
@@ -8,21 +8,13 @@ import {
   type WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { SOP_TEMPLATES, draftFromTemplate } from './sop-templates'
-import { withBuiltinStages, type NormalizedStage } from './stage-draft'
+import { ENTRY_KIND_LABEL, entryKindOf, exitGuardsOf, exitOf, type EntryKind } from './stage-form'
+import { isUserStage, withBuiltinStages, type CanvasDraft } from './stage-draft'
 
-export type CanvasEntryKind = 'none' | 'agent' | 'script' | 'gate' | 'script-gate' | 'user'
+export type { CanvasDraft } from './stage-draft'
 
-export const CANVAS_ENTRY_LABEL: Record<CanvasEntryKind, string> = {
-  none: '不交接',
-  agent: '智能体',
-  script: '执行脚本',
-  gate: '智能体闸门',
-  'script-gate': '脚本闸门',
-  user: '交给用户',
-}
-
-/** 类别徽标底色 + 文字色，沿用阶段类别强调色（底色 /10–/15，不铺卡片背景）。 */
-export const CANVAS_ENTRY_CHIP: Record<CanvasEntryKind, string> = {
+/** 类别徽标底色 + 文字色：沿用阶段类别强调色，不铺卡片背景。 */
+export const CANVAS_ENTRY_CHIP: Record<EntryKind, string> = {
   none: 'bg-muted text-muted-foreground',
   agent: 'bg-brand/15 text-brand',
   script: 'bg-info/15 text-info',
@@ -46,27 +38,11 @@ export const CANVAS_LAYOUT = {
   nodeHeight: 156,
   columnGap: 300,
   bypassRowY: 232,
-  terminalGap: 300,
 } as const
 
-export interface CanvasDraft {
-  name: string
-  description: string
-  stages: NormalizedStage[]
-}
-
-export function canvasEntryKind(stage: StageInput): CanvasEntryKind {
-  if (stage.judge) return stage.entryMode === 'script' ? 'script-gate' : 'gate'
-  return stage.entryMode
-}
-
-/** 有出口手柄的触发键：内置阶段、不交接与交给用户都没有手柄。 */
+/** 有出口手柄的触发键：内置阶段没有出口手柄。 */
 export function canvasGuardsOf(stage: StageInput): StageExitGuard[] {
-  if (stage.builtin != null) return []
-  const kind = canvasEntryKind(stage)
-  if (kind === 'gate' || kind === 'script-gate') return ['passed', 'failed', 'errored']
-  if (kind === 'agent' || kind === 'script') return ['done', 'errored']
-  return []
+  return stage.builtin != null ? [] : exitGuardsOf(stage)
 }
 
 export function canvasStageKey(stage: StageInput, index: number): string {
@@ -80,8 +56,10 @@ export function canvasStageName(stage: Pick<StageInput, 'name'>, index: number):
   return name === '' ? `阶段${index + 1}` : name
 }
 
-function isUserStage(stage: StageInput): boolean {
-  return stage.builtin == null
+/** 卡片与列表项共用的可访问名：阶段名 + 类别（内置另标）。 */
+export function canvasStageAccessibleName(stage: StageInput, index: number): string {
+  const builtin = stage.builtin != null ? '，内置' : ''
+  return `阶段 ${canvasStageName(stage, index)}，${ENTRY_KIND_LABEL[entryKindOf(stage)]}${builtin}`
 }
 
 function workflowStageToInput(workflow: WorkflowWithStages, stage: WorkflowStage): StageInput {
@@ -114,7 +92,7 @@ function workflowStageToInput(workflow: WorkflowWithStages, stage: WorkflowStage
   }
 }
 
-/** 画布草稿：已有工作流按定义还原，新建按模板预填（未知模板按空白），不落库。 */
+/** 已有工作流按定义还原、新建按模板预填（未知模板按空白），不落库。 */
 export function canvasDraftFor(
   workflow: WorkflowWithStages | null,
   templateId?: string | null,
@@ -174,7 +152,7 @@ function nextUserStageIndex(stages: readonly StageInput[], from: number): number
   return null
 }
 
-/** 主行：待办 → 自建阶段（按阶段顺序）→ 已完成 → 已取消；已阻塞在旁路行，终端固定最右。 */
+/** 主行按输入顺序排（须是 withBuiltinStages 的结果），已阻塞放旁路行，终端最右。 */
 export function layoutCanvas(stages: readonly StageInput[]): CanvasLayout {
   const main = stages.flatMap((stage, index) =>
     stage.builtin === 'blocked' ? [] : [{ stage, index }],
@@ -231,11 +209,7 @@ export interface CanvasGraph {
 
 export const CANVAS_WAIT_LABEL = '停在这里等人'
 
-function exitFor(stage: StageInput, guard: StageExitGuard): StageExitInput | undefined {
-  return (stage.exits ?? []).find((exit) => exit.on === guard)
-}
-
-/** 只读出口连线：显式 goto / close / await 与未配置触发键的默认虚线都从草稿现算，不写回。 */
+/** 只读出口连线：显式配置与未配置触发键的默认虚线都从草稿现算，不写回。 */
 export function buildCanvasGraph(stages: readonly StageInput[]): CanvasGraph {
   const edges: CanvasEdge[] = []
   const waits: Record<string, Partial<Record<StageExitGuard, string>>> = {}
@@ -283,7 +257,7 @@ export function buildCanvasGraph(stages: readonly StageInput[]): CanvasGraph {
     const guardLabel = (guard: StageExitGuard): string => CANVAS_GUARD_LABEL[guard]
 
     for (const guard of guards) {
-      const exit = exitFor(stage, guard)
+      const exit = exitOf(stage, guard)
       if (exit !== undefined) {
         if (exit.do === 'await') {
           waits[sourceKey] = { ...waits[sourceKey], [guard]: CANVAS_WAIT_LABEL }

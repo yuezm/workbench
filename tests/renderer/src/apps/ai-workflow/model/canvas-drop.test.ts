@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest'
 import type { StageExitInput, StageInput } from '@workbench/protocol/entities'
 import { withBuiltinStages } from '@workbench/client-app-ai-workflow/model/stage-draft'
 import {
-  CANVAS_SELF_EXIT_NOTICE,
   applyExitDrop,
   canvasDropFromHit,
   connectionPoint,
@@ -87,9 +86,8 @@ describe('出口拖线草稿补丁', () => {
     const stages = baseStages()
     const result = applyExitDrop(stages, 1, 'done', { kind: 'stage', targetIndex: 1 })
     expect(result.applied).toBe(false)
-    expect(result.notice).toEqual({ tone: 'error', message: CANVAS_SELF_EXIT_NOTICE })
+    expect(result.notice).toEqual({ tone: 'error', message: '自指无效：不能把出口指向本阶段' })
     expect(result.stages).toEqual(stages)
-    expect(CANVAS_SELF_EXIT_NOTICE).toContain('自指无效')
   })
 
   it('取消拖线、非法来源、无该触发键手柄或目标越界：草稿不变', () => {

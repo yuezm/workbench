@@ -60,7 +60,7 @@ export function saveCanvasPosition(
   }
 }
 
-/** 渲染层叠放：仅自建阶段可用已存坐标覆盖自动布局，内置阶段与未拖过的阶段保持自动布局 */
+/** 仅自建阶段可用已存坐标覆盖自动布局；内置阶段与未拖过的阶段保持自动布局。 */
 export function layoutWithCanvasPositions(
   stages: readonly StageInput[],
   layout: CanvasLayout,
@@ -83,7 +83,7 @@ export interface StageDragTarget {
   position: CanvasPosition
 }
 
-/** 拖动落点只让自建阶段落盘：内置阶段、终端与未知节点只更新本次会话键、不写 localStorage */
+/** 只有自建阶段落盘：内置阶段、终端与未知节点只更新本次会话、不写 localStorage。 */
 export function stageDragTarget(
   stages: readonly StageInput[],
   layout: CanvasLayout,

@@ -1,3 +1,4 @@
+// @vitest-environment node
 import { describe, expect, it } from 'vitest'
 import type {
   StageExitInput,
@@ -6,13 +7,11 @@ import type {
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import {
-  CANVAS_ENTRY_LABEL,
-  CANVAS_TERMINAL_ID,
-  CANVAS_TERMINAL_LABEL,
   buildCanvasGraph,
   canvasDraftFor,
-  canvasEntryKind,
   canvasGuardsOf,
+  canvasStageAccessibleName,
+  canvasStageName,
   layoutCanvas,
   type CanvasEdge,
 } from '@workbench/client-app-ai-workflow/model/canvas'
@@ -42,24 +41,25 @@ function edgeOf(edges: readonly CanvasEdge[], sourceName: string, guard: string)
   return found
 }
 
-describe('画布节点类别与出口手柄', () => {
-  it('入口类别按判定者区分闸门，标签用界面口径', () => {
-    expect(canvasEntryKind({ name: 'a', entryMode: 'none' })).toBe('none')
-    expect(canvasEntryKind({ name: 'a', entryMode: 'agent' })).toBe('agent')
-    expect(canvasEntryKind({ name: 'a', entryMode: 'script' })).toBe('script')
-    expect(canvasEntryKind({ name: 'a', entryMode: 'user' })).toBe('user')
-    expect(canvasEntryKind({ name: 'a', entryMode: 'agent', judge: { maxFails: 1 } })).toBe('gate')
-    expect(canvasEntryKind({ name: 'a', entryMode: 'script', judge: { maxFails: 1 } })).toBe(
-      'script-gate',
+describe('画布节点可访问名与出口手柄', () => {
+  it('卡片与列表共用的可访问名含阶段名与类别，内置另标', () => {
+    expect(canvasStageAccessibleName({ name: ' 写代码 ', entryMode: 'agent' }, 1)).toBe(
+      '阶段 写代码，智能体',
     )
-    expect(CANVAS_ENTRY_LABEL).toEqual({
-      none: '不交接',
-      agent: '智能体',
-      script: '执行脚本',
-      gate: '智能体闸门',
-      'script-gate': '脚本闸门',
-      user: '交给用户',
-    })
+    expect(canvasStageAccessibleName({ name: '待办', entryMode: 'none', builtin: 'todo' }, 0)).toBe(
+      '阶段 待办，不交接，内置',
+    )
+    expect(
+      canvasStageAccessibleName({ name: '评审', entryMode: 'script', judge: { maxFails: 2 } }, 2),
+    ).toBe('阶段 评审，脚本闸门')
+    expect(canvasStageAccessibleName({ name: '  ', entryMode: 'user' }, 2)).toBe(
+      '阶段 阶段3，交给用户',
+    )
+  })
+
+  it('阶段名统一去空白，空白回落为序号名', () => {
+    expect(canvasStageName({ name: ' 实现 ' }, 0)).toBe('实现')
+    expect(canvasStageName({ name: '   ' }, 4)).toBe('阶段5')
   })
 
   it('手柄按触发键给：智能体与脚本完成/出错，闸门通过/未通过/出错，其余无手柄', () => {
@@ -96,10 +96,10 @@ describe('自动布局', () => {
     expect(blocked.y).toBeGreaterThan(mainY)
     expect(layout.terminal.position.x).toBeGreaterThan(xs[xs.length - 1])
     expect(layout.terminal.position.y).toBe(mainY)
-    expect(layout.terminal.stageName).toBe(CANVAS_TERMINAL_LABEL)
+    expect(layout.terminal.stageName).toBe('结束并归档')
     // 节点输出顺序：主行、旁路、终端
     expect(layout.slots.map((slot) => slot.stageName)).toEqual([...mainNames, '已阻塞'])
-    expect(layout.terminal.key).toBe(CANVAS_TERMINAL_ID)
+    expect(layout.terminal.key).toBe('terminal:close')
   })
 
   it('没有已阻塞内置阶段时只排主行，终端仍紧跟在最右', () => {
@@ -168,7 +168,7 @@ describe('只读出口连线', () => {
     const { edges } = buildCanvasGraph(stages)
     const close = edgeOf(edges, '评审', 'passed')
     expect(close.kind).toBe('close')
-    expect(close.targetKey).toBe(CANVAS_TERMINAL_ID)
+    expect(close.targetKey).toBe('terminal:close')
     expect(close.label).toBe('通过 → 结束并归档')
     expect(close.dashed).toBe(false)
 
@@ -230,8 +230,8 @@ describe('只读出口连线', () => {
     )
     const lastDone = edgeOf(edges, '闸门', 'passed')
     expect(lastDone.kind).toBe('default-success')
-    expect(lastDone.targetKey).toBe(CANVAS_TERMINAL_ID)
-    expect(lastDone.targetName).toBe(CANVAS_TERMINAL_LABEL)
+    expect(lastDone.targetKey).toBe('terminal:close')
+    expect(lastDone.targetName).toBe('结束并归档')
     expect(lastDone.label).toBe('默认：下一阶段')
     expect(edges.some((edge) => edge.sourceName === '闸门' && edge.guard === 'errored')).toBe(false)
   })
@@ -265,20 +265,14 @@ describe('画布草稿', () => {
     ).toEqual(template.stages.map((stage) => stage.name))
   })
 
-  it('已有工作流还原为草稿：出口目标按 id 换回阶段下标', () => {
-    const stage = (
-      id: string,
-      name: string,
-      position: number,
-      entryMode: WorkflowStage['entryMode'],
-      builtin: WorkflowStage['builtin'] = null,
-    ): WorkflowStage => ({
+  it('已有工作流整份还原：阶段 id 转回下标，await / close 原样保留，缺失目标落成未指定', () => {
+    const base = (id: string, name: string, position: number): WorkflowStage => ({
       id,
       workflowId: 'w1',
       name,
       position,
-      entryMode,
-      builtin,
+      entryMode: 'none',
+      builtin: null,
       agentId: null,
       exits: {},
       judge: null,
@@ -290,31 +284,158 @@ describe('画布草稿', () => {
       description: '日常',
       createdAt: 't',
       stages: [
-        stage('s0', '待办', 0, 'none', 'todo'),
-        stage('s1', '写代码', 1, 'agent'),
-        stage('s2', '评审', 2, 'agent'),
-        stage('s3', '已阻塞', 3, 'none', 'blocked'),
-        stage('s4', '已完成', 4, 'none', 'done'),
-        stage('s5', '已取消', 5, 'none', 'cancelled'),
+        { ...base('s0', '待办', 0), builtin: 'todo' },
+        {
+          ...base('s1', '写代码', 1),
+          entryMode: 'agent',
+          agentId: 'ag1',
+          exits: {
+            done: { do: 'goto', stageId: 's2' },
+            errored: { do: 'await' },
+          },
+          handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
+          subtaskStageId: 's2',
+          onChildrenSettled: 'wake',
+          spawnPolicy: 'off',
+          instructions: '写代码',
+          acceptance: [],
+          runTimeoutMs: 600_000,
+          notifyOnPark: true,
+          minTier: 'full',
+        },
+        {
+          ...base('s2', '评审', 2),
+          entryMode: 'script',
+          script: {
+            runtimeId: 'rt1',
+            steps: [{ label: '检查', args: [] }],
+            cwd: null,
+            env: {},
+            timeoutMs: null,
+          },
+          exits: { passed: { do: 'goto', stageId: 'gone' }, failed: { do: 'close' } },
+          judge: { maxFails: 2 },
+        },
+        { ...base('s3', '已阻塞', 3), builtin: 'blocked' },
       ],
     }
-    workflow.stages[1].exits = { done: { do: 'goto', stageId: 's2' }, errored: { do: 'await' } }
-    workflow.stages[2].judge = { maxFails: 3 }
-    workflow.stages[2].exits = { failed: { do: 'goto', stageId: 's1' }, passed: { do: 'close' } }
 
     const draft = canvasDraftFor(workflow)
     expect(draft.name).toBe('研发')
     expect(draft.description).toBe('日常')
-    const code = draft.stages.find((item) => item.id === 's1')!
-    expect(code.exits).toEqual([
-      { on: 'done', do: 'goto', stageIndex: 2 },
-      { on: 'errored', do: 'await' },
+    expect(draft.stages.map((stage) => stage.name)).toEqual([
+      '待办',
+      '写代码',
+      '评审',
+      '已阻塞',
+      '已完成',
+      '已取消',
     ])
-    const review = draft.stages.find((item) => item.id === 's2')!
-    expect(review.judge).toEqual({ maxFails: 3 })
-    expect(review.exits).toEqual([
-      { on: 'passed', do: 'close' },
-      { on: 'failed', do: 'goto', stageIndex: 1 },
+    expect(draft.stages.map((stage) => stage.builtin)).toEqual([
+      'todo',
+      null,
+      null,
+      'blocked',
+      'done',
+      'cancelled',
     ])
+    expect(draft.stages[1]).toMatchObject({
+      id: 's1',
+      entryMode: 'agent',
+      agentId: 'ag1',
+      exits: [
+        { on: 'done', do: 'goto', stageIndex: 2 },
+        { on: 'errored', do: 'await' },
+      ],
+      handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
+      subtaskStageId: 's2',
+      onChildrenSettled: 'wake',
+      spawnPolicy: 'off',
+      instructions: '写代码',
+      acceptance: [],
+      runTimeoutMs: 600_000,
+      notifyOnPark: true,
+      minTier: 'full',
+      judge: null,
+      script: null,
+    })
+    expect(draft.stages[2]).toMatchObject({
+      id: 's2',
+      script: { runtimeId: 'rt1', steps: [{ label: '检查', args: [] }] },
+      exits: [
+        { on: 'passed', do: 'goto', stageIndex: null },
+        { on: 'failed', do: 'close' },
+      ],
+      judge: { maxFails: 2 },
+    })
+    // 视图里缺省的可选字段按草稿默认值补齐
+    expect(draft.stages[0]).toMatchObject({
+      name: '待办',
+      builtin: 'todo',
+      instructions: '',
+      acceptance: [],
+      notifyOnPark: false,
+      minTier: 'quick',
+      script: null,
+    })
+  })
+
+  it('老数据缺可选字段与空流转目标：按未配置 / 未指定还原', () => {
+    const raw = {
+      id: 'w',
+      name: '旧',
+      description: '',
+      createdAt: 't',
+      stages: [
+        {
+          id: 's0',
+          workflowId: 'w',
+          name: '待办',
+          position: 0,
+          entryMode: 'none',
+          builtin: 'todo',
+          agentId: null,
+          exits: {},
+          judge: null,
+          handoffs: [],
+        },
+        {
+          id: 's1',
+          workflowId: 'w',
+          name: '开发',
+          position: 1,
+          entryMode: 'agent',
+          agentId: 'ag1',
+          judge: null,
+          exits: {
+            done: { do: 'goto', stageId: '' },
+            errored: { do: 'goto', stageId: null },
+          },
+        },
+        { id: 's2', workflowId: 'w', name: '走', position: 2, entryMode: 'none', judge: null },
+      ],
+    } as unknown as WorkflowWithStages
+    const draft = canvasDraftFor(raw)
+    const dev = draft.stages.find((stage) => stage.id === 's1')!
+    expect(dev.exits).toEqual([
+      { on: 'done', do: 'goto', stageIndex: null },
+      { on: 'errored', do: 'goto', stageIndex: null },
+    ])
+    expect(dev).toMatchObject({
+      builtin: null,
+      script: null,
+      subtaskStageId: null,
+      onChildrenSettled: null,
+      spawnPolicy: null,
+      instructions: '',
+      acceptance: [],
+      runTimeoutMs: null,
+      notifyOnPark: false,
+      minTier: 'quick',
+      judge: null,
+    })
+    const walk = draft.stages.find((stage) => stage.id === 's2')!
+    expect(walk.exits).toEqual([])
+    expect(walk.handoffs).toBeUndefined()
   })
 })

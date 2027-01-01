@@ -1,4 +1,4 @@
-/** 出口拖线：落点意图、草稿出口补丁与就地提示（不写回默认出口，不改坐标与阶段顺序）。 */
+/** 出口拖线落点意图与草稿出口补丁；不写回默认出口，不改坐标与阶段顺序。 */
 import type { StageExitGuard, StageExitInput } from '@workbench/protocol/entities'
 import { canvasGuardsOf, canvasStageName } from './canvas'
 import type { NormalizedStage } from './stage-draft'
@@ -40,7 +40,7 @@ function stageNameAt(stages: readonly NormalizedStage[], index: number): string 
   return stage === undefined ? `阶段${index + 1}` : canvasStageName(stage, index)
 }
 
-/** 拖线落点到草稿出口的纯补丁：只改目标触发键那一行，其余出口与阶段原样保留。 */
+/** 不写默认出口：只补丁目标触发键，其余出口与阶段保持原样。 */
 export function applyExitDrop(
   stages: readonly NormalizedStage[],
   sourceIndex: number,
@@ -96,7 +96,7 @@ export function applyExitDrop(
   }
 }
 
-/** 按指针下的元素归类落点：阶段卡片/终端优先，其次画布内空白，其余取消。 */
+/** 落点优先级：阶段卡片 > 终端 > 画布内空白 > 取消。 */
 export function canvasDropFromHit(hit: Element | null, canvas: HTMLElement | null): CanvasExitDrop {
   if (hit === null) return { kind: 'cancel' }
   const card = hit.closest<HTMLElement>('[data-stage-card]')

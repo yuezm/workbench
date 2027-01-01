@@ -31,6 +31,8 @@ import { Textarea } from '@workbench/client-ui-primitives/textarea'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { STAGE_KIND_META } from '../model/stage-kinds'
 import {
+  ENTRY_KINDS,
+  ENTRY_KIND_LABEL,
   EXIT_ROW_META,
   SCRIPT_BLOCK_HINT,
   STAGE_TIER_CHOICES,
@@ -39,8 +41,8 @@ import {
   canSetTier,
   defaultHandoff,
   entryKindOf,
+  exitGuardsOf,
   exitOf,
-  exitRowsFor,
   guardChoicesFor,
   hasAcceptance,
   hasFlowDetail,
@@ -270,12 +272,11 @@ export function StagePanel({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">不交接</SelectItem>
-                <SelectItem value="agent">智能体</SelectItem>
-                <SelectItem value="script">执行脚本</SelectItem>
-                <SelectItem value="gate">智能体闸门</SelectItem>
-                <SelectItem value="script-gate">脚本闸门</SelectItem>
-                <SelectItem value="user">交给用户</SelectItem>
+                {ENTRY_KINDS.map((kind) => (
+                  <SelectItem key={kind} value={kind}>
+                    {ENTRY_KIND_LABEL[kind]}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </Field>
@@ -537,7 +538,7 @@ export function StagePanel({
         <>
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
             <SectionTitle section="exit">出口</SectionTitle>
-            {exitRowsFor(stage).map((guard) => {
+            {exitGuardsOf(stage).map((guard) => {
               const exit = exitOf(stage, guard)
               const value = exit === undefined ? 'default' : exit.do
               return (

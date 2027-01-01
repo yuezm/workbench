@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
-  CANVAS_POSITIONS_STORAGE_PREFIX,
   canvasPositionsStorageKey,
   layoutWithCanvasPositions,
   parseCanvasPositions,
@@ -55,7 +54,7 @@ describe('画布坐标存储解析', () => {
   })
 
   it('读取按工作流 id 取键；草稿没有工作流 id 或读取失败时为空表', () => {
-    expect(canvasPositionsStorageKey('w1')).toBe(`${CANVAS_POSITIONS_STORAGE_PREFIX}w1`)
+    expect(canvasPositionsStorageKey('w1')).toBe('workbench.canvas-positions:w1')
     window.localStorage.setItem(
       canvasPositionsStorageKey('w1'),
       JSON.stringify({ u1: { x: 40, y: 80 } }),

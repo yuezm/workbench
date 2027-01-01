@@ -14,8 +14,8 @@ import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import type { Workbench } from '@workbench/bundle-base'
-import { CONFIRM_MERGE_STAGE_INSTRUCTIONS } from '@workbench/protocol/confirm-merge'
-import { SUBMIT_PR_STAGE_INSTRUCTIONS } from '@workbench/protocol/submit-pr'
+import { CONFIRM_MERGE_STAGE_INSTRUCTIONS } from '@workbench/host-code-host/confirm-merge'
+import { SUBMIT_PR_STAGE_INSTRUCTIONS } from '@workbench/host-code-host/submit-pr'
 import type {
   Agent,
   Card,

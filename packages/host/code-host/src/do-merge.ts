@@ -12,7 +12,7 @@ import {
   type MergeGuardResult,
   type PrSelector,
 } from '@workbench/protocol/connector'
-import { mergeFailedAsk } from '@workbench/protocol/confirm-merge'
+import { mergeFailedAsk } from './confirm-merge'
 import { redactSecrets } from './redact'
 
 export interface DoMergeIo {

@@ -29,7 +29,7 @@ import {
   mergeBlockedCardText,
   mergeConfirmAsk,
   mergeConfirmCardText,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import { COMMAND_LIMITS, validateInput } from '@workbench/protocol/validate'
 
 const NOW = '2026-11-05T09:00:00.000Z'

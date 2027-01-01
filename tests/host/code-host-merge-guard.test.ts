@@ -8,7 +8,7 @@ import {
   MERGE_FAILED_OPTIONS,
   MERGE_FAILED_OPTION_ACTIONS,
   mergeConfirmAsk,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type {
   CiStatusResult,
   MergeGuardResult,

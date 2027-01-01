@@ -9,9 +9,10 @@ import {
   isMergeConfirmCard,
   parseMergeConfirmHeadSha,
   parseMergeConfirmPrUrl,
-} from '@workbench/protocol/confirm-merge'
+} from './confirm-merge'
 import type {
   CiStatusResult,
+  CodeHostPlatform,
   MergeGuardRejectCode,
   MergeGuardResult,
   MergeStatusResult,
@@ -121,7 +122,7 @@ export async function runMergeGuard(input: MergeGuardRunInput): Promise<MergeGua
   if (cardReject !== null) {
     // 失败卡需要 PR/MR 链接：只读查询平台合并状态，失败不影响拒绝结论（退回确认卡正文里的链接）。
     let pr: PullRequestRef | null = null
-    let platform: 'github' | 'gitlab' | null = null
+    let platform: CodeHostPlatform | null = null
     if (target.kind === 'ready') {
       try {
         const status = await target.adapter.mergeStatus(target.call, selector)
@@ -158,7 +159,7 @@ export async function runMergeGuard(input: MergeGuardRunInput): Promise<MergeGua
 
   // 走到这里确认卡已答、所选为确认合并且带 head 提交号。
   const confirmedHead = cardHead as string
-  let platform: 'github' | 'gitlab' | null = null
+  let platform: CodeHostPlatform | null = null
   let pr: PullRequestRef | null = null
   const rejected = (
     code: MergeGuardRejectCode,

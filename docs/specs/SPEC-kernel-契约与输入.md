@@ -38,9 +38,8 @@ status: active
   `{do:'close'}`（结束并归档）；`goto` 的 `stage` 去空白非空且 ≤100 字，其余动作不接受 `stage`。卡片的 `optionActions` 与
   `options` 平行对应（每项 `OptionAction | null`，数量须与 `options` 一致、≤20 项）；缺省、`null` 项按无去向处理；
   带任何去向的卡不过期，作答语义见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。
-- 协议包另导出连接器与工作流文案契约：`@workbench/protocol/connector`（连接器请求/应答类型、`CONNECTOR_ENV_KEYS`、
-  `CONNECTOR_PATHS`）、`@workbench/protocol/confirm-merge`（确认合并/不可合并/合并失败卡常量与阶段说明）、
-  `@workbench/protocol/submit-pr`（「提PR」阶段说明），口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)。
+- 协议包另导出连接器契约（请求/应答类型、连接器环境键与路由路径，`platform` 为不透明平台名），口径见
+  [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)；连接器卡片的常量、正文与阶段说明属连接器能力，不在协议包内。
 - 可重建状态投影涵盖：任务、工作流与阶段、智能体、运行时、项目、运行与运行事件、对话与消息、卡片、规则集与规则触发记录、线程、插件设置、
   任务反馈、评审报告、事件与事件跳过记录、授权与研判结论。原始事实日志本身不可被清空。
 - `Limits` 缺省值：`maxStagesPerWorkflow=50`、`maxArrayLength=500`、`maxHops=8`、`leaseMs=600000`（10 min）、

@@ -18,7 +18,7 @@ import {
   MERGE_FAILED_OPTION_ACTIONS,
   MERGE_FAILED_OPTIONS,
   mergeFailedAsk,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type { FactDraft, View } from '@workbench/kernel/core/types'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'

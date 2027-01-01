@@ -4,10 +4,10 @@
  * 确认卡是不过期的拍板卡（带选项去向），不可合并时改发失败卡说明原因。
  * 选项文案与去向按下标平行；确认项固定在 `MERGE_CONFIRM_CHOICE_INDEX`，合并护栏按 `isMergeConfirmCard` 识别。
  */
-import type { Card } from './entities'
-import type { OptionAction } from './entities'
-import type { Ask } from './inputs'
-import type { MergeStatusResult } from './connector'
+import type { Card } from '@workbench/protocol/entities'
+import type { OptionAction } from '@workbench/protocol/entities'
+import type { Ask } from '@workbench/protocol/inputs'
+import type { MergeStatusResult } from '@workbench/protocol/connector'
 
 export const CONFIRM_MERGE_STAGE_NAME = '确认合并'
 
@@ -133,7 +133,7 @@ export function parseMergeConfirmPrUrl(text: string): string | null {
   return /^https?:\/\//u.test(url) ? url : null
 }
 
-/** 合并失败卡（票 07）：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
+/** 合并失败卡：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
 export const MERGE_FAILED_CARD_TITLE = '合并失败'
 export const MERGE_FAILED_OPTIONS = ['重试合并（推荐）', '退回写代码', '原地等待'] as const
 export const MERGE_FAILED_OPTION_ACTIONS: readonly (OptionAction | null)[] = [

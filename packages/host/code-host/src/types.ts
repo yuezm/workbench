@@ -8,6 +8,7 @@ import type {
   MergeStatusResult,
   SubmitChangeRequest,
   SubmitChangeResult,
+  CodeHostPlatform,
 } from '@workbench/protocol/connector'
 
 /** 宿主为阶段运行签发的身份：只含业务标识，不含任何平台凭据。 */
@@ -52,7 +53,7 @@ export type MergeOutput = MergeResult
  * 拒绝，不留空壳成功路径；PR/MR 选择参数省略时按当前分支与工作区主分支定位。
  */
 export interface CodeHostConnector {
-  readonly platform: 'github' | 'gitlab'
+  readonly platform: CodeHostPlatform
   submitChange(input: SubmitChangeInput, ctx: ConnectorCallContext): Promise<SubmitChangeOutput>
   ciStatus(ctx: ConnectorCallContext, input?: CiStatusInput): Promise<CiStatusOutput>
   mergeStatus(ctx: ConnectorCallContext, input?: MergeStatusInput): Promise<MergeStatusOutput>

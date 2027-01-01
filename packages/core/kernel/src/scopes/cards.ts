@@ -302,10 +302,23 @@ export function expiredCardFacts(
 ): FactDraft<'card.resolved' | 'run.queued'>[] {
   const facts: FactDraft<'card.resolved' | 'run.queued'>[] = []
   const byRun = new Map<Id, { run: RunRow; cards: Card[] }>()
+  const blockedRuns = new Set<Id>()
+  for (const card of view.cards.values()) {
+    if (
+      card.runId !== null &&
+      card.status === 'open' &&
+      card.kind === 'ask' &&
+      hasOptionExit(card)
+    ) {
+      blockedRuns.add(card.runId)
+    }
+  }
   for (const card of view.cards.values()) {
     // 不挂 run 的卡（进入「会喊人」阶段开的停机卡）没有「等的哪一轮」，无从续接
     if (card.status !== 'open' || card.kind !== 'ask' || card.runId === null) continue
     if (hasOptionExit(card)) continue
+    // 同 run 还有带去向的 open 卡：普通卡也不关闭、不续跑，避免绕过带去向卡
+    if (blockedRuns.has(card.runId)) continue
     if (expiredAt(card) > now) continue
     const run = view.runs.get(card.runId)
     if (!run || run.status !== 'waiting' || run.purpose !== 'stage') continue

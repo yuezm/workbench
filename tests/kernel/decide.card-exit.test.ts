@@ -384,6 +384,21 @@ describe('kernel/decide 带去向的卡不过期', () => {
     const decision = decide(target, { type: 'clock.tick' }, afterTimeout, testEnv())
     expect(types(decision)).toEqual(['card.resolved', 'run.queued'])
   })
+
+  it('同 run 有带去向的 open 卡：普通卡也不关闭、不续跑、不排过期唤醒', () => {
+    const plain = card({
+      id: 'card-plain',
+      title: '补充信息',
+      options: ['好'],
+      optionActions: [null],
+      createdAt: '2026-11-01T00:00:00.000Z',
+    })
+    const withExit = card({ id: 'card-exit', createdAt: '2026-11-01T00:00:00.000Z' })
+    const target = view({ cards: [plain, withExit] })
+    const decision = decide(target, { type: 'clock.tick' }, afterTimeout, testEnv())
+    expect(decision.facts).toEqual([])
+    expect(nextWakeAt(target, NOW, testEnv())).toBeNull()
+  })
 })
 
 describe('kernel/decide 卡片选项去向：拒绝与收口细节', () => {

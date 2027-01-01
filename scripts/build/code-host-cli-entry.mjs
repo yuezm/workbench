@@ -13,6 +13,13 @@ void runCodeHostCli(process.argv.slice(2), {
   stderr: (line) => {
     process.stderr.write(`${line}\n`)
   },
-}).then((code) => {
-  process.exitCode = code
 })
+  .then((code) => {
+    process.exitCode = code
+  })
+  .catch((error) => {
+    process.stderr.write(
+      `连接器命令行客户端异常退出：${error instanceof Error ? error.message : String(error)}\n`,
+    )
+    process.exitCode = 1
+  })

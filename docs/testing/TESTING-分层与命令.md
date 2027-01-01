@@ -36,7 +36,9 @@ status: active
     （`tests/e2e/helpers/launch.ts` 在每条 spec 的 `prepare` **之后**写入，覆盖 spec 自己的种子）。
   - 内置通道 manifest（`packages/plugins/channel-*/src/manifest.ts`）声明 `net` / `spawn` 等外部能力时，
     其 id 必须加入 `ISOLATED_CHANNEL_IDS`；通道单测只用假 SDK / 假子进程，不得调用真实 `lark-cli` 或真实网络。
-  - 以上两条由 `scripts/check/test-isolation.mjs`（`pnpm check:guards`）机械守卫；`tests/e2e/isolation.spec.ts`
+  - 测试里自己起 `git` 子进程时（造临时仓库等）必须用 `tests/support/process.ts` 的 `cleanEnv()` / `gitOk()` 剔除
+    `GIT_*`：`pre-push` 钩子会把 `GIT_DIR` 传进测试进程，不清洗会把提交写进外层真实仓库。
+  - 以上三条由 `scripts/check/test-isolation.mjs`（`pnpm check:guards`）机械守卫；`tests/e2e/isolation.spec.ts`
     验证 E2E 实际停用生效，`tests/tools/test-isolation.test.ts` 守护守卫本身。
 - **DOM 环境按文件声明**：真正 render 的用例用默认 jsdom；纯逻辑与 HTTP/SSE 契约测试在文件首行标
   `// @vitest-environment node`。jsdom 逐文件冷启动成本高，`vitest.setup.ts` 只在有 DOM 时加载 RTL。

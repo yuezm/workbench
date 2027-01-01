@@ -24,6 +24,7 @@ import type {
   SubmitChangeResult,
 } from '@workbench/protocol/connector'
 import type { GitRunner } from '@workbench/host-code-host/git'
+import { cleanEnv } from '../support/process'
 
 const HEAD = '1111111111111111111111111111111111111111'
 const HEAD2 = '2222222222222222222222222222222222222222'
@@ -922,12 +923,18 @@ describe('deliver 缺省 git 与 cwd（走真实 runGit）', () => {
   it('在真实临时 git 仓库内不注入 git/cwd 时也能取到提交主题作为 PR 标题', async () => {
     const { execFileSync } = await import('node:child_process')
     const repo = tmpDir('deliver-real-git-')
-    execFileSync('git', ['init', '-b', 'feat/real'], { cwd: repo, stdio: 'ignore' })
-    execFileSync('git', ['config', 'user.email', 't@example.com'], { cwd: repo })
-    execFileSync('git', ['config', 'user.name', 'Tester'], { cwd: repo })
+    // 剔除父进程 GIT_*：git 钩子（如 pre-push）会带 GIT_DIR，未清洗会把提交写进外层仓库
+    const gitEnv = cleanEnv()
+    execFileSync('git', ['init', '-b', 'feat/real'], {
+      cwd: repo,
+      env: gitEnv,
+      stdio: 'ignore',
+    })
+    execFileSync('git', ['config', 'user.email', 't@example.com'], { cwd: repo, env: gitEnv })
+    execFileSync('git', ['config', 'user.name', 'Tester'], { cwd: repo, env: gitEnv })
     writeFileSync(join(repo, 'a.txt'), 'hello')
-    execFileSync('git', ['add', 'a.txt'], { cwd: repo })
-    execFileSync('git', ['commit', '-m', 'feat: 真实提交标题'], { cwd: repo })
+    execFileSync('git', ['add', 'a.txt'], { cwd: repo, env: gitEnv })
+    execFileSync('git', ['commit', '-m', 'feat: 真实提交标题'], { cwd: repo, env: gitEnv })
 
     const dir = tmpDir('deliver-real-state-')
     const { fetchImpl } = makeFetch({

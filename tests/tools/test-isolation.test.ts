@@ -64,6 +64,7 @@ const healthyTree: Record<string, string> = {
   'tests/e2e/helpers/launch.ts': `import { seedChannelIsolation } from '../../support/channel-isolation'\nconst child = ${call('spawn', "process.execPath, ['out/server/index.js']")}\n${call('seedChannelIsolation', 'db')}\n`,
   'tests/server/lifecycle-wiring.test.ts': `const server = ${call('startWorkbenchServer', '{ config, assemble: async () => fakeWorkbench() }')}\n`,
   'tests/server/lifecycle.test.ts': `import { seedChannelIsolation } from '../support/channel-isolation'\nconst server = ${call('startWorkbenchServer', '{ config, log }')}\n${call('seedChannelIsolation', 'db')}\n`,
+  'tests/host/git-clean.test.ts': `import { cleanEnv } from '../support/process'\nconst out = ${call('execFileSync', "'git', ['init'], { env: cleanEnv() }")}\n`,
 }
 
 describe('scripts/check/test-isolation.mjs', () => {
@@ -130,6 +131,16 @@ describe('scripts/check/test-isolation.mjs', () => {
     expect(result.code).toBe(1)
     expect(result.stderr).toContain('[unknown-isolated-channel]')
     expect(result.stderr).toContain('feishu-typo')
+  })
+
+  it('测试直接起 git 子进程但未清洗 GIT_* → 失败', async () => {
+    const { run } = fixture({
+      ...healthyTree,
+      'tests/host/git-dirty.test.ts': `export const x = ${call('execFileSync', "'git', ['commit']")}\n`,
+    })
+    const result = await run()
+    expect(result.code).toBe(1)
+    expect(result.stderr).toContain('[unclean-git-env] tests/host/git-dirty.test.ts')
   })
 
   it('真实仓库通过', async () => {

@@ -3,7 +3,8 @@
 //   1) tests/ 下任何起真实宿主的测试（createWorkbench / 未注入假 assemble 的 startWorkbenchServer /
 //      spawn out/server/index.js）必须在文件内调用 seedChannelIsolation(...) 写入通道停用设置；
 //   2) 内置通道插件 manifest 声明了 net / spawn 等外部能力的，其 id 必须登记在
-//      tests/support/channel-isolation.ts 的 ISOLATED_CHANNEL_IDS 中。
+//      tests/support/channel-isolation.ts 的 ISOLATED_CHANNEL_IDS 中；
+//   3) 测试里直接起 git 子进程必须清洗 GIT_*（钩子环境会把提交/配置改写进外层仓库）。
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 
@@ -69,16 +70,26 @@ const usesRealHost = (source) => {
   return null
 }
 
+/** 测试里直接起 git 子进程（未清洗 GIT_* 时，在 git 钩子里会改写外层仓库）。 */
+const DIRECT_GIT = /\b(?:execFileSync|execFile|spawnSync|spawn|execSync|exec)\s*\(\s*['"`]git['"`]/
+const CLEANS_GIT_ENV = /\b(?:cleanEnv|cleanGitEnv|gitTargetEnv)\s*\(/
+
 for (const file of walk(TESTS)) {
   if (!/\.(ts|tsx|mts)$/.test(file)) continue
   const source = readFileSync(file, 'utf8')
   const reason = usesRealHost(source)
-  if (reason === null) continue
-  if (!/\bseedChannelIsolation\s*\(/.test(source)) {
+  if (reason !== null && !/\bseedChannelIsolation\s*\(/.test(source)) {
     flag(
       'unseeded-real-host',
       rel(file),
       `起真实宿主（${reason}）但未调用 seedChannelIsolation，外部通道会按本机登录态真发消息`,
+    )
+  }
+  if (DIRECT_GIT.test(source) && !CLEANS_GIT_ENV.test(source)) {
+    flag(
+      'unclean-git-env',
+      rel(file),
+      '测试直接起 git 子进程但未清洗 GIT_*（用 cleanEnv / cleanGitEnv / gitTargetEnv），在 git 钩子里运行时会改写外层仓库',
     )
   }
 }

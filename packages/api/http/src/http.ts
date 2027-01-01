@@ -199,9 +199,16 @@ export async function handleRequest(
     if (!isSameOrigin(req)) throw new HttpError(403, 'forbidden_origin', '拒绝跨站请求')
     if (deps.connector === undefined)
       throw new HttpError(501, 'unsupported', '代码托管连接器未装配')
+    const token = bearerToken(req.headers.authorization)
+    // 未授权检查先于请求体校验：令牌不通过时连请求体都不读，直接回连接器的 401 信封。
+    const denied = deps.connector.authorize(token)
+    if (denied !== null) {
+      sendJson(res, denied.status, denied.body)
+      return
+    }
     const result = await deps.connector.handle({
       pathname,
-      token: bearerToken(req.headers.authorization),
+      token,
       body: await readJsonBody(req),
     })
     sendJson(res, result.status, result.body)

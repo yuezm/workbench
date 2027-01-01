@@ -477,6 +477,7 @@ describe('连接器服务 · handle 与输入校验', () => {
     })
     const invalidBodies: Array<[unknown, string]> = [
       [null, '请求体必须是 JSON 对象'],
+      [[], '请求体必须是 JSON 对象'],
       [{}, '缺少 PR 标题（title）'],
       [{ title: '   ' }, '缺少 PR 标题（title）'],
       [{ title: 1 }, 'PR 标题（title）必须是字符串'],
@@ -497,6 +498,20 @@ describe('连接器服务 · handle 与输入校验', () => {
     expect(notRepo).toMatchObject({
       status: 400,
       body: { ok: false, error: { code: 'not_a_repo' } },
+    })
+  })
+
+  it('authorize：令牌有效回 null，缺失或无效回与 handle 同形的 401 信封', () => {
+    const service = createCodeHostService({ env: cleanEnv() })
+    const token = service.tokens.issue({ ...ctx, cwd: '/definitely-not-a-repo-dir' })
+    expect(service.authorize(token)).toBeNull()
+    expect(service.authorize(null)).toEqual({
+      status: 401,
+      body: { ok: false, error: { code: 'unauthorized', message: '连接器令牌无效或已失效' } },
+    })
+    expect(service.authorize('wbc_nope')).toEqual({
+      status: 401,
+      body: { ok: false, error: { code: 'unauthorized', message: '连接器令牌无效或已失效' } },
     })
   })
 

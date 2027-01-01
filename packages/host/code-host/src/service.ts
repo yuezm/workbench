@@ -49,6 +49,11 @@ export interface CodeHostService {
   mergeStatus(token: string | null, input?: MergeStatusRequest): Promise<MergeStatusResult>
   merge(token: string | null, input?: MergeRequest): Promise<MergeResult>
   mergeGuard(token: string | null, input?: PrSelector): Promise<MergeGuardResult>
+  /**
+   * 只验令牌（HTTP 层在读请求体之前调用）：通过返回 null，否则返回与 handle 同形的错误信封。
+   * 这样未授权调用不会因请求体非法先得到 400/413，而是直接 401。
+   */
+  authorize(token: string | null): ConnectorHttpResponse | null
   handle(request: ConnectorHttpRequest): Promise<ConnectorHttpResponse>
 }
 
@@ -62,7 +67,7 @@ function readString(raw: Record<string, unknown>, key: string, label: string): s
 }
 
 function readSubmitInput(body: unknown): SubmitChangeRequest {
-  if (body === null || typeof body !== 'object') {
+  if (body === null || typeof body !== 'object' || Array.isArray(body)) {
     throw new ConnectorError('invalid_request', '请求体必须是 JSON 对象')
   }
   const raw = body as Record<string, unknown>
@@ -177,11 +182,10 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
   }
 
   /** 合并护栏：确认卡 → CI → head → 可合并性 → 平台合并；定位仓库/平台失败也归为拒绝结果。 */
-  const mergeGuard = async (
-    token: string | null,
-    input: PrSelector = {},
+  const mergeGuardOf = async (
+    ctx: ConnectorContext,
+    input: PrSelector,
   ): Promise<MergeGuardResult> => {
-    const ctx = verify(token)
     const cards = ctx.taskId === null ? [] : (options.cardsOfTask?.(ctx.taskId) ?? [])
     const card = latestMergeConfirmCard(cards)
     let target: MergeGuardTarget
@@ -201,6 +205,11 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     }
     return runMergeGuard({ selector: input, card, target })
   }
+
+  const mergeGuard = async (
+    token: string | null,
+    input: PrSelector = {},
+  ): Promise<MergeGuardResult> => mergeGuardOf(verify(token), input)
 
   type ParsedBody =
     | { path: 'submit'; input: SubmitChangeRequest }
@@ -240,6 +249,26 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
     }
   }
 
+  const errorResponse = (error: unknown): ConnectorHttpResponse => {
+    const failure =
+      error instanceof ConnectorError
+        ? error
+        : new ConnectorError('internal', error instanceof Error ? error.message : String(error))
+    return {
+      status: connectorHttpStatus(failure.code),
+      body: { ok: false, error: { code: failure.code, message: failure.message } },
+    }
+  }
+
+  const authorize = (token: string | null): ConnectorHttpResponse | null => {
+    try {
+      verify(token)
+      return null
+    } catch (error) {
+      return errorResponse(error)
+    }
+  }
+
   const handle = async (request: ConnectorHttpRequest): Promise<ConnectorHttpResponse> => {
     try {
       if (!KNOWN_PATHS.has(request.pathname)) {
@@ -250,20 +279,13 @@ export function createCodeHostService(options: CodeHostServiceOptions): CodeHost
       const parsed = parseBody(request.pathname as ConnectorPath, request.body)
       const value =
         parsed.path === 'mergeGuard'
-          ? await mergeGuard(request.token, parsed.selector)
+          ? await mergeGuardOf(ctx, parsed.selector)
           : await dispatch(parsed, callOf(ctx))
       return { status: 200, body: { ok: true, value } }
     } catch (error) {
-      const failure =
-        error instanceof ConnectorError
-          ? error
-          : new ConnectorError('internal', error instanceof Error ? error.message : String(error))
-      return {
-        status: connectorHttpStatus(failure.code),
-        body: { ok: false, error: { code: failure.code, message: failure.message } },
-      }
+      return errorResponse(error)
     }
   }
 
-  return { tokens, submitChange, ciStatus, mergeStatus, merge, mergeGuard, handle }
+  return { tokens, submitChange, ciStatus, mergeStatus, merge, mergeGuard, authorize, handle }
 }

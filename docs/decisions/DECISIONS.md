@@ -16,6 +16,7 @@ status: active
 - [ADR：代码托管连接器内置在宿主](./ADR-code-host-connector-in-host.md) · 2027-01-01
 - [ADR：等 CI 走独立脚本阶段并用 later 复查](./ADR-ci-wait-script-stage-later.md) · 2027-01-01
 - [ADR：拍板卡选项带去向，带去向的卡不过期](./ADR-card-option-exit.md) · 2027-01-01
+- [ADR：代码交付后段收敛为单脚本阶段「合代码」](./ADR-merge-delivery-single-stage.md) · 2027-01-01
 
 ## 写法
 

@@ -33,7 +33,7 @@ status: active
 - 代码托管连接器不是插件：它是宿主内置能力（包 `@workbench/host-code-host`，规格见
   [SPEC-code-host-connector.md](../specs/SPEC-code-host-connector.md)），由装配层创建连接器服务与令牌签发源，`api-http` 把五条连接器路由
   转交给它；任务子进程经 `WORKBENCH_CONNECTOR_*` 环境变量与连接器 CLI 调用，平台凭据只在宿主内解析与使用。
-  「等CI」跨轮状态落在数据目录下 `connector-state/`（`WORKBENCH_CONNECTOR_STATE_DIR`）；连接器卡片常量与阶段说明
+  「等CI」与「合代码」跨轮状态落在数据目录下 `connector-state/`（`WORKBENCH_CONNECTOR_STATE_DIR`）；连接器卡片常量与阶段说明
   由连接器能力导出（不在协议包，内核不依赖具体产品名与阶段文案）。
 
 ### 对象分层

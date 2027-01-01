@@ -45,7 +45,7 @@ status: active
   内部链路见 [ARCHITECTURE-任务派生与汇聚.md](./ARCHITECTURE-任务派生与汇聚.md)。
 - `review-handoff`（评审结论交接修复）：[SPEC-review-handoff.md](../specs/SPEC-review-handoff.md)。
 - `thread-topics`（话题与跨工作流派单）：[SPEC-thread-topics.md](../specs/SPEC-thread-topics.md)。
-- `code-host-connector`（代码托管连接器与代码交付后段：提PR、等CI、确认合并、合并）：
+- `code-host-connector`（代码托管连接器与代码交付后段：合代码单阶段内提 PR、等 CI、确认与合并）：
   [SPEC-code-host-connector.md](../specs/SPEC-code-host-connector.md)。
 - 执行记录落盘（`artifacts` 运行产物归档，SPEC 未声明 Module id）：[SPEC-artifacts.md](../specs/SPEC-artifacts.md)。
 

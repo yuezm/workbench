@@ -12,7 +12,7 @@
 要求 Node ≥ 22.13（`node:sqlite`）。`node:sqlite` 仍带实验特性告警，`pnpm start` / `pnpm dev`
 已经带上 `--disable-warning=ExperimentalWarning`；手工用 `node` 起服务时自己加这个参数。
 
-代码交付后段（提PR、等CI、确认合并、合并）经宿主内置的代码托管连接器完成：智能体与脚本调连接器 CLI
+代码交付后段（合代码：提 PR、等 CI、确认与合并）由单脚本阶段调宿主内置代码托管连接器 CLI
 `out/server/workbench-code-host.cjs`（`pnpm build` 产出，宿主经 `WORKBENCH_CONNECTOR_CLI` 等环境变量注入地址与短期令牌），
 统一走本机连接器路由，不再用仓库里的提交脚本。GitHub 需 [GitHub CLI](https://cli.github.com/)（`gh`）登录一次：
 `gh auth login --hostname github.com --git-protocol ssh`，或用 `GH_TOKEN` / `GITHUB_TOKEN`；GitLab 用 `GITLAB_TOKEN`

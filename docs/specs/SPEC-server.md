@@ -34,7 +34,7 @@ status: active
 | `ai-workflow/sessions/` | 执行器会话（跨轮续接） |
 | `plugins/` | 用户目录插件（与内置合并，同名覆盖） |
 | `secret.key` | 插件 secret 主密钥（32 字节，`0600`） |
-| `connector-state/` | 代码托管连接器等 CI 跨轮状态目录（按任务/阶段分文件，见连接器 SPEC） |
+| `connector-state/` | 代码托管连接器（等 CI / 合代码）跨轮状态目录（按任务/阶段分文件，见连接器 SPEC） |
 | `token` | 可选共享口令文件（`WORKBENCH_TOKEN` 未设时读取） |
 | `logs/` | 结构日志（按天轮转，保留 7 天） |
 

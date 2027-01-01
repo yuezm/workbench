@@ -103,8 +103,11 @@ export function parseMergeConfirmHeadSha(text: string): string | null {
   return match === null ? null : match[1].toLowerCase()
 }
 
-/** 确认卡 Ask：标题带 PR 编号（如有），键固定 `merge`，选项与去向固定。 */
-export function mergeConfirmAsk(input: MergeConfirmCardInput): Ask {
+/** 确认卡 Ask：标题带 PR 编号（如有），键固定 `merge`，选项与去向固定（调用方可覆盖去向以适配单阶段重跑）。 */
+export function mergeConfirmAsk(
+  input: MergeConfirmCardInput,
+  optionActions?: readonly (OptionAction | null)[],
+): Ask {
   const title =
     input.prNumber === undefined || input.prNumber === null
       ? MERGE_CONFIRM_CARD_TITLE
@@ -113,7 +116,8 @@ export function mergeConfirmAsk(input: MergeConfirmCardInput): Ask {
     title,
     text: mergeConfirmCardText(input),
     options: [...MERGE_CONFIRM_OPTIONS],
-    optionActions: [...MERGE_CONFIRM_OPTION_ACTIONS],
+    optionActions:
+      optionActions === undefined ? [...MERGE_CONFIRM_OPTION_ACTIONS] : [...optionActions],
     key: MERGE_CONFIRM_CARD_KEY,
   }
 }

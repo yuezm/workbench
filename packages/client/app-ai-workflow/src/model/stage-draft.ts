@@ -1,13 +1,26 @@
 /** 草稿阶段恒含四个内置阶段；插入排序必须同步重映射流转下标，否则会指向别处 */
 import {
   BUILTIN_STAGE_KEYS,
-  type StageExitInput,
   BUILTIN_STAGE_NAMES,
+  STAGE_EXIT_GUARDS,
+  duplicateStageNameMessage,
   type BuiltinStageKey,
+  type Runtime,
+  type StageExitGuard,
+  type StageExitInput,
   type StageInput,
+  type WorkflowWithStages,
 } from '@workbench/protocol/entities'
+import { entryKindOf } from './stage-form'
+import { cleanScript } from './stage-script'
 
 export type NormalizedStage = StageInput & { exits: readonly StageExitInput[] }
+
+export interface WorkflowDraft {
+  name: string
+  description?: string
+  stages: NormalizedStage[]
+}
 
 export function emptyStage(name: string): NormalizedStage {
   return {
@@ -175,5 +188,304 @@ export function remapExits(
     exit.do === 'goto' && exit.stageIndex != null
       ? { ...exit, stageIndex: remap(exit.stageIndex) }
       : exit,
+  )
+}
+
+export interface StageMove {
+  stages: NormalizedStage[]
+  selected: number
+}
+
+export interface DraftErrors {
+  name?: string
+  form?: string
+  stageIndex?: number
+  stageName?: string
+}
+
+function indexOfId(workflow: WorkflowWithStages, id: string | null): number {
+  if (!id) return -1
+  return workflow.stages.findIndex((s) => s.id === id)
+}
+
+/** 既有工作流还原为草稿：流转目标按 id 转回下标；保留 builtin 键供内核锁名锁位 */
+export function toDraft(workflow: WorkflowWithStages | null): WorkflowDraft {
+  if (!workflow) {
+    return {
+      name: '',
+      description: '',
+      stages: withBuiltinStages([]),
+    }
+  }
+  const stages = workflow.stages.map((s) => {
+    // 出口表按 id 还原下标；视图缺 exits（半迁移或老库）按未配置处理，避免脏行打挂弹窗
+    const source = s.exits ?? {}
+    const exits: StageExitInput[] = STAGE_EXIT_GUARDS.flatMap<StageExitInput>((guard) => {
+      const exit = source[guard]
+      if (exit === undefined) return []
+      if (exit.do !== 'goto') return [{ on: guard, do: exit.do }]
+      const index = indexOfId(workflow, exit.stageId)
+      return [{ on: guard, do: 'goto' as const, stageIndex: index >= 0 ? index : null }]
+    })
+    return {
+      id: s.id,
+      name: s.name,
+      entryMode: s.entryMode,
+      builtin: s.builtin ?? null,
+      agentId: s.agentId,
+      // 必须带回脚本配置，否则编辑既有脚本阶段时脚本块消失并被内核拒收
+      script: s.script ?? null,
+      exits,
+      handoffs: s.handoffs,
+      subtaskStageId: s.subtaskStageId ?? null,
+      onChildrenSettled: s.onChildrenSettled ?? null,
+      spawnPolicy: s.spawnPolicy ?? null,
+      instructions: s.instructions ?? '',
+      acceptance: s.acceptance ?? [],
+      runTimeoutMs: s.runTimeoutMs ?? null,
+      notifyOnPark: s.notifyOnPark ?? false,
+      minTier: s.minTier ?? 'quick',
+      judge: s.judge === null ? null : { maxFails: s.judge.maxFails },
+    }
+  })
+  return {
+    name: workflow.name,
+    description: workflow.description,
+    stages: withBuiltinStages(stages),
+  }
+}
+
+/** 保存前归一不展示字段：内核会拒收这些不可见配置，instructions 留待切回智能体 */
+function pruneByEntryKind(stage: NormalizedStage): NormalizedStage {
+  const kind = entryKindOf(stage)
+  const isScript = kind === 'script' || kind === 'script-gate'
+  if (kind === 'agent' || kind === 'script') {
+    return {
+      ...stage,
+      entryMode: isScript ? 'script' : 'agent',
+      agentId: isScript ? null : stage.agentId,
+      script: isScript ? cleanScript(stage.script) : null,
+      judge: null,
+      // 验收是闸门的判据清单：执行阶段不给自己判分
+      acceptance: [],
+      instructions: isScript ? '' : stage.instructions,
+      runTimeoutMs: isScript ? null : (stage.runTimeoutMs ?? null),
+      // 判定两侧的出口只有判定阶段才有，切回普通阶段要一并收掉，否则内核整份拒收
+      exits: stage.exits.filter((exit) => exit.on === 'done' || exit.on === 'errored'),
+    }
+  }
+  if (kind === 'gate' || kind === 'script-gate') {
+    return {
+      ...stage,
+      entryMode: isScript ? 'script' : 'agent',
+      agentId: isScript ? null : stage.agentId,
+      script: isScript ? cleanScript(stage.script) : null,
+      // 验收照常展示：脚本回执块里的 `checks[].acceptance` 与智能体闸门是同一份口径
+      instructions: isScript ? '' : stage.instructions,
+      acceptance: stage.acceptance,
+      runTimeoutMs: isScript ? null : (stage.runTimeoutMs ?? null),
+      // 判定阶段跑完不给结论就不算离开，done 这一支永远不触发
+      exits: stage.exits.filter((exit) => exit.on !== 'done'),
+      handoffs: (stage.handoffs ?? []).filter((handoff) => handoff.on !== 'done'),
+      subtaskStageId: null,
+      onChildrenSettled: null,
+      spawnPolicy: null,
+    }
+  }
+  return {
+    id: stage.id,
+    name: stage.name,
+    entryMode: stage.entryMode,
+    builtin: stage.builtin ?? null,
+    agentId: null,
+    // 不派活 / 不判定的阶段没有 run：出口表与判定者都清空，只留人工拖动派单
+    exits: [],
+    handoffs: (stage.handoffs ?? []).filter((handoff) => handoff.on === 'manual'),
+    subtaskStageId: null,
+    onChildrenSettled: null,
+    spawnPolicy: null,
+    instructions: stage.instructions,
+    acceptance: [],
+    runTimeoutMs: null,
+    notifyOnPark: stage.notifyOnPark ?? false,
+    minTier: stage.minTier ?? 'quick',
+    judge: null,
+    script: null,
+  }
+}
+
+/** 终态不展示交接且内核拒收，保存前清空出口与派单 */
+export function pruneStage(stage: NormalizedStage): NormalizedStage {
+  const pruned = pruneByEntryKind(stage)
+  if (!isTerminalStage(stage)) return pruned
+  // 终态没有「离开」这回事：出口表与派单永远不触发，留着就是看不见的配置
+  return { ...pruned, exits: [], handoffs: [] }
+}
+
+/** 草稿转保存输入：名称去空白，逐阶段运行保存前归一 */
+export function draftToInput(draft: WorkflowDraft): WorkflowDraft {
+  return {
+    ...draft,
+    name: draft.name.trim(),
+    stages: draft.stages.map((stage) => ({
+      ...pruneStage(stage),
+      name: stage.name.trim(),
+      builtin: stage.builtin ?? null,
+    })),
+  }
+}
+
+/** 下标型流转目标是否越界：越界说明它指向的阶段已被删掉 */
+function outOfRange(index: number | null | undefined, count: number): boolean {
+  return index != null && (index < 0 || index >= count)
+}
+
+/** 阶段上是否挂着已失效的出口目标（出口表里任一条 goto 指到已删阶段） */
+function hasDanglingTarget(stage: NormalizedStage, count: number): boolean {
+  return stage.exits.some((exit) => exit.do === 'goto' && outOfRange(exit.stageIndex, count))
+}
+
+/** 前端只拦必填与失效引用；自指等语义规则仍归内核 */
+export function validateDraft(
+  draft: WorkflowDraft,
+  scriptRuntimes: readonly Runtime[],
+): DraftErrors {
+  const scriptRuntimeIds = scriptRuntimes.map((runtime) => runtime.id)
+  const errors: DraftErrors = {}
+  if (draft.name.trim() === '') errors.name = '工作流名称必填'
+  const count = draft.stages.length
+
+  const unnamed = draft.stages.findIndex((stage) => stage.name.trim() === '')
+  if (unnamed >= 0) return { ...errors, stageIndex: unnamed, stageName: '阶段名称必填' }
+
+  // 阶段名是选项去向的契约：重名时保存必被内核拒收，这里先就地指出
+  const seenNames = new Set<string>()
+  for (let i = 0; i < draft.stages.length; i += 1) {
+    const label = draft.stages[i].name.trim()
+    if (seenNames.has(label)) {
+      return {
+        ...errors,
+        stageIndex: i,
+        stageName: duplicateStageNameMessage(label),
+      }
+    }
+    seenNames.add(label)
+  }
+
+  const dangling = draft.stages.findIndex((stage) => hasDanglingTarget(stage, count))
+  if (dangling >= 0) {
+    const label = draft.stages[dangling].name.trim()
+    return {
+      ...errors,
+      stageIndex: dangling,
+      form: `「${label}」的流转目标已不在阶段列表里，请重新选择`,
+    }
+  }
+
+  // 脚本运行时空引用要在保存前就地指出，免得协议层甩字段路径错误
+  const badScript = draft.stages.findIndex((stage) => {
+    if (stage.entryMode !== 'script') return false
+    const id = stage.script?.runtimeId ?? ''
+    return id === '' || !scriptRuntimeIds.includes(id)
+  })
+  if (badScript >= 0) {
+    const label = draft.stages[badScript].name.trim()
+    const id = draft.stages[badScript].script?.runtimeId ?? ''
+    return {
+      ...errors,
+      stageIndex: badScript,
+      form:
+        id === ''
+          ? `「${label}」选了执行脚本但还没选运行时：先到「设置 → Harness」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它`
+          : `「${label}」的脚本运行时已停用或被删除，请重新选择`,
+    }
+  }
+
+  // 运行时存在却没有命令（手改库或老数据）同样无法保存，保存前逐阶段指出
+  let noCommand = -1
+  let noCommandRuntimeName = ''
+  draft.stages.forEach((stage, index) => {
+    if (noCommand >= 0 || stage.entryMode !== 'script') return
+    const runtime = scriptRuntimes.find((item) => item.id === stage.script?.runtimeId)
+    if (runtime !== undefined && runtime.command.trim() === '') {
+      noCommand = index
+      noCommandRuntimeName = runtime.name
+    }
+  })
+  if (noCommand >= 0) {
+    const label = draft.stages[noCommand].name.trim()
+    return {
+      ...errors,
+      stageIndex: noCommand,
+      form: `「${label}」的脚本运行时「${noCommandRuntimeName}」没有命令：命令只来自运行时，先到「设置 → Harness」页把它补上`,
+    }
+  }
+  return errors
+}
+
+/** 阶段重排同步重映射流转下标并跟随选中项，否则目标会指错阶段 */
+export function moveStageToIndex(
+  stages: readonly NormalizedStage[],
+  selected: number,
+  i: number,
+  j: number,
+): StageMove {
+  if (i === j || i < 0 || j < 0 || i >= stages.length || j >= stages.length) {
+    return { stages: [...stages], selected }
+  }
+  const shift = (idx: number): number => {
+    if (idx === i) return j
+    if (i < j) return idx > i && idx <= j ? idx - 1 : idx
+    return idx >= j && idx < i ? idx + 1 : idx
+  }
+  const remap = (idx: number | null | undefined): number | null => (idx == null ? null : shift(idx))
+  // 出口表的 goto 也是下标，重排必须同步重映射，否则流转会把任务送错阶段
+  const next = stages.map((s) => ({
+    ...s,
+    exits: s.exits.map((exit) =>
+      exit.do === 'goto' ? { ...exit, stageIndex: remap(exit.stageIndex) } : exit,
+    ),
+  }))
+  const [moved] = next.splice(i, 1)
+  next.splice(j, 0, moved)
+  return { stages: next, selected: shift(selected) }
+}
+
+/** 在自建阶段末尾添加一个未配置的新阶段 */
+export function addUserStage(stages: readonly StageInput[]): StageInsert {
+  return insertUserStage(stages, emptyStage(nextUserStageName(stages)))
+}
+
+/** 删掉指定下标的阶段并清掉指向它的出口；选中项落到被删位置（越界回落末尾） */
+export function removeStageAt(
+  stages: readonly NormalizedStage[],
+  selected: number,
+  index: number,
+): StageMove {
+  if (index < 0 || index >= stages.length) return { stages: [...stages], selected }
+  const next = dropStageIndexes(stages, [index])
+  return { stages: next, selected: Math.max(0, Math.min(index, next.length - 1)) }
+}
+
+/** 出口去向下拉改值：default 清掉该触发键的显式配置；goto 建未指定目标；await / close 直接设 */
+export function setExitValue(
+  exits: readonly StageExitInput[],
+  guard: StageExitGuard,
+  value: string,
+): StageExitInput[] {
+  const others = exits.filter((exit) => exit.on !== guard)
+  if (value === 'default') return others
+  if (value === 'goto') return [...others, { on: guard, do: 'goto', stageIndex: null }]
+  return [...others, { on: guard, do: value as 'await' | 'close' }]
+}
+
+/** 出口目标阶段下拉改下标：只改写匹配触发键的那一行 */
+export function setExitTarget(
+  exits: readonly StageExitInput[],
+  guard: StageExitGuard,
+  stageIndex: number,
+): StageExitInput[] {
+  return exits.map((exit) =>
+    exit.on === guard ? { ...exit, do: 'goto' as const, stageIndex } : exit,
   )
 }

@@ -137,6 +137,7 @@ interface Seed {
   workflows?: Workflow[]
   stages?: WorkflowStage[]
   reviewReports?: ReviewReport[]
+  cards?: Card[]
 }
 
 const view = (seed: Seed = {}): View => ({
@@ -150,7 +151,7 @@ const view = (seed: Seed = {}): View => ({
   runs: new Map((seed.runs ?? []).map((row) => [row.id, row])),
   conversations: new Map((seed.conversations ?? []).map((row) => [row.id, row])),
   messages: new Map(),
-  cards: new Map(),
+  cards: new Map((seed.cards ?? []).map((row) => [row.id, row])),
   activeTaskIds: new Set(),
   threads: new Map(),
   taskComments: new Map(),
@@ -233,6 +234,33 @@ const running = (over: Partial<RunRow> = {}): RunRow =>
     startedAt: NOW,
     ...over,
   })
+
+const card = (over: Partial<Card> = {}): Card => ({
+  id: 'card-1',
+  runId: 'run-1',
+  taskId: 't-1',
+  conversationId: null,
+  title: '确认',
+  text: '',
+  kind: 'ask',
+  options: ['好'],
+  key: null,
+  version: 1,
+  status: 'open',
+  delivery: 'pending',
+  deliveryRef: null,
+  deliveryRefs: {},
+  deliveryAttempts: 0,
+  nextDeliveryAt: null,
+  deliveryGivenUp: false,
+  optionIndex: null,
+  answeredBy: null,
+  answeredByRef: null,
+  answeredAt: null,
+  createdAt: CREATED,
+  updatedAt: CREATED,
+  ...over,
+})
 
 /** 确定性 id 生成器：领取不产实体 id，这里只满足 `Environment` 形状。 */
 const env = (over: Partial<Limits> = {}): Environment => {
@@ -1369,12 +1397,12 @@ describe('kernel/decide run.receipt 回执', () => {
     })
   })
 
-  it('失败且打回目标就是原地：零流转效果，不重建 run', () => {
+  it('失败且显式原地等待：零流转效果，不重建 run', () => {
     const decision = receive(
       view({
         runs: [running()],
         workflows: [workflow()],
-        stages: [stage({ id: 'st-1', position: 0 })],
+        stages: [stage({ id: 'st-1', position: 0, exits: { errored: { do: 'await' } } })],
         tasks: [task({ currentStageId: 'st-1' })],
       }),
       'run-1',
@@ -1385,21 +1413,38 @@ describe('kernel/decide run.receipt 回执', () => {
     expect(decision.facts[0]?.type).toBe('run.failed')
   })
 
-  it('失败且未配置打回目标（不指定）：原地不动，只落 run.failed', () => {
+  it('失败且未配置 errored 出口：默认进已阻塞，只落已阻塞相关事实', () => {
     const current = task({ currentStageId: 'st-2' })
     const decision = receive(
       view({
         runs: [running()],
         workflows: [workflow()],
-        stages: [stage({ id: 'st-1', position: 0 }), stage({ id: 'st-2', position: 1 })],
+        stages: [
+          stage({ id: 'st-1', position: 0 }),
+          stage({ id: 'st-2', position: 1 }),
+          stage({
+            id: 'st-blocked',
+            name: '已阻塞',
+            position: 2,
+            entryMode: 'none',
+            agentId: null,
+            builtin: 'blocked',
+          }),
+        ],
         tasks: [current],
       }),
       'run-1',
       receipt({ status: 'failed' }),
     )
 
-    expect(decision.facts).toHaveLength(1)
-    expect(decision.facts[0]?.type).toBe('run.failed')
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'run.failed',
+      'task.moved',
+      'task.comment_added',
+      'card.opened',
+    ])
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
   })
 
   it('失败且显式配置打回目标：产 task.moved 到该阶段', () => {
@@ -3007,15 +3052,50 @@ describe('kernel/decide 阶段交付物（M28）', () => {
   })
 })
 
-// 执行出错只走 `exits.errored`，缺省是「停在这里等人」，不自动重建 run、不打 `stage:failed`。
+// 执行出错只走 `exits.errored`：自建阶段缺省进「已阻塞」，显式 await 原地停住，都不自动重建 run、不打 `stage:failed`。
 describe('kernel/decide 出错不自动重跑（M34）', () => {
-  it('errored 缺省 → 停在本阶段等人：只有 run.failed，无 run.queued / 无收口', () => {
+  it('errored 缺省 → 自建阶段进已阻塞：run.failed + 移动 + 评论 + 停机卡，无 run.queued / 无 stage.errored', () => {
     const decision = receive(
       view({
         workflows: [workflow()],
         agents: [agent()],
         runtimes: [runtime()],
-        stages: [stage({ entryMode: 'user' })],
+        stages: [
+          stage({ entryMode: 'user' }),
+          stage({
+            id: 'st-blocked',
+            name: '已阻塞',
+            position: 2,
+            entryMode: 'none',
+            agentId: null,
+            builtin: 'blocked',
+          }),
+        ],
+        tasks: [task()],
+        runs: [running()],
+      }),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'run_failed' }),
+    )
+
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'run.failed',
+      'task.moved',
+      'task.comment_added',
+      'card.opened',
+    ])
+    expect(decision.facts.some((fact) => fact.type === 'run.queued')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'task.finished')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+  })
+
+  it('errored 显式 await → 停在本阶段等人：只有 run.failed，无 run.queued / 无收口', () => {
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [stage({ entryMode: 'user', exits: { errored: { do: 'await' } } })],
         tasks: [task()],
         runs: [running()],
       }),
@@ -3682,5 +3762,301 @@ describe('kernel/decide 闸门回执补救（P2/P3）', () => {
     expect(
       receiptRetryFacts(view({ stages: stages() }), dangling, gateStage, reason, NOW, env()),
     ).toEqual([])
+  })
+})
+
+describe('kernel/decide 缺省失败进入已阻塞', () => {
+  const blockedStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
+    stage({
+      id: 'st-blocked',
+      name: '已阻塞',
+      position: 3,
+      entryMode: 'none',
+      agentId: null,
+      builtin: 'blocked',
+      ...over,
+    })
+  const doneStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
+    stage({
+      id: 'st-done',
+      name: '已完成',
+      position: 4,
+      entryMode: 'none',
+      agentId: null,
+      builtin: 'done',
+      ...over,
+    })
+  const workStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
+    stage({ id: 'st-1', name: '写代码', position: 0, ...over })
+  const gateStage = (over: Partial<WorkflowStage> = {}): WorkflowStage =>
+    stage({
+      id: 'st-2',
+      name: '审代码',
+      position: 1,
+      entryMode: 'agent',
+      agentId: 'ag-1',
+      judge: { maxFails: 3 },
+      ...over,
+    })
+
+  const failureView = (over: Partial<Seed> = {}): View =>
+    view({
+      workflows: [workflow()],
+      agents: [agent()],
+      runtimes: [runtime()],
+      stages: [workStage(), blockedStage(), doneStage()],
+      tasks: [task({ currentStageId: 'st-1' })],
+      runs: [running()],
+      ...over,
+    })
+
+  const commentText = (facts: Array<{ type: string; payload: unknown }>): string[] =>
+    facts
+      .filter((fact) => fact.type === 'task.comment_added')
+      .map(
+        (fact) =>
+          (fact.payload as { comment: { author: string; text: string } }).comment.author +
+          '|' +
+          (fact.payload as { comment: { text: string } }).comment.text,
+      )
+
+  it('自建阶段执行出错且未配 errored 出口：同批进已阻塞，记移动、系统评论与停机卡，不产 stage.errored、不派活', () => {
+    const decision = receive(
+      failureView(),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'run_failed' }),
+    )
+
+    expect(decision.reject).toBeUndefined()
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'run.failed',
+      'task.moved',
+      'task.comment_added',
+      'card.opened',
+    ])
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-1', to: 'st-blocked' })
+    expect((moved?.payload as { task: Task }).task).toMatchObject({
+      currentStageId: 'st-blocked',
+      gateFailsByStage: {},
+      updatedAt: NOW,
+    })
+
+    const [entry] = commentText(decision.facts)
+    expect(entry?.startsWith('system|')).toBe(true)
+    expect(entry).toContain('errored')
+    expect(entry).toContain('写代码')
+    expect(entry).toContain('处理完拖回该阶段即可继续')
+
+    const opened = decision.facts.find((fact) => fact.type === 'card.opened')
+    const row = (opened?.payload as { card: Card }).card
+    expect(row).toMatchObject({ kind: 'stall', taskId: 't-1', runId: 'run-1', status: 'open' })
+    expect(row.title).toContain('任务停机待接手')
+  })
+
+  it('同任务视图里已有未关闭停机卡：原地更新该卡，不重复开新卡', () => {
+    const existing = card({ id: 'card-stall', kind: 'stall', taskId: 't-1', title: '旧标题' })
+    const decision = receive(
+      failureView({ cards: [existing] }),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'run_failed' }),
+    )
+
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'run.failed',
+      'task.moved',
+      'task.comment_added',
+      'card.updated',
+    ])
+    const updated = decision.facts.find((fact) => fact.type === 'card.updated')
+    expect((updated?.payload as { card: Card }).card).toMatchObject({
+      id: 'card-stall',
+      kind: 'stall',
+      version: 2,
+      title: '任务停机待接手：任务',
+      delivery: 'pending',
+    })
+  })
+
+  it('闸门未通过未达 maxFails 且未配 failed 出口：默认进已阻塞，不产 stage.errored、不消耗判定预算', () => {
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [workStage(), gateStage(), blockedStage(), doneStage()],
+        tasks: [task({ currentStageId: 'st-2', gateFailsByStage: { 'st-2': 1, other: 2 } })],
+        runs: [running({ stageId: 'st-2' })],
+      }),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
+    )
+
+    expect(decision.reject).toBeUndefined()
+    const types = decision.facts.map((fact) => fact.type)
+    expect(types).not.toContain('stage.errored')
+    expect(types).not.toContain('run.queued')
+    expect(types).toContain('task.moved')
+    expect(types).toContain('card.opened')
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
+    expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({})
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+    const texts = commentText(decision.facts)
+    expect(texts.some((text) => text.startsWith('system|') && text.includes('failed'))).toBe(true)
+    const target = texts.find((text) => text.includes('处理完拖回该阶段即可继续'))
+    expect(target).toContain('审代码')
+  })
+
+  it('闸门未通过已达 maxFails：按护栏放行改走 passed，打降级标签并清空预算，不落已阻塞', () => {
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [workStage(), gateStage({ judge: { maxFails: 2 } }), blockedStage(), doneStage()],
+        tasks: [task({ currentStageId: 'st-2', gateFailsByStage: { 'st-2': 1 } })],
+        runs: [running({ stageId: 'st-2' })],
+      }),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
+    )
+
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-done' })
+    const taskAfter = (moved?.payload as { task: Task }).task
+    expect(taskAfter.labels).toContain('gate:degraded')
+    expect(taskAfter.gateFailsByStage).toEqual({})
+    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(false)
+    expect(commentText(decision.facts).some((text) => text.includes('按配置放行'))).toBe(true)
+  })
+
+  it('显式配置的 await 仍原地停住：无移动、无评论、无停机卡', () => {
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [
+          workStage({ exits: { errored: { do: 'await' } } }),
+          gateStage({ exits: { failed: { do: 'await' } } }),
+          blockedStage(),
+          doneStage(),
+        ],
+        tasks: [task({ currentStageId: 'st-1' })],
+        runs: [running()],
+      }),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'run_failed' }),
+    )
+
+    expect(decision.facts.map((fact) => fact.type)).toEqual(['run.failed'])
+  })
+
+  it('内置阶段保持旧缺省：出错原地等待，不因本条进已阻塞', () => {
+    const builtinTodo = stage({
+      id: 'st-todo',
+      name: '待办',
+      position: 0,
+      builtin: 'todo',
+      entryMode: 'agent',
+      agentId: 'ag-1',
+    })
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [builtinTodo, blockedStage(), doneStage()],
+        tasks: [task({ currentStageId: 'st-todo' })],
+        runs: [running({ stageId: 'st-todo' })],
+      }),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'run_failed' }),
+    )
+
+    expect(decision.facts.map((fact) => fact.type)).toEqual(['run.failed'])
+  })
+
+  it('脚本闸门未通过且未配 failed 出口：同样默认进已阻塞，不消耗预算', () => {
+    const script = {
+      runtimeId: 'rt-1',
+      steps: [{ label: '', args: ['check'] }],
+      cwd: null,
+      env: {},
+      timeoutMs: null,
+    }
+    const scriptGate = gateStage({
+      id: 'st-2',
+      name: '跑检查',
+      position: 1,
+      entryMode: 'script',
+      agentId: null,
+      script,
+      judge: { maxFails: 3 },
+    })
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [workStage(), scriptGate, blockedStage(), doneStage()],
+        tasks: [task({ currentStageId: 'st-2', gateFailsByStage: { 'st-2': 1 } })],
+        runs: [running({ stageId: 'st-2', agentId: null, script })],
+      }),
+      'run-1',
+      receipt({ status: 'failed', errorCode: 'exit_nonzero', exitCode: 1 }),
+    )
+
+    expect(decision.reject).toBeUndefined()
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-blocked' })
+    expect((moved?.payload as { task: Task }).task.gateFailsByStage).toEqual({})
+    expect(decision.facts.some((fact) => fact.type === 'stage.errored')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(true)
+    expect(
+      commentText(decision.facts).some(
+        (text) => text.includes('failed') && text.includes('处理完拖回该阶段即可继续'),
+      ),
+    ).toBe(true)
+  })
+
+  it('闸门显式把 failed 配成原地等待：停留原位并累计预算，不落已阻塞', () => {
+    const decision = receive(
+      view({
+        workflows: [workflow()],
+        agents: [agent()],
+        runtimes: [runtime()],
+        stages: [
+          workStage(),
+          gateStage({ exits: { failed: { do: 'await' } } }),
+          blockedStage(),
+          doneStage(),
+        ],
+        tasks: [task({ currentStageId: 'st-2' })],
+        runs: [running({ stageId: 'st-2' })],
+      }),
+      'run-1',
+      receipt({
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      }),
+    )
+
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'card.opened')).toBe(false)
+    expect(
+      decision.facts.some(
+        (fact) =>
+          fact.type === 'task.comment_added' &&
+          (fact.payload as { comment: { text: string } }).comment.text.includes('已阻塞'),
+      ),
+    ).toBe(false)
   })
 })

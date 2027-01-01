@@ -197,10 +197,10 @@ describe('WorkflowEditor', () => {
     )
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '已完成')
-    // 出错时也能指到具体阶段，再收回默认（停在这里等人）→ 这一行不写进出口表
+    // 出错时也能指到具体阶段，再收回默认（进入已阻塞）→ 这一行不写进出口表
     await choose(user, '阶段2出错时去向', '进入指定阶段')
     await choose(user, '阶段2出错时目标阶段', '待办')
-    await choose(user, '阶段2出错时去向', '默认（停在这里等人）')
+    await choose(user, '阶段2出错时去向', '默认（进入已阻塞）')
 
     // 再加一个阶段后删掉，覆盖删除分支（新建阶段会自动展开，删除的就是它）
     await user.click(screen.getByRole('button', { name: '添加阶段' }))
@@ -227,7 +227,7 @@ describe('WorkflowEditor', () => {
     expect(savedStage(draft, '阶段1')).toMatchObject({
       entryMode: 'agent',
       agentId: 'ag1',
-      // 「已完成」在下标 3；出错时被收回默认（停在这里等人），不写进出口表
+      // 「已完成」在下标 3；出错时被收回默认（进入已阻塞），不写进出口表
       exits: [{ on: 'done', do: 'goto', stageIndex: 3 }],
     })
 
@@ -1631,7 +1631,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<WorkflowEditor workflow={{ ...existing, stages }} onSave={onSave} onCancel={vi.fn()} />)
 
-    // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（停在这里等人）
+    // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（进入已阻塞）
     await user.click(screen.getByRole('button', { name: '阶段3' }))
     expect(screen.getByRole('combobox', { name: '阶段3通过时去向' })).toHaveTextContent(
       '进入指定阶段',
@@ -1640,7 +1640,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
       '选择阶段',
     )
     expect(screen.getByRole('combobox', { name: '阶段3未通过时去向' })).toHaveTextContent(
-      '默认（停在这里等人）',
+      '默认（进入已阻塞）',
     )
 
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1745,7 +1745,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     expect(savedStage(draft, '判定').exits).toEqual([{ on: 'passed', do: 'goto', stageIndex: 2 }])
   })
 
-  it('闸门两个去向可以选回默认：通过=下一阶段、未通过=停在这里等人', async () => {
+  it('闸门两个去向可以选回默认：通过=下一阶段、未通过=进入已阻塞', async () => {
     const existing = workflowWith([
       { name: '执行' },
       {
@@ -1764,7 +1764,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     await choose(user, '阶段3通过时去向', '停在这里等人')
     await choose(user, '阶段3未通过时去向', '结束并归档')
     await choose(user, '阶段3通过时去向', '默认（下一阶段）')
-    await choose(user, '阶段3未通过时去向', '默认（停在这里等人）')
+    await choose(user, '阶段3未通过时去向', '默认（进入已阻塞）')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())

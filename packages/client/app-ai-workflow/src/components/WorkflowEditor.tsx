@@ -194,9 +194,9 @@ function defaultHandoff(stage: StageInput, workflows: readonly WorkflowWithStage
 
 const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: string }> = {
   done: { label: '完成时', fallback: '默认（下一阶段）' },
-  errored: { label: '出错时', fallback: '默认（停在这里等人）' },
+  errored: { label: '出错时', fallback: '默认（进入已阻塞）' },
   passed: { label: '通过时', fallback: '默认（下一阶段）' },
-  failed: { label: '未通过时', fallback: '默认（停在这里等人）' },
+  failed: { label: '未通过时', fallback: '默认（进入已阻塞）' },
 }
 
 function exitRowsFor(stage: StageInput): StageExitGuard[] {
@@ -1116,7 +1116,7 @@ export function WorkflowEditor({
                     const value = exit === undefined ? 'default' : exit.do
                     return (
                       <div key={guard} className="flex flex-wrap items-end gap-2">
-                        {/* 宽度按最长缺省文案（「默认（停在这里等人）」）留够，别把去向截断 */}
+                        {/* 宽度按最长缺省文案（「默认（进入已阻塞）」）留够，别把去向截断 */}
                         <Field label={EXIT_ROW_META[guard].label} className="w-52">
                           <Select value={value} onValueChange={(v) => setExit(index, guard, v)}>
                             <SelectTrigger

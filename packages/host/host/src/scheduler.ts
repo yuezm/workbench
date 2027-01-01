@@ -21,6 +21,7 @@ import type {
 import type { Fact, Id, Iso } from '@workbench/kernel/core/types'
 import { parseModelId } from '@workbench/protocol/model-id'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
+import { PLATFORM_CREDENTIAL_ENV_KEYS } from '@workbench/plugins-kit/executor-env'
 import {
   MCP_ENV_LEASE_ID,
   MCP_ENV_RUN_ID,
@@ -455,6 +456,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       model: target.kind === 'agent' ? modelOf(target.agent) : null,
       effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
       env: agentEnv,
+      envUnset: PLATFORM_CREDENTIAL_ENV_KEYS,
       mcpEnv,
       resumeSessionId: run.resumeSessionId,
       fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,

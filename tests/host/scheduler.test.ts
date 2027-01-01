@@ -2492,6 +2492,75 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
   })
 })
 
+describe('createScheduler：阶段子进程剔除平台凭据', () => {
+  it('agent 轮与脚本轮的 Turn 都带上需剔除的平台凭据键名', async () => {
+    seed()
+    let agentTurn: Turn | undefined
+    const agentScheduler = makeScheduler(
+      portOf((turn) => {
+        agentTurn = turn
+        return receiptOf(turn)
+      }),
+    )
+    agentScheduler.wake()
+    await agentScheduler.idle()
+    expect(agentTurn?.envUnset).toEqual(['GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN'])
+
+    const runtime = createRuntime({
+      name: 'cmd-' + commandSeq,
+      executorKey: 'command',
+      command: 'pnpm',
+    })
+    const workflowFacts = world.store.dispatch({
+      type: 'workflow.create',
+      commandId: nextCommandId(),
+      input: {
+        name: 'w-script-credential',
+        stages: [
+          {
+            name: '自测',
+            entryMode: 'script',
+            script: {
+              runtimeId: runtime.id,
+              steps: [{ label: '自测', args: ['check'] }],
+              cwd: null,
+              env: { CI: '1' },
+              timeoutMs: 300_000,
+            },
+          },
+          { name: '完成', entryMode: 'none' },
+        ],
+      },
+    }).facts
+    const workflowId = (
+      workflowFacts.find((fact) => fact.type === 'workflow.created')?.payload as {
+        workflow: { id: string }
+      }
+    ).workflow.id
+    const stageId = workflowFacts
+      .filter((fact) => fact.type === 'stage.created')
+      .map((fact) => (fact.payload as { stage: WorkflowStage }).stage)
+      .filter((stage) => (stage.builtin ?? null) === null)
+      .sort((left, right) => left.position - right.position)[0]?.id
+    const projectId = createProject()
+    world.store.dispatch({
+      type: 'task.create',
+      commandId: nextCommandId(),
+      input: { title: 'T', description: '', workflowId, projectId, stageId },
+    })
+    let scriptTurn: Turn | undefined
+    const scriptScheduler = makeScheduler(
+      portOf((turn) => {
+        scriptTurn = turn
+        return receiptOf(turn)
+      }),
+    )
+    scriptScheduler.wake()
+    await scriptScheduler.idle()
+    expect(scriptTurn?.envUnset).toEqual(['GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN'])
+  })
+})
+
 describe('createScheduler：工作区主分支环境变量', () => {
   it('agent 轮：注入 WORKBENCH_MAIN_BRANCH（trim），并剔除智能体自带同名键', async () => {
     const seeded = seed({ env: { KEEP_ME: '1', WORKBENCH_MAIN_BRANCH: 'fake' } })

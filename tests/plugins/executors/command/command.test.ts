@@ -12,6 +12,7 @@ import type {
 import { commandManifest } from '@workbench/executor-command/manifest'
 import { commandPlugin } from '@workbench/executor-command/index'
 import { executeCommandRun, type CommandOptions } from '@workbench/executor-command/run'
+import { PLATFORM_CREDENTIAL_ENV_KEYS } from '@workbench/plugins-kit/executor-env'
 import { fakeSdk, type FakeSdkOverrides } from '../../support/fake-sdk'
 
 /** 假流：只实现插件用到的 `on('data')`，避免测试依赖 node:events */
@@ -224,7 +225,13 @@ describe('executeCommandRun 成功路径', () => {
     const call = h.calls[0]
     expect(call.command).toBe('C:/tools/agent.exe')
     expect(call.args).toEqual(['--print', prompt])
-    expect(call.options).toEqual({ cwd: 'C:/work', env: {}, shell: false })
+    expect(call.options).toEqual({
+      cwd: 'C:/work',
+      env: {},
+      envMode: 'inherit',
+      envPatch: { unset: PLATFORM_CREDENTIAL_ENV_KEYS },
+      shell: false,
+    })
     // prompt 只以第二个 argv 元素出现一次：命令与其它参数都不含它
     expect(call.args.filter((arg) => arg.includes(prompt))).toEqual([prompt])
     expect(call.args[0]).not.toContain(prompt)
@@ -313,6 +320,8 @@ describe('executeCommandRun 成功路径', () => {
     expect(h.calls[0].options).toEqual({
       cwd: 'C:/work',
       env: { HTTP_PROXY: 'http://127.0.0.1:7890', AGENT_HOME: 'D:/agents/a1' },
+      envMode: 'inherit',
+      envPatch: { unset: PLATFORM_CREDENTIAL_ENV_KEYS },
       shell: false,
     })
 
@@ -344,7 +353,13 @@ describe('executeCommandRun 成功路径', () => {
 
     expect(h.calls[0].command).toBe('cmd.exe')
     expect(h.calls[0].args).toEqual(['/c', 'C:\\Program Files\\nodejs\\agent-tool.CMD', 'run'])
-    expect(h.calls[0].options).toEqual({ cwd: 'C:/work', env: {}, shell: false })
+    expect(h.calls[0].options).toEqual({
+      cwd: 'C:/work',
+      env: {},
+      envMode: 'inherit',
+      envPatch: { unset: PLATFORM_CREDENTIAL_ENV_KEYS },
+      shell: false,
+    })
     expect(h.children[0].writes).toEqual(['只回复 OK'])
 
     h.children[0].close(0)

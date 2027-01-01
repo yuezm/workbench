@@ -116,6 +116,7 @@ export async function executeDshRun(
     ['--profile', runtime.profile, '--stdio'],
     cwd,
     dshEnv(permissionModeOfAccess(turn.access), sdk.paths.sessionRoot, turn.env),
+    turn.envUnset,
   )
   if ('error' in launched) {
     return toReceipt(turn, {

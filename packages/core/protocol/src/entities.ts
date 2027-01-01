@@ -315,6 +315,11 @@ export function isBuiltinStageName(name: string): boolean {
   return BUILTIN_STAGE_KEYS.some((key) => BUILTIN_STAGE_NAMES[key] === name.trim())
 }
 
+/** 阶段名是选项去向的契约：重名会让 goto 目标有歧义；内核拒收与编辑器拦截共用此文案。 */
+export function duplicateStageNameMessage(name: string): string {
+  return `阶段名称「${name}」重复，请保持阶段名唯一`
+}
+
 /** `wake` 唤醒父智能体、`notify` 只通知等人、`complete` 父任务直接完成。 */
 export const ON_CHILDREN_SETTLED = ['wake', 'notify', 'complete'] as const
 

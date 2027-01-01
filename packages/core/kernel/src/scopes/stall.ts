@@ -1,5 +1,5 @@
 /** 硬门未处置在预算内自动补 addresses；预算耗尽转阶段错误、进已阻塞并开停机卡交人，不静默停住。 */
-import type { Card, RunRow, Task } from '@workbench/protocol/entities'
+import type { Card, RunRow, Task, WorkflowStage } from '@workbench/protocol/entities'
 import { isTaskOver, taskPhaseOf } from '@workbench/protocol/entities'
 import type { TaskComment } from '@workbench/protocol/task-comment'
 import type { Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
@@ -128,6 +128,33 @@ export function stageErroredFacts(
     ),
   )
   return facts
+}
+
+/** 缺省失败去向进入「已阻塞」的评论与停机卡：与阶段错误收口同形，但不产 stage.errored。 */
+export function defaultFailureBlockedFacts(
+  view: View,
+  input: { task: Task; stage: WorkflowStage; guard: 'errored' | 'failed'; runId: Id },
+  now: Iso,
+  env: Environment,
+): FactDraft[] {
+  const trigger = input.guard === 'errored' ? '出错' : '未通过'
+  const text = `阶段「${input.stage.name}」${trigger}（触发键 ${input.guard}）：任务已进入「已阻塞」，处理完拖回该阶段即可继续。`
+  const comment: TaskComment = {
+    id: env.nextId('task-comment'),
+    taskId: input.task.id,
+    author: 'system',
+    text,
+    createdAt: now,
+  }
+  return [
+    hostDraft('task.comment_added', { comment }, now),
+    ...stallCardFacts(
+      view,
+      { task: input.task, runId: input.runId, title: `任务停机待接手：${input.task.title}`, text },
+      now,
+      env,
+    ),
+  ]
 }
 
 export function blockedTransition(

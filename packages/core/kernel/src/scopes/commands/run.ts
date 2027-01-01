@@ -36,7 +36,7 @@ import { childrenSettledFacts, spawnFacts } from '../spawn'
 import { entryRunFacts } from '../task-effects'
 import { reviewFactsOf } from '../review'
 import { taskTier, tierFloorFromSignals, tierRank } from '../workflow/tier'
-import { blockedTransition, stallSweepFacts } from '../stall'
+import { blockedTransition, defaultFailureBlockedFacts, stallSweepFacts } from '../stall'
 
 export { addressRepairFacts, stageErroredFacts } from '../stall'
 import {
@@ -316,7 +316,11 @@ function stageTransitionFacts(
             .join('、')}`
     const target = flow.stages.find((item) => item.id === next.currentStageId)
     const backText =
-      target !== undefined && target.id !== current.id ? `已退回「${target.name}」返工` : '退回返工'
+      target?.builtin === 'blocked'
+        ? `已进入「${target.name}」`
+        : target !== undefined && target.id !== current.id
+          ? `已退回「${target.name}」返工`
+          : '退回返工'
     const head = `闸门「${current.name}」未通过（退出码 ${run.exitCode ?? '未知'}），${backText}`
     const text =
       tail === '' ? `${head}${stepLine}；这一轮没有可回流的输出。` : `${head}。${stepLine}\n${tail}`
@@ -328,6 +332,21 @@ function stageTransitionFacts(
       createdAt: now,
     }
     return [hostDraft('task.comment_added', { comment }, now)]
+  }
+  /** 缺省失败去向进入已阻塞：补系统评论与停机卡。 */
+  const failureDefaultFacts = (): FactDraft[] => {
+    if (moved.failureDefault === undefined) return []
+    return defaultFailureBlockedFacts(
+      view,
+      {
+        task: { ...next, updatedAt: now },
+        stage: current,
+        guard: moved.failureDefault,
+        runId: run.id,
+      },
+      now,
+      env,
+    )
   }
   /** 闸门无结论且确实停在此处时留一句说明；因 errored 出口离开时不重复加噪音。 */
   const noConclusionFacts = (retrying: boolean): FactDraft[] => {
@@ -383,6 +402,7 @@ function stageTransitionFacts(
         ),
         ...degradedFacts(),
         ...gateFailFacts(),
+        ...failureDefaultFacts(),
       ],
       enter: next,
     }

@@ -1891,6 +1891,46 @@ describe('kernel/decide 任务', () => {
     })
   })
 
+  it('task.move：从已阻塞拖回原阶段清空闸门预算并触发进入效果', () => {
+    const seeded = view({
+      workflows: [workflow()],
+      stages: [
+        stage({ id: 'st-1', position: 0, name: '实现', entryMode: 'agent', agentId: 'ag-1' }),
+        builtinStage('blocked', 1),
+      ],
+      agents: [agent()],
+      runtimes: [runtime()],
+      tasks: [
+        task({
+          id: 't-1',
+          currentStageId: 'bs-blocked',
+          gateFailsByStage: { 'st-1': 2, other: 1 },
+        }),
+      ],
+    })
+
+    const decision = decide(
+      seeded,
+      command({ type: 'task.move', id: 't-1', stageId: 'st-1' }),
+      NOW,
+      env(),
+    )
+
+    expect(decision.facts.map((fact) => fact.type)).toEqual([
+      'task.moved',
+      'run.queued',
+      'task.comment_added',
+    ])
+    const moved = decision.facts[0]?.payload as { task: Task }
+    expect(moved.task).toMatchObject({
+      currentStageId: 'st-1',
+      gateFailsByStage: {},
+      updatedAt: NOW,
+    })
+    const queued = decision.facts[1]?.payload as { run: RunRow }
+    expect(queued.run).toMatchObject({ stageId: 'st-1', taskId: 't-1', status: 'queued' })
+  })
+
   it('task.move：拖到当前阶段原地零效果（单条事实 from=to，不产其它事实）', () => {
     const seeded = view({
       workflows: [workflow()],
@@ -2754,10 +2794,17 @@ describe('kernel/decide 进入效果（run.queued）', () => {
     expect(entryRun(decision.facts)).toMatchObject({ stageId: 'st-0', taskId: 't-1' })
   })
 
-  it('回执失败打回原地 / 取消：零流转、不重建 run', () => {
+  it('回执失败显式原地等待 / 取消：零流转、不重建 run', () => {
     const seeded = view({
       workflows: [workflow()],
-      stages: [stage({ id: 'st-1', entryMode: 'agent', agentId: 'ag-1' })],
+      stages: [
+        stage({
+          id: 'st-1',
+          entryMode: 'agent',
+          agentId: 'ag-1',
+          exits: { errored: { do: 'await' } },
+        }),
+      ],
       agents: [agent()],
       runtimes: [runtime()],
       tasks: [task({ id: 't-1' })],

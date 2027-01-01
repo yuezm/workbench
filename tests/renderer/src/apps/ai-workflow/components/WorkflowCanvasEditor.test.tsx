@@ -1841,7 +1841,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     expect(savedStage(draft, '判定').exits).toEqual([{ on: 'passed', do: 'goto', stageIndex: 2 }])
   })
 
-  it('闸门两个去向可以选回默认：通过=下一阶段、未通过=停在这里等人', async () => {
+  it('闸门两个去向可以选回默认：通过=下一阶段、未通过=进入已阻塞', async () => {
     const existing = workflowWith([
       { name: '执行' },
       {

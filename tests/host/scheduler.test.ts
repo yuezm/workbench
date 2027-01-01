@@ -2448,7 +2448,9 @@ describe('createScheduler：MCP 工具暂存合并（receiptMcp）', () => {
     const cards = world.db
       .prepare('SELECT kind FROM cards WHERE run_id = ?')
       .all(seeded.runId) as unknown as Array<{ kind: string }>
-    expect(cards).toHaveLength(0)
+    // 缺省失败进已阻塞会开停机卡；暂存的知会字段不合并，不产 notice 卡
+    expect(cards.filter((card) => card.kind === 'notice')).toHaveLength(0)
+    expect(cards.map((card) => card.kind)).toEqual(['stall'])
   })
 
   it('无暂存文件 / 暂存文件为空 / 坏 JSON：成功结束也正常合并空块', async () => {

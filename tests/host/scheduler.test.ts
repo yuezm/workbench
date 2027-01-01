@@ -2641,6 +2641,7 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     expect(agentEnv.WORKBENCH_CONNECTOR_TASK_ID).toBeTruthy()
     expect(agentEnv.WORKBENCH_CONNECTOR_STAGE_ID).toBeTruthy()
     expect(agentEnv.WORKBENCH_CONNECTOR_STATE_DIR).toBeUndefined()
+    expect(agentEnv.WORKBENCH_CONNECTOR_CLI).toBeUndefined()
   })
 
   it('脚本轮：同样注入连接器环境并剔除脚本自带同名键；运行结束撤销令牌', async () => {
@@ -2705,6 +2706,7 @@ describe('createScheduler：代码托管连接器环境变量', () => {
             url: 'http://127.0.0.1:9001',
             token: 'wbc_real',
             stateDir: '/data/connector-state',
+            cliPath: '/opt/workbench/workbench-code-host.cjs',
           }),
           revoke: (runId) => revoked.push(String(runId)),
         },
@@ -2722,6 +2724,7 @@ describe('createScheduler：代码托管连接器环境变量', () => {
     expect(scriptEnv.WORKBENCH_CONNECTOR_TASK_ID).toBe(task.id)
     expect(scriptEnv.WORKBENCH_CONNECTOR_STAGE_ID).toBe(stageIds[0])
     expect(scriptEnv.WORKBENCH_CONNECTOR_STATE_DIR).toBe('/data/connector-state')
+    expect(scriptEnv.WORKBENCH_CONNECTOR_CLI).toBe('/opt/workbench/workbench-code-host.cjs')
     expect(revoked).toHaveLength(1)
   })
 
@@ -2798,7 +2801,12 @@ describe('createScheduler：代码托管连接器环境变量', () => {
       }),
       {
         connector: {
-          issue: () => ({ url: 'http://127.0.0.1:9001', token: 'wbc_real', stateDir: '' }),
+          issue: () => ({
+            url: 'http://127.0.0.1:9001',
+            token: 'wbc_real',
+            stateDir: '',
+            cliPath: '',
+          }),
           revoke: () => undefined,
         },
       },

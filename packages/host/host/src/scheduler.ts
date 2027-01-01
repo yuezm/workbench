@@ -113,6 +113,8 @@ export interface SchedulerDeps {
       token: string
       /** 「等CI」检查命令跨轮保存状态用的宿主数据目录（不在用户仓库内）。 */
       stateDir?: string
+      /** 连接器 CLI 单文件产物绝对路径（宿主解析，供智能体指令调用）。 */
+      cliPath?: string
     }
     revoke(runId: Id): void
   }
@@ -403,6 +405,9 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
         ...(issued.stateDir === undefined || issued.stateDir === ''
           ? {}
           : { [CONNECTOR_ENV_KEYS.stateDir]: issued.stateDir }),
+        ...(issued.cliPath === undefined || issued.cliPath === ''
+          ? {}
+          : { [CONNECTOR_ENV_KEYS.cli]: issued.cliPath }),
       }
     } catch (error) {
       deps.log?.(

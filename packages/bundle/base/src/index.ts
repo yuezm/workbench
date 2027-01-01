@@ -92,6 +92,8 @@ export interface WorkbenchOptions {
   log?: (line: string) => void
   publish: (event: ServerEvent) => void
   clients?: () => number
+  /** 连接器 CLI 产物路径；缺省取装配目录下的 workbench-code-host.cjs。 */
+  connectorCliPath?: string
 }
 
 export interface Workbench {
@@ -266,6 +268,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     service: connector,
     mainBranchOf: (run) => mainBranchOfRun(store, run),
     stateDir: path.join(dataDir, 'connector-state'),
+    cliPath: options.connectorCliPath ?? path.join(__dirname, 'workbench-code-host.cjs'),
   })
   const scheduler: Scheduler = createScheduler({
     dispatch: passthroughDispatch(effects),

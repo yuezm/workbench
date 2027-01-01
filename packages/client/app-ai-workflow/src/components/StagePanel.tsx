@@ -101,11 +101,24 @@ export interface StagePanelProps {
 function SectionTitle({
   children,
   className,
+  section,
 }: {
   children: ReactNode
   className?: string
+  section?: 'who' | 'exit' | 'acceptance'
 }): ReactElement {
-  return <p className={cn('text-sm font-semibold text-foreground', className)}>{children}</p>
+  return (
+    <p
+      data-stage-section={section}
+      tabIndex={section === undefined ? undefined : -1}
+      className={cn(
+        'text-sm font-semibold text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+        className,
+      )}
+    >
+      {children}
+    </p>
+  )
 }
 
 export function StagePanel({
@@ -210,7 +223,7 @@ export function StagePanel({
             onChange={(e) => onPatch({ name: e.target.value })}
           />
         </Field>
-        {/* 自建阶段一律是「进行中」，在编辑器里这个徽标只会让人误以为阶段正在运行 */}
+        {/* 自建阶段一律是「进行中」，在阶段画布里这个徽标只会让人误以为阶段正在运行 */}
         {kind !== 'active' && (
           <span
             className={cn('mb-1.5 rounded-sm px-1.5 py-0.5 text-xs', kindMeta.chip, kindMeta.text)}
@@ -231,7 +244,7 @@ export function StagePanel({
       </div>
 
       <div className="mt-3 border-t border-border pt-3">
-        <SectionTitle>谁来做</SectionTitle>
+        <SectionTitle section="who">谁来做</SectionTitle>
         <div className="mt-2 flex flex-wrap items-end gap-2">
           <Field label="类型" className="w-44">
             <Select
@@ -523,13 +536,13 @@ export function StagePanel({
       ) : (
         <>
           <div className="mt-3 flex flex-col gap-2 border-t border-border pt-3">
-            <SectionTitle>出口</SectionTitle>
+            <SectionTitle section="exit">出口</SectionTitle>
             {exitRowsFor(stage).map((guard) => {
               const exit = exitOf(stage, guard)
               const value = exit === undefined ? 'default' : exit.do
               return (
                 <div key={guard} className="flex flex-wrap items-end gap-2">
-                  {/* 宽度按最长缺省文案（「默认（停在这里等人）」）留够，别把去向截断 */}
+                  {/* 宽度按最长缺省文案（「默认（进入已阻塞）」）留够，别把去向截断 */}
                   <Field label={EXIT_ROW_META[guard].label} className="w-52">
                     <Select value={value} onValueChange={(v) => changeExit(guard, v)}>
                       <SelectTrigger
@@ -635,7 +648,9 @@ export function StagePanel({
 
           {hasAcceptance(stage) && (
             <>
-              <SectionTitle className="mt-3 border-t border-border pt-3">验收</SectionTitle>
+              <SectionTitle section="acceptance" className="mt-3 border-t border-border pt-3">
+                验收
+              </SectionTitle>
               <p className="mt-1 text-xs text-faint-foreground">
                 {entryKind === 'script-gate'
                   ? '每条验收都要有步骤指向（步骤行的「对应验收」），漏一条保存被拒'

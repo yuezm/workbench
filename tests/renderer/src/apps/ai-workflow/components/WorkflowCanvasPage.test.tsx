@@ -112,9 +112,16 @@ describe('工作流画布页（只读）', () => {
     // 固定工具条：名称、描述只读回显，操作按钮齐全
     expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
     expect(screen.getByLabelText('工作流描述')).toHaveValue('日常交付')
+    const toolbar = screen.getByRole('toolbar', { name: '画布工具条' })
     for (const name of ['添加阶段', '保存', '取消']) {
-      expect(screen.getByRole('button', { name })).toBeInTheDocument()
+      expect(within(toolbar).getByRole('button', { name })).toBeInTheDocument()
     }
+    // 阶段列表里也有「添加阶段」
+    expect(
+      within(screen.getByRole('complementary', { name: '阶段列表侧栏' })).getByRole('button', {
+        name: '添加阶段',
+      }),
+    ).toBeInTheDocument()
 
     // 卡片含四个内置阶段与全部自建阶段：主行按序，旁路行已阻塞追加在后
     const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]'))
@@ -238,7 +245,7 @@ describe('工作流画布页（只读）', () => {
     expect(screen.queryByRole('button', { name: '返回工作流' })).not.toBeInTheDocument()
   })
 
-  it('返回工作流回到清单页，旧清单入口与编辑弹窗保持现状', async () => {
+  it('返回工作流回到清单页；清单入口与新菜单都切到画布页，旧弹窗不再出现', async () => {
     seed()
     window.history.replaceState(null, '', '/settings/workflows/w1')
     const user = userEvent.setup()
@@ -247,9 +254,21 @@ describe('工作流画布页（只读）', () => {
     expect(await screen.findByRole('heading', { name: '工作流' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/workflows')
     expect(screen.getByRole('button', { name: '新建工作流' })).toBeInTheDocument()
-    // 旧弹窗编辑器仍可从清单行尾进入
-    await user.click(screen.getAllByRole('button', { name: '编辑' })[0])
-    expect(screen.getByRole('dialog')).toHaveTextContent('工作流定义')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+
+    // 清单行主体与行尾编辑按钮都进 /settings/workflows/<id>
+    await user.click(screen.getByRole('button', { name: '编辑工作流 研发' }))
+    expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/workflows/w1')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '返回工作流' }))
+    await screen.findByRole('heading', { name: '工作流' })
+
+    await user.click(screen.getByRole('button', { name: '编辑' }))
+    expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
+    expect(window.location.pathname).toBe('/settings/workflows/w1')
+    await user.click(screen.getByRole('button', { name: '返回工作流' }))
+    await screen.findByRole('heading', { name: '工作流' })
   })
 
   it('只读画布不发写命令、不改工作流定义', async () => {

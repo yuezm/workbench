@@ -11,6 +11,7 @@ import {
   type StageInput,
   type WorkflowWithStages,
 } from '@workbench/protocol/entities'
+import { stripAcceptanceOrdinal } from '@workbench/protocol/acceptance'
 import { entryKindOf } from './stage-form'
 import { cleanScript } from './stage-script'
 
@@ -196,11 +197,15 @@ export interface StageMove {
   selected: number
 }
 
+export type DraftErrorSection = 'who' | 'exit' | 'acceptance'
+
 export interface DraftErrors {
   name?: string
   form?: string
   stageIndex?: number
   stageName?: string
+  /** 表单错误对应的属性面板小节，保存失败后把焦点切过去 */
+  formSection?: DraftErrorSection
 }
 
 function indexOfId(workflow: WorkflowWithStages, id: string | null): number {
@@ -323,10 +328,11 @@ export function pruneStage(stage: NormalizedStage): NormalizedStage {
 }
 
 /** 草稿转保存输入：名称去空白，逐阶段运行保存前归一 */
-export function draftToInput(draft: WorkflowDraft): WorkflowDraft {
+export function draftToInput(draft: WorkflowDraft): WorkflowDraft & { description: string } {
   return {
     ...draft,
     name: draft.name.trim(),
+    description: draft.description ?? '',
     stages: draft.stages.map((stage) => ({
       ...pruneStage(stage),
       name: stage.name.trim(),
@@ -340,12 +346,42 @@ function outOfRange(index: number | null | undefined, count: number): boolean {
   return index != null && (index < 0 || index >= count)
 }
 
-/** 阶段上是否挂着已失效的出口目标（出口表里任一条 goto 指到已删阶段） */
-function hasDanglingTarget(stage: NormalizedStage, count: number): boolean {
-  return stage.exits.some((exit) => exit.do === 'goto' && outOfRange(exit.stageIndex, count))
+function exitTargetError(stages: readonly NormalizedStage[], index: number): string | null {
+  const stage = stages[index]
+  const label = stage.name.trim()
+  for (const exit of stage.exits) {
+    if (exit.do !== 'goto') continue
+    if (exit.stageIndex == null) return `「${label}」的流转目标还没选，请选择目标阶段`
+    if (outOfRange(exit.stageIndex, stages.length)) {
+      return `「${label}」的流转目标已不在阶段列表里，请重新选择`
+    }
+    if (exit.stageIndex === index) return `「${label}」的流转目标不能指向自己`
+  }
+  return null
 }
 
-/** 前端只拦必填与失效引用；自指等语义规则仍归内核 */
+/** 脚本闸门每条约验收都须有步骤指向，否则永远拿不到证据只能停住等人，保存前指出 */
+function scriptAcceptanceError(stage: NormalizedStage, label: string): string | null {
+  // 与内核归一一致：丢空白行、剥行首列表序号；界面按同样口径列验收条目
+  const items = (stage.acceptance ?? [])
+    .map((item) => stripAcceptanceOrdinal(item.trim()).trim())
+    .filter((item) => item !== '')
+  const steps = stage.script?.steps ?? []
+  const extra = steps.find(
+    (step) => step.acceptance !== undefined && step.acceptance > items.length,
+  )
+  if (extra !== undefined) {
+    return `「${label}」的脚本步骤指向了不存在的验收（第 ${extra.acceptance} 条）`
+  }
+  const mapped = new Set(
+    steps.flatMap((step) => (step.acceptance === undefined ? [] : [step.acceptance])),
+  )
+  const missing = items.findIndex((_, index) => !mapped.has(index + 1))
+  if (missing >= 0) return `「${label}」的第 ${missing + 1} 条验收没有脚本步骤指向它`
+  return null
+}
+
+/** 前端只拦必填、失效引用与明显保存必被拒的语义；其余规则仍归内核 */
 export function validateDraft(
   draft: WorkflowDraft,
   scriptRuntimes: readonly Runtime[],
@@ -372,13 +408,10 @@ export function validateDraft(
     seenNames.add(label)
   }
 
-  const dangling = draft.stages.findIndex((stage) => hasDanglingTarget(stage, count))
-  if (dangling >= 0) {
-    const label = draft.stages[dangling].name.trim()
-    return {
-      ...errors,
-      stageIndex: dangling,
-      form: `「${label}」的流转目标已不在阶段列表里，请重新选择`,
+  for (let i = 0; i < count; i += 1) {
+    const targetError = exitTargetError(draft.stages, i)
+    if (targetError !== null) {
+      return { ...errors, stageIndex: i, form: targetError, formSection: 'exit' }
     }
   }
 
@@ -394,6 +427,7 @@ export function validateDraft(
     return {
       ...errors,
       stageIndex: badScript,
+      formSection: 'who',
       form:
         id === ''
           ? `「${label}」选了执行脚本但还没选运行时：先到「设置 → Harness」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它`
@@ -417,7 +451,18 @@ export function validateDraft(
     return {
       ...errors,
       stageIndex: noCommand,
+      formSection: 'who',
       form: `「${label}」的脚本运行时「${noCommandRuntimeName}」没有命令：命令只来自运行时，先到「设置 → Harness」页把它补上`,
+    }
+  }
+
+  // 脚本闸门的验收要有步骤逐条兜住：验收与步骤是同一份草稿，保存前就地核对
+  for (let i = 0; i < count; i += 1) {
+    const stage = draft.stages[i]
+    if (stage.entryMode !== 'script' || !stage.judge) continue
+    const acceptanceError = scriptAcceptanceError(stage, stage.name.trim())
+    if (acceptanceError !== null) {
+      return { ...errors, stageIndex: i, form: acceptanceError, formSection: 'acceptance' }
     }
   }
   return errors

@@ -4,7 +4,7 @@
  *
  * 只做**纯数据 + 纯函数**（不依赖 React、不做 IO）：模板给出阶段名、进入方式、
  * 「要干什么」与流向；`draftFromTemplate` 把它翻成 `WorkflowInput`（下标式流转目标），
- * 交给 `WorkflowEditor` 让用户确认后再保存。模板**不替用户绑定智能体**——那属于本机配置，
+ * 交给阶段画布草稿页让用户确认后再保存。模板**不替用户绑定智能体**——那属于本机配置，
  * 所以 `agentRole` 只作建议文案，进不了任务提示词。
  *
  * M19/M34 的写法约定（约束分三层，见 docs/specs/SPEC-ai-workflow-柔性工作流.md 的「柔性工作流（M19–M34）」）：
@@ -90,7 +90,7 @@ function templateTier(stage: SopStage): WorkflowTier {
   return 'quick'
 }
 
-export function draftFromTemplate(template: SopTemplate): WorkflowInput {
+export function draftFromTemplate(template: SopTemplate): WorkflowInput & { description: string } {
   const stages = template.stages.map((stage): StageInput => ({
     name: stage.name,
     entryMode: stage.entryMode,

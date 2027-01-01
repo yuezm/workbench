@@ -227,6 +227,18 @@ export function normalizeContext(
   }
 }
 
+/** 从画布页离开到另一个页面或另一份工作流草稿：有未保存改动时先确认 */
+export function leavesCanvasRoute(current: PageRoute, next: PageRoute): boolean {
+  if (current.view !== 'workflow-canvas') return false
+  if (next.view !== 'workflow-canvas') return true
+  if (next.workflowId !== current.workflowId) return true
+  return next.workflowId === null && next.template !== current.template
+}
+
+export function needsLeaveConfirm(current: PageRoute, next: PageRoute, dirty: boolean): boolean {
+  return dirty && leavesCanvasRoute(current, next)
+}
+
 export function trailOfRoute(route: PageRoute): TrailEntry[] {
   if (route.view === 'task') return [{ kind: 'task', taskId: route.taskId }]
   if (route.view === 'thread') return [{ kind: 'thread', threadId: route.threadId }]

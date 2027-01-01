@@ -101,6 +101,13 @@ describe('自动布局', () => {
     expect(layout.slots.map((slot) => slot.stageName)).toEqual([...mainNames, '已阻塞'])
     expect(layout.terminal.key).toBe(CANVAS_TERMINAL_ID)
   })
+
+  it('没有已阻塞内置阶段时只排主行，终端仍紧跟在最右', () => {
+    const layout = layoutCanvas([agent('唯一')])
+    expect(layout.slots.map((slot) => slot.stageName)).toEqual(['唯一'])
+    expect(layout.slots[0].position).toEqual({ x: 0, y: 0 })
+    expect(layout.terminal.position.x).toBeGreaterThan(layout.slots[0].position.x)
+  })
 })
 
 describe('只读出口连线', () => {
@@ -204,6 +211,29 @@ describe('只读出口连线', () => {
     for (const name of ['待办', '已阻塞', '已完成', '已取消', '验收']) {
       expect(edges.some((edge) => edge.sourceName === name)).toBe(false)
     }
+  })
+
+  it('没有内置完成/阻塞阶段：末段默认成功去终端，默认失败不画线；缺 exits 按未配置', () => {
+    const bare: StageInput[] = [
+      { name: '第一步', entryMode: 'agent' },
+      { name: '闸门', entryMode: 'agent', judge: { maxFails: 1 } },
+    ]
+    const { edges } = buildCanvasGraph(bare)
+    const firstDone = edgeOf(edges, '第一步', 'done')
+    expect(firstDone).toMatchObject({
+      kind: 'default-success',
+      targetName: '闸门',
+      dashed: true,
+    })
+    expect(edges.some((edge) => edge.sourceName === '第一步' && edge.guard === 'errored')).toBe(
+      false,
+    )
+    const lastDone = edgeOf(edges, '闸门', 'passed')
+    expect(lastDone.kind).toBe('default-success')
+    expect(lastDone.targetKey).toBe(CANVAS_TERMINAL_ID)
+    expect(lastDone.targetName).toBe(CANVAS_TERMINAL_LABEL)
+    expect(lastDone.label).toBe('默认：下一阶段')
+    expect(edges.some((edge) => edge.sourceName === '闸门' && edge.guard === 'errored')).toBe(false)
   })
 })
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import type { ReactElement } from 'react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -18,10 +19,8 @@ import {
   type WorkflowInput,
   type WorkflowWithStages,
 } from '@workbench/protocol/entities'
-import {
-  moveStageToIndex,
-  WorkflowEditor,
-} from '@workbench/client-app-ai-workflow/components/WorkflowEditor'
+import { WorkflowCanvasPage } from '@workbench/client-app-ai-workflow/components/WorkflowCanvasPage'
+import { moveStageToIndex } from '@workbench/client-app-ai-workflow/model/stage-draft'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 import type { NormalizedStage } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
@@ -64,6 +63,92 @@ async function choose(
 ): Promise<void> {
   await user.click(screen.getByRole('combobox', { name: combobox }))
   await user.click(await screen.findByRole('option', { name: option }))
+}
+
+/** 把旧编辑器用例的 `initial` 预填草稿转成一个合成工作流，供画布草稿页还原。 */
+function workflowFromInput(input: WorkflowInput): WorkflowWithStages {
+  const id = 'w-initial'
+  const ids = input.stages.map((stage, index) => stage.id ?? `s${index}`)
+  const exitsOf = (stage: StageInput): StageExits => {
+    const exits: StageExits = {}
+    for (const exit of stage.exits ?? []) {
+      exits[exit.on] =
+        exit.do === 'goto'
+          ? {
+              do: 'goto',
+              stageId:
+                exit.stageIndex == null
+                  ? ''
+                  : (ids[exit.stageIndex] ?? `missing-${exit.stageIndex}`),
+            }
+          : { do: exit.do }
+    }
+    return exits
+  }
+  return {
+    id,
+    name: input.name,
+    description: input.description ?? '',
+    createdAt: 't',
+    stages: input.stages.map((stage, index) => ({
+      id: ids[index],
+      workflowId: id,
+      name: stage.name,
+      position: index,
+      entryMode: stage.entryMode,
+      builtin: stage.builtin ?? null,
+      agentId: stage.agentId ?? null,
+      exits: exitsOf(stage),
+      judge: stage.judge == null ? null : { maxFails: stage.judge.maxFails ?? null },
+      handoffs: [...(stage.handoffs ?? [])],
+      subtaskStageId: stage.subtaskStageId ?? null,
+      onChildrenSettled: stage.onChildrenSettled ?? null,
+      spawnPolicy: stage.spawnPolicy ?? null,
+      instructions: stage.instructions ?? '',
+      acceptance: [...(stage.acceptance ?? [])],
+      runTimeoutMs: stage.runTimeoutMs ?? null,
+      notifyOnPark: stage.notifyOnPark ?? false,
+      minTier: stage.minTier ?? 'quick',
+      script: stage.script ?? null,
+    })),
+  }
+}
+
+/** 阶段属性表单测试适配器：画布页走真实 workflow.create/update 派发，再转给旧的 onSave 断言。 */
+function WorkflowEditor({
+  workflow,
+  initial,
+  onSave,
+  onCancel,
+}: {
+  workflow: WorkflowWithStages | null
+  initial?: WorkflowInput | null
+  onSave: (input: WorkflowInput) => Promise<void> | void
+  onCancel: () => void
+}): ReactElement {
+  kernel.onDispatch((async (command: { type: string; input: WorkflowInput }) => {
+    if (command.type === 'workflow.create' || command.type === 'workflow.update') {
+      await onSave(command.input)
+    }
+    return { facts: [], value: null }
+  }) as unknown as Parameters<FakeKernel['onDispatch']>[0])
+  const editing = initial != null ? workflowFromInput(initial) : workflow
+  return (
+    <WorkflowCanvasPage
+      workflowId={editing === null ? null : editing.id}
+      workflow={editing}
+      onBack={onCancel}
+      onCancel={onCancel}
+      onCreated={vi.fn()}
+      onDirtyChange={vi.fn()}
+    />
+  )
+}
+
+async function confirmDelete(user: ReturnType<typeof userEvent.setup>): Promise<void> {
+  await user.click(screen.getByRole('button', { name: '删除' }))
+  const dialog = await screen.findByRole('dialog', { name: '删除阶段' })
+  await user.click(within(dialog).getByRole('button', { name: '删除' }))
 }
 
 /** 出口表的一格：`{ goto: 阶段名 }` = 进入该阶段；`await` / `close` = 停在这里等人 / 结束归档 */
@@ -170,7 +255,7 @@ describe('WorkflowEditor', () => {
     await user.type(screen.getByLabelText('工作流描述'), 'desc')
 
     // 新阶段落在「已阻塞」之前并自动展开
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('阶段1')
     await choose(user, '阶段2类型', '智能体')
     await waitFor(() =>
@@ -197,14 +282,14 @@ describe('WorkflowEditor', () => {
     )
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '已完成')
-    // 出错时也能指到具体阶段，再收回默认（停在这里等人）→ 这一行不写进出口表
+    // 出错时也能指到具体阶段，再收回默认（进入已阻塞）→ 这一行不写进出口表
     await choose(user, '阶段2出错时去向', '进入指定阶段')
     await choose(user, '阶段2出错时目标阶段', '待办')
-    await choose(user, '阶段2出错时去向', '默认（停在这里等人）')
+    await choose(user, '阶段2出错时去向', '默认（进入已阻塞）')
 
     // 再加一个阶段后删掉，覆盖删除分支（新建阶段会自动展开，删除的就是它）
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
-    await user.click(screen.getByRole('button', { name: '删除' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
+    await confirmDelete(user)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -227,7 +312,7 @@ describe('WorkflowEditor', () => {
     expect(savedStage(draft, '阶段1')).toMatchObject({
       entryMode: 'agent',
       agentId: 'ag1',
-      // 「已完成」在下标 3；出错时被收回默认（停在这里等人），不写进出口表
+      // 「已完成」在下标 3；出错时被收回默认（进入已阻塞），不写进出口表
       exits: [{ on: 'done', do: 'goto', stageIndex: 3 }],
     })
 
@@ -250,7 +335,7 @@ describe('WorkflowEditor', () => {
     const nameInput = screen.getByLabelText('阶段1名称')
     expect(nameInput).toHaveValue('待办')
     expect(nameInput).toHaveAttribute('readonly')
-    expect(screen.getByText('内置')).toBeInTheDocument()
+    expect(screen.getAllByText('内置').length).toBeGreaterThan(0)
     expect(screen.getByText('未开始')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '拖动排序：阶段1' })).not.toBeInTheDocument()
@@ -822,9 +907,9 @@ describe('WorkflowEditor', () => {
     kernel.setView('workflows.all', undefined, [])
     render(<WorkflowEditor workflow={null} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     expect(screen.getByRole('button', { name: '阶段5' })).toBeInTheDocument()
-    await user.click(screen.getByRole('button', { name: '删除' }))
+    await confirmDelete(user)
 
     // 内置四件套一个都不少，右侧回到内置阶段（名称只读、没有删除入口）
     expect(screen.queryByRole('button', { name: '阶段5' })).not.toBeInTheDocument()
@@ -833,7 +918,7 @@ describe('WorkflowEditor', () => {
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
 
     // 还能继续加阶段
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('阶段1')
   })
 
@@ -1131,7 +1216,7 @@ describe('WorkflowEditor', () => {
       {
         name: '实现',
         // 判定阶段没有「完成时」这一支：面板上不展示，保存前要归一掉
-        exits: { done: { goto: '收尾' }, passed: { goto: '收尾' }, failed: { goto: '实现' } },
+        exits: { done: { goto: '收尾' }, passed: { goto: '收尾' }, failed: { goto: '收尾' } },
         subtaskStageId: '收尾',
         onChildrenSettled: 'wake',
         spawnPolicy: 'off',
@@ -1174,7 +1259,7 @@ describe('WorkflowEditor', () => {
       // 「收尾」在下标 2，「实现」在下标 1；「完成时」那一行保存前被归一掉
       exits: [
         { on: 'passed', do: 'goto', stageIndex: 2 },
-        { on: 'failed', do: 'goto', stageIndex: 1 },
+        { on: 'failed', do: 'goto', stageIndex: 2 },
       ],
       instructions: '跑一遍验收命令',
     })
@@ -1302,7 +1387,7 @@ describe('WorkflowEditor', () => {
 
     // 插入前：A = 阶段2、「已阻塞」= 阶段3
     expect(screen.getByRole('button', { name: '阶段3' }).textContent).toContain('已阻塞')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
 
     // 插入后：新阶段占第 3 行，「已阻塞」被挤到第 4 行，并且新阶段直接展开
     expect(screen.getByRole('button', { name: '阶段4' }).textContent).toContain('已阻塞')
@@ -1478,7 +1563,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
 
     await user.click(screen.getByRole('button', { name: '保存' }))
 
-    expect(await screen.findByText(/的流转目标已不在阶段列表里/)).toBeInTheDocument()
+    expect(await screen.findByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
   })
 
@@ -1509,11 +1594,11 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     render(<WorkflowEditor workflow={null} initial={initial} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     await user.click(screen.getByRole('button', { name: '保存' }))
-    expect(await screen.findByText(/的流转目标已不在阶段列表里/)).toBeInTheDocument()
+    expect(await screen.findByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
 
     // 切到别的阶段：阶段面板里看不到这条错误了，但页脚仍要说清楚哪里不对
     await user.click(screen.getByRole('button', { name: '阶段3' }))
-    expect(screen.getByText(/的流转目标已不在阶段列表里/)).toBeInTheDocument()
+    expect(screen.getByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
   })
 
   it('保存失败：就地展示原因、草稿不丢、按钮恢复可点', async () => {
@@ -1564,7 +1649,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
 
     await user.type(screen.getByLabelText('工作流名称'), '  研发  ')
     // 内置阶段的名称改不了，trim 只作用在自己添加的阶段上
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await user.clear(screen.getByLabelText('阶段2名称'))
     await user.type(screen.getByLabelText('阶段2名称'), '  阶段甲  ')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -1593,7 +1678,7 @@ describe('WorkflowEditor 校验与失败反馈', () => {
 
     // 删掉 B：C 从下标 4 前移到 3，A 的「完成时」出口要跟着改
     await user.click(screen.getByRole('button', { name: '阶段3' }))
-    await user.click(screen.getByRole('button', { name: '删除' }))
+    await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1631,7 +1716,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<WorkflowEditor workflow={{ ...existing, stages }} onSave={onSave} onCancel={vi.fn()} />)
 
-    // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（停在这里等人）
+    // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（进入已阻塞）
     await user.click(screen.getByRole('button', { name: '阶段3' }))
     expect(screen.getByRole('combobox', { name: '阶段3通过时去向' })).toHaveTextContent(
       '进入指定阶段',
@@ -1640,17 +1725,22 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
       '选择阶段',
     )
     expect(screen.getByRole('combobox', { name: '阶段3未通过时去向' })).toHaveTextContent(
-      '默认（停在这里等人）',
+      '默认（进入已阻塞）',
     )
 
+    // 目标没还原出来：保存前拦住并定位到出口小节；重新选好目标后才能保存
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('「判定」的流转目标还没选，请选择目标阶段')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '阶段3' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByText('出口', { selector: '[data-stage-section="exit"]' })).toHaveFocus()
+    expect(onSave).not.toHaveBeenCalled()
+
+    await choose(user, '阶段3通过时目标阶段', '收尾')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const draft = onSave.mock.calls[0][0] as WorkflowInput
     expect(savedStage(draft, '判定').judge).toEqual({ maxFails: 2 })
-    // 目标没还原出来：留 null，保存前的悬空目标校验不误报（指到 -1 才算悬空）
-    expect(savedStage(draft, '判定').exits).toEqual([
-      { on: 'passed', do: 'goto', stageIndex: null },
-    ])
+    expect(savedStage(draft, '判定').exits).toEqual([{ on: 'passed', do: 'goto', stageIndex: 3 }])
   })
 
   it('删掉被别的阶段指向的阶段：那个目标清成 null（不会静默指到别的阶段）', async () => {
@@ -1664,11 +1754,17 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<WorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    // 删掉 B：A 的「完成时」正好指向它，不能改成指向 C
+    // 删掉 B：A 的「完成时」正好指向它，清成 null 后保存被拦下，不会静默指到 C
     await user.click(screen.getByRole('button', { name: '阶段3' }))
-    await user.click(screen.getByRole('button', { name: '删除' }))
+    await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('「A」的流转目标还没选，请选择目标阶段')).toBeInTheDocument()
+    expect(onSave).not.toHaveBeenCalled()
 
+    // 重新给 A 选好目标 C 后再保存：C 指向 A 的下标也不受删除影响
+    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await choose(user, '阶段2完成时目标阶段', 'C')
+    await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const draft = onSave.mock.calls[0][0] as WorkflowInput
     expect(draft.stages.map((stage) => stage.name)).toEqual([
@@ -1679,7 +1775,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
       '已完成',
       '已取消',
     ])
-    expect(savedStage(draft, 'A').exits).toEqual([{ on: 'done', do: 'goto', stageIndex: null }])
+    expect(savedStage(draft, 'A').exits).toEqual([{ on: 'done', do: 'goto', stageIndex: 2 }])
     // C 指向删除点之前的 A：下标不变
     expect(savedStage(draft, 'C').exits).toEqual([{ on: 'errored', do: 'goto', stageIndex: 1 }])
   })
@@ -1696,7 +1792,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
 
     // 删掉 A：判定阶段还在，它的判定者要保住，出口跟着重映射
     await user.click(screen.getByRole('button', { name: '阶段2' }))
-    await user.click(screen.getByRole('button', { name: '删除' }))
+    await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1764,7 +1860,7 @@ describe('WorkflowEditor 阶段流转目标与闸门去向', () => {
     await choose(user, '阶段3通过时去向', '停在这里等人')
     await choose(user, '阶段3未通过时去向', '结束并归档')
     await choose(user, '阶段3通过时去向', '默认（下一阶段）')
-    await choose(user, '阶段3未通过时去向', '默认（停在这里等人）')
+    await choose(user, '阶段3未通过时去向', '默认（进入已阻塞）')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -2081,7 +2177,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('工作流名称'), '自测流程')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
     // 脚本块出现：运行时下拉只有命令执行器
@@ -2130,7 +2226,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('工作流名称'), '脚本闸门')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '脚本闸门')
 
     // 判定阶段：出口只有通过 / 未通过 / 出错三行
@@ -2353,7 +2449,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('工作流名称'), '自测流程')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
     expect(screen.getByText(/还没有「通用命令」运行时/)).toBeInTheDocument()
@@ -2383,7 +2479,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('工作流名称'), '自测流程')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
     // 运行时已自动预填：命令不可输入，只展示「将执行哪一条」
@@ -2421,7 +2517,7 @@ describe('WorkflowEditor：阶段脚本（M40）', () => {
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
     await user.type(screen.getByLabelText('工作流名称'), '自测流程')
-    await user.click(screen.getByRole('button', { name: '添加阶段' }))
+    await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -2892,6 +2988,16 @@ describe('WorkflowEditor：脚本闸门步骤与阶段超时（M40 / M42）', ()
     await user.click(screen.getByRole('button', { name: '阶段2删除步骤2' }))
     expect(screen.queryByLabelText('阶段2步骤2标签')).toBeNull()
 
+    // 两条验收都没有步骤指向：保存前拦住并定位到验收小节
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    expect(await screen.findByText('「SG」的第 1 条验收没有脚本步骤指向它')).toBeInTheDocument()
+    expect(
+      screen.getByText('验收', { selector: '[data-stage-section="acceptance"]' }),
+    ).toHaveFocus()
+    expect(onSave).not.toHaveBeenCalled()
+
+    // 没有验收条目了：只按退出码判，保存通过且步骤不写 acceptance 字段
+    fireEvent.change(screen.getByLabelText('阶段2验收'), { target: { value: '' } })
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const steps = savedStage(onSave.mock.calls[0][0] as WorkflowInput, 'SG').script?.steps ?? []

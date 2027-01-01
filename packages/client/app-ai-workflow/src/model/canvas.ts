@@ -133,7 +133,7 @@ export function canvasDraftFor(
     const seed = draftFromTemplate(template)
     return {
       name: seed.name,
-      description: seed.description ?? '',
+      description: seed.description,
       stages: withBuiltinStages(seed.stages),
     }
   }
@@ -214,7 +214,7 @@ export interface CanvasEdge {
   sourceIndex: number
   sourceName: string
   guard: StageExitGuard
-  targetKey: string | null
+  targetKey: string
   targetIndex: number | null
   targetName: string
   kind: CanvasEdgeKind

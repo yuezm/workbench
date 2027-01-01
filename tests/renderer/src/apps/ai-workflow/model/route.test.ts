@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  leavesCanvasRoute,
+  needsLeaveConfirm,
   normalizeContext,
   parseLocation,
   resolveSettingsTarget,
@@ -430,5 +432,37 @@ describe('路由栈', () => {
       const url = new URL(urlOf(location), 'http://localhost')
       expect(parseLocation(url).route).toEqual(route)
     }
+  })
+})
+
+describe('离开画布的确认范围', () => {
+  const blank = { view: 'workflow-canvas', workflowId: null } as const
+  const templated = {
+    view: 'workflow-canvas',
+    workflowId: null,
+    template: 'dev-delivery',
+  } as const
+  const existing = { view: 'workflow-canvas', workflowId: 'w1' } as const
+  const settings = { view: 'settings', section: 'workflows' } as const
+
+  it('从画布去别的页面或换一份草稿算离开；同页重进不算', () => {
+    expect(leavesCanvasRoute(existing, settings)).toBe(true)
+    expect(leavesCanvasRoute(existing, { view: 'board' })).toBe(true)
+    expect(leavesCanvasRoute(existing, blank)).toBe(true)
+    expect(leavesCanvasRoute(blank, templated)).toBe(true)
+    expect(leavesCanvasRoute(templated, blank)).toBe(true)
+    expect(leavesCanvasRoute(existing, existing)).toBe(false)
+    expect(leavesCanvasRoute(blank, blank)).toBe(false)
+    expect(leavesCanvasRoute(templated, templated)).toBe(false)
+    // 不在画布页时无所谓离开
+    expect(leavesCanvasRoute(settings, existing)).toBe(false)
+    expect(leavesCanvasRoute({ view: 'board' }, settings)).toBe(false)
+  })
+
+  it('只有草稿有未保存改动时才需要确认', () => {
+    expect(needsLeaveConfirm(existing, settings, true)).toBe(true)
+    expect(needsLeaveConfirm(existing, existing, true)).toBe(false)
+    expect(needsLeaveConfirm(existing, settings, false)).toBe(false)
+    expect(needsLeaveConfirm(settings, existing, true)).toBe(false)
   })
 })

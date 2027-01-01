@@ -1338,8 +1338,10 @@ describe('AiWorkflowPage', () => {
     await user.click(await screen.findByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     expect(await screen.findByLabelText('工作流名称')).toBeInTheDocument()
-    // 编辑器是模态弹窗：开着时背景（栏目切换）不可交互，先关掉再切下一个栏目
+    expect(window.location.pathname).toBe('/settings/workflows/new')
+    // 新建草稿在画布页：取消丢弃草稿回清单，再切下一个栏目
     await user.click(screen.getByRole('button', { name: '取消' }))
+    expect(await screen.findByRole('heading', { name: '工作流' })).toBeInTheDocument()
     expect(screen.queryByLabelText('工作流名称')).not.toBeInTheDocument()
 
     await openSection(user, '定时任务')
@@ -1587,6 +1589,7 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '去新建工作流' }))
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
+    expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
     await user.type(screen.getByLabelText('工作流名称'), '第一条')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() =>

@@ -6,7 +6,11 @@ import {
   StagePanel,
   type StagePanelOptions,
 } from '@workbench/client-app-ai-workflow/components/StagePanel'
-import { emptyStage, withBuiltinStages } from '@workbench/client-app-ai-workflow/model/stage-draft'
+import {
+  emptyStage,
+  withBuiltinStages,
+  type NormalizedStage,
+} from '@workbench/client-app-ai-workflow/model/stage-draft'
 
 const agent: Agent = {
   id: 'ag1',
@@ -183,5 +187,51 @@ describe('StagePanel（不依赖全局状态的阶段属性面板）', () => {
     expect(screen.getByText('验收')).toBeInTheDocument()
     expect(screen.getByLabelText('阶段2验收')).toHaveValue('测试通过')
     expect(screen.getByText('1. 测试通过')).toBeInTheDocument()
+  })
+
+  it('旧数据缺可选字段时按缺省值渲染：派单空、默认档位、空指令与空验收', () => {
+    const raw = {
+      name: '评审',
+      entryMode: 'agent',
+      judge: { maxFails: 2 },
+      exits: [],
+    } as unknown as NormalizedStage
+    const options: StagePanelOptions = {
+      stages: [raw],
+      agents: [agent],
+      commandRuntimes: [runtime],
+      handoffWorkflows: [otherWorkflow],
+      workflows: [],
+    }
+    render(
+      <StagePanel stage={raw} index={1} options={options} onPatch={vi.fn()} onDelete={vi.fn()} />,
+    )
+    expect(screen.getByText('不派单。')).toBeInTheDocument()
+    expect(screen.getByRole('combobox', { name: '阶段2最低档位' })).toHaveTextContent(
+      '所有任务（快档也进）',
+    )
+    expect(screen.getByLabelText('阶段2要干什么')).toHaveValue('')
+    expect(screen.getByLabelText('阶段2验收')).toHaveValue('')
+  })
+
+  it('派单指向的工作流不在列表里：目标阶段回落为空选项', () => {
+    const raw = {
+      name: '开发',
+      entryMode: 'agent',
+      exits: [],
+      handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
+    } as unknown as NormalizedStage
+    const options: StagePanelOptions = {
+      stages: [raw],
+      agents: [agent],
+      commandRuntimes: [runtime],
+      handoffWorkflows: [otherWorkflow],
+      workflows: [],
+    }
+    render(
+      <StagePanel stage={raw} index={1} options={options} onPatch={vi.fn()} onDelete={vi.fn()} />,
+    )
+    expect(screen.getByRole('combobox', { name: '阶段2派单1目标工作流' })).toHaveTextContent('写作')
+    expect(screen.getByRole('combobox', { name: '阶段2派单1目标阶段' })).toHaveTextContent('首阶段')
   })
 })

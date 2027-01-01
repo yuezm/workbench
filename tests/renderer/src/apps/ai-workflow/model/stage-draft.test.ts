@@ -595,6 +595,65 @@ describe('toDraft（既有工作流还原为草稿）', () => {
       script: null,
     })
   })
+
+  it('老数据缺可选字段与空流转目标：按未配置/未指定还原', () => {
+    const raw = {
+      id: 'w',
+      name: '旧',
+      description: '',
+      createdAt: 't',
+      stages: [
+        {
+          id: 's0',
+          workflowId: 'w',
+          name: '待办',
+          position: 0,
+          entryMode: 'none',
+          builtin: 'todo',
+          agentId: null,
+          exits: {},
+          judge: null,
+          handoffs: [],
+        },
+        {
+          id: 's1',
+          workflowId: 'w',
+          name: '开发',
+          position: 1,
+          entryMode: 'agent',
+          agentId: 'ag1',
+          judge: null,
+          exits: {
+            done: { do: 'goto', stageId: '' },
+            errored: { do: 'goto', stageId: null },
+          },
+        },
+        { id: 's2', workflowId: 'w', name: '走', position: 2, entryMode: 'none', judge: null },
+      ],
+    } as unknown as WorkflowWithStages
+    const draft = toDraft(raw)
+    const dev = draft.stages.find((stage) => stage.id === 's1')!
+    expect(dev.exits).toEqual([
+      { on: 'done', do: 'goto', stageIndex: null },
+      { on: 'errored', do: 'goto', stageIndex: null },
+    ])
+    expect(dev).toMatchObject({
+      builtin: null,
+      script: null,
+      subtaskStageId: null,
+      onChildrenSettled: null,
+      spawnPolicy: null,
+      instructions: '',
+      acceptance: [],
+      runTimeoutMs: null,
+      notifyOnPark: false,
+      minTier: 'quick',
+      judge: null,
+    })
+    const walk = draft.stages.find((stage) => stage.id === 's2')!
+    expect(walk.exits).toEqual([])
+    expect(walk.handoffs).toBeUndefined()
+  })
 })
 
 describe('validateDraft（保存前校验）', () => {
@@ -636,13 +695,30 @@ describe('validateDraft（保存前校验）', () => {
     expect(validateDraft(draftOf([dangling]), [])).toEqual({
       stageIndex: 1,
       form: '「A」的流转目标已不在阶段列表里，请重新选择',
+      formSection: 'exit',
     })
+    const unset = user('A', { exits: [{ on: 'done', do: 'goto', stageIndex: null }] })
+    expect(validateDraft(draftOf([unset]), [])).toEqual({
+      stageIndex: 1,
+      form: '「A」的流转目标还没选，请选择目标阶段',
+      formSection: 'exit',
+    })
+    const self = user('A', { exits: [{ on: 'done', do: 'goto', stageIndex: 1 }] })
+    expect(validateDraft(draftOf([self]), [])).toEqual({
+      stageIndex: 1,
+      form: '「A」的流转目标不能指向自己',
+      formSection: 'exit',
+    })
+    // 非 goto 的出口不参与目标校验
+    const awaitExit = user('A', { exits: [{ on: 'done', do: 'await' }] })
+    expect(validateDraft(draftOf([awaitExit]), [])).toEqual({})
   })
 
   it('脚本阶段缺运行时 / 运行时失效 / 运行时没有命令：分别给出可操作的提示', () => {
     const missing = user('S', { entryMode: 'script', script: null })
     expect(validateDraft(draftOf([missing]), [runtime()])).toEqual({
       stageIndex: 1,
+      formSection: 'who',
       form: '「S」选了执行脚本但还没选运行时：先到「设置 → Harness」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它',
     })
     const stale = user('S', {
@@ -651,6 +727,7 @@ describe('validateDraft（保存前校验）', () => {
     })
     expect(validateDraft(draftOf([stale]), [runtime()])).toEqual({
       stageIndex: 1,
+      formSection: 'who',
       form: '「S」的脚本运行时已停用或被删除，请重新选择',
     })
     const blank = user('S', {
@@ -659,9 +736,93 @@ describe('validateDraft（保存前校验）', () => {
     })
     expect(validateDraft(draftOf([blank]), [runtime({ command: '  ' })])).toEqual({
       stageIndex: 1,
+      formSection: 'who',
       form: '「S」的脚本运行时「本机命令」没有命令：命令只来自运行时，先到「设置 → Harness」页把它补上',
     })
     expect(validateDraft(draftOf([blank]), [runtime()])).toEqual({})
+  })
+
+  it('脚本闸门：验收与脚本步骤必须互相兜住，错误指向验收小节', () => {
+    const script = (stepAcceptance?: number) => ({
+      runtimeId: 'rt',
+      steps: [
+        {
+          label: '',
+          args: [],
+          ...(stepAcceptance === undefined ? {} : { acceptance: stepAcceptance }),
+        },
+      ],
+      cwd: null,
+      env: {},
+      timeoutMs: null,
+    })
+    const unmapped = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: ['第一条'],
+      script: script(),
+    })
+    expect(validateDraft(draftOf([unmapped]), [runtime()])).toEqual({
+      stageIndex: 1,
+      form: '「G」的第 1 条验收没有脚本步骤指向它',
+      formSection: 'acceptance',
+    })
+    const outOfRange = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: ['第一条'],
+      script: script(2),
+    })
+    expect(validateDraft(draftOf([outOfRange]), [runtime()])).toEqual({
+      stageIndex: 1,
+      form: '「G」的脚本步骤指向了不存在的验收（第 2 条）',
+      formSection: 'acceptance',
+    })
+    // 空行与自带序号的条目按归一后的口径计：一条  等于没有验收
+    const normalized = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: ['', '1. 第一条'],
+      script: script(1),
+    })
+    expect(validateDraft(draftOf([normalized]), [runtime()])).toEqual({})
+    const blankOnly = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: ['  '],
+      script: script(),
+    })
+    expect(validateDraft(draftOf([blankOnly]), [runtime()])).toEqual({})
+    // 执行脚本（非闸门）不核对验收映射
+    const plainScript = user('S', {
+      entryMode: 'script',
+      acceptance: ['第一条'],
+      script: script(),
+    })
+    expect(validateDraft(draftOf([plainScript]), [runtime()])).toEqual({})
+  })
+
+  it('脚本闸门旧草稿缺验收清单或步骤表：按空清单处理，不拦保存', () => {
+    const noAcceptance = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: undefined,
+      script: {
+        runtimeId: 'rt',
+        steps: [{ label: '', args: [] }],
+        cwd: null,
+        env: {},
+        timeoutMs: null,
+      },
+    })
+    expect(validateDraft(draftOf([noAcceptance]), [runtime()])).toEqual({})
+    const noSteps = user('G', {
+      entryMode: 'script',
+      judge: { maxFails: 2 },
+      acceptance: [],
+      script: { runtimeId: 'rt' } as never,
+    })
+    expect(validateDraft(draftOf([noSteps]), [runtime()])).toEqual({})
   })
 })
 
@@ -725,6 +886,40 @@ describe('draftToInput（保存前归一）', () => {
       builtin: 'done',
       exits: [],
       handoffs: [],
+    })
+  })
+
+  it('旧草稿缺可选字段：闸门与非派活阶段按缺省值归一', () => {
+    const raw = {
+      name: ' 旧 ',
+      stages: [
+        {
+          id: 'g1',
+          name: '门',
+          entryMode: 'agent',
+          judge: { maxFails: 2 },
+          exits: [],
+          instructions: '看',
+          acceptance: ['注'],
+        },
+        { id: 'n1', name: '人', entryMode: 'none', exits: [] },
+      ],
+    } as unknown as WorkflowDraft
+    const input = draftToInput(raw)
+    expect(input.description).toBe('')
+    expect(input.stages[0]).toMatchObject({
+      id: 'g1',
+      name: '门',
+      handoffs: [],
+      acceptance: ['注'],
+      subtaskStageId: null,
+    })
+    expect(input.stages[1]).toMatchObject({
+      id: 'n1',
+      handoffs: [],
+      notifyOnPark: false,
+      minTier: 'quick',
+      exits: [],
     })
   })
 })

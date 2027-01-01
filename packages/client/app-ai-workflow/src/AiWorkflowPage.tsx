@@ -6,11 +6,25 @@ import {
   SearchIcon,
   SettingsIcon,
 } from 'lucide-react'
-import type { Card, Project, ProjectInput, TaskInput } from '@workbench/protocol/entities'
+import type {
+  Card,
+  Project,
+  ProjectInput,
+  TaskInput,
+  WorkflowWithStages,
+} from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { FormError } from '@workbench/client-ui-kit/form-error'
 import { Button } from '@workbench/client-ui-primitives/button'
 import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@workbench/client-ui-primitives/dialog'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import {
   clearOpenTarget,
@@ -45,6 +59,7 @@ import { WorkflowSwitcher } from './components/WorkflowSwitcher'
 import { useEntityOrder } from './model/entity-order'
 import type { PaletteCommand } from './model/palette'
 import {
+  needsLeaveConfirm,
   normalizeContext,
   parseLocation,
   routeOfTrail,
@@ -127,6 +142,20 @@ export function AiWorkflowPage(): ReactElement {
   const [projectToRemove, setProjectToRemove] = useState<Project | null>(null)
   /** 待定位卡片；普通导航必须清空，免得下个页面带着旧高亮 */
   const [focusCardId, setFocusCardId] = useState<string | null>(null)
+  /** 新建画布保存后、视图还没刷新回来的新实体：画布先用它渲染，避免落到空白 */
+  const [createdWorkflow, setCreatedWorkflow] = useState<WorkflowWithStages | null>(null)
+  /** 离开有未保存改动的画布前的确认动作 */
+  const [pendingLeave, setPendingLeave] = useState<{ proceed: () => void } | null>(null)
+  const dirtyRef = useRef(false)
+  /** 新建工作流后 workflows.all 还没刷新回来：这一个 id 暂缓未知画布回看板 */
+  const pendingWorkflowRef = useRef<{
+    id: string
+    baseline: WorkflowWithStages[] | undefined
+  } | null>(null)
+  const workflowsDataRef = useRef(workflowsState.data)
+  useEffect(() => {
+    workflowsDataRef.current = workflowsState.data
+  }, [workflowsState.data])
   /** 同一落点只消费一次，防重放或 StrictMode 重复跳转 */
   const handledTargetSeq = useRef(0)
 
@@ -178,10 +207,36 @@ export function AiWorkflowPage(): ReactElement {
     [],
   )
 
+  const handleDirtyChange = useCallback((dirty: boolean): void => {
+    dirtyRef.current = dirty
+  }, [])
+
+  const guardedGo = useCallback(
+    (next: AppLocation, nextTrail: TaskRoute[], mode: 'push' | 'replace' = 'push'): void => {
+      if (needsLeaveConfirm(locationRef.current.route, next.route, dirtyRef.current)) {
+        setPendingLeave({
+          proceed: () => {
+            setPendingLeave(null)
+            go(next, nextTrail, mode)
+          },
+        })
+        return
+      }
+      go(next, nextTrail, mode)
+    },
+    [go],
+  )
+
   useEffect(() => {
     const onPopState = (): void => {
       const next = parseLocation(window.location)
       const nextTrail = trailOfRoute(next.route)
+      if (needsLeaveConfirm(locationRef.current.route, next.route, dirtyRef.current)) {
+        // 浏览器已经把地址退到目标页：先恢复画布地址并询问，确认后再替换过去
+        window.history.pushState(null, '', urlOf(locationRef.current))
+        guardedGo(next, nextTrail, 'replace')
+        return
+      }
       locationRef.current = next
       trailRef.current = nextTrail
       setLocation(next)
@@ -190,7 +245,7 @@ export function AiWorkflowPage(): ReactElement {
     }
     window.addEventListener('popstate', onPopState)
     return () => window.removeEventListener('popstate', onPopState)
-  }, [])
+  }, [guardedGo])
 
   useEffect(() => {
     const pending = pendingProjectRef.current
@@ -198,6 +253,12 @@ export function AiWorkflowPage(): ReactElement {
     if (pending !== null) {
       if (projectsState.data === pending.baseline) pendingProjectId = pending.id
       else pendingProjectRef.current = null
+    }
+    const pendingWorkflow = pendingWorkflowRef.current
+    let pendingWorkflowId: string | null = null
+    if (pendingWorkflow !== null) {
+      if (workflowsState.data === pendingWorkflow.baseline) pendingWorkflowId = pendingWorkflow.id
+      else pendingWorkflowRef.current = null
     }
     const normalized = normalizeContext(
       location,
@@ -236,7 +297,8 @@ export function AiWorkflowPage(): ReactElement {
       currentRoute.view === 'workflow-canvas' &&
       currentRoute.workflowId !== null &&
       workflowsState.data !== undefined &&
-      !workflowsState.data.some((workflow) => workflow.id === currentRoute.workflowId)
+      !workflowsState.data.some((workflow) => workflow.id === currentRoute.workflowId) &&
+      currentRoute.workflowId !== pendingWorkflowId
     ) {
       go({ ...location, route: { view: 'board' } }, [], 'replace')
       return
@@ -259,14 +321,14 @@ export function AiWorkflowPage(): ReactElement {
     setFocusCardId(null)
     const entry: TaskRoute = { kind: 'task', taskId }
     const nextTrail = [...trail, entry]
-    go({ ...location, route: { view: 'task', taskId } }, nextTrail)
+    guardedGo({ ...location, route: { view: 'task', taskId } }, nextTrail)
   }
 
   const openThread = (threadId: string): void => {
     setFocusCardId(null)
     const entry: TaskRoute = { kind: 'thread', threadId }
     const nextTrail = [...trail, entry]
-    go({ ...location, route: { view: 'thread', threadId } }, nextTrail)
+    guardedGo({ ...location, route: { view: 'thread', threadId } }, nextTrail)
   }
 
   /** 点通知条进任务详情，并带卡 id 定位待处理卡 */
@@ -276,7 +338,7 @@ export function AiWorkflowPage(): ReactElement {
     /* v8 ignore next */
     if (next === null) return
     setFocusCardId(card.id)
-    go({ ...location, route: routeOfTrail(next) }, next)
+    guardedGo({ ...location, route: routeOfTrail(next) }, next)
   }
 
   /** 用 useEffectEvent 避免同步 setState 级联渲染，同时始终使用最新渲染闭包 */
@@ -313,15 +375,15 @@ export function AiWorkflowPage(): ReactElement {
   const back = (): void => {
     setFocusCardId(null)
     const nextTrail = trail.slice(0, -1)
-    go({ ...location, route: routeOfTrail(nextTrail) }, nextTrail)
+    guardedGo({ ...location, route: routeOfTrail(nextTrail) }, nextTrail)
   }
 
   const changeView = (next: View): void => {
     setFocusCardId(null)
     if (next === 'settings') {
-      go({ ...location, route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION } }, [])
+      guardedGo({ ...location, route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION } }, [])
     } else {
-      go({ ...location, route: { view: 'board' } }, [])
+      guardedGo({ ...location, route: { view: 'board' } }, [])
     }
   }
 
@@ -329,15 +391,46 @@ export function AiWorkflowPage(): ReactElement {
   const selectProject = (id: string): void => {
     setFocusCardId(null)
     const project = id === DEFAULT_PROJECT_ID ? 'default' : id
-    go({ ...location, route: { view: 'board' }, project }, [])
+    guardedGo({ ...location, route: { view: 'board' }, project }, [])
   }
 
   const selectWorkflow = (id: string): void => {
-    go({ ...location, workflow: id }, trail)
+    guardedGo({ ...location, workflow: id }, trail)
   }
 
   const changeSection = (next: SettingsTarget): void => {
-    go({ ...location, route: { view: 'settings', section: next.section, item: next.item } }, [])
+    guardedGo(
+      { ...location, route: { view: 'settings', section: next.section, item: next.item } },
+      [],
+    )
+  }
+
+  const openWorkflowCanvas = (workflowId: string | null, templateId?: string): void => {
+    const route =
+      workflowId !== null
+        ? ({ view: 'workflow-canvas', workflowId } as const)
+        : templateId !== undefined
+          ? ({ view: 'workflow-canvas', workflowId: null, template: templateId } as const)
+          : ({ view: 'workflow-canvas', workflowId: null } as const)
+    guardedGo({ ...location, route }, trail)
+  }
+
+  /** 取消画布：直接丢弃草稿回清单，不弹离开确认 */
+  const cancelCanvas = (): void => {
+    dirtyRef.current = false
+    go({ ...locationRef.current, route: { view: 'settings', section: 'workflows' } }, [], 'push')
+  }
+
+  /** 新建保存成功：用返回值接住画布渲染并把地址替换成新工作流地址 */
+  const handleCanvasCreated = (created: WorkflowWithStages): void => {
+    dirtyRef.current = false
+    pendingWorkflowRef.current = { id: created.id, baseline: workflowsDataRef.current }
+    setCreatedWorkflow(created)
+    go(
+      { ...locationRef.current, route: { view: 'workflow-canvas', workflowId: created.id } },
+      trailRef.current,
+      'replace',
+    )
   }
 
   useEffect(() => {
@@ -766,10 +859,16 @@ export function AiWorkflowPage(): ReactElement {
             workflow={
               canvasRoute.workflowId === null
                 ? null
-                : (workflows.find((workflow) => workflow.id === canvasRoute.workflowId) ?? null)
+                : (workflows.find((workflow) => workflow.id === canvasRoute.workflowId) ??
+                  (createdWorkflow !== null && createdWorkflow.id === canvasRoute.workflowId
+                    ? createdWorkflow
+                    : null))
             }
             templateId={canvasRoute.template}
             onBack={() => changeSection({ section: 'workflows' })}
+            onCancel={cancelCanvas}
+            onCreated={handleCanvasCreated}
+            onDirtyChange={handleDirtyChange}
           />
         )}
 
@@ -842,7 +941,10 @@ export function AiWorkflowPage(): ReactElement {
               {section === 'workflows' && (
                 <>
                   <SectionHeader title="工作流" />
-                  <WorkflowManager />
+                  <WorkflowManager
+                    onOpenWorkflow={(id) => openWorkflowCanvas(id)}
+                    onCreateWorkflow={(templateId) => openWorkflowCanvas(null, templateId)}
+                  />
                 </>
               )}
 
@@ -933,6 +1035,35 @@ export function AiWorkflowPage(): ReactElement {
             void removeProject(projectToRemove.id)
           }}
         />
+      )}
+
+      {pendingLeave !== null && (
+        <Dialog
+          open
+          onOpenChange={() => {
+            setPendingLeave(null)
+          }}
+        >
+          <DialogContent className="sm:max-w-md">
+            <DialogHeader>
+              <DialogTitle>放弃未保存的改动？</DialogTitle>
+              <DialogDescription>离开画布后，本次对工作流的修改不会保存。</DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button type="button" variant="quiet" size="sm" onClick={() => setPendingLeave(null)}>
+                继续编辑
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                size="sm"
+                onClick={() => pendingLeave.proceed()}
+              >
+                放弃改动
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
       )}
     </div>
   )

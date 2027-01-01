@@ -3,6 +3,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type MouseEvent as ReactMouseEvent,
@@ -16,10 +17,12 @@ import {
   ReactFlow,
   ViewportPortal,
   getSmoothStepPath,
+  type Connection,
   type Edge,
   type EdgeProps,
   type Node,
   type NodeProps,
+  type OnConnectStartParams,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
 import { ArrowLeftIcon, PlusIcon } from 'lucide-react'
@@ -57,6 +60,12 @@ import {
   type CanvasGraph,
   type CanvasLayout,
 } from '../model/canvas'
+import {
+  applyExitDrop,
+  canvasDropFromHit,
+  connectionPoint,
+  type CanvasDragNotice,
+} from '../model/canvas-drop'
 import {
   layoutWithCanvasPositions,
   readCanvasPositions,
@@ -103,6 +112,7 @@ type StageNodeData = {
   builtin: boolean
   guards: StageExitGuard[]
   waits: Partial<Record<StageExitGuard, string>>
+  notice: CanvasDragNotice | null
   selected: boolean
   onSelect: (index: number) => void
 }
@@ -123,13 +133,15 @@ type CanvasFlowEdge = Edge<CanvasEdgeData, 'canvas'>
 
 /** 只在 ViewportPortal 里叠加标签；路径由自定义连线单画（svg 在无测量环境的测试里也能渲染节点）。 */
 function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
-  const { stageName, index, entryKind, entryLabel, entryChip, builtin, guards, waits } = data
+  const { stageName, index, entryKind, entryLabel, entryChip, builtin, guards, waits, notice } =
+    data
   return (
     <div
       role="group"
       aria-label={`阶段 ${stageName}，${CANVAS_ENTRY_LABEL[entryKind]}${builtin ? '，内置' : ''}`}
       aria-current={data.selected ? 'true' : undefined}
       data-stage-card=""
+      data-stage-index={index}
       data-stage-name={stageName}
       data-builtin={builtin ? 'true' : 'false'}
       data-selected={data.selected ? 'true' : 'false'}
@@ -171,6 +183,20 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
           {entryLabel}
         </span>
       </div>
+      {notice !== null && (
+        <p
+          role="status"
+          data-drag-notice=""
+          className={cn(
+            'rounded-sm px-1.5 py-0.5 text-xs',
+            notice.tone === 'error'
+              ? 'bg-destructive/10 text-destructive'
+              : 'bg-warning/15 text-warning',
+          )}
+        >
+          {notice.message}
+        </p>
+      )}
       {guards.length > 0 && (
         <div className="flex flex-col gap-1 border-t border-border pt-2">
           {guards.map((guard, guardIndex) => (
@@ -188,7 +214,8 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
                 type="source"
                 position={Position.Right}
                 id={guard}
-                isConnectable={false}
+                isConnectableStart
+                isConnectableEnd={false}
                 aria-label={`${stageName} ${CANVAS_GUARD_LABEL[guard]}出口`}
                 style={{
                   top: 59 + guardIndex * 24,
@@ -204,7 +231,7 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
         type="target"
         position={Position.Left}
         id="in"
-        isConnectable={false}
+        isConnectableStart={false}
         aria-label={`${stageName} 入口`}
         style={{ opacity: 0 }}
       />
@@ -225,7 +252,7 @@ function TerminalNode({ data }: NodeProps<TerminalFlowNode>): ReactElement {
         type="target"
         position={Position.Left}
         id="in"
-        isConnectable={false}
+        isConnectableStart={false}
         aria-label={`${data.label} 入口`}
         style={{ opacity: 0 }}
       />
@@ -353,6 +380,7 @@ function buildNodes(
   graph: CanvasGraph,
   selected: number | null,
   onSelect: (index: number) => void,
+  dragNotice: { sourceIndex: number; notice: CanvasDragNotice } | null,
 ): CanvasFlowNode[] {
   const nodes: CanvasFlowNode[] = layout.slots.map((slot) => {
     const stage = draftStages[slot.index]
@@ -364,6 +392,9 @@ function buildNodes(
       position: slot.position,
       width: CANVAS_LAYOUT.nodeWidth,
       height: CANVAS_LAYOUT.nodeHeight,
+      // 节点选择关闭后 React Flow 默认把指针事件关掉，卡片点击与落点命中要靠它
+      style: { pointerEvents: 'all' },
+      // 自建阶段可拖动摆位；内置阶段固定
       draggable: stage.builtin == null,
       selectable: false,
       connectable: false,
@@ -377,6 +408,8 @@ function buildNodes(
         builtin: stage.builtin != null && stage.builtin !== undefined,
         guards: canvasGuardsOf(stage),
         waits: graph.waits[key] ?? {},
+        notice:
+          dragNotice !== null && dragNotice.sourceIndex === slot.index ? dragNotice.notice : null,
         selected: slot.index === selected,
         onSelect,
       },
@@ -387,6 +420,7 @@ function buildNodes(
     type: 'terminal',
     position: layout.terminal.position,
     width: TERMINAL_WIDTH,
+    style: { pointerEvents: 'all' },
     draggable: false,
     selectable: false,
     connectable: false,
@@ -467,6 +501,18 @@ function CanvasEditor({
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [pendingDelete, setPendingDelete] = useState<{ index: number; name: string } | null>(null)
+  const [dragNotice, setDragNotice] = useState<{
+    sourceIndex: number
+    notice: CanvasDragNotice
+  } | null>(null)
+  const canvasRef = useRef<HTMLElement>(null)
+  const connectSourceRef = useRef<{ index: number; guard: StageExitGuard }>({
+    index: -1,
+    guard: 'done',
+  })
+  const connectingRef = useRef(false)
+  const cancelledConnectRef = useRef(false)
+  const suppressCanvasClickRef = useRef(false)
 
   const agents = useKernelView('agents.all') ?? []
   // 阶段脚本的连接候选：只列已启用的命令执行器（内核不校验 executorKey，界面替人挡一层）
@@ -479,7 +525,9 @@ function CanvasEditor({
 
   const dirty = draftSignature(draft) !== baseline
 
-  const selectStage = useCallback((index: number): void => setSelected(index), [])
+  const selectStage = useCallback((index: number): void => {
+    setSelected(index)
+  }, [])
 
   const layout = useMemo(
     () => layoutWithCanvasPositions(draft.stages, layoutCanvas(draft.stages), positions),
@@ -524,8 +572,8 @@ function CanvasEditor({
   )
   const graph = useMemo(() => buildCanvasGraph(draft.stages), [draft.stages])
   const nodes = useMemo(
-    () => buildNodes(draft.stages, layout, graph, selected, selectStage),
-    [draft.stages, layout, graph, selected, selectStage],
+    () => buildNodes(draft.stages, layout, graph, selected, selectStage, dragNotice),
+    [draft.stages, layout, graph, selected, selectStage, dragNotice],
   )
   const edges = useMemo(() => buildEdges(graph), [graph])
 
@@ -557,6 +605,10 @@ function CanvasEditor({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
+      if (connectingRef.current) {
+        cancelledConnectRef.current = true
+        return
+      }
       // 关闭动画中的浮层带 data-state="closed"，不阻塞画布 Esc
       if (
         document.querySelector(
@@ -678,6 +730,59 @@ function CanvasEditor({
   const stage = selected === null ? undefined : draft.stages[selected]
   const stageErrors = selected !== null && errors.stageIndex === selected ? errors : null
   const formError = stageErrors?.form ?? errors.form
+
+  const startConnection = useCallback(
+    (_event: MouseEvent | TouchEvent, params: OnConnectStartParams): void => {
+      // 只有画布阶段卡片上的出口手柄可起拖，键必在 layout 里且 id 为触发键
+      const slot = layout.slots.find((item) => item.key === params.nodeId)!
+      connectSourceRef.current = { index: slot.index, guard: params.handleId! as StageExitGuard }
+      connectingRef.current = true
+      cancelledConnectRef.current = false
+      setDragNotice(null)
+    },
+    [layout],
+  )
+
+  const endConnection = useCallback(
+    (event: MouseEvent | TouchEvent): void => {
+      const source = connectSourceRef.current
+      const cancelled = cancelledConnectRef.current
+      connectingRef.current = false
+      cancelledConnectRef.current = false
+      // 拖线松手后浏览器还会在公共祖先上补一次 click，别让它改选中
+      suppressCanvasClickRef.current = true
+      window.setTimeout(() => {
+        suppressCanvasClickRef.current = false
+      }, 0)
+      if (cancelled) return
+      const point = connectionPoint(event)
+      const hit = document.elementFromPoint(point.x, point.y)
+      const outcome = applyExitDrop(
+        draft.stages,
+        source.index,
+        source.guard,
+        canvasDropFromHit(hit, canvasRef.current),
+      )
+      if (outcome.applied) {
+        setDraft((current) => ({ ...current, stages: outcome.stages }))
+      }
+      setDragNotice(
+        outcome.notice === null ? null : { sourceIndex: source.index, notice: outcome.notice },
+      )
+    },
+    [draft.stages],
+  )
+
+  const isValidConnection = useCallback(
+    (connection: Edge | Connection): boolean => connection.source !== connection.target,
+    [],
+  )
+
+  const onCanvasClickCapture = (event: ReactMouseEvent<HTMLElement>): void => {
+    if (!suppressCanvasClickRef.current) return
+    event.stopPropagation()
+    event.preventDefault()
+  }
 
   const onCanvasClick = (event: ReactMouseEvent<HTMLElement>): void => {
     if ((event.target as Element).closest('[data-stage-card],[data-terminal-node]') !== null) return
@@ -836,9 +941,11 @@ function CanvasEditor({
         </aside>
 
         <section
+          ref={canvasRef}
           aria-label="阶段画布"
           style={flowStyle}
           className="relative order-first min-h-0 w-full min-w-0 shrink-0 overflow-auto border-b border-border bg-background max-lg:h-[420px] lg:order-none lg:flex-1 lg:border-b-0"
+          onClickCapture={onCanvasClickCapture}
           onClick={onCanvasClick}
           onDoubleClick={onCanvasDoubleClick}
         >
@@ -855,12 +962,18 @@ function CanvasEditor({
               fitViewOptions={{ padding: 0.2 }}
               minZoom={0.2}
               maxZoom={1.5}
-              nodesConnectable={false}
+              nodesConnectable
+              connectOnClick={false}
+              autoPanOnConnect={false}
               elementsSelectable={false}
               nodesFocusable={false}
               edgesFocusable={false}
               zoomOnDoubleClick={false}
               onNodeDragStop={onNodeDragStop}
+              onConnectStart={startConnection}
+              onConnectEnd={endConnection}
+              isValidConnection={isValidConnection}
+              connectionLineStyle={{ stroke: 'var(--primary)', strokeWidth: 1.5 }}
               proOptions={{ hideAttribution: true }}
             >
               <CanvasEdgeLabels graph={graph} layout={layout} />

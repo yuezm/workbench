@@ -14,6 +14,7 @@ import {
 } from '@workbench/host-code-host/ci-wait'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import type { CiStatusResult } from '@workbench/protocol/connector'
+import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 
 const cleanups: Array<() => void> = []
 afterEach(() => {
@@ -325,6 +326,88 @@ describe('等CI 检查命令 · 失败卡', () => {
     const ask = parseReceiptBlock(res.text)?.ask?.[0]
     expect(ask?.text).toContain('必过检查')
     expect(ask?.text).toContain('- build：timed_out（（无链接））')
+  })
+})
+
+describe('等CI 检查命令 · 卡片正文封顶', () => {
+  it('失败卡：上百个长名失败检查时正文不超过上限，写「…等 N 项」，保留 PR 链接与仓库行，回执解析不丢 ask', async () => {
+    const checks = Array.from({ length: 100 }, (_, i) => ({
+      name: `失败检查-${i}-${'n'.repeat(60)}`,
+      url: `https://example.com/run/${i}`,
+      state: 'failed' as const,
+      raw: 'failure',
+    }))
+    const res = await waitCi({ result: result({ status: 'failed', checks }) })
+    const block = parseReceiptBlock(res.text)
+    expect(block?.ask).toHaveLength(1)
+    const text = block!.ask![0].text ?? ''
+    expect(text.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(text).toContain('PR/MR #12')
+    expect(text).toContain('https://github.com/acme/demo/pull/12')
+    expect(text).toContain('失败检查：')
+    expect(text).toContain('…等 100 项')
+    expect(text).toContain('失败检查-0-')
+  })
+
+  it('超时卡：上百个长名等待检查时正文不超过上限，写「…等 N 项」，回执解析不丢 ask', async () => {
+    const dir = stateDir()
+    await waitCi({ dir, now: '2027-01-01T00:00:00.000Z' })
+    const checks = Array.from({ length: 100 }, (_, i) => ({
+      name: `等待检查-${i}-${'w'.repeat(60)}`,
+      url: null,
+      state: 'waiting' as const,
+      raw: 'in_progress',
+    }))
+    const res = await waitCi({
+      dir,
+      now: '2027-01-01T01:00:00.000Z',
+      result: result({ checks }),
+    })
+    const block = parseReceiptBlock(res.text)
+    expect(block?.ask).toHaveLength(1)
+    const text = block!.ask![0].text ?? ''
+    expect(text.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(text).toContain('总等待上限 60 分钟')
+    expect(text).toContain('仍在等待的检查：')
+    expect(text).toContain('…等 100 项')
+    expect(text).toContain('https://github.com/acme/demo/pull/12')
+  })
+
+  it('确定性错误卡与超时临时错误卡：详情超长时正文封顶，保留原因与错误码，回执解析不丢 ask', async () => {
+    const dir = stateDir()
+    await waitCi({ dir, now: '2027-01-01T00:00:00.000Z' })
+    const res = await waitCi({
+      dir,
+      now: '2027-01-01T00:00:10.000Z',
+      response: {
+        status: 502,
+        body: { ok: false, error: { code: 'platform_error', message: `详情-${'e'.repeat(5000)}` } },
+      },
+    })
+    const block = parseReceiptBlock(res.text)
+    expect(block?.ask).toHaveLength(1)
+    const text = block!.ask![0].text ?? ''
+    expect(text.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(text).toContain('原因：平台接口返回错误。')
+    expect(text).toContain('错误码：platform_error')
+    expect(text).toContain('详情：详情-e')
+
+    const dir2 = stateDir()
+    await waitCi({ dir: dir2, now: '2027-01-01T00:00:00.000Z' })
+    const timedOut = await waitCi({
+      dir: dir2,
+      now: '2027-01-01T01:00:00.000Z',
+      response: {
+        status: 503,
+        body: { ok: false, error: { code: 'rate_limited', message: '限'.repeat(5000) } },
+      },
+    })
+    const timeoutBlock = parseReceiptBlock(timedOut.text)
+    expect(timeoutBlock?.ask).toHaveLength(1)
+    const timeoutText = timeoutBlock!.ask![0].text ?? ''
+    expect(timeoutText.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(timeoutText).toContain('总等待上限 60 分钟')
+    expect(timeoutText).toContain('临时错误 rate_limited')
   })
 })
 
@@ -724,5 +807,44 @@ describe('等CI 检查命令 · CLI 分派', () => {
       },
     )
     expect(fixed).toBe(0)
+  })
+})
+
+describe('等CI 检查命令 · 输出脱敏', () => {
+  it('直接调用 runWaitCi 时 stdout 与 stderr 也脱敏令牌与平台凭据', async () => {
+    const out: string[] = []
+    const err: string[] = []
+    const env = {
+      WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+      WORKBENCH_CONNECTOR_TOKEN: 'wbc_ci_secret',
+      WORKBENCH_CONNECTOR_STATE_DIR: stateDir(),
+      GITHUB_TOKEN: 'gh_ci_secret',
+    }
+    const io: WaitCiIo = {
+      env,
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            ok: false,
+            error: { code: 'platform_error', message: 'upstream wbc_ci_secret gh_ci_secret' },
+          }),
+          { status: 502 },
+        )) as unknown as typeof fetch,
+      now: () => new Date('2027-01-01T00:00:00.000Z'),
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+    }
+    expect(await runWaitCi({ selector: {}, maxWaitMinutes: 60 }, io)).toBe(0)
+    expect(out.join('\n')).toContain('upstream *** ***')
+    expect(out.join('\n')).not.toContain('wbc_ci_secret')
+    expect(out.join('\n')).not.toContain('gh_ci_secret')
+
+    const missing: WaitCiIo = {
+      env: { GITLAB_TOKEN: 'gl_ci_secret', GH_TOKEN: 'gh_ci_secret' },
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+    }
+    expect(await runWaitCi({ selector: {}, maxWaitMinutes: 60 }, missing)).toBe(2)
+    expect(err.at(-1)).toContain('缺少连接器环境')
   })
 })

@@ -6,6 +6,9 @@ import { currentBranchOf, type GitRunner } from './git'
 import { redactSecrets } from './redact'
 import type { ConnectorCallContext } from './types'
 
+/** 合并后永不删除的源分支：主干与发布分支误删代价最高。 */
+export const PROTECTED_SOURCE = /^(main|master|develop|release\/.+)$/u
+
 export interface SubmitTarget {
   title: string
   body: string

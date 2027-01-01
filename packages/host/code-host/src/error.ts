@@ -52,8 +52,8 @@ const TRANSIENT_CODES: ReadonlySet<ConnectorErrorCode> = new Set([
   'rate_limited',
 ])
 
-export function isTransientConnectorError(code: ConnectorErrorCode): boolean {
-  return TRANSIENT_CODES.has(code)
+export function isTransientConnectorError(code: string): boolean {
+  return TRANSIENT_CODES.has(code as ConnectorErrorCode)
 }
 
 export function connectorHttpStatus(code: ConnectorErrorCode): number {

@@ -6,7 +6,7 @@ import type { ThreadRow } from '@workbench/protocol/thread'
 import {
   CONFIRM_MERGE_STAGE_INSTRUCTIONS,
   CONFIRM_MERGE_STAGE_NAME,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type { View } from '@workbench/kernel/core/types'
 import { taskPrompt } from '@workbench/kernel/scopes/prompt'
 import { threadContextText } from '@workbench/kernel/scopes/thread-context'

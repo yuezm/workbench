@@ -10,7 +10,7 @@ import {
   isMergeConfirmCard,
   mergeBlockedAsk,
   mergeConfirmAsk,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type { Ask } from '@workbench/protocol/inputs'
 import type { MergeStatusResult } from '@workbench/protocol/connector'
 import { runCodeHostCli } from '@workbench/host-code-host/cli'

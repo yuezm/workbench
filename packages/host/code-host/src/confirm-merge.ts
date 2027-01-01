@@ -4,10 +4,11 @@
  * 确认卡是不过期的拍板卡（带选项去向），不可合并时改发失败卡说明原因。
  * 选项文案与去向按下标平行；确认项固定在 `MERGE_CONFIRM_CHOICE_INDEX`，合并护栏按 `isMergeConfirmCard` 识别。
  */
-import type { Card } from './entities'
-import type { OptionAction } from './entities'
-import type { Ask } from './inputs'
-import type { MergeStatusResult } from './connector'
+import type { Card } from '@workbench/protocol/entities'
+import type { OptionAction } from '@workbench/protocol/entities'
+import type { Ask } from '@workbench/protocol/inputs'
+import type { MergeStatusResult } from '@workbench/protocol/connector'
+import { CARD_TEXT_LIMIT, clipText, joinCapped } from './card-text'
 
 export const CONFIRM_MERGE_STAGE_NAME = '确认合并'
 
@@ -63,17 +64,32 @@ const fieldOrMissing = (value: string): string => {
   return trimmed === '' ? '（未提供）' : trimmed
 }
 
-/** 确认卡正文：列齐任务、方案、影响范围、代码评审与验收结论、PR/MR 链接。 */
+/**
+ * 确认卡正文：列齐任务、方案、影响范围、代码评审与验收结论、PR/MR 链接。
+ *
+ * 正文封顶到协议上限：短文本原样输出；超长时 head 提交行完整保留（合并护栏据此核对 head），
+ * PR/MR 链接行优先保留，其余字段各截断并均分剩余预算。
+ */
 export function mergeConfirmCardText(input: MergeConfirmCardInput): string {
-  return [
+  const headSha = headShaOf(input)
+  const fields = [
     `任务：${fieldOrMissing(input.task)}`,
     `方案：${fieldOrMissing(input.solution)}`,
     `影响范围：${fieldOrMissing(input.impact)}`,
     `代码评审结论：${fieldOrMissing(input.review)}`,
     `验收结论：${fieldOrMissing(input.acceptance)}`,
-    `PR/MR 链接：${fieldOrMissing(input.prUrl)}`,
-    ...(headShaOf(input) === null ? [] : [`head 提交：${headShaOf(input)}`]),
-  ].join('\n')
+  ]
+  const prLine = `PR/MR 链接：${fieldOrMissing(input.prUrl)}`
+  const tail = headSha === null ? [] : [`head 提交：${headSha}`]
+  const full = [...fields, prLine, ...tail].join('\n')
+  if (full.length <= CARD_TEXT_LIMIT) return full
+  const tailLen = tail.length === 0 ? 0 : tail[0].length + 1
+  const budget = CARD_TEXT_LIMIT - tailLen
+  const keptPr = clipText(prLine, Math.min(budget, 600))
+  const rest = budget - keptPr.length - 1
+  const cap = Math.max(1, Math.floor((rest - (fields.length - 1)) / fields.length))
+  const clipped = fields.map((line) => clipText(line, cap))
+  return [...clipped, keptPr, ...tail].join('\n')
 }
 
 const headShaOf = (input: MergeConfirmCardInput): string | null => {
@@ -106,12 +122,13 @@ export function mergeConfirmAsk(input: MergeConfirmCardInput): Ask {
 export function mergeBlockedCardText(status: MergeStatusResult): string {
   const reasons = status.reasons.map((reason) => reason.trim()).filter((reason) => reason !== '')
   const lines = [
-    `PR/MR 链接：${status.pr.url}`,
-    `平台可合并状态：${status.mergeableState === null ? '未提供' : status.mergeableState}`,
+    `PR/MR 链接：${clipText(status.pr.url, 500)}`,
+    `平台可合并状态：${clipText(status.mergeableState === null ? '未提供' : status.mergeableState, 200)}`,
     '不可合并原因：',
-    ...(reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 平台未给出具体原因']),
   ]
-  return lines.join('\n')
+  const items =
+    reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 平台未给出具体原因']
+  return joinCapped(lines, items)
 }
 
 /** 不可合并卡 Ask：键固定 `merge-blocked`，选项与去向固定（推荐项为原地重跑）。 */
@@ -133,7 +150,7 @@ export function parseMergeConfirmPrUrl(text: string): string | null {
   return /^https?:\/\//u.test(url) ? url : null
 }
 
-/** 合并失败卡（票 07）：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
+/** 合并失败卡：合并护栏拒绝或平台合并报错时由「合并」脚本阶段发出，选项去向与不可合并卡不同。 */
 export const MERGE_FAILED_CARD_TITLE = '合并失败'
 export const MERGE_FAILED_OPTIONS = ['重试合并（推荐）', '退回写代码', '原地等待'] as const
 export const MERGE_FAILED_OPTION_ACTIONS: readonly (OptionAction | null)[] = [
@@ -152,12 +169,10 @@ export interface MergeFailedCardInput {
 /** 合并失败卡正文：逐条写清失败原因并附 PR/MR 链接。 */
 export function mergeFailedCardText(input: MergeFailedCardInput): string {
   const reasons = input.reasons.map((reason) => reason.trim()).filter((reason) => reason !== '')
-  const url = input.prUrl === null || input.prUrl.trim() === '' ? '未提供' : input.prUrl.trim()
-  return [
-    `PR/MR 链接：${url}`,
-    '失败原因：',
-    ...(reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 未给出具体原因']),
-  ].join('\n')
+  const rawUrl = input.prUrl === null ? '' : input.prUrl.trim()
+  const url = rawUrl === '' ? '未提供' : clipText(rawUrl, 500)
+  const items = reasons.length > 0 ? reasons.map((reason) => `- ${reason}`) : ['- 未给出具体原因']
+  return joinCapped([`PR/MR 链接：${url}`, '失败原因：'], items)
 }
 
 /** 合并失败卡 Ask：不设键（避免被护栏误认成确认卡），选项与去向固定。 */
@@ -170,7 +185,13 @@ export function mergeFailedAsk(input: MergeFailedCardInput): Ask {
   }
 }
 
-/** 合并护栏判据：键为 `merge`、已作答、所选选项正是确认合并项。 */
+/**
+ * 合并护栏判据：键为 `merge`、已作答、所选选项正是确认合并项。
+ *
+ * 双判据取舍：以所选选项**文案**（`MERGE_CONFIRM_CHOICE`）为准，而不是下标
+ * `MERGE_CONFIRM_CHOICE_INDEX`——卡片经通道回传后选项顺序可能被调整，文案才是「确认合并」
+ * 的语义本身；下标常量只用于构造卡片（确认项固定在第一位）与测试断言。
+ */
 export function isMergeConfirmCard(
   card: Pick<Card, 'key' | 'status' | 'optionIndex' | 'options'>,
 ): boolean {

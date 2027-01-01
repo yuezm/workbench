@@ -19,7 +19,7 @@ import {
   isMergeConfirmCard,
   mergeBlockedAsk,
   mergeConfirmAsk,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type { MergeStatusResult } from '@workbench/protocol/connector'
 import type { FactDraft, View } from '@workbench/kernel/core/types'
 import { decide } from '@workbench/kernel/decide'

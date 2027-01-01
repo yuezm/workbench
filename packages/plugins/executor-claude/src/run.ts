@@ -180,6 +180,7 @@ export async function executeClaudeRun(
     ),
     cwd,
     turn.env ?? {},
+    turn.envUnset,
   )
   if ('error' in launched) {
     return toReceipt(turn, {

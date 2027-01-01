@@ -22,6 +22,9 @@ export const CONNECTOR_RESERVED_ENV_KEYS: readonly string[] = [
 /** 短期令牌前缀；服务端据此与主 API 口令区分，令牌本身只经 Authorization 头传递。 */
 export const CONNECTOR_TOKEN_PREFIX = 'wbc_'
 
+/** 代码托管平台标识（不透明字符串：协议层不限定具体平台产品，由适配器给出自己的平台名）。 */
+export type CodeHostPlatform = string
+
 export const CONNECTOR_PATHS = {
   submitChange: '/api/connector/submit-change',
   ciStatus: '/api/connector/ci-status',
@@ -43,7 +46,7 @@ export interface SubmitChangeRequest {
 
 export interface SubmitChangeResult {
   action: 'created' | 'updated'
-  platform: 'github' | 'gitlab'
+  platform: CodeHostPlatform
   number: number
   url: string
   head: string
@@ -88,7 +91,7 @@ export interface CiCheckResult {
 }
 
 export interface CiStatusResult {
-  platform: 'github' | 'gitlab'
+  platform: CodeHostPlatform
   pr: PullRequestRef
   status: CiOverallStatus
   scope: CiCheckScope
@@ -99,17 +102,17 @@ export interface CiStatusResult {
 }
 
 export interface MergeStatusResult {
-  platform: 'github' | 'gitlab'
+  platform: CodeHostPlatform
   pr: PullRequestRef
   mergeable: boolean
   /** 不可合并原因（中文可读）；可合并时为空数组。 */
   reasons: string[]
-  /** 平台原始可合并状态（GitHub mergeable_state），读不到为 null。 */
+  /** 平台原始可合并状态（如各平台的 mergeable 状态名），读不到为 null。 */
   mergeableState: string | null
 }
 
 export interface MergeResult {
-  platform: 'github' | 'gitlab'
+  platform: CodeHostPlatform
   merged: true
   pr: PullRequestRef
   mergeCommitSha: string | null
@@ -139,7 +142,7 @@ export type MergeGuardRejectCode =
 export type MergeGuardResult =
   | {
       decision: 'merged'
-      platform: 'github' | 'gitlab'
+      platform: CodeHostPlatform
       pr: PullRequestRef
       /** PR/MR 链接（即 pr.url，失败卡与成功摘要共用口径）。 */
       prUrl: string
@@ -150,7 +153,7 @@ export type MergeGuardResult =
     }
   | {
       decision: 'rejected'
-      platform: 'github' | 'gitlab' | null
+      platform: CodeHostPlatform | null
       /** 平台查询成功时的 PR 引用；未查询或查询失败为 null。 */
       pr: PullRequestRef | null
       /** PR/MR 链接：优先平台返回，其次从确认卡正文解析；都没有为 null。 */

@@ -1,10 +1,13 @@
 /** 四个执行器共用的进程骨架；插件间禁止互引故收在这里，副作用只经 sdk，所有失败归一进返回值。 */
 import type { Sdk, Spawned } from '@workbench/capabilities/types'
+import { envUnsetOf } from './executor-env'
 import { extractSemver, tail } from './text'
 
 export interface CollectOptions {
   timeoutMs: number
   tailLimit: number
+  /** 从继承环境剔除的键名；省略时剔除平台凭据键。 */
+  envUnset?: readonly string[]
 }
 
 export interface Collected {
@@ -30,6 +33,7 @@ export function startProcess(
   args: string[],
   cwd: string | undefined,
   env: NodeJS.ProcessEnv,
+  envUnset?: readonly string[],
 ): Started {
   const resolved = sdk.process.resolve(command)
   if (!resolved.path) return { error: resolved.error ?? `找不到可执行文件：${command}` }
@@ -40,6 +44,7 @@ export function startProcess(
       cwd,
       env,
       envMode: 'inherit',
+      envPatch: { unset: envUnsetOf(envUnset) },
       shell: needsShell(resolved.path),
     }) as Spawned | undefined
     if (process_ === undefined) return { error: '启动失败' }
@@ -72,6 +77,7 @@ export async function collect(
     child = sdk.process.spawn(resolved.path, args, {
       env: {},
       envMode: 'inherit',
+      envPatch: { unset: envUnsetOf(options.envUnset) },
       shell: needsShell(resolved.path),
     })
   } catch (e) {

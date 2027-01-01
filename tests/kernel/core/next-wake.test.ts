@@ -280,6 +280,17 @@ describe('nextWakeAt · ask 卡超时续跑', () => {
     expect(nextWakeAt(view([], [], [{ ...ask, runId: null }]), NOW, env())).toBeNull()
   })
 
+  it('同 run 存在带去向的 open ask 卡：普通卡也不排超时唤醒', () => {
+    const plain = card({ id: 'card-plain', createdAt, updatedAt: createdAt })
+    const withExit = card({
+      id: 'card-exit',
+      createdAt: PAST,
+      updatedAt: PAST,
+      optionActions: [{ do: 'goto', stage: '写代码' }, null],
+    })
+    expect(nextWakeAt(view([waiting()], [], [plain, withExit]), NOW, env())).toBeNull()
+  })
+
   it('超时时刻与其他 run 到期取更早者；已过期不排期', () => {
     const ask = card({ createdAt, updatedAt: createdAt })
     const lease = '2026-11-04T12:01:00.000Z'

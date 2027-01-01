@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * 票 07：「合并」脚本阶段的出口与合并失败卡。
+ * 「合并」脚本阶段的出口与合并失败卡。
  * 成功回执（纯文本、无 ask）走 done 出口进入「已完成」；失败卡回执挂起等待、不过期，
  * 选项去向：重试合并→原地重跑合并阶段、退回写代码→「写代码」、原地等待→原地等待。
  */
@@ -18,7 +18,7 @@ import {
   MERGE_FAILED_OPTION_ACTIONS,
   MERGE_FAILED_OPTIONS,
   mergeFailedAsk,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import type { FactDraft, View } from '@workbench/kernel/core/types'
 import { decide } from '@workbench/kernel/decide'
 import { nextWakeAt } from '@workbench/kernel/core/next-wake'

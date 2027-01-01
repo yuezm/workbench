@@ -11,7 +11,7 @@ status: active
 
 ## 定位与边界
 
-- 代码托管连接器是宿主内置能力（包 `@workbench/host-code-host`）：统一接口提供提交变更、查询 CI 状态、查询合并状态、
+- 代码托管连接器是宿主内置能力：统一接口提供提交变更、查询 CI 状态、查询合并状态、
   合并与合并护栏五类操作；GitHub 与 GitLab 各一个适配器。不是插件，不是派活目标，不在客户端运行。
 - 凭据只在宿主进程内解析与使用，不出宿主；阶段子进程只拿到宿主注入的连接器路由地址、短期令牌与状态/CLI 路径。
 - 新增代码托管平台只在宿主加一个适配器，不改内核、卡片与工作流脚本。
@@ -22,14 +22,14 @@ status: active
 
 宿主为每个领取的阶段运行签发短期令牌，并把下列变量写入 `Turn.env`；智能体/脚本自带同名键一律剔除：
 
-| 变量 | 内容 |
-| --- | --- |
-| `WORKBENCH_CONNECTOR_URL` | 连接器服务地址；HTTP 监听成功后才回填，未就绪时不注入 |
-| `WORKBENCH_CONNECTOR_TOKEN` | 绑定当前任务/阶段/运行/租约的短期令牌，只经 `Authorization` 头传递 |
-| `WORKBENCH_CONNECTOR_TASK_ID` | 当前任务 id（无任务不注入） |
-| `WORKBENCH_CONNECTOR_STAGE_ID` | 当前阶段 id（无阶段不注入） |
-| `WORKBENCH_CONNECTOR_STATE_DIR` | 「等CI」状态目录（数据目录下 `connector-state/`） |
-| `WORKBENCH_CONNECTOR_CLI` | 连接器 CLI 单文件产物绝对路径（`out/server/workbench-code-host.cjs`） |
+| 变量                            | 内容                                                                |
+| ------------------------------- | ------------------------------------------------------------------- |
+| `WORKBENCH_CONNECTOR_URL`       | 连接器服务地址；HTTP 监听成功后才回填，未就绪时不注入               |
+| `WORKBENCH_CONNECTOR_TOKEN`     | 绑定当前任务/阶段/运行/租约的短期令牌，只经 `Authorization` 头传递  |
+| `WORKBENCH_CONNECTOR_TASK_ID`   | 当前任务 id（无任务不注入）                                         |
+| `WORKBENCH_CONNECTOR_STAGE_ID`  | 当前阶段 id（无阶段不注入）                                         |
+| `WORKBENCH_CONNECTOR_STATE_DIR` | 「等CI」跨轮状态目录（宿主数据目录内，按任务/阶段分文件）           |
+| `WORKBENCH_CONNECTOR_CLI`       | 连接器命令行客户端的绝对路径（智能体/脚本据此调用，不依赖工作目录） |
 
 - 连接器未装配或签发失败时不注入连接器变量，普通任务照常执行。
 - 令牌前缀 `wbc_`，内存态只存摘要、不落盘；同一运行重新签发会作废旧令牌，运行结束（成功/失败/取消）即撤销该运行令牌，
@@ -39,8 +39,9 @@ status: active
 ## HTTP 路由与鉴权边界
 
 五条路由集中在连接器服务：`/api/connector/submit-change`、`/api/connector/ci-status`、`/api/connector/merge-status`、
-`/api/connector/merge`、`/api/connector/merge-guard`。请求与应答形状见协议包 `@workbench/protocol/connector` 的
-`SubmitChangeRequest` / `PrSelector` / `CiStatusResult` / `MergeStatusResult` / `MergeResult` / `MergeGuardResult`。
+`/api/connector/merge`、`/api/connector/merge-guard`。请求与应答形状见协议包连接器契约的
+`SubmitChangeRequest` / `PrSelector` / `CiStatusResult` / `MergeStatusResult` / `MergeResult` / `MergeGuardResult`
+（`platform` 为不透明平台名，由适配器给出）。
 
 - 只接受 `POST`（其它方法 405 `method_not_allowed`）；带 `Origin` 时必须与 `Host` 同源（否则 403 `forbidden_origin`）；
   连接器未装配时 501 `unsupported`。应答信封同主 API：`{ok:true, value}` 或 `{ok:false, error:{code, message}}`。
@@ -54,17 +55,19 @@ status: active
 
 错误码与 HTTP 状态（连接器服务内归一，消息脱敏）：
 
-| 状态 | 错误码 | 场景 |
-| --- | --- | --- |
-| 400 | `invalid_request` / `missing_target` / `same_branch` / `not_a_repo` | 入参非法、缺目标分支、源与目标同分支、非仓库 |
-| 401 | `unauthorized` | 令牌缺失、无效或已撤销 |
-| 404 | `not_found` | 仓库、分支或 PR/MR 不存在，或凭据无权访问 |
-| 412 | `missing_credentials` | 缺少平台凭据（在推送之前失败） |
-| 500 | `internal` | 未归类的内部错误 |
-| 501 | `unsupported_platform` / `unsupported_operation` | 平台或操作不支持 |
-| 502 | `push_failed` / `platform_error` / `auth_failed` / `merge_failed` | 推送失败、平台报错、鉴权失败、合并被平台拒绝 |
-| 503 | `rate_limited` | 平台限流（临时错误） |
-| 504 | `platform_unavailable` | 平台不可达或 5xx（临时错误） |
+| 状态 | 错误码                                           | 场景                                  |
+| ---- | ------------------------------------------------ | ------------------------------------- |
+| 400  | `invalid_request` / `missing_target`             | 入参非法、缺目标分支                  |
+| 400  | `same_branch` / `not_a_repo`                     | 源与目标同分支、非仓库                |
+| 401  | `unauthorized`                                   | 令牌缺失、无效或已撤销                |
+| 404  | `not_found`                                      | 仓库、分支或 PR/MR 不存在，或无权访问 |
+| 412  | `missing_credentials`                            | 缺少平台凭据（推送前失败）            |
+| 500  | `internal`                                       | 未归类的内部错误                      |
+| 501  | `unsupported_platform` / `unsupported_operation` | 平台或操作不支持                      |
+| 502  | `push_failed` / `platform_error`                 | 推送失败、平台报错                    |
+| 502  | `auth_failed` / `merge_failed`                   | 鉴权失败、合并被平台拒绝              |
+| 503  | `rate_limited`                                   | 平台限流（临时错误）                  |
+| 504  | `platform_unavailable`                           | 平台不可达或 5xx（临时错误）          |
 
 临时错误只含 `rate_limited` 与 `platform_unavailable`；其余为确定性错误。平台错误体只留短摘录并替换已知凭据为 `***`。
 
@@ -139,18 +142,18 @@ status: active
 `/api/connector/merge-guard` 按令牌绑定的任务取全部卡片，选最近一张确认卡（`key === 'merge'`，按创建时间、id 取最后一张），
 依次核对，任一项不满足即返回 `decision:'rejected'`（不调平台合并、不抛 HTTP 错误）：
 
-| 顺序 | 条件 | 拒绝码 |
-| --- | --- | --- |
-| 1 | 任务存在最近一张确认卡 | `no_confirm_card` |
-| 2 | 卡片已作答（`answered` 且选项下标非空） | `confirm_card_open` |
-| 3 | 所选选项文案正是「确认合并（推荐）」 | `confirm_card_not_approved` |
-| 4 | 卡片正文含 `head 提交：<7–64 位十六进制>` | `confirm_head_unknown` |
-| 5 | 能定位仓库与平台适配器 | `platform_error` |
-| 6 | 重新查询 CI 成功 | `ci_error` |
-| 7 | CI 通过（`passed`，或 `waiting` 且 `noChecks` 的无 CI 仓库） | `ci_not_passed` |
-| 8 | CI 结果的 head 提交号与确认卡一致 | `head_changed` |
-| 9 | 重新查询合并状态成功、head 仍一致且可合并 | `platform_error` / `head_changed` / `not_mergeable` |
-| 10 | 调平台合并成功（带确认卡 head 提交号） | `merge_failed` |
+| 顺序 | 条件                                          | 拒绝码                                              |
+| ---- | --------------------------------------------- | --------------------------------------------------- |
+| 1    | 任务存在最近一张确认卡                        | `no_confirm_card`                                   |
+| 2    | 卡片已作答（`answered` 且选项下标非空）       | `confirm_card_open`                                 |
+| 3    | 所选选项文案正是「确认合并（推荐）」          | `confirm_card_not_approved`                         |
+| 4    | 卡片正文含 `head 提交：<7–64 位十六进制>`     | `confirm_head_unknown`                              |
+| 5    | 能定位仓库与平台适配器                        | `platform_error`                                    |
+| 6    | 重新查询 CI 成功                              | `ci_error`                                          |
+| 7    | CI 通过（`passed`，或无检查仓库的 `waiting`） | `ci_not_passed`                                     |
+| 8    | CI 结果的 head 提交号与确认卡一致             | `head_changed`                                      |
+| 9    | 重新查询合并状态成功、head 仍一致且可合并     | `platform_error` / `head_changed` / `not_mergeable` |
+| 10   | 调平台合并成功（带确认卡 head 提交号）        | `merge_failed`                                      |
 
 - 返回形状：合并成功 `{decision:'merged', platform, pr, prUrl, code:null, reasons:[], detail:null, merge}`；拒绝
   `{decision:'rejected', platform, pr, prUrl, code, reasons:[string], detail, merge:null}`（`platform` / `pr` / `prUrl`
@@ -161,7 +164,7 @@ status: active
 
 ## 命令行客户端（CLI）
 
-单文件产物 `out/server/workbench-code-host.cjs` 由构建产出，业务逻辑内联；只认宿主注入的 `WORKBENCH_CONNECTOR_URL` 与
+连接器命令行客户端由宿主随构建产物提供，经 `WORKBENCH_CONNECTOR_CLI` 指向；只认宿主注入的 `WORKBENCH_CONNECTOR_URL` 与
 `WORKBENCH_CONNECTOR_TOKEN`。输出与错误里出现的令牌、`GH_TOKEN`、`GITHUB_TOKEN`、`GITLAB_TOKEN` 一律替换成 `***`。
 
 - 基础子命令：`submit --title <标题> [--body <正文>] [--target <目标分支>] [--head <源分支>]`、`ci-status`、`merge-status`、
@@ -178,8 +181,8 @@ status: active
 每轮短 run 只做一次判断并把结果写成脚本文本输出；默认参数：复查间隔 2 分钟、首次无检查宽限期 30 秒、总等待上限 60 分钟
 （`--max-wait-minutes` 可覆盖，正整数且不超过 10080）。每轮向 `/api/connector/ci-status` 查询当前状态。
 
-- 状态文件：`<WORKBENCH_CONNECTOR_STATE_DIR 或系统临时目录下 workbench-ci-wait>/ci-wait-<任务>-<阶段>.json`，
-  内容 `{headSha, startedAt}`；任务/阶段缺省写 `default`，文件名里 `[A-Za-z0-9._-]` 以外的字符替换为 `_`。得出终局结论
+- 状态文件：放在 `WORKBENCH_CONNECTOR_STATE_DIR`（未注入时用系统临时目录下的专用子目录），按任务与阶段各一个文件，
+  内容 `{headSha, startedAt}`；任务/阶段缺省写 `default`，文件名里的特殊字符替换为 `_`。得出终局结论
   （通过、失败卡、超时卡、确定性错误卡）后清除；写不进去不拦本轮结论（宽限与计时退化为每轮重新起算）。
 - 等待：输出一行摘要，再输出 `later` 回执块（`{"later":"<当前时刻 + 复查间隔的 ISO 时间>"}`），退出 0；内核按 `later`
   把脚本 run 重新入队，到点复查，不占并发位、不续接会话。首次与后续复查间隔相同；等待期间 head 提交号变化时重置计时与宽限。
@@ -189,8 +192,9 @@ status: active
   固定为：`让智能体重修（推荐）`→去「写代码」、`重跑 CI`→原地重跑、`暂不处理`→原地等待、`放弃`→去「已阻塞」。
   正文分行：`仓库：<platform> PR/MR #<编号> <链接>（head <headSha>）`、`判定范围：必过检查|全部检查`、
   `CI 失败（<N> 项检查未通过）。`（无失败明细时写 `CI 结论为失败。`）、`失败检查：`、逐条 `- <名称>：<raw>（<链接>）`
-  （检查名超过 80 字符截断加 `…`，无链接写 `（无链接）`）。
-- 总等待超时：输出标题「等 CI 超时」的失败卡（选项与去向同上），正文写明已超过总等待上限、仍在等待的检查及链接。
+  （检查名与原始状态超过 80 字符截断加 `…`，无链接写 `（无链接）`）。
+- 总等待超时：输出标题「等 CI 超时」的失败卡（选项与去向同上），正文写明已超过总等待上限、仍在等待的检查及链接；
+  临时错误到上限转超时卡时正文写最后一次错误。
 - 查询错误：限流与平台不可用（含连接失败、非 JSON 响应）按等待继续复查（摘要写明临时错误），到总上限转超时卡；
   其余确定性错误（缺凭据、鉴权失败、不存在、非仓库、平台错误、不支持平台、令牌失效等）直接输出标题「CI 查询失败」的
   失败卡（选项与去向同上），正文分行 `原因：<中文原因>`、`错误码：<code>`、`详情：<message>`，退出 0。
@@ -206,23 +210,25 @@ status: active
 
 ## 卡片口径
 
-卡片常量由协议包提供（`@workbench/protocol/confirm-merge` 与 `@workbench/protocol/submit-pr`），连接器与工作流配置共用；
-选项文案与去向按 `optionIndex` 平行对应，带任何去向的卡不过期（见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)
-「审批（挂起零消耗）」）。去向按阶段名解析，工作流内阶段名须唯一。
+卡片常量由连接器能力提供（连接器模块导出，内核不依赖），连接器与工作流配置共用；
+选项文案与去向按 `optionIndex` 平行对应，选项去向的通用契约见
+[SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」（本表只列各卡具体去向）。
 
-| 卡片 | 标题 / 键 | 选项 → 去向 |
-| --- | --- | --- |
-| 确认合并卡 | `确认合并`（带编号 `确认合并 PR #<n>`）/ 键 `merge` | 确认合并（推荐）→去「合并」；暂不合并→原地等待；退回修改→去「写代码」 |
-| 不可合并卡 | `不可合并` / 键 `merge-blocked` | 重新检查（推荐）→原地重跑；退回写代码→去「写代码」；暂不处理→原地等待 |
-| 合并失败卡 | `合并失败` / 无键 | 重试合并（推荐）→原地重跑；退回写代码→去「写代码」；原地等待→原地等待 |
-| CI 失败 / 超时 / 查询失败卡 | `CI 失败` / `等 CI 超时` / `CI 查询失败` / 无键 | 让智能体重修（推荐）→去「写代码」；重跑 CI→原地重跑；暂不处理→原地等待；放弃→去「已阻塞」 |
-
+- 确认合并卡：标题 `确认合并`（带编号时 `确认合并 PR #<n>`），键 `merge`；选项 → 去向：确认合并（推荐）→去「合并」、
+  暂不合并→原地等待、退回修改→去「写代码」。
+- 不可合并卡：标题 `不可合并`，键 `merge-blocked`；选项 → 去向：重新检查（推荐）→原地重跑、退回写代码→去「写代码」、
+  暂不处理→原地等待。
+- 合并失败卡：标题 `合并失败`，无键；选项 → 去向：重试合并（推荐）→原地重跑、退回写代码→去「写代码」、原地等待→原地等待。
+- CI 失败 / 超时 / 查询失败卡：标题 `CI 失败` / `等 CI 超时` / `CI 查询失败`，无键；选项 → 去向：让智能体重修（推荐）→
+  去「写代码」、重跑 CI→原地重跑、暂不处理→原地等待、放弃→去「已阻塞」。
 - 确认合并卡正文分行：`任务：`、`方案：`、`影响范围：`、`代码评审结论：`、`验收结论：`、`PR/MR 链接：`、
   `head 提交：<sha>`（给出时）；空字段写 `（未提供）`。确认项文案固定为「确认合并（推荐）」且在第一位。
 - 不可合并卡正文分行：`PR/MR 链接：`、`平台可合并状态：`、`不可合并原因：` 与逐条 `- <原因>`（无原因写
   `- 平台未给出具体原因`）。
 - 合并失败卡正文分行：`PR/MR 链接：`（未知写 `未提供`）、`失败原因：` 与逐条 `- <原因>`（无原因写 `- 未给出具体原因`）。
-- 「提PR」阶段说明（`@workbench/protocol/submit-pr` 的 `SUBMIT_PR_STAGE_INSTRUCTIONS`）只写连接器提交变更命令
+- 正文长度：所有卡片正文封顶到回执 `ask.text` 上限（2000 字）；列表放不下时保留靠前项并写 `…等 N 项`
+  （合并护栏原因里的检查名/原因以 `、`/`；` 行内连接，同样写 `…等 N 项`），PR/MR 链接、head 提交行与关键原因优先保留。
+- 「提PR」阶段说明（连接器能力的 `SUBMIT_PR_STAGE_INSTRUCTIONS`）只写连接器提交变更命令
   `node "$WORKBENCH_CONNECTOR_CLI" submit --title <标题> --body <正文> [--target <目标分支>]`（PowerShell 用
   `$env:WORKBENCH_CONNECTOR_CLI`）：不按平台分支、不调用仓库旧提交脚本、不手拼平台接口、不自行合并；命令成功即进入「等CI」，
   失败走本阶段失败出口。「确认合并」阶段说明（`CONFIRM_MERGE_STAGE_INSTRUCTIONS`）同样用 `node "$WORKBENCH_CONNECTOR_CLI"`

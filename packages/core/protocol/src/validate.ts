@@ -1124,6 +1124,11 @@ const checkOptionAction = (value: unknown, label: string): Check => {
   return action.stage === undefined || action.stage === null ? null : `${label}.stage 仅适用于 goto`
 }
 
+/** 单个选项去向的布尔版（与 checkOptionAction 同口径）：回执预过滤与协议校验共用。 */
+export function isOptionAction(value: unknown): boolean {
+  return checkOptionAction(value, '') === null
+}
+
 const checkOptionActions = (value: unknown, count: number, label: string): Check => {
   if (value === undefined || value === null) return null
   if (!Array.isArray(value)) return `${label} 必须是数组`

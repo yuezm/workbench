@@ -1,7 +1,10 @@
 // @vitest-environment node
-/** 票 08：提PR 阶段说明只写连接器提交变更命令，不按平台分支、不调仓库脚本、不自行合并。 */
+/** 提PR 阶段说明只写连接器提交变更命令，不按平台分支、不调仓库脚本、不自行合并。 */
 import { describe, expect, it } from 'vitest'
-import { SUBMIT_PR_STAGE_INSTRUCTIONS, SUBMIT_PR_STAGE_NAME } from '@workbench/protocol/submit-pr'
+import {
+  SUBMIT_PR_STAGE_INSTRUCTIONS,
+  SUBMIT_PR_STAGE_NAME,
+} from '@workbench/host-code-host/submit-pr'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 
 describe('提PR 阶段说明', () => {

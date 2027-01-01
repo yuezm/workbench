@@ -2,6 +2,7 @@ import { useState, type ReactElement, type ReactNode } from 'react'
 import { numberedAcceptance } from '@workbench/protocol/acceptance'
 import {
   STAGE_EXIT_GUARDS,
+  duplicateStageNameMessage,
   stageKindOf,
   type EntryMode,
   type OnChildrenSettled,
@@ -313,7 +314,7 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
       return {
         ...errors,
         stageIndex: i,
-        stageName: `阶段名称「${label}」重复，请保持阶段名唯一`,
+        stageName: duplicateStageNameMessage(label),
       }
     }
     seenNames.add(label)

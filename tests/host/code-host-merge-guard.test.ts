@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * 票 07 单测：合并护栏核心（确认卡 → CI → head → 可合并性 → 平台合并）、do-merge 执行命令输出、
+ * 单测：合并护栏核心（确认卡 → CI → head → 可合并性 → 平台合并）、do-merge 执行命令输出、
  * 服务层 merge-guard 路由接线。端到端见 code-host-do-merge-e2e.test.ts。
  */
 import { describe, expect, it, vi } from 'vitest'
@@ -8,7 +8,8 @@ import {
   MERGE_FAILED_OPTIONS,
   MERGE_FAILED_OPTION_ACTIONS,
   mergeConfirmAsk,
-} from '@workbench/protocol/confirm-merge'
+  mergeFailedAsk,
+} from '@workbench/host-code-host/confirm-merge'
 import type {
   CiStatusResult,
   MergeGuardResult,
@@ -28,6 +29,7 @@ import {
   type ConnectorCallContext,
 } from '@workbench/host-code-host'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
+import { COMMAND_LIMITS } from '@workbench/protocol/validate'
 
 type FetchLike = typeof globalThis.fetch
 
@@ -399,6 +401,60 @@ describe('合并护栏 · 平台目标不可用与 CI 复核', () => {
     expect(r5.reasons[0]).toContain('仍在等待平台结论')
   })
 
+  it('CI 不通过 / 未通过 / 不可合并：上百个超长检查名或原因时原因与失败卡正文均封顶，写「…等 N 项」', async () => {
+    const longChecks = Array.from({ length: 100 }, (_, i) => ({
+      name: `检查-${i}-${'c'.repeat(80)}`,
+      url: null,
+      state: 'failed' as const,
+      raw: 'failure',
+    }))
+    const failed = fakeAdapter({
+      ciStatus: vi.fn(async () => ciResult({ status: 'failed', checks: longChecks })),
+    })
+    const r1 = await runMergeGuard({ selector: {}, card: confirmCard(), target: ready(failed) })
+    expect(r1.decision).toBe('rejected')
+    if (r1.decision !== 'rejected') return
+    expect(r1.reasons[0].length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(r1.reasons[0]).toContain('失败检查：检查-0-')
+    expect(r1.reasons[0]).toContain('…等 100 项')
+    expect(r1.reasons[0]).toContain('，拒绝合并。')
+    const failedAsk = mergeFailedAsk({ reasons: r1.reasons, prUrl: r1.prUrl })
+    expect(failedAsk.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(
+      parseReceiptBlock(['```json', JSON.stringify({ ask: [failedAsk] }), '```'].join('\n'))?.ask,
+    ).toHaveLength(1)
+
+    const waitingChecks = Array.from({ length: 100 }, (_, i) => ({
+      name: `等待-${i}-${'w'.repeat(80)}`,
+      url: null,
+      state: 'waiting' as const,
+      raw: 'pending',
+    }))
+    const waiting = fakeAdapter({
+      ciStatus: vi.fn(async () => ciResult({ status: 'waiting', checks: waitingChecks })),
+    })
+    const r2 = await runMergeGuard({ selector: {}, card: confirmCard(), target: ready(waiting) })
+    expect(r2.decision).toBe('rejected')
+    if (r2.decision !== 'rejected') return
+    expect(r2.reasons[0].length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(r2.reasons[0]).toContain('仍在等待：等待-0-')
+    expect(r2.reasons[0]).toContain('…等 100 项')
+
+    const hugeReasons = Array.from({ length: 100 }, (_, i) => `不可合并原因-${i}-${'r'.repeat(80)}`)
+    const blocked = fakeAdapter({
+      mergeStatus: vi.fn(async () =>
+        statusResult({ mergeable: false, reasons: hugeReasons, mergeableState: 'blocked' }),
+      ),
+    })
+    const r3 = await runMergeGuard({ selector: {}, card: confirmCard(), target: ready(blocked) })
+    expect(r3.decision).toBe('rejected')
+    if (r3.decision !== 'rejected') return
+    expect(r3.reasons[0].length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(r3.reasons[0]).toContain('平台报告当前不可合并：不可合并原因-0-')
+    expect(r3.reasons[0]).toContain('…等 100 项')
+    expect(r3.reasons[0]).toContain('平台状态：blocked')
+  })
+
   it('无 CI（waiting + noChecks）：按通过处理，继续合并', async () => {
     const adapter = fakeAdapter({
       ciStatus: vi.fn(async () =>
@@ -719,6 +775,19 @@ describe('do-merge 执行命令输出（注入 fetch）', () => {
       },
     )
     expect(noToken).toBe(2)
+
+    // 直接调用时 stderr 也按环境中的平台凭据脱敏
+    const err2: string[] = []
+    const code2 = await runDoMerge(
+      { selector: {} },
+      {
+        env: { WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001', GH_TOKEN: 'gh_do_secret' },
+        stdout: () => undefined,
+        stderr: (line) => err2.push(line),
+      },
+    )
+    expect(code2).toBe(2)
+    expect(err2.join('\n')).toContain('WORKBENCH_CONNECTOR_TOKEN')
   })
 })
 

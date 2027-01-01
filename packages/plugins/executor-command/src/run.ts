@@ -3,6 +3,7 @@ import type { GateCheck, RunErrorCode, RunEvent, RunUsage } from '@workbench/pro
 import type { ExecutorIO, Receipt, Turn, TurnStep } from '@workbench/protocol/executor'
 import type { ExecutorContext, Spawned } from '@workbench/capabilities/types'
 import { expandArgs, parseArgsTemplate } from '@workbench/plugins-kit/argv'
+import { envUnsetOf } from '@workbench/plugins-kit/executor-env'
 import { errMsg } from '@workbench/plugins-kit/executor-kit'
 import { applyReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import { tail, withStderr } from '@workbench/plugins-kit/text'
@@ -194,6 +195,7 @@ export async function executeCommandRun(
       command,
       cwd,
       env: turn.env ?? {},
+      envUnset: turn.envUnset,
       timeoutMs: remaining,
       // 提示词只喂第一步且仅走 stdin；模板已含 {prompt} 或空串时不写。
       stdin: promptInArgs || index > 0 || turn.prompt === '' ? null : turn.prompt,
@@ -263,6 +265,7 @@ interface StepRun {
   command: string
   cwd?: string
   env: Record<string, string>
+  envUnset?: readonly string[]
   timeoutMs: number
   /** null 表示不写 stdin（模板含 {prompt}、非第一步或空串）。 */
   stdin: string | null
@@ -277,19 +280,18 @@ async function runStep(run: StepRun): Promise<StepOutcome> {
   const { sdk, io, signal } = run
   const step = run.step
   let child: Spawned
+  const spawnOptions = {
+    cwd: run.cwd,
+    env: run.env,
+    envMode: 'inherit' as const,
+    envPatch: { unset: envUnsetOf(run.envUnset) },
+    shell: false,
+  }
   try {
     child = isWindowsCommandScript(run.command)
       ? // 脚本路径与参数作为 cmd.exe 独立参数；此处 argv 不得含提示词。
-        sdk.process.spawn('cmd.exe', ['/c', run.command, ...step.args], {
-          cwd: run.cwd,
-          env: run.env,
-          shell: false,
-        })
-      : sdk.process.spawn(run.command, [...step.args], {
-          cwd: run.cwd,
-          env: run.env,
-          shell: false,
-        })
+        sdk.process.spawn('cmd.exe', ['/c', run.command, ...step.args], spawnOptions)
+      : sdk.process.spawn(run.command, [...step.args], spawnOptions)
   } catch (error) {
     return {
       ended: 'spawn_failed',

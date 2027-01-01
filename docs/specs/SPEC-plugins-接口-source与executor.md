@@ -50,7 +50,7 @@ status: active
 | `prompt` | 内核拼好、宿主传入的提示词（脚本阶段为资料文本） |
 | `cwd` | 执行目录：项目路径 > 脚本 cwd > 空串（宿主用 `sdk.paths.cwd` 兜底） |
 | `steps?` / `runAll?` | 脚本步骤 argv 与是否跑完（false 为首个非 0 停） |
-| `access, model?, effort?, env?` | 权限（映射自 `permissionMode`）、模型、思考强度、环境变量（覆盖式合入基线，不清空） |
+| `access, model?, effort?, env?, envUnset?` | 权限（映射自 `permissionMode`）、模型、思考强度、环境变量（覆盖式合入基线，不清空）、继承宿主环境时须剔除的键名 |
 | `resumeSessionId?` / `fallbackPrompt?` | 续接会话 id，及续接被拒后带完整历史的重试提示词 |
 | `timeoutMs, contextFile?, signal` | 超时（`deadlineAt - now`）、资料文件路径（非指令）、中止信号 |
 
@@ -58,6 +58,10 @@ status: active
 以及代码托管连接器的 `WORKBENCH_CONNECTOR_URL` / `WORKBENCH_CONNECTOR_TOKEN` / `WORKBENCH_CONNECTOR_TASK_ID` /
 `WORKBENCH_CONNECTOR_STAGE_ID` / `WORKBENCH_CONNECTOR_STATE_DIR` / `WORKBENCH_CONNECTOR_CLI`（未装配或签发失败时不注入；
 智能体/脚本自带同名键被剔除；口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)）。
+
+`Turn.envUnset` 是宿主要求从继承环境里剔除的键名（平台凭据，如 `GH_TOKEN` / `GITHUB_TOKEN` / `GITLAB_TOKEN`）；
+四个执行器启动阶段子进程时以 `envMode:'inherit'` 继承宿主环境，并把 `envUnset` 转成 `envPatch.unset`，
+使平台凭据不进入阶段子进程；未给 `envUnset` 时执行器缺省剔除同一组平台凭据键。
 
 `ExecutorIO` 提供 `emit(event: RunEvent)`（事件 `type` 只取 `status` / `text` / `thinking` / `tool_call` / `tool_result`；
 token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可选 `session(id)` 与 `process(pid)`（spawn 即报，供崩溃对账）。

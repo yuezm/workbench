@@ -63,7 +63,7 @@ status: active
 - `host-code-host → protocol`（只含平台适配器、连接器服务、短期令牌与 CLI，不依赖宿主与内核）。
 - `api-http → host + protocol + host-code-host + host-frontend-static`：连接器五条路由由 `api-http` 转交连接器服务；
   `bundle-base` / `bundle-web` 与 `apps/server`（`@workbench/server`）在装配层组合 `host`、`api-http`、`host-code-host`、
-  `plugins-registry` 等（`bundle-base` 经 tsconfig paths 引用 `host-code-host`，不声明包依赖）。
+  `plugins-registry` 等；`bundle-base` 显式声明 `host-code-host` 包依赖。
 - `client` 域包按 `scripts/check/packages.mjs` 只依赖 `protocol`、`contract`（`@workbench/contract-api`、`@workbench/app-events`）
   与 `client` 内部包（如 `client-bridge`），不依赖服务端包。
 

@@ -16,7 +16,7 @@ import type {
 import { ConnectorError } from './error'
 import { currentBranchOf, runGit, type GitRunner } from './git'
 import { excerpt } from './redact'
-import { pushBranch, resolveSubmitTarget } from './submit-input'
+import { PROTECTED_SOURCE, pushBranch, resolveSubmitTarget } from './submit-input'
 import type { CodeHostConnector, ConnectorCallContext } from './types'
 
 export interface GitLabDeps {
@@ -100,9 +100,6 @@ const MERGE_STATUS_REASONS: Record<string, string> = {
   preparing: '平台正在准备合并，请稍后重试',
   approvals_syncing: '审批状态同步中，请稍后重试',
 }
-
-/** 合并后永不删除的源分支：主干与发布分支误删代价最高。 */
-const PROTECTED_SOURCE = /^(main|master|develop|release\/.+)$/u
 
 function asObject(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
@@ -355,13 +352,17 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     const mr = await locateMr(auth.token, ctx, input)
     const pipeline = asObject(mr.raw.head_pipeline)
     if (pipeline === null) {
+      const headSha = mr.headSha.trim()
+      if (headSha === '') {
+        throw new ConnectorError('platform_error', '查询 CI 状态失败：平台响应缺少 head 提交号')
+      }
       return {
         platform: 'gitlab',
         pr: refOf(mr, input, ctx),
         status: 'waiting',
         scope: 'none',
         noChecks: true,
-        headSha: mr.headSha,
+        headSha,
         checks: [],
       }
     }

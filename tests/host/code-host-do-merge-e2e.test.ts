@@ -1,20 +1,21 @@
 // @vitest-environment node
 /**
- * 票 07 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时仓库 + 真实 store 卡片。
+ * 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时仓库 + 真实 store 卡片。
  * 覆盖「合并」执行命令 do-merge：
  * - 护栏全部满足（CI 通过 / 无 CI）→ 调平台合并接口（带 headSha）、输出纯文本摘要、无回执块；
  * - 七种拒绝路径（无确认卡、确认卡未答、所选不是确认合并、CI 变红、CI 等待、head 变化、不可合并、平台合并报错）
  *   → 前六种不调平台合并接口；全部输出带选项去向的「合并失败」卡回执（parseReceiptBlock 解析）。
  * 回执进入「已完成」出口与失败卡选项去向的内核逻辑见 tests/kernel/decide.merge-stage.test.ts。
  */
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { cleanEnv, gitOk } from '../support/process'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
-import { mergeConfirmAsk } from '@workbench/protocol/confirm-merge'
+import { mergeConfirmAsk } from '@workbench/host-code-host/confirm-merge'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore, type Store } from '@workbench/host-store/index'
 import { decide } from '@workbench/kernel/decide'
@@ -58,30 +59,6 @@ const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.()
 })
-
-function cleanEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base }
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_') || key.startsWith('WORKBENCH_')) delete env[key]
-  }
-  return env
-}
-
-function git(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
-  const result = spawnSync('git', args, {
-    cwd,
-    env: cleanEnv(),
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
-}
-
-function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} 失败：${result.stderr}`)
-  return result.stdout.trim()
-}
 
 function makeRepo(): { dir: string; bare: string } {
   const root = mkdtempSync(join(tmpdir(), 'code-host-do-merge-e2e-'))

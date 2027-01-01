@@ -17,6 +17,7 @@ import {
 } from '@workbench/protocol/entities'
 import {
   COMMAND_LIMITS,
+  isOptionAction,
   validateCommand,
   validateInput,
   validateQuery,
@@ -2216,5 +2217,25 @@ describe('rules.replace：准入配置（A1）形状', () => {
     expect(
       message({ mode: 'auto', sources: [{ id: 'github', admission: { botAddressed: 'allow' } }] }),
     ).toBe('authority.sources[0].admission.botAddressed取值必须是 explicit / inferred / ignore')
+  })
+})
+
+describe('isOptionAction', () => {
+  it('选项去向纯校验：null 允许；四种动作合法；goto 须带非空阶段名；非 goto 不接受 stage', () => {
+    expect(isOptionAction(null)).toBe(true)
+    expect(isOptionAction({ do: 'retry' })).toBe(true)
+    expect(isOptionAction({ do: 'await' })).toBe(true)
+    expect(isOptionAction({ do: 'close' })).toBe(true)
+    expect(isOptionAction({ do: 'goto', stage: '写代码' })).toBe(true)
+    expect(isOptionAction({ do: 'goto', stage: '  ' })).toBe(false)
+    expect(isOptionAction({ do: 'goto' })).toBe(false)
+    expect(isOptionAction({ do: 'goto', stage: longText(COMMAND_LIMITS.optionStage + 1) })).toBe(
+      false,
+    )
+    expect(isOptionAction({ do: 'retry', stage: '写代码' })).toBe(false)
+    expect(isOptionAction({ do: 'merge' })).toBe(false)
+    expect(isOptionAction(42)).toBe(false)
+    expect(isOptionAction([])).toBe(false)
+    expect(isOptionAction('retry')).toBe(false)
   })
 })

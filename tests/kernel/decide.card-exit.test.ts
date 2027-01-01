@@ -384,6 +384,21 @@ describe('kernel/decide 带去向的卡不过期', () => {
     const decision = decide(target, { type: 'clock.tick' }, afterTimeout, testEnv())
     expect(types(decision)).toEqual(['card.resolved', 'run.queued'])
   })
+
+  it('同 run 有带去向的 open 卡：普通卡也不关闭、不续跑、不排过期唤醒', () => {
+    const plain = card({
+      id: 'card-plain',
+      title: '补充信息',
+      options: ['好'],
+      optionActions: [null],
+      createdAt: '2026-11-01T00:00:00.000Z',
+    })
+    const withExit = card({ id: 'card-exit', createdAt: '2026-11-01T00:00:00.000Z' })
+    const target = view({ cards: [plain, withExit] })
+    const decision = decide(target, { type: 'clock.tick' }, afterTimeout, testEnv())
+    expect(decision.facts).toEqual([])
+    expect(nextWakeAt(target, NOW, testEnv())).toBeNull()
+  })
 })
 
 describe('kernel/decide 卡片选项去向：拒绝与收口细节', () => {
@@ -576,6 +591,131 @@ describe('kernel/decide 回执建卡透传选项去向', () => {
     const payload = updatedFact?.payload as { card: Card; changes: string[] }
     expect(payload.card.optionActions).toEqual(actions)
     expect(payload.changes).toContain('optionActions')
+  })
+
+  it('同 key 更新未带 optionActions：保留原去向、不过期；显式空数组才清空', () => {
+    const active = waitingRun({
+      status: 'running',
+      leaseId: 'run-1:1',
+      leaseUntil: NOW,
+      deadlineAt: NOW,
+    })
+    const existing = card({
+      id: 'card-old',
+      key: 'k',
+      options: ['A', 'B'],
+      optionActions: [{ do: 'goto', stage: '写代码' }, null],
+    })
+    const withExisting = view({ runs: [active], cards: [existing], active: [] })
+    const updated = decide(
+      withExisting,
+      {
+        type: 'run.receipt',
+        runId: 'run-1',
+        receipt: {
+          status: 'succeeded',
+          leaseId: 'run-1:1',
+          turn: 1,
+          ask: [{ title: '选', options: ['A', 'B'], key: 'k' }],
+        },
+      },
+      NOW,
+      testEnv(),
+    )
+    const updatedFact = updated.facts.find((fact) => fact.type === 'card.updated')
+    const payload = updatedFact?.payload as { card: Card; changes: string[] }
+    expect(payload.card.optionActions).toEqual([{ do: 'goto', stage: '写代码' }, null])
+    expect(payload.changes).not.toContain('optionActions')
+    const openUpdated = view({ runs: [waitingRun()], cards: [payload.card] })
+    expect(
+      decide(openUpdated, { type: 'clock.tick' }, '2026-11-01T00:30:00.000Z', testEnv()).facts,
+    ).toEqual([])
+
+    const cleared = decide(
+      withExisting,
+      {
+        type: 'run.receipt',
+        runId: 'run-1',
+        receipt: {
+          status: 'succeeded',
+          leaseId: 'run-1:1',
+          turn: 1,
+          ask: [{ title: '选', options: ['A', 'B'], optionActions: [null, null], key: 'k' }],
+        },
+      },
+      NOW,
+      testEnv(),
+    )
+    const clearedPayload = cleared.facts.find((fact) => fact.type === 'card.updated')?.payload as {
+      card: Card
+      changes: string[]
+    }
+    expect(clearedPayload.card.optionActions).toEqual([null, null])
+    expect(clearedPayload.changes).toContain('optionActions')
+  })
+
+  it('同 key 更新逐项比较去向：动作或阶段不同、条数不同、旧卡无去向都算变更', () => {
+    const active = waitingRun({
+      status: 'running',
+      leaseId: 'run-1:1',
+      leaseUntil: NOW,
+      deadlineAt: NOW,
+    })
+    const updatedOf = (existing: Card, optionActions: (OptionAction | null)[] | undefined) => {
+      const target = view({ runs: [active], cards: [existing], active: [] })
+      const ask = {
+        title: '选',
+        options: ['A', 'B'],
+        key: 'k',
+        ...(optionActions === undefined ? {} : { optionActions }),
+      }
+      const facts = decide(
+        target,
+        {
+          type: 'run.receipt',
+          runId: 'run-1',
+          receipt: { status: 'succeeded', leaseId: 'run-1:1', turn: 1, ask: [ask] },
+        },
+        NOW,
+        testEnv(),
+      ).facts
+      return facts.find((fact) => fact.type === 'card.updated')?.payload as {
+        card: Card
+        changes: string[]
+      }
+    }
+
+    // 旧卡没有去向字段，新回执带了去向：按变更处理并落入新去向
+    const legacy = card({ id: 'card-legacy', key: 'k', options: ['A', 'B'] })
+    delete (legacy as { optionActions?: unknown }).optionActions
+    const filled = updatedOf(legacy, [{ do: 'goto', stage: '写代码' }, null])
+    expect(filled.card.optionActions).toEqual([{ do: 'goto', stage: '写代码' }, null])
+    expect(filled.changes).toContain('optionActions')
+
+    // 旧卡没有去向字段，新回执也没带：保持空去向且不算变更
+    const stillEmpty = updatedOf(legacy, undefined)
+    expect(stillEmpty.card.optionActions).toEqual([])
+    expect(stillEmpty.changes).not.toContain('optionActions')
+
+    // 动作不同算变更
+    const existing = card({
+      id: 'card-old',
+      key: 'k',
+      options: ['A', 'B'],
+      optionActions: [{ do: 'goto', stage: '写代码' }, null],
+    })
+    const actionChanged = updatedOf(existing, [{ do: 'retry' }, null])
+    expect(actionChanged.changes).toContain('optionActions')
+
+    // goto 目标阶段不同算变更；相同不算
+    const stageChanged = updatedOf(existing, [{ do: 'goto', stage: '审核' }, null])
+    expect(stageChanged.changes).toContain('optionActions')
+    const same = updatedOf(existing, [{ do: 'goto', stage: '写代码' }, null])
+    expect(same.changes).not.toContain('optionActions')
+
+    // 条数不同算变更
+    const lengthChanged = updatedOf(existing, [{ do: 'goto', stage: '写代码' }])
+    expect(lengthChanged.changes).toContain('optionActions')
   })
 })
 

@@ -21,6 +21,7 @@ import type {
 import type { Fact, Id, Iso } from '@workbench/kernel/core/types'
 import { parseModelId } from '@workbench/protocol/model-id'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
+import { PLATFORM_CREDENTIAL_ENV_KEYS } from '@workbench/plugins-kit/executor-env'
 import {
   MCP_ENV_LEASE_ID,
   MCP_ENV_RUN_ID,
@@ -76,6 +77,22 @@ export interface SchedulerTimer {
 /** 帧批量入账的默认时间窗（毫秒）：16ms ≈ 一帧，避免每来一条帧都写一次库。 */
 export const DEFAULT_FRAME_FLUSH_MS = 16
 
+/** 连接器令牌签发绑定：装配根实现（见 bundle-base 的 connector-wiring），调度器只认此形状。 */
+export interface ConnectorSchedulerBinding {
+  issue(
+    run: RunRow,
+    leaseId: string,
+  ): {
+    url: string
+    token: string
+    /** 「等CI」检查命令跨轮保存状态用的宿主数据目录（不在用户仓库内）。 */
+    stateDir?: string
+    /** 连接器 CLI 单文件产物绝对路径（宿主解析，供智能体指令调用）。 */
+    cliPath?: string
+  }
+  revoke(runId: Id): void
+}
+
 export interface SchedulerDeps {
   dispatch: SchedulerStore['dispatch']
   runtimes: () => Runtime[]
@@ -104,20 +121,7 @@ export interface SchedulerDeps {
   /** 当前工作区主分支；返回 null/空白表示未设置（不注入 WORKBENCH_MAIN_BRANCH）。 */
   mainBranchOf?: (run: RunRow) => string | null
   /** 代码托管连接器：每轮签发绑定 run/任务/阶段的短期令牌，运行结束撤销。 */
-  connector?: {
-    issue(
-      run: RunRow,
-      leaseId: string,
-    ): {
-      url: string
-      token: string
-      /** 「等CI」检查命令跨轮保存状态用的宿主数据目录（不在用户仓库内）。 */
-      stateDir?: string
-      /** 连接器 CLI 单文件产物绝对路径（宿主解析，供智能体指令调用）。 */
-      cliPath?: string
-    }
-    revoke(runId: Id): void
-  }
+  connector?: ConnectorSchedulerBinding
   /** 写入口吞掉单次失败后必须从这里留痕，否则回执写不进去时外部完全看不到。 */
   log?: (line: string) => void
   /** MCP 回执工具暂存配置：注入子进程 env，run 正常结束时把暂存块合并进 Receipt。 */
@@ -455,6 +459,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       model: target.kind === 'agent' ? modelOf(target.agent) : null,
       effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
       env: agentEnv,
+      envUnset: PLATFORM_CREDENTIAL_ENV_KEYS,
       mcpEnv,
       resumeSessionId: run.resumeSessionId,
       fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,

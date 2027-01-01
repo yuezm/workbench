@@ -5,7 +5,7 @@ import { STALL_REMIND_DELAYS_MS } from '@workbench/protocol/channels'
 import { CARD_TIMEOUT_MS } from '@workbench/protocol/entities'
 import { nextCronTime, parseCron } from './cron'
 import { nextStallAt } from './stall'
-import { hasOptionExit } from './option-exit'
+import { hasOptionExit, runHasOptionExitCard } from './option-exit'
 
 const plusMs = (at: Iso, ms: number): Iso => new Date(Date.parse(at) + ms).toISOString()
 
@@ -39,6 +39,7 @@ export function nextWakeAt(view: View, now: Iso, env: Environment): Iso | null {
     if (hasOptionExit(card)) continue
     const run = view.runs.get(card.runId)
     if (!run || run.status !== 'waiting' || run.purpose !== 'stage') continue
+    if (runHasOptionExitCard(view.cards.values(), card.runId)) continue
     consider(plusMs(card.createdAt, CARD_TIMEOUT_MS))
   }
 

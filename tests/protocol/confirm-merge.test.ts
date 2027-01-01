@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** 票 06：确认合并阶段的可复用卡片契约（常量、正文与 Ask 构造、确认项识别、阶段说明）。 */
+/** 确认合并阶段的可复用卡片契约（常量、正文与 Ask 构造、确认项识别、阶段说明）。 */
 import { describe, expect, it } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import type { MergeStatusResult } from '@workbench/protocol/connector'
@@ -29,8 +29,9 @@ import {
   mergeBlockedCardText,
   mergeConfirmAsk,
   mergeConfirmCardText,
-} from '@workbench/protocol/confirm-merge'
+} from '@workbench/host-code-host/confirm-merge'
 import { COMMAND_LIMITS, validateInput } from '@workbench/protocol/validate'
+import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 
 const NOW = '2026-11-05T09:00:00.000Z'
 const HEAD = '1111111111111111111111111111111111111111'
@@ -268,7 +269,7 @@ describe('确认合并阶段说明', () => {
   })
 })
 
-describe('票 07：确认卡 head 提交与合并失败卡', () => {
+describe('确认卡 head 提交与合并失败卡', () => {
   it('给出 headSha 时确认卡正文追加「head 提交：<sha>」行；省略或空白时不加（旧卡正文不变）', () => {
     const withHead = mergeConfirmCardText(confirmInput({ headSha: HEAD }))
     expect(withHead).toBe(`${mergeConfirmCardText(confirmInput())}\nhead 提交：${HEAD}`)
@@ -354,7 +355,81 @@ describe('票 07：确认卡 head 提交与合并失败卡', () => {
   })
 })
 
-describe('票 07：确认卡正文解析 PR 链接', () => {
+describe('卡片正文封顶（不超过协议 ask.text 上限，回执解析不丢 ask）', () => {
+  const receiptOf = (ask: ReturnType<typeof mergeFailedAsk>): string =>
+    ['```json', JSON.stringify({ ask: [ask] }), '```'].join('\n')
+
+  it('确认卡：字段超长时正文封顶到上限，仍保留 PR/MR 链接行与 head 提交行（可解析）', () => {
+    const ask = mergeConfirmAsk(
+      confirmInput({
+        task: '任务'.repeat(600),
+        solution: '方案'.repeat(600),
+        impact: '影响'.repeat(600),
+        review: '评审'.repeat(600),
+        acceptance: '验收'.repeat(600),
+        headSha: HEAD,
+      }),
+    )
+    expect(ask.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(ask.text).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+    expect(parseMergeConfirmHeadSha(ask.text!)).toBe(HEAD)
+    expect(parseMergeConfirmPrUrl(ask.text!)).toBe('https://github.com/acme/demo/pull/12')
+    const parsed = parseReceiptBlock(receiptOf(ask))
+    expect(parsed?.ask).toHaveLength(1)
+    expect(parsed?.ask?.[0].text).toBe(ask.text)
+
+    // 无 head 提交且字段超长：同样封顶，链接行保留
+    const noHead = mergeConfirmAsk(
+      confirmInput({
+        task: '任务'.repeat(600),
+        solution: '方案'.repeat(600),
+        impact: '影响'.repeat(600),
+        review: '评审'.repeat(600),
+        acceptance: '验收'.repeat(600),
+      }),
+    )
+    expect(noHead.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(noHead.text).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+    expect(noHead.text).not.toContain('head 提交：')
+    expect(parseReceiptBlock(receiptOf(noHead))?.ask).toHaveLength(1)
+
+    // 超长 PR 链接也被截断到上限内，head 行仍可解析
+    const longUrl = mergeConfirmAsk(
+      confirmInput({ prUrl: `https://example.com/${'p'.repeat(3000)}`, headSha: HEAD }),
+    )
+    expect(longUrl.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(parseMergeConfirmHeadSha(longUrl.text!)).toBe(HEAD)
+    expect(parseReceiptBlock(receiptOf(longUrl))?.ask).toHaveLength(1)
+  })
+
+  it('不可合并卡：上百条超长原因时正文封顶，写「…等 N 项」，保留链接与状态', () => {
+    const reasons = Array.from({ length: 100 }, (_, i) => `原因 ${i} ${'x'.repeat(40)}`)
+    const status = blockedStatus({ reasons, mergeableState: 'blocked' })
+    const ask = mergeBlockedAsk(status)
+    expect(ask.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(ask.text).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+    expect(ask.text).toContain('平台可合并状态：blocked')
+    expect(ask.text).toContain('…等 100 项')
+    expect(parseReceiptBlock(receiptOf(ask))?.ask).toHaveLength(1)
+  })
+
+  it('合并失败卡：上百条超长原因时正文封顶，写「…等 N 项」，保留链接行与失败原因行', () => {
+    const reasons = Array.from({ length: 100 }, (_, i) => `失败 ${i} ${'y'.repeat(60)}`)
+    const ask = mergeFailedAsk({ reasons, prUrl: 'https://github.com/acme/demo/pull/12' })
+    expect(ask.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(ask.text).toContain('PR/MR 链接：https://github.com/acme/demo/pull/12')
+    expect(ask.text).toContain('失败原因：')
+    expect(ask.text).toContain('- 失败 0')
+    expect(ask.text).toContain('…等 100 项')
+    expect(parseReceiptBlock(receiptOf(ask))?.ask).toHaveLength(1)
+    // 单条超长原因也封顶
+    const single = mergeFailedAsk({ reasons: ['z'.repeat(5000)], prUrl: null })
+    expect(single.text!.length).toBeLessThanOrEqual(COMMAND_LIMITS.description)
+    expect(parseReceiptBlock(receiptOf(single))?.ask).toHaveLength(1)
+  })
+})
+
+describe('确认卡正文解析 PR 链接', () => {
   it('解析「PR/MR 链接：<url>」；未提供或非链接返回 null', () => {
     expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput()))).toBe(
       'https://github.com/acme/demo/pull/12',

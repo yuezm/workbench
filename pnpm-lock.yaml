@@ -177,6 +177,9 @@ importers:
       '@workbench/host':
         specifier: workspace:*
         version: link:../../host/host
+      '@workbench/host-code-host':
+        specifier: workspace:*
+        version: link:../../host/code-host
       '@workbench/host-store':
         specifier: workspace:*
         version: link:../../host/store

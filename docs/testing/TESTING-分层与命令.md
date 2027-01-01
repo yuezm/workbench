@@ -28,9 +28,18 @@ status: active
 ## 代码推不出来的测试边界
 
 - **契约测试只守卫不放宽**：桥接或协议载荷形状变更时，先改契约与全部消费方，再让测试跟随契约；不为让测试变绿收窄断言。
-- **E2E 不得触碰真实外部身份**：临时 `WORKBENCH_DATA_DIR` 隔离不了本机 `~/.lark-cli` 的登录态——若启动真实飞书通道，
-  种子库里待投递的消息会真的发给真人。因此 `tests/support/channel-isolation.ts` 在每条 spec 的 `prepare` **之后**写入停用设置，
-  由 `tests/e2e/isolation.spec.ts` 守卫。新增会把消息交给真人的通道时，必须加入其中的 `ISOLATED_CHANNEL_IDS`。
+- **测试不得触碰真实外部身份（测试不能干扰正式环境）**：临时 `WORKBENCH_DATA_DIR` 隔离不了本机 `~/.lark-cli` 的登录态与本机配置——
+  若启动真实宿主或真实服务进程，默认启用的内置外部通道会把种子库里的 `ask` / `stall` 卡真的发给真人，或把 webhook 推到外网。因此：
+  - 任何起真实宿主的测试（`createWorkbench`、未注入假 `assemble` 的 `startWorkbenchServer`、`spawn` `out/server/index.js`，
+    覆盖 `tests/e2e/*.spec.ts`、`tests/host/*-e2e.test.ts`、`tests/server/**`）必须在启动前调用
+    `tests/support/channel-isolation.ts` 的 `seedChannelIsolation(<库路径>)` 写入停用设置
+    （`tests/e2e/helpers/launch.ts` 在每条 spec 的 `prepare` **之后**写入，覆盖 spec 自己的种子）。
+  - 内置通道 manifest（`packages/plugins/channel-*/src/manifest.ts`）声明 `net` / `spawn` 等外部能力时，
+    其 id 必须加入 `ISOLATED_CHANNEL_IDS`；通道单测只用假 SDK / 假子进程，不得调用真实 `lark-cli` 或真实网络。
+  - 测试里自己起 `git` 子进程时（造临时仓库等）必须用 `tests/support/process.ts` 的 `cleanEnv()` / `gitOk()` 剔除
+    `GIT_*`：`pre-push` 钩子会把 `GIT_DIR` 传进测试进程，不清洗会把提交写进外层真实仓库。
+  - 以上三条由 `scripts/check/test-isolation.mjs`（`pnpm check:guards`）机械守卫；`tests/e2e/isolation.spec.ts`
+    验证 E2E 实际停用生效，`tests/tools/test-isolation.test.ts` 守护守卫本身。
 - **DOM 环境按文件声明**：真正 render 的用例用默认 jsdom；纯逻辑与 HTTP/SSE 契约测试在文件首行标
   `// @vitest-environment node`。jsdom 逐文件冷启动成本高，`vitest.setup.ts` 只在有 DOM 时加载 RTL。
 - **不用 `pool: 'vmThreads'` 或 `isolate: false` 换速度**：有用例会改 `window.location` 或 stub 掉 `document`，

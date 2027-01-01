@@ -12,6 +12,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { tmpdir } from 'node:os'
 import { delimiter, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { cleanEnv, git, gitOk } from '../support/process'
 import type { Workbench } from '@workbench/bundle-base'
 import type {
@@ -320,6 +321,7 @@ async function startHost(platform: Platform, apiUrl: string): Promise<Host> {
   const remote =
     platform === 'github' ? 'git@github.com:acme/demo.git' : 'git@gitlab.com:acme/demo.git'
   const repo = makeRepo(remote)
+  seedChannelIsolation(join(dataDir, 'ai-workflow.db'))
   const { createWorkbench } = await import('@workbench/bundle-base')
   const { startWorkbenchServer } = await import('@workbench/server/lifecycle')
   const { loadServerConfig } = await import('@workbench/server/config')

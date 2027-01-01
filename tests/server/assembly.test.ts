@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { ServerEvent } from '@workbench/protocol/http'
 import { createWorkbench } from '@workbench/bundle-base'
 import { SERVER_NAME, SERVER_VERSION } from '@workbench/bundle-base/version'
+import { seedChannelIsolation } from '../support/channel-isolation'
 
 const created: string[] = []
 
@@ -16,6 +17,7 @@ afterEach(() => {
 
 const tempDataDir = (): string => {
   const dir = mkdtempSync(path.join(tmpdir(), 'wb-assembly-'))
+  seedChannelIsolation(path.join(dir, 'ai-workflow.db'))
   created.push(dir)
   return dir
 }

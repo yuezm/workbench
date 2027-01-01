@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
+import { seedChannelIsolation } from '../support/channel-isolation'
 const LISTENING = /workbench listening on (http:\/\/\S+)/u
 
 interface ApiOnlyServer {
@@ -16,6 +17,7 @@ interface ApiOnlyServer {
 /** 起一个纯 API 的服务进程（`WORKBENCH_UI=off`），等它打印监听地址。 */
 async function startApiOnly(): Promise<ApiOnlyServer> {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'workbench-api-'))
+  seedChannelIsolation(path.join(dataDir, 'ai-workflow.db'))
   const output: string[] = []
   const child: ChildProcess = spawn(
     process.execPath,

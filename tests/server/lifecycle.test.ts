@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LarkAdmin } from '@workbench/host/lark-admin'
 import type { Workbench } from '@workbench/bundle-base'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { API_PATHS } from '@workbench/protocol/http'
 import { ConfigError, SERVER_ENV, type ServerConfig } from '@workbench/server/config'
 import {
@@ -105,6 +106,7 @@ describe('startWorkbenchServer', () => {
   it('真装配 + 在线 SSE：stop 在宽限内完成（Ctrl+C 不该等浏览器断开）', async () => {
     const dataDir = mkdtempSync(path.join(tmpdir(), 'wb-lifecycle-real-'))
     created.push(dataDir)
+    seedChannelIsolation(path.join(dataDir, 'ai-workflow.db'))
     // 不注入 assemble：跑真的 createWorkbench，退出的另一半风险（来源/通道/库）也在内
     const server = await startWorkbenchServer({
       config: configOf({ dataDir }),

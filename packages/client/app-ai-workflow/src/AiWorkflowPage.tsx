@@ -39,6 +39,7 @@ import { TaskDetailPage } from './components/TaskDetailPage'
 import { TaskDialog } from './components/TaskDialog'
 import { ThreadDetailPage } from './components/ThreadDetailPage'
 import { UsagePanel } from './components/UsagePanel'
+import { WorkflowCanvasPage } from './components/WorkflowCanvasPage'
 import { WorkflowManager } from './components/WorkflowManager'
 import { WorkflowSwitcher } from './components/WorkflowSwitcher'
 import { useEntityOrder } from './model/entity-order'
@@ -151,9 +152,17 @@ export function AiWorkflowPage(): ReactElement {
 
   const route =
     location.route.view === 'task' || location.route.view === 'thread' ? location.route : undefined
-  const view: View = location.route.view === 'settings' ? 'settings' : 'workspace'
+  const canvasRoute = location.route.view === 'workflow-canvas' ? location.route : undefined
+  const view: View =
+    location.route.view === 'settings' || location.route.view === 'workflow-canvas'
+      ? 'settings'
+      : 'workspace'
   const section: SettingsSection =
-    location.route.view === 'settings' ? location.route.section : SETTINGS_DEFAULT_SECTION
+    location.route.view === 'settings'
+      ? location.route.section
+      : location.route.view === 'workflow-canvas'
+        ? 'workflows'
+        : SETTINGS_DEFAULT_SECTION
   const sectionItem = location.route.view === 'settings' ? location.route.item : undefined
 
   const go = useCallback(
@@ -217,6 +226,17 @@ export function AiWorkflowPage(): ReactElement {
       sectionItem !== undefined &&
       plugins !== undefined &&
       !isConnectionItem(plugins, sectionItem)
+    ) {
+      go({ ...location, route: { view: 'board' } }, [], 'replace')
+      return
+    }
+    // 画布页只接受已有工作流；清单就绪后未知工作流回看板，地址由归一化同步
+    const currentRoute = location.route
+    if (
+      currentRoute.view === 'workflow-canvas' &&
+      currentRoute.workflowId !== null &&
+      workflowsState.data !== undefined &&
+      !workflowsState.data.some((workflow) => workflow.id === currentRoute.workflowId)
     ) {
       go({ ...location, route: { view: 'board' } }, [], 'replace')
       return
@@ -740,7 +760,20 @@ export function AiWorkflowPage(): ReactElement {
             />
           ))}
 
-        {view === 'settings' && (
+        {view === 'settings' && canvasRoute !== undefined && (
+          <WorkflowCanvasPage
+            workflowId={canvasRoute.workflowId}
+            workflow={
+              canvasRoute.workflowId === null
+                ? null
+                : (workflows.find((workflow) => workflow.id === canvasRoute.workflowId) ?? null)
+            }
+            templateId={canvasRoute.template}
+            onBack={() => changeSection({ section: 'workflows' })}
+          />
+        )}
+
+        {view === 'settings' && canvasRoute === undefined && (
           <div className="min-h-0 flex-1 overflow-auto">
             <div className="flex w-full flex-col px-6 py-6 sm:px-8 sm:py-8">
               {section === 'general' && sectionItem === undefined && (

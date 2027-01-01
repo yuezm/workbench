@@ -1,3 +1,5 @@
+import { SOP_TEMPLATES } from './sop-templates'
+
 /** 设置导航目录项：独立栏目或分组（分组有总览页，可带子项）。 */
 export interface SettingsNavItem {
   id: string
@@ -75,6 +77,7 @@ export type PageRoute =
   | { view: 'board' }
   | { view: 'task'; taskId: string }
   | { view: 'thread'; threadId: string }
+  | { view: 'workflow-canvas'; workflowId: string | null; template?: string }
   | ({ view: 'settings' } & SettingsTarget)
 
 export type TrailEntry = { kind: 'task'; taskId: string } | { kind: 'thread'; threadId: string }
@@ -133,6 +136,27 @@ export function parseLocation(location: { pathname: string; search: string }): A
     if (rest.length === 0) {
       return { route: { view: 'settings', section: SETTINGS_DEFAULT_SECTION }, ...context }
     }
+    if (rest[0] === 'workflows' && rest.length >= 2) {
+      const [rawWorkflowId, ...extra] = rest.slice(1)
+      if (extra.length > 0) return { route: { view: 'board' }, ...context }
+      const workflowId = decodeSegment(rawWorkflowId)
+      if (workflowId === null || workflowId === '') return { route: { view: 'board' }, ...context }
+      if (workflowId === 'new') {
+        const rawTemplate = params.get('template')
+        const template = SOP_TEMPLATES.some((item) => item.id === rawTemplate)
+          ? (rawTemplate as string)
+          : undefined
+        return {
+          route: {
+            view: 'workflow-canvas',
+            workflowId: null,
+            ...(template === undefined ? {} : { template }),
+          },
+          ...context,
+        }
+      }
+      return { route: { view: 'workflow-canvas', workflowId }, ...context }
+    }
     const redirect = rest.length === 1 ? SETTINGS_REDIRECTS[rest[0]] : undefined
     if (redirect !== undefined) {
       return { route: { view: 'settings', section: redirect }, ...context }
@@ -155,12 +179,24 @@ export function urlOf(location: AppLocation): string {
   if (route.view === 'board') path = '/'
   else if (route.view === 'task') path = `/tasks/${encodeURIComponent(route.taskId)}`
   else if (route.view === 'thread') path = `/threads/${encodeURIComponent(route.threadId)}`
-  else if (route.item !== undefined) {
+  else if (route.view === 'workflow-canvas') {
+    path =
+      route.workflowId === null
+        ? '/settings/workflows/new'
+        : `/settings/workflows/${encodeURIComponent(route.workflowId)}`
+  } else if (route.item !== undefined) {
     path = `/settings/${encodeURIComponent(route.section)}/${encodeURIComponent(route.item)}`
   } else path = `/settings/${route.section}`
   const params = new URLSearchParams()
   if (location.project !== undefined) params.set('project', location.project)
   if (location.workflow !== undefined) params.set('workflow', location.workflow)
+  if (
+    route.view === 'workflow-canvas' &&
+    route.workflowId === null &&
+    route.template !== undefined
+  ) {
+    params.set('template', route.template)
+  }
   const query = params.toString()
   return query === '' ? path : `${path}?${query}`
 }

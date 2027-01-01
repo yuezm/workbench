@@ -9,6 +9,7 @@
     "@workbench/client-ui-kit": "workspace:*",
     "@workbench/client-ui-primitives": "workspace:*",
     "@workbench/contract-api": "workspace:*",
-    "@workbench/protocol": "workspace:*"
+    "@workbench/protocol": "workspace:*",
+    "@xyflow/react": "^13.1.0"
   }
 }

@@ -183,6 +183,50 @@ describe('parseLocation', () => {
   it('空的查询参数视为省略', () => {
     expect(parse('/', '?project=&workflow=')).toEqual({ route: { view: 'board' } })
   })
+
+  it('工作流画布路由：已有工作流、新建草稿与模板参数都保留上下文', () => {
+    expect(parse('/settings/workflows/w1', '?project=p1&workflow=w2')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: 'w1' },
+      project: 'p1',
+      workflow: 'w2',
+    })
+    expect(parse('/settings/workflows/w%201')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: 'w 1' },
+    })
+    expect(parse('/settings/workflows/new')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: null },
+    })
+    expect(parse('/settings/workflows/new', '?template=dev-delivery')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: null, template: 'dev-delivery' },
+    })
+    expect(
+      parse('/settings/workflows/new', '?project=default&workflow=w1&template=testing-qa'),
+    ).toEqual({
+      route: { view: 'workflow-canvas', workflowId: null, template: 'testing-qa' },
+      project: 'default',
+      workflow: 'w1',
+    })
+    // 清单页本身仍走设置栏目
+    expect(parse('/settings/workflows', '?project=p1')).toEqual({
+      route: { view: 'settings', section: 'workflows' },
+      project: 'p1',
+    })
+  })
+
+  it('画布路由的未知模板按空白草稿处理，坏编码与多余段回看板', () => {
+    expect(parse('/settings/workflows/new', '?template=ghost')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: null },
+    })
+    expect(parse('/settings/workflows/new', '?template=')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: null },
+    })
+    expect(parse('/settings/workflows/w1', '?template=dev-delivery')).toEqual({
+      route: { view: 'workflow-canvas', workflowId: 'w1' },
+    })
+    expect(parse('/settings/workflows/%E0%A4%A')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/workflows/w1/extra')).toEqual({ route: { view: 'board' } })
+    expect(parse('/settings/workflows/new/extra')).toEqual({ route: { view: 'board' } })
+  })
 })
 
 describe('urlOf', () => {
@@ -203,6 +247,28 @@ describe('urlOf', () => {
     expect(urlOf({ route: { view: 'settings', section: 'agents', item: 'a b' } })).toBe(
       '/settings/agents/a%20b',
     )
+  })
+
+  it('工作流画布地址：已有工作流按 id 编码，新建按模板与上下文生成查询串', () => {
+    expect(urlOf({ route: { view: 'workflow-canvas', workflowId: 'w 1' } })).toBe(
+      '/settings/workflows/w%201',
+    )
+    expect(
+      urlOf({
+        route: { view: 'workflow-canvas', workflowId: 'w1' },
+        project: 'default',
+        workflow: 'w2',
+      }),
+    ).toBe('/settings/workflows/w1?project=default&workflow=w2')
+    expect(urlOf({ route: { view: 'workflow-canvas', workflowId: null } })).toBe(
+      '/settings/workflows/new',
+    )
+    expect(
+      urlOf({
+        route: { view: 'workflow-canvas', workflowId: null, template: 'dev-delivery' },
+        project: 'p1',
+      }),
+    ).toBe('/settings/workflows/new?project=p1&template=dev-delivery')
   })
 
   it('只带显式上下文，顺序固定为 project 再 workflow', () => {
@@ -345,6 +411,8 @@ describe('路由栈', () => {
     expect(routeOfTrail([])).toEqual({ view: 'board' })
     expect(routeOfTrail([task])).toEqual({ view: 'task', taskId: 't1' })
     expect(routeOfTrail([task, thread])).toEqual({ view: 'thread', threadId: 'th1' })
+    expect(trailOfRoute({ view: 'task', taskId: 't1' })).toEqual([{ kind: 'task', taskId: 't1' }])
+    expect(trailOfRoute({ view: 'workflow-canvas', workflowId: 'w1' })).toEqual([])
   })
 
   it('路径与位置来回转换保持任务/线程/设置', () => {
@@ -353,6 +421,9 @@ describe('路由栈', () => {
       { view: 'task', taskId: 't1' },
       { view: 'thread', threadId: 'th1' },
       { view: 'settings', section: 'usage' },
+      { view: 'workflow-canvas', workflowId: 'w1' },
+      { view: 'workflow-canvas', workflowId: null },
+      { view: 'workflow-canvas', workflowId: null, template: 'dev-delivery' },
     ]
     for (const route of routes) {
       const location: AppLocation = { route, project: 'default', workflow: 'w1' }

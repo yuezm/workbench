@@ -775,6 +775,19 @@ describe('do-merge 执行命令输出（注入 fetch）', () => {
       },
     )
     expect(noToken).toBe(2)
+
+    // 直接调用时 stderr 也按环境中的平台凭据脱敏
+    const err2: string[] = []
+    const code2 = await runDoMerge(
+      { selector: {} },
+      {
+        env: { WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001', GH_TOKEN: 'gh_do_secret' },
+        stdout: () => undefined,
+        stderr: (line) => err2.push(line),
+      },
+    )
+    expect(code2).toBe(2)
+    expect(err2.join('\n')).toContain('WORKBENCH_CONNECTOR_TOKEN')
   })
 })
 

@@ -22,6 +22,7 @@ import {
 import type { OptionAction } from '@workbench/protocol/entities'
 import { CARD_TEXT_LIMIT, clipText, joinCapped } from './card-text'
 import { isTransientConnectorError } from './error'
+import { redactingIo } from './redact'
 
 /** 等CI 默认参数集中定义；总等待上限可由阶段脚本参数 `--max-wait-minutes` 覆盖。 */
 export const CI_WAIT_DEFAULTS = {
@@ -412,10 +413,11 @@ function emit(outcome: Outcome, nowMs: number, stdout: (line: string) => void): 
 
 /** 执行一轮「等CI」检查：返回进程退出码（0 成功输出回执/摘要；2 参数或环境缺失）。 */
 export async function runWaitCi(args: WaitCiArgs, io: WaitCiIo): Promise<number> {
+  const { stdout, stderr } = redactingIo(io.env, io)
   const baseUrl = (io.env[CONNECTOR_ENV_KEYS.url] ?? '').trim().replace(/\/+$/u, '')
   const token = (io.env[CONNECTOR_ENV_KEYS.tokenKey] ?? '').trim()
   if (baseUrl === '' || token === '') {
-    io.stderr(
+    stderr(
       `缺少连接器环境：需要宿主注入 ${CONNECTOR_ENV_KEYS.url} 与 ${CONNECTOR_ENV_KEYS.tokenKey}`,
     )
     return 2
@@ -449,6 +451,6 @@ export async function runWaitCi(args: WaitCiArgs, io: WaitCiIo): Promise<number>
   }
   if (decision.next === null) clearState(file)
   else writeState(file, decision.next)
-  emit(decision.outcome, nowMs, io.stdout)
+  emit(decision.outcome, nowMs, stdout)
   return 0
 }

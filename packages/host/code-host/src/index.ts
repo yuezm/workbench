@@ -14,7 +14,7 @@ export {
   type GitLabAuth,
 } from './gitlab'
 export { parseRemote } from './parse-remote'
-export { redactSecrets } from './redact'
+export { redactingIo, redactSecrets, secretsOf } from './redact'
 export {
   createCodeHostService,
   type CodeHostService,

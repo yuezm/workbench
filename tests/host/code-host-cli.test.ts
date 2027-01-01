@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { runCodeHostCli } from '@workbench/host-code-host/cli'
 import { createTokenRegistry } from '@workbench/host-code-host/token'
 import { redactSecrets } from '@workbench/host-code-host/redact'
+import { redactingIo } from '@workbench/host-code-host/redact'
 import { parseRemote } from '@workbench/host-code-host/parse-remote'
 import { resolveGitHubToken } from '@workbench/host-code-host/github'
 import {
@@ -252,6 +253,25 @@ describe('连接器 CLI · 调用与输出', () => {
 })
 
 describe('连接器小模块', () => {
+  it('redactingIo：stdout 与 stderr 都按环境中的令牌与平台凭据脱敏，空值不参与', () => {
+    const out: string[] = []
+    const err: string[] = []
+    const io = redactingIo(
+      {
+        WORKBENCH_CONNECTOR_TOKEN: 'wbc_t',
+        GH_TOKEN: 'gh_t',
+        GITHUB_TOKEN: 'gh2_t',
+        GITLAB_TOKEN: 'gl_t',
+        OTHER_TOKEN: 'keep',
+      },
+      { stdout: (line) => out.push(line), stderr: (line) => err.push(line) },
+    )
+    io.stdout('out wbc_t gh_t gh2_t gl_t keep')
+    io.stderr('err wbc_t gh_t gh2_t gl_t keep')
+    expect(out).toEqual(['out *** *** *** *** keep'])
+    expect(err).toEqual(['err *** *** *** *** keep'])
+  })
+
   it('redactSecrets：逐个替换已知密文，空串不参与', () => {
     expect(redactSecrets('a secret b secret2', ['secret', '', 'secret2'])).toBe('a *** b ***')
     expect(redactSecrets('plain', [])).toBe('plain')

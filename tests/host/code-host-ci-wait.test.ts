@@ -809,3 +809,42 @@ describe('等CI 检查命令 · CLI 分派', () => {
     expect(fixed).toBe(0)
   })
 })
+
+describe('等CI 检查命令 · 输出脱敏', () => {
+  it('直接调用 runWaitCi 时 stdout 与 stderr 也脱敏令牌与平台凭据', async () => {
+    const out: string[] = []
+    const err: string[] = []
+    const env = {
+      WORKBENCH_CONNECTOR_URL: 'http://127.0.0.1:9001',
+      WORKBENCH_CONNECTOR_TOKEN: 'wbc_ci_secret',
+      WORKBENCH_CONNECTOR_STATE_DIR: stateDir(),
+      GITHUB_TOKEN: 'gh_ci_secret',
+    }
+    const io: WaitCiIo = {
+      env,
+      fetch: (async () =>
+        new Response(
+          JSON.stringify({
+            ok: false,
+            error: { code: 'platform_error', message: 'upstream wbc_ci_secret gh_ci_secret' },
+          }),
+          { status: 502 },
+        )) as unknown as typeof fetch,
+      now: () => new Date('2027-01-01T00:00:00.000Z'),
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+    }
+    expect(await runWaitCi({ selector: {}, maxWaitMinutes: 60 }, io)).toBe(0)
+    expect(out.join('\n')).toContain('upstream *** ***')
+    expect(out.join('\n')).not.toContain('wbc_ci_secret')
+    expect(out.join('\n')).not.toContain('gh_ci_secret')
+
+    const missing: WaitCiIo = {
+      env: { GITLAB_TOKEN: 'gl_ci_secret', GH_TOKEN: 'gh_ci_secret' },
+      stdout: (line) => out.push(line),
+      stderr: (line) => err.push(line),
+    }
+    expect(await runWaitCi({ selector: {}, maxWaitMinutes: 60 }, missing)).toBe(2)
+    expect(err.at(-1)).toContain('缺少连接器环境')
+  })
+})

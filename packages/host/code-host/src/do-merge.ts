@@ -13,7 +13,7 @@ import {
   type PrSelector,
 } from '@workbench/protocol/connector'
 import { mergeFailedAsk } from './confirm-merge'
-import { redactSecrets } from './redact'
+import { redactingIo } from './redact'
 
 export interface DoMergeIo {
   env: NodeJS.ProcessEnv
@@ -65,18 +65,13 @@ function successSummary(result: Extract<MergeGuardResult, { decision: 'merged' }
 
 /** 执行一次「合并」命令：返回进程退出码（0 成功合并或输出失败卡；2 参数/环境缺失）。 */
 export async function runDoMerge(args: DoMergeArgs, io: DoMergeIo): Promise<number> {
+  const { stdout: out, stderr: err } = redactingIo(io.env, io)
   const baseUrl = (io.env[CONNECTOR_ENV_KEYS.url] ?? '').trim().replace(/\/+$/u, '')
   const token = (io.env[CONNECTOR_ENV_KEYS.tokenKey] ?? '').trim()
   if (baseUrl === '' || token === '') {
-    io.stderr(
-      `缺少连接器环境：需要宿主注入 ${CONNECTOR_ENV_KEYS.url} 与 ${CONNECTOR_ENV_KEYS.tokenKey}`,
-    )
+    err(`缺少连接器环境：需要宿主注入 ${CONNECTOR_ENV_KEYS.url} 与 ${CONNECTOR_ENV_KEYS.tokenKey}`)
     return 2
   }
-  const secrets = [token, io.env.GH_TOKEN, io.env.GITHUB_TOKEN, io.env.GITLAB_TOKEN]
-    .map((value) => (value ?? '').trim())
-    .filter((value) => value !== '')
-  const out = (line: string): void => io.stdout(redactSecrets(line, secrets))
 
   const fetchImpl = io.fetch ?? globalThis.fetch
   const fail = (reason: string): number => {

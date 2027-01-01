@@ -2,7 +2,7 @@
 import { CONNECTOR_ENV_KEYS, CONNECTOR_PATHS } from '@workbench/protocol/connector'
 import { runWaitCi, parseMaxWaitMinutes, CI_WAIT_DEFAULTS, type WaitCiArgs } from './ci-wait'
 import { runDoMerge, type DoMergeArgs } from './do-merge'
-import { redactSecrets } from './redact'
+import { redactingIo } from './redact'
 
 export interface CliIo {
   env: NodeJS.ProcessEnv
@@ -158,16 +158,8 @@ const PATH_OF: Record<Subcommand, string> = {
   merge: CONNECTOR_PATHS.merge,
 }
 
-/** 子进程输出里可能带令牌或平台凭据：全部替换成 *** 后再写 stdout/stderr。 */
-function secretsOf(env: NodeJS.ProcessEnv): string[] {
-  const keys = [CONNECTOR_ENV_KEYS.tokenKey, 'GH_TOKEN', 'GITHUB_TOKEN', 'GITLAB_TOKEN']
-  return keys.map((key) => (env[key] ?? '').trim()).filter((value) => value !== '')
-}
-
 export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number> {
-  const secrets = secretsOf(io.env)
-  const writeOut = (text: string): void => io.stdout(redactSecrets(text, secrets))
-  const writeErr = (text: string): void => io.stderr(redactSecrets(text, secrets))
+  const { stdout: writeOut, stderr: writeErr } = redactingIo(io.env, io)
 
   if (argv.length === 0 || argv[0] === '--help' || argv[0] === '-h') {
     writeOut(HELP)

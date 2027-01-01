@@ -27,6 +27,10 @@ describe('validateStageSet', () => {
     expect(validateStageSet([stage({ name: '待办' }), stage({ name: '' })])).toBe(
       '第 2 个阶段名称必填',
     )
+    // 未经协议校验直调内核、name 缺失时同样按必填拒收
+    expect(validateStageSet([{ ...stage(), name: undefined as unknown as string }])).toBe(
+      '第 1 个阶段名称必填',
+    )
   })
 
   it('阶段名重复时拒绝（忽略首尾空白；按出现顺序报第一个重复项）', () => {

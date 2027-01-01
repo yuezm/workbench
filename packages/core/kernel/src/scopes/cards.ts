@@ -4,6 +4,7 @@ import type {
   Card,
   CardAnswerVia,
   CardResolveReason,
+  OptionAction,
   RunRow,
   Task,
 } from '@workbench/protocol/entities'
@@ -48,6 +49,22 @@ function openCardsOfRun(view: View, runId: Id): Card[] {
   return cardsOfRun(view, runId).filter((card) => card.status === 'open')
 }
 
+/** 选项去向逐项比较（不依赖 JSON 序列化键顺序）；null 与缺失项都表示无去向。 */
+function sameOptionActions(
+  left: readonly (OptionAction | null)[] | undefined,
+  right: readonly (OptionAction | null)[] | undefined,
+): boolean {
+  const a = left ?? []
+  const b = right ?? []
+  if (a.length !== b.length) return false
+  return a.every((entry, index) => {
+    const other = b[index] ?? null
+    if (entry === null || other === null) return entry === null && other === null
+    if (entry.do !== other.do) return false
+    return entry.do !== 'goto' || other.do !== 'goto' || entry.stage === other.stage
+  })
+}
+
 const isBlocking = (card: Card): boolean => card.kind === 'ask'
 
 /** 回执产卡的固定事实顺序：ask → notices → resolves；只有 ask 的 id 进 cardIds。 */
@@ -73,9 +90,12 @@ export function cardsFromReceipt(
     const key = ask.key ?? null
     const existing = key === null ? undefined : open.find((card) => card.key === key)
     if (existing) {
-      const optionActions = ask.optionActions ? [...ask.optionActions] : []
-      const actionsChanged =
-        JSON.stringify(existing.optionActions) !== JSON.stringify(optionActions)
+      // 未带去向（undefined）表示沿用原去向；显式给出（含空数组）才覆盖。
+      const optionActions =
+        ask.optionActions === undefined
+          ? [...(existing.optionActions ?? [])]
+          : [...ask.optionActions]
+      const actionsChanged = !sameOptionActions(existing.optionActions, optionActions)
       const card: Card = {
         ...existing,
         title: ask.title,

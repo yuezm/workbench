@@ -592,6 +592,67 @@ describe('kernel/decide 回执建卡透传选项去向', () => {
     expect(payload.card.optionActions).toEqual(actions)
     expect(payload.changes).toContain('optionActions')
   })
+
+  it('同 key 更新未带 optionActions：保留原去向、不过期；显式空数组才清空', () => {
+    const active = waitingRun({
+      status: 'running',
+      leaseId: 'run-1:1',
+      leaseUntil: NOW,
+      deadlineAt: NOW,
+    })
+    const existing = card({
+      id: 'card-old',
+      key: 'k',
+      options: ['A', 'B'],
+      optionActions: [{ do: 'goto', stage: '写代码' }, null],
+    })
+    const withExisting = view({ runs: [active], cards: [existing], active: [] })
+    const updated = decide(
+      withExisting,
+      {
+        type: 'run.receipt',
+        runId: 'run-1',
+        receipt: {
+          status: 'succeeded',
+          leaseId: 'run-1:1',
+          turn: 1,
+          ask: [{ title: '选', options: ['A', 'B'], key: 'k' }],
+        },
+      },
+      NOW,
+      testEnv(),
+    )
+    const updatedFact = updated.facts.find((fact) => fact.type === 'card.updated')
+    const payload = updatedFact?.payload as { card: Card; changes: string[] }
+    expect(payload.card.optionActions).toEqual([{ do: 'goto', stage: '写代码' }, null])
+    expect(payload.changes).not.toContain('optionActions')
+    const openUpdated = view({ runs: [waitingRun()], cards: [payload.card] })
+    expect(
+      decide(openUpdated, { type: 'clock.tick' }, '2026-11-01T00:30:00.000Z', testEnv()).facts,
+    ).toEqual([])
+
+    const cleared = decide(
+      withExisting,
+      {
+        type: 'run.receipt',
+        runId: 'run-1',
+        receipt: {
+          status: 'succeeded',
+          leaseId: 'run-1:1',
+          turn: 1,
+          ask: [{ title: '选', options: ['A', 'B'], optionActions: [null, null], key: 'k' }],
+        },
+      },
+      NOW,
+      testEnv(),
+    )
+    const clearedPayload = cleared.facts.find((fact) => fact.type === 'card.updated')?.payload as {
+      card: Card
+      changes: string[]
+    }
+    expect(clearedPayload.card.optionActions).toEqual([null, null])
+    expect(clearedPayload.changes).toContain('optionActions')
+  })
 })
 
 /** 仅作类型引用，保证 OptionAction 形状被测试覆盖。 */

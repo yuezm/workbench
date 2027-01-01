@@ -1,18 +1,15 @@
 // @vitest-environment node
-import { execFile, spawnSync } from 'node:child_process'
+import { execFile } from 'node:child_process'
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { cleanEnv, git, gitOk, type GitResult } from '../support/process'
 
 const ROOT = resolve(import.meta.dirname, '../..')
 const SCRIPT = resolve(ROOT, 'scripts/git/wt.mjs')
 
-interface ExecResult {
-  code: number
-  stdout: string
-  stderr: string
-}
+type ExecResult = GitResult
 
 interface Fixture {
   root: string
@@ -27,31 +24,6 @@ const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.()
 })
-
-/** 测试里起子进程做干净环境断言：显式剔除 GIT_* 与 WORKBENCH_*，不假设父进程环境干净。 */
-function cleanEnv(): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...process.env }
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_') || key.startsWith('WORKBENCH_')) delete env[key]
-  }
-  return env
-}
-
-function git(cwd: string, args: string[]): ExecResult {
-  const result = spawnSync('git', args, {
-    cwd,
-    env: cleanEnv(),
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
-}
-
-function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} 失败：${result.stderr}`)
-  return result.stdout.trim()
-}
 
 function configure(cwd: string): void {
   gitOk(cwd, ['config', 'user.email', 'test@example.com'])

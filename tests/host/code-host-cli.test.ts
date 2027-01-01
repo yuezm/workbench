@@ -283,13 +283,8 @@ describe('连接器小模块', () => {
       token: 'b',
       source: 'GITHUB_TOKEN',
     })
-    const original = process.env.PATH
-    process.env.PATH = ''
-    try {
-      expect(resolveGitHubToken({})).toBeNull()
-    } finally {
-      process.env.PATH = original
-    }
+    // 空 PATH 传给 resolveGitHubToken（ghAuthToken 用传入的 env 起子进程），不改进程环境。
+    expect(resolveGitHubToken({ PATH: '' })).toBeNull()
   })
 
   it('令牌注册表：签发/校验/按运行撤销/全部撤销；非前缀令牌与未知运行安全忽略', () => {

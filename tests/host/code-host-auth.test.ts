@@ -1,11 +1,12 @@
 // @vitest-environment node
 /** 连接器鉴权与宿主接线：令牌只放行连接器路由、越权被拒、无法冒充其它任务、结束/重启失效、CLI 输出不含令牌。 */
-import { execFileSync, spawn, spawnSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { cleanEnv, gitOk } from '../support/process'
 import { createAuthenticator } from '@workbench/api-http/auth'
 import { createEventStream } from '@workbench/api-http/event-stream'
 import { startWebServer } from '@workbench/api-http/http'
@@ -38,30 +39,6 @@ const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.()
 })
-
-function cleanEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base }
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_') || key.startsWith('WORKBENCH_')) delete env[key]
-  }
-  return env
-}
-
-function git(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
-  const result = spawnSync('git', args, {
-    cwd,
-    env: cleanEnv(),
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
-}
-
-function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} 失败：${result.stderr}`)
-  return result.stdout.trim()
-}
 
 function makeRepo(): { dir: string; bare: string } {
   const root = mkdtempSync(join(tmpdir(), 'code-host-auth-'))

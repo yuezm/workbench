@@ -109,6 +109,8 @@ function asObject(value: unknown): Record<string, unknown> | null {
 
 const str = (value: unknown): string => (typeof value === 'string' ? value : '')
 
+type MrSelector = { number: number } | { head: string; target: string }
+
 interface GitLabMr {
   iid: number
   url: string
@@ -260,27 +262,13 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     return mr
   }
 
-  /** 定位 MR：显式编号优先；否则按源分支（缺省当前分支）与目标分支（缺省工作区主分支）查打开的 MR。 */
-  const locateMr = async (
-    token: string,
-    ctx: ConnectorCallContext,
-    input: PrSelector,
-  ): Promise<GitLabMr> => {
+  /** 校验并解析 MR 选择参数（纯本地校验，不依赖凭据）：显式编号或源/目标分支。 */
+  const resolveSelector = (ctx: ConnectorCallContext, input: PrSelector): MrSelector => {
     if (input.number !== undefined) {
       if (!Number.isInteger(input.number) || input.number <= 0) {
         throw new ConnectorError('invalid_request', 'MR 编号（number）必须是正整数')
       }
-      const data = await request(
-        token,
-        '查询 MR',
-        `${projectBase(ctx)}/merge_requests/${input.number}`,
-        { method: 'GET' },
-      )
-      const mr = parseMr(data)
-      if (mr === null) {
-        throw new ConnectorError('platform_error', '查询 MR 失败：平台响应缺少 MR 编号或链接')
-      }
-      return mr
+      return { number: input.number }
     }
     const head = (input.head ?? '').trim() || currentBranchOf(git, ctx.cwd)
     const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
@@ -294,8 +282,35 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
       throw new ConnectorError('invalid_request', `源分支名非法：${head}`)
     if (!isValidBranchName(target))
       throw new ConnectorError('invalid_request', `目标分支名非法：${target}`)
-    const mr = await lookupMr(token, ctx, head, target)
-    if (mr === null) throw new ConnectorError('not_found', `找不到 ${head} → ${target} 的 open MR`)
+    return { head, target }
+  }
+
+  /** 定位 MR：显式编号优先；否则按源分支与目标分支查打开的 MR。 */
+  const locateMr = async (
+    token: string,
+    ctx: ConnectorCallContext,
+    selector: MrSelector,
+  ): Promise<GitLabMr> => {
+    if ('number' in selector) {
+      const data = await request(
+        token,
+        '查询 MR',
+        `${projectBase(ctx)}/merge_requests/${selector.number}`,
+        { method: 'GET' },
+      )
+      const mr = parseMr(data)
+      if (mr === null) {
+        throw new ConnectorError('platform_error', '查询 MR 失败：平台响应缺少 MR 编号或链接')
+      }
+      return mr
+    }
+    const mr = await lookupMr(token, ctx, selector.head, selector.target)
+    if (mr === null) {
+      throw new ConnectorError(
+        'not_found',
+        `找不到 ${selector.head} → ${selector.target} 的 open MR`,
+      )
+    }
     return mr
   }
 
@@ -348,8 +363,9 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: CiStatusRequest = {},
   ): Promise<CiStatusResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
-    const mr = await locateMr(auth.token, ctx, input)
+    const mr = await locateMr(auth.token, ctx, selector)
     const pipeline = asObject(mr.raw.head_pipeline)
     if (pipeline === null) {
       const headSha = mr.headSha.trim()
@@ -397,8 +413,9 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: MergeStatusRequest = {},
   ): Promise<MergeStatusResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
-    const mr = await locateMr(auth.token, ctx, input)
+    const mr = await locateMr(auth.token, ctx, selector)
     const status = mergeStatusOf(mr.raw)
     const reasons: string[] = []
     if (mr.raw.has_conflicts === true) reasons.push('存在合并冲突（has_conflicts）')
@@ -442,8 +459,9 @@ export function createGitLabConnector(deps: GitLabDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: MergeRequest = {},
   ): Promise<MergeResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
-    const mr = await locateMr(auth.token, ctx, input)
+    const mr = await locateMr(auth.token, ctx, selector)
     const base = projectBase(ctx)
     const expected = (input.headSha ?? '').trim()
     const payload: { squash: false; should_remove_source_branch: false; sha?: string } = {

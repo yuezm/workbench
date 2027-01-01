@@ -70,6 +70,8 @@ function githubHeaders(token: string): Record<string, string> {
   }
 }
 
+type PrTarget = { number: number } | { head: string; target: string }
+
 interface GitHubPr {
   number: number
   html_url: string
@@ -241,17 +243,13 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     return data as GitHubPr
   }
 
-  /** 定位 PR：显式编号优先；否则按源分支（缺省当前分支）与目标分支（缺省工作区主分支）查 open PR。 */
-  const locatePr = async (
-    auth: GitHubAuth,
-    ctx: ConnectorCallContext,
-    input: PrSelector,
-  ): Promise<number> => {
+  /** 校验并解析 PR 选择参数（纯本地校验，不依赖凭据）：显式编号或源/目标分支。 */
+  const resolveSelector = (ctx: ConnectorCallContext, input: PrSelector): PrTarget => {
     if (input.number !== undefined) {
       if (!Number.isInteger(input.number) || input.number <= 0) {
         throw new ConnectorError('invalid_request', 'PR 编号（number）必须是正整数')
       }
-      return input.number
+      return { number: input.number }
     }
     const head = (input.head ?? '').trim() || currentBranchOf(git, ctx.cwd)
     const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
@@ -263,20 +261,32 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     }
     if (!isValidBranchName(head))
       throw new ConnectorError('invalid_request', `源分支名非法：${head}`)
-    if (!isValidBranchName(target)) {
+    if (!isValidBranchName(target))
       throw new ConnectorError('invalid_request', `目标分支名非法：${target}`)
-    }
+    return { head, target }
+  }
+
+  /** 定位 PR：显式编号优先；否则按源分支与目标分支查 open PR。 */
+  const locatePr = async (
+    auth: GitHubAuth,
+    ctx: ConnectorCallContext,
+    selector: PrTarget,
+  ): Promise<number> => {
+    if ('number' in selector) return selector.number
     const owner = ctx.remote.projectPath.split('/')[0]
     const query =
       '?state=open' +
-      `&head=${encodeURIComponent(`${owner}:${head}`)}` +
-      `&base=${encodeURIComponent(target)}` +
+      `&head=${encodeURIComponent(`${owner}:${selector.head}`)}` +
+      `&base=${encodeURIComponent(selector.target)}` +
       '&per_page=1'
     const result = await send(auth, 'GET', `/repos/${ctx.remote.projectPath}/pulls${query}`)
     if (!result.ok) throw failureOf(result, auth.token, '查询 PR 失败')
     const listed = result.data
     if (!Array.isArray(listed) || typeof listed[0]?.number !== 'number') {
-      throw new ConnectorError('not_found', `找不到 ${head} → ${target} 的 open PR`)
+      throw new ConnectorError(
+        'not_found',
+        `找不到 ${selector.head} → ${selector.target} 的 open PR`,
+      )
     }
     return (listed[0] as { number: number }).number
   }
@@ -345,9 +355,10 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: CiStatusRequest = {},
   ): Promise<CiStatusResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
     const repoPath = ctx.remote.projectPath
-    const pr = await fetchPr(auth, repoPath, await locatePr(auth, ctx, input))
+    const pr = await fetchPr(auth, repoPath, await locatePr(auth, ctx, selector))
     const required = await requiredChecksOf(auth, repoPath, pr.base.ref)
     const all = await listChecks(auth, repoPath, pr.head.sha)
     const checks = required === null ? all : requiredResults(all, required)
@@ -368,9 +379,10 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: MergeStatusRequest = {},
   ): Promise<MergeStatusResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
     const repoPath = ctx.remote.projectPath
-    const number = await locatePr(auth, ctx, input)
+    const number = await locatePr(auth, ctx, selector)
     let pr = await fetchPr(auth, repoPath, number)
     // GitHub 的 mergeable 是懒计算的：首次可能为 null，重取一次；仍为 null 则如实报告尚未算出。
     if (pr.mergeable === null || pr.mergeable === undefined) {
@@ -413,9 +425,10 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     ctx: ConnectorCallContext,
     input: MergeRequest = {},
   ): Promise<MergeResult> => {
+    const selector = resolveSelector(ctx, input)
     const auth = requireAuth()
     const repoPath = ctx.remote.projectPath
-    const number = await locatePr(auth, ctx, input)
+    const number = await locatePr(auth, ctx, selector)
     const pr = await fetchPr(auth, repoPath, number)
     const payload: { merge_method: 'merge'; sha?: string } = { merge_method: 'merge' }
     const expected = (input.headSha ?? '').trim()

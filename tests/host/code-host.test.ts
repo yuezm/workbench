@@ -1,11 +1,12 @@
 // @vitest-environment node
 /** 代码托管连接器（宿主内置）：假 GitHub 平台 + 临时裸仓库，覆盖提交变更契约与错误归一。 */
-import { execFileSync, spawnSync } from 'node:child_process'
+import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { cleanEnv, git, gitOk } from '../support/process'
 import {
   ConnectorError,
   createCodeHostService,
@@ -31,31 +32,6 @@ const cleanups: Array<() => void> = []
 afterEach(() => {
   while (cleanups.length > 0) cleanups.pop()?.()
 })
-
-/** 夹具的临时仓库必须用干净环境：剔除父进程的 GIT_* 与 WORKBENCH_*。 */
-function cleanEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...base }
-  for (const key of Object.keys(env)) {
-    if (key.startsWith('GIT_') || key.startsWith('WORKBENCH_')) delete env[key]
-  }
-  return env
-}
-
-function git(cwd: string, args: string[]): { code: number; stdout: string; stderr: string } {
-  const result = spawnSync('git', args, {
-    cwd,
-    env: cleanEnv(),
-    encoding: 'utf8',
-    windowsHide: true,
-  })
-  return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? '' }
-}
-
-function gitOk(cwd: string, args: string[]): string {
-  const result = git(cwd, args)
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} 失败：${result.stderr}`)
-  return result.stdout.trim()
-}
 
 function hasRef(bare: string, ref: string): boolean {
   return git(bare, ['--git-dir', bare, 'show-ref', '--verify', '--quiet', ref]).code === 0
@@ -311,7 +287,10 @@ describe('GitHub 适配器 · 提交变更', () => {
       code: 'unsupported_platform',
     })
     await expect(service.merge(repoToken)).rejects.toMatchObject({ code: 'unsupported_platform' })
-    const github = createGitHubConnector({ env: cleanEnv() })
+    // 非法选择参数先于凭据解析：不依赖本机 gh 登录态，也不发平台请求。
+    const github = createGitHubConnector({
+      env: connectorEnv('http://127.0.0.1:1', failingGhBin(), 't'),
+    })
     await expect(github.ciStatus(callCtx(repo.dir), { number: 0 })).rejects.toMatchObject({
       code: 'invalid_request',
     })

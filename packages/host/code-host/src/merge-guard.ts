@@ -20,6 +20,7 @@ import type {
   PullRequestRef,
 } from '@workbench/protocol/connector'
 import type { Card } from '@workbench/protocol/entities'
+import { CARD_TEXT_LIMIT, clipText, fitInlineList } from './card-text'
 import { ConnectorError } from './error'
 import type { CodeHostConnector, ConnectorCallContext } from './types'
 
@@ -88,17 +89,19 @@ function ciRejectReason(result: CiStatusResult): string {
     const failed = result.checks
       .filter((check) => check.state === 'failed')
       .map((check) => check.name)
-    return failed.length > 0
-      ? `CI 不通过（失败检查：${failed.join('、')}），拒绝合并。`
-      : 'CI 不通过（平台结论为失败），拒绝合并。'
+    if (failed.length === 0) return 'CI 不通过（平台结论为失败），拒绝合并。'
+    const prefix = 'CI 不通过（失败检查：'
+    const suffix = '），拒绝合并。'
+    return `${prefix}${fitInlineList(failed, CARD_TEXT_LIMIT - prefix.length - suffix.length)}${suffix}`
   }
   if (result.status === 'timeout') return 'CI 未通过（结论：timeout），拒绝合并。'
   const pending = result.checks
     .filter((check) => check.state === 'waiting')
     .map((check) => check.name)
-  return pending.length > 0
-    ? `CI 尚未通过（仍在等待：${pending.join('、')}），拒绝合并。`
-    : 'CI 尚未通过（仍在等待平台结论），拒绝合并。'
+  if (pending.length === 0) return 'CI 尚未通过（仍在等待平台结论），拒绝合并。'
+  const prefix = 'CI 尚未通过（仍在等待：'
+  const suffix = '），拒绝合并。'
+  return `${prefix}${fitInlineList(pending, CARD_TEXT_LIMIT - prefix.length - suffix.length)}${suffix}`
 }
 
 /** 护栏可用的平台目标：已解析远端并选定适配器为 ready；无法定位仓库或平台为 unavailable（也走失败卡）。 */
@@ -208,11 +211,12 @@ export async function runMergeGuard(input: MergeGuardRunInput): Promise<MergeGua
   }
   if (!status.mergeable) {
     const reasons = status.reasons.map((reason) => reason.trim()).filter((reason) => reason !== '')
-    const state = status.mergeableState === null ? '未提供' : status.mergeableState
-    return rejected(
-      'not_mergeable',
-      `平台报告当前不可合并：${reasons.length > 0 ? reasons.join('；') : '未给出具体原因'}（平台状态：${state}），拒绝合并。`,
-    )
+    const state = clipText(status.mergeableState === null ? '未提供' : status.mergeableState, 200)
+    const prefix = '平台报告当前不可合并：'
+    const suffix = `（平台状态：${state}），拒绝合并。`
+    const budget = CARD_TEXT_LIMIT - prefix.length - suffix.length
+    const joined = reasons.length > 0 ? fitInlineList(reasons, budget, '；') : '未给出具体原因'
+    return rejected('not_mergeable', `${prefix}${joined}${suffix}`)
   }
 
   try {

@@ -20,7 +20,8 @@ import {
   type PrSelector,
 } from '@workbench/protocol/connector'
 import type { OptionAction } from '@workbench/protocol/entities'
-import { isTransientConnectorError, type ConnectorErrorCode } from './error'
+import { CARD_TEXT_LIMIT, clipText, joinCapped } from './card-text'
+import { isTransientConnectorError } from './error'
 
 /** 等CI 默认参数集中定义；总等待上限可由阶段脚本参数 `--max-wait-minutes` 覆盖。 */
 export const CI_WAIT_DEFAULTS = {
@@ -134,13 +135,14 @@ function clearState(file: string): void {
 const clip = (text: string, limit: number): string =>
   text.length <= limit ? text : `${text.slice(0, limit)}…`
 
-function checksDigest(checks: readonly CiCheckResult[]): string {
-  const lines = checks.map((check) => {
+/** 检查列表逐条渲染：检查名与原始状态各自截断，整块正文再由 joinCapped 封顶。 */
+function checkLines(checks: readonly CiCheckResult[]): string[] {
+  return checks.map((check) => {
     const name = clip(check.name, CHECK_NAME_LIMIT)
+    const raw = clip(check.raw, CHECK_NAME_LIMIT)
     const url = check.url === null ? '（无链接）' : check.url
-    return `- ${name}：${check.raw}（${url}）`
+    return `- ${name}：${raw}（${url}）`
   })
-  return lines.join('\n')
 }
 
 function prLine(result: CiStatusResult): string {
@@ -157,12 +159,13 @@ function failureCardText(
     `判定范围：${result.scope === 'required' ? '必过检查' : '全部检查'}`,
     reason,
   ]
-  if (failed.length > 0) {
-    lines.push('失败检查：', checksDigest(failed))
-  } else {
-    lines.push('失败检查：无失败明细（平台结论为失败）')
+  if (failed.length === 0) {
+    return clipText(
+      [...lines, '失败检查：无失败明细（平台结论为失败）'].join('\n'),
+      CARD_TEXT_LIMIT,
+    )
   }
-  return lines.join('\n')
+  return joinCapped([...lines, '失败检查：'], checkLines(failed))
 }
 
 function waitingChecks(checks: readonly CiCheckResult[]): CiCheckResult[] {
@@ -267,13 +270,12 @@ export function decideWaitCi(input: {
       `仓库：${prLine(result)}`,
       `等 CI 已超过总等待上限 ${maxWaitMinutes} 分钟，仍未得出通过或失败结论。`,
       pending.length > 0 ? '仍在等待的检查：' : '检查：',
-      checksDigest(pending.length > 0 ? pending : result.checks),
     ]
     return {
       outcome: {
         kind: 'card',
         title: '等 CI 超时',
-        text: lines.join('\n'),
+        text: joinCapped(lines, checkLines(pending.length > 0 ? pending : result.checks)),
       },
       next: null,
     }
@@ -332,7 +334,7 @@ async function queryCiStatus(
     ? (envelope.error?.code ?? `HTTP ${response.status}`)
     : `HTTP ${response.status}`
   const message = !envelope.ok ? (envelope.error?.message ?? raw) : raw
-  const transient = code === 'rate_limited' || isTransientConnectorError(code as ConnectorErrorCode)
+  const transient = isTransientConnectorError(code)
   return { ok: false, code, message, transient }
 }
 
@@ -348,10 +350,10 @@ const DETERMINISTIC_REASONS: Record<string, string> = {
 
 function deterministicCard(code: string, message: string): { title: string; text: string } {
   const reason = DETERMINISTIC_REASONS[code] ?? '连接器调用失败。'
-  return {
-    title: 'CI 查询失败',
-    text: [`原因：${reason}`, `错误码：${code}`, `详情：${message}`].join('\n'),
-  }
+  const head = `原因：${reason}\n错误码：${code}`
+  // 详情可长可短：放得下原样，放不下按剩余预算截断（原因与错误码优先保留）。
+  const detail = clipText(`详情：${message}`, CARD_TEXT_LIMIT - head.length - 1)
+  return { title: 'CI 查询失败', text: `${head}\n${detail}` }
 }
 
 function transientOutcome(input: {
@@ -371,10 +373,13 @@ function transientOutcome(input: {
       outcome: {
         kind: 'card',
         title: '等 CI 超时',
-        text: [
-          `等 CI 已超过总等待上限 ${maxWaitMinutes} 分钟，期间未能拿到 CI 结论。`,
-          `最后一次错误：${detail}`,
-        ].join('\n'),
+        text: clipText(
+          [
+            `等 CI 已超过总等待上限 ${maxWaitMinutes} 分钟，期间未能拿到 CI 结论。`,
+            `最后一次错误：${detail}`,
+          ].join('\n'),
+          CARD_TEXT_LIMIT,
+        ),
       },
       next: null,
     }

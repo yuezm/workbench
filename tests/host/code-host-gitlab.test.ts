@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** GitLab 适配器（票 04）：假 GitLab HTTP 平台 + 临时裸仓库 + 真实宿主与 CLI 子进程，覆盖四类操作与错误归一。 */
+/** GitLab 适配器：假 GitLab HTTP 平台 + 临时裸仓库 + 真实宿主与 CLI 子进程，覆盖四类操作与错误归一。 */
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'

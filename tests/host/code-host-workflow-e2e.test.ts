@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * 票 08 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub / 假 GitLab 平台 + 临时裸仓库，
+ * 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub / 假 GitLab 平台 + 临时裸仓库，
  * 走通「代码交付」12 阶段工作流的后段：
  * - 提PR（连接器 submit）→ 等CI（脚本 wait-ci）→ 确认合并（merge-status 发不过期确认卡）→ 用户选确认合并
  *   → 合并（脚本 do-merge 走合并护栏）→ 已完成；

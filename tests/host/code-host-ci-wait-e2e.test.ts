@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * 票 05 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时裸仓库。
+ * 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时裸仓库。
  * 覆盖「等CI」检查命令 wait-ci 的五条路径（等待→通过、无 CI、失败、超时、head 变化重置）与错误归类；
  * 回执块用 kit 的 parseReceiptBlock 解析（与 executor-command 的 applyReceiptBlock 同口径），
  * 卡片经内核 receiveRun 解析出 ask 卡与选项去向（tests/kernel/decide.card.test.ts 补脚本轮用例）。

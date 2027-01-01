@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * 票 07 单测：合并护栏核心（确认卡 → CI → head → 可合并性 → 平台合并）、do-merge 执行命令输出、
+ * 单测：合并护栏核心（确认卡 → CI → head → 可合并性 → 平台合并）、do-merge 执行命令输出、
  * 服务层 merge-guard 路由接线。端到端见 code-host-do-merge-e2e.test.ts。
  */
 import { describe, expect, it, vi } from 'vitest'

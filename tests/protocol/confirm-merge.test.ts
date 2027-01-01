@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** 票 06：确认合并阶段的可复用卡片契约（常量、正文与 Ask 构造、确认项识别、阶段说明）。 */
+/** 确认合并阶段的可复用卡片契约（常量、正文与 Ask 构造、确认项识别、阶段说明）。 */
 import { describe, expect, it } from 'vitest'
 import type { Card } from '@workbench/protocol/entities'
 import type { MergeStatusResult } from '@workbench/protocol/connector'
@@ -268,7 +268,7 @@ describe('确认合并阶段说明', () => {
   })
 })
 
-describe('票 07：确认卡 head 提交与合并失败卡', () => {
+describe('确认卡 head 提交与合并失败卡', () => {
   it('给出 headSha 时确认卡正文追加「head 提交：<sha>」行；省略或空白时不加（旧卡正文不变）', () => {
     const withHead = mergeConfirmCardText(confirmInput({ headSha: HEAD }))
     expect(withHead).toBe(`${mergeConfirmCardText(confirmInput())}\nhead 提交：${HEAD}`)
@@ -354,7 +354,7 @@ describe('票 07：确认卡 head 提交与合并失败卡', () => {
   })
 })
 
-describe('票 07：确认卡正文解析 PR 链接', () => {
+describe('确认卡正文解析 PR 链接', () => {
   it('解析「PR/MR 链接：<url>」；未提供或非链接返回 null', () => {
     expect(parseMergeConfirmPrUrl(mergeConfirmCardText(confirmInput()))).toBe(
       'https://github.com/acme/demo/pull/12',

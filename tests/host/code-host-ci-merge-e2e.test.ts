@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** 票 03 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时裸仓库，覆盖查 CI、查合并状态、合并。 */
+/** 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub 平台 + 临时裸仓库，覆盖查 CI、查合并状态、合并。 */
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'

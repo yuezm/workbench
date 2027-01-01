@@ -1,5 +1,5 @@
 // @vitest-environment node
-/** GitHub 适配器（票 03）：查询 CI 状态、查询合并状态、合并；假 GitHub 平台 + 临时裸仓库覆盖归一规则与错误码。 */
+/** GitHub 适配器：查询 CI 状态、查询合并状态、合并；假 GitHub 平台 + 临时裸仓库覆盖归一规则与错误码。 */
 import { execFileSync, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'node:http'

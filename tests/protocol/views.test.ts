@@ -84,7 +84,7 @@ describe('protocol/views', () => {
       'runs.stale-chat',
       'cards.open',
       'cards.byRun',
-      // 票 07：按任务取全部卡片（合并护栏找最近一张已答确认卡）
+      // 按任务取全部卡片（合并护栏找最近一张已答确认卡）
       'cards.byTask',
       'runs.waiting',
       'tasks.executing',

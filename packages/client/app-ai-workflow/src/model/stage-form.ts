@@ -125,9 +125,9 @@ export function defaultHandoff(
 
 export const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: string }> = {
   done: { label: '完成时', fallback: '默认（下一阶段）' },
-  errored: { label: '出错时', fallback: '默认（停在这里等人）' },
+  errored: { label: '出错时', fallback: '默认（进入已阻塞）' },
   passed: { label: '通过时', fallback: '默认（下一阶段）' },
-  failed: { label: '未通过时', fallback: '默认（停在这里等人）' },
+  failed: { label: '未通过时', fallback: '默认（进入已阻塞）' },
 }
 
 export function exitRowsFor(stage: StageInput): StageExitGuard[] {

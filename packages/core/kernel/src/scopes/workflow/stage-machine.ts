@@ -28,6 +28,8 @@ export interface MoveResult {
   gateExhausted?: boolean
   /** 出口 `close`：本单结束并顺手归档（只写 `archivedAt`） */
   archive?: boolean
+  /** 缺省失败去向进入内置「已阻塞」时的触发键；命令层据此补系统评论与停机卡 */
+  failureDefault?: 'errored' | 'failed'
 }
 
 /** 读取某阶段「进入时」应产生的效果。 */
@@ -62,25 +64,37 @@ export function resolveNextStage(
   return rest.find((s) => s.builtin == null) ?? rest.find((s) => s.builtin === 'done') ?? null
 }
 
+function blockedStageOf(stages: readonly WorkflowStage[]): WorkflowStage | undefined {
+  return stages.find((stage) => stage.builtin === 'blocked')
+}
+
+/** 自建阶段的失败缺省去向是内置「已阻塞」；内置阶段与缺该内置阶段的老数据保持原地等待。 */
+function defaultFailureExit(stage: WorkflowStage, stages: readonly WorkflowStage[]): StagePrimary {
+  if (stage.builtin != null) return { do: 'await' }
+  const blocked = blockedStageOf(stages)
+  return blocked === undefined ? { do: 'await' } : { do: 'goto', stageId: blocked.id }
+}
+
 export function completeExits(stages: readonly WorkflowStage[]): WorkflowStage[] {
   return stages.map((stage, index) => {
     if (stage.builtin === 'done' || stage.builtin === 'cancelled') {
       return { ...stage, exits: {} }
     }
     const rest = stages.slice(index + 1)
+    const failure = defaultFailureExit(stage, stages)
     const next =
       rest.find((s) => s.builtin == null) ?? rest.find((s) => s.builtin === 'done') ?? null
     const fallback: StagePrimary =
       next === null ? { do: 'close' } : { do: 'goto', stageId: next.id }
     const exits: StageExits = { ...stage.exits }
     exits.done = exits.done ?? fallback
-    exits.errored = exits.errored ?? { do: 'await' }
+    exits.errored = exits.errored ?? failure
     if (stage.judge === null) {
       delete exits.passed
       delete exits.failed
     } else {
       exits.passed = exits.passed ?? fallback
-      exits.failed = exits.failed ?? { do: 'await' }
+      exits.failed = exits.failed ?? failure
     }
     return { ...stage, exits }
   })
@@ -150,11 +164,22 @@ export function moveTask(task: Task, event: StageEvent, workflow: WorkflowWithSt
   }
   // 缺失的出口按顺序补（老行 / 刚加的阶段）：`completeExits` 是唯一一份缺省规则
   const currentExits = completeExits(workflow.stages).find((s) => s.id === current.id)?.exits ?? {}
+  const blocked = blockedStageOf(workflow.stages)
 
   const follow = (nextTask: Task, guard: StageExitGuard): MoveResult => {
     const exit = currentExits[guard]
     if (exit === undefined) return { task: nextTask, effects: [] }
-    return applyExit(nextTask, exit, workflow)
+    const failureGuard = guard === 'errored' || guard === 'failed' ? guard : null
+    const defaultFailure =
+      failureGuard !== null &&
+      current.builtin == null &&
+      current.exits[failureGuard] === undefined &&
+      blocked !== undefined
+    if (!defaultFailure) return applyExit(nextTask, exit, workflow)
+    return {
+      ...applyExit(clearAllGateFails(nextTask), exit, workflow),
+      failureDefault: failureGuard,
+    }
   }
 
   switch (event.type) {

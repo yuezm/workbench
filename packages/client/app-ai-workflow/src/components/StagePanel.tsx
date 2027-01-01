@@ -529,7 +529,7 @@ export function StagePanel({
               const value = exit === undefined ? 'default' : exit.do
               return (
                 <div key={guard} className="flex flex-wrap items-end gap-2">
-                  {/* 宽度按最长缺省文案（「默认（停在这里等人）」）留够，别把去向截断 */}
+                  {/* 宽度按最长缺省文案（「默认（进入已阻塞）」）留够，别把去向截断 */}
                   <Field label={EXIT_ROW_META[guard].label} className="w-52">
                     <Select value={value} onValueChange={(v) => changeExit(guard, v)}>
                       <SelectTrigger

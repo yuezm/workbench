@@ -79,15 +79,46 @@ describe('kernel 阶段状态机', () => {
     expect(effects).toEqual([{ type: 'none' }])
   })
 
-  it('RUN_FAILED 打回原地时零效果，不重建 run', () => {
-    const { task: next, effects } = moveTask(
-      task('s0'),
+  it('RUN_FAILED 未配 errored 出口：自建阶段默认进入内置「已阻塞」，清空闸门预算并标记缺省失败', () => {
+    const flow: WorkflowWithStages = {
+      ...workflow(),
+      stages: [
+        stage('s0', { entryMode: 'agent', agentId: 'ag0' }),
+        stage('s1', { name: '已阻塞', builtin: 'blocked' }),
+        stage('s2', { name: '已完成', builtin: 'done' }),
+      ],
+    }
+
+    const r = moveTask(
+      { ...task('s0'), gateFailsByStage: { s0: 2, other: 1 } },
       { type: 'RUN_FAILED', runId: 'r1' },
-      workflow(),
+      flow,
     )
+
+    expect(r.task.currentStageId).toBe('s1')
+    expect(r.task.gateFailsByStage).toEqual({})
+    expect(r.failureDefault).toBe('errored')
+    expect(r.effects).toEqual([{ type: 'none' }])
+  })
+
+  it('RUN_FAILED 显式原地等待：原地停住、不重建 run、不标记缺省失败', () => {
+    const flow: WorkflowWithStages = {
+      ...workflow(),
+      stages: [
+        stage('s0', { exits: { errored: { do: 'await' } } }),
+        stage('s1', { name: '已阻塞', builtin: 'blocked' }),
+      ],
+    }
+
+    const {
+      task: next,
+      effects,
+      failureDefault,
+    } = moveTask(task('s0'), { type: 'RUN_FAILED', runId: 'r1' }, flow)
 
     expect(next.currentStageId).toBe('s0')
     expect(effects).toEqual([])
+    expect(failureDefault).toBeUndefined()
   })
 
   it('手动拖拽到不存在的阶段时原样返回', () => {
@@ -295,17 +326,44 @@ describe('stage-machine（shared 用例并入）moveTask（自动流转）', () 
     expect(r.effects).toEqual([])
   })
 
-  it('RUN_FAILED 未配置打回目标 → 原地不动', () => {
-    const r = moveTask(sTask('s2'), { type: 'RUN_FAILED', runId: 'r' }, flow)
-    expect(r.task.currentStageId).toBe('s2')
+  it('RUN_FAILED 未配 errored 出口：自建阶段进入内置「已阻塞」，不重触发原阶段进入效果', () => {
+    const full = sWf([
+      sStage({ id: 's0', position: 0, entryMode: 'agent', agentId: 'ag0' }),
+      s1,
+      sStage({ id: 'blocked', name: '已阻塞', position: 2, builtin: 'blocked' }),
+      sStage({ id: 'done', name: '已完成', position: 3, builtin: 'done' }),
+    ])
+    const r = moveTask(sTask('s0'), { type: 'RUN_FAILED', runId: 'r' }, full)
+    expect(r.task.currentStageId).toBe('blocked')
     expect(r.task.archivedAt).toBeNull()
-    expect(r.effects).toEqual([])
+    expect(r.failureDefault).toBe('errored')
+    expect(r.effects).toEqual([{ type: 'none' }])
   })
 
-  it('RUN_FAILED 在首阶段 → 原地且不重触发进入效果（避免无限重试）', () => {
-    const r = moveTask(sTask('s0'), { type: 'RUN_FAILED', runId: 'r' }, flow)
-    expect(r.task.currentStageId).toBe('s0')
+  it('缺内置「已阻塞」的老数据：出错保持原地等待，不猜去向', () => {
+    const r = moveTask(sTask('s2'), { type: 'RUN_FAILED', runId: 'r' }, flow)
+    expect(r.task.currentStageId).toBe('s2')
     expect(r.effects).toEqual([])
+    expect(r.failureDefault).toBeUndefined()
+  })
+
+  it('内置阶段保持旧缺省：出错原地等待，不因本条获得「出错进已阻塞」', () => {
+    const full = sWf([
+      s0,
+      sStage({
+        id: 'todo',
+        name: '待办',
+        position: 1,
+        builtin: 'todo',
+        entryMode: 'agent',
+        agentId: 'ag0',
+      }),
+      sStage({ id: 'blocked', name: '已阻塞', position: 2, builtin: 'blocked' }),
+    ])
+    const r = moveTask(sTask('todo'), { type: 'RUN_FAILED', runId: 'r' }, full)
+    expect(r.task.currentStageId).toBe('todo')
+    expect(r.effects).toEqual([])
+    expect(r.failureDefault).toBeUndefined()
   })
 
   it('进入下一阶段时若是 user 阶段 → 产生 waitUser 效果', () => {
@@ -439,7 +497,7 @@ describe('stage-machine 闸门（M11 / M56 预算按闸门）', () => {
     expect(r.gateExhausted).toBe(true)
   })
 
-  it('未通过且未配失败去向 → 原地累计次数、不重建 run', () => {
+  it('未通过且未配失败去向：自建闸门默认进「已阻塞」，不消耗判定预算', () => {
     const f = sWf([
       sStage({ id: 'exec', position: 0 }),
       sStage({
@@ -450,12 +508,63 @@ describe('stage-machine 闸门（M11 / M56 预算按闸门）', () => {
         judge: { maxFails: 3 },
         exits: { passed: { do: 'goto', stageId: 'done' } },
       }),
-      sStage({ id: 'done', position: 2 }),
+      sStage({ id: 'blocked', name: '已阻塞', position: 2, builtin: 'blocked' }),
+      sStage({ id: 'done', position: 3 }),
+    ])
+    const r = moveTask(
+      { ...sTask('test'), gateFailsByStage: { test: 1, other: 2 } },
+      { type: 'RUN_SUCCEEDED', runId: 'r', verdict: 'fail' },
+      f,
+    )
+    expect(r.task.currentStageId).toBe('blocked')
+    expect(r.task.gateFailsByStage).toEqual({})
+    expect(r.failureDefault).toBe('failed')
+    expect(r.gateExhausted).toBeUndefined()
+    expect(r.effects).toEqual([{ type: 'none' }])
+  })
+
+  it('未通过且显式失败出口为原地等待：原地累计次数、不重建 run', () => {
+    const f = sWf([
+      sStage({ id: 'exec', position: 0 }),
+      sStage({
+        id: 'test',
+        position: 1,
+        entryMode: 'agent',
+        agentId: 'ag1',
+        judge: { maxFails: 3 },
+        exits: { passed: { do: 'goto', stageId: 'done' }, failed: { do: 'await' } },
+      }),
+      sStage({ id: 'blocked', name: '已阻塞', position: 2, builtin: 'blocked' }),
+      sStage({ id: 'done', position: 3 }),
     ])
     const r = moveTask(sTask('test'), { type: 'RUN_SUCCEEDED', runId: 'r', verdict: 'fail' }, f)
     expect(r.task.currentStageId).toBe('test')
     expect(r.task.gateFailsByStage).toEqual({ test: 1 })
+    expect(r.failureDefault).toBeUndefined()
     expect(r.effects).toEqual([])
+  })
+
+  it('第 maxFails 次未通过仍按护栏放行：不落入「已阻塞」，清空预算并标记 gateExhausted', () => {
+    const f = sWf([
+      sStage({
+        id: 'test',
+        position: 0,
+        entryMode: 'agent',
+        agentId: 'ag1',
+        judge: { maxFails: 1 },
+      }),
+      sStage({ id: 'blocked', name: '已阻塞', position: 1, builtin: 'blocked' }),
+      sStage({ id: 'done', name: '已完成', position: 2, builtin: 'done' }),
+    ])
+    const r = moveTask(
+      { ...sTask('test'), gateFailsByStage: { other: 2 } },
+      { type: 'RUN_SUCCEEDED', runId: 'r', verdict: 'fail' },
+      f,
+    )
+    expect(r.task.currentStageId).toBe('done')
+    expect(r.gateExhausted).toBe(true)
+    expect(r.failureDefault).toBeUndefined()
+    expect(r.task.gateFailsByStage).toEqual({})
   })
 
   it('没给 verdict → 原地停住，不消耗预算也不放行', () => {
@@ -826,7 +935,121 @@ const judgedFlow = (maxFails: number): WorkflowWithStages => ({
   name: 'wf',
   description: '',
   createdAt: AT,
-  stages: [stage('s0', { judge: { maxFails } }), stage('s1')],
+  stages: [
+    stage('s0', {
+      judge: { maxFails },
+      exits: { errored: { do: 'await' }, failed: { do: 'await' } },
+    }),
+    stage('s1'),
+  ],
+})
+
+describe('stage-machine 缺省失败去向（自建 → 已阻塞，内置保持旧缺省）', () => {
+  const blockedB = sStage({ id: 'bs-blocked', name: '已阻塞', position: 3, builtin: 'blocked' })
+  const doneB = sStage({ id: 'bs-done', name: '已完成', position: 4, builtin: 'done' })
+  const cancelledB = sStage({
+    id: 'bs-cancelled',
+    name: '已取消',
+    position: 5,
+    builtin: 'cancelled',
+  })
+
+  it('completeExits：自建 errored / failed 缺省 goto 已阻塞；内置阶段保持 await；成功缺省不变', () => {
+    const stages = [
+      sStage({ id: 'todo', name: '待办', position: 0, builtin: 'todo' }),
+      sStage({
+        id: 'builtin-gate',
+        name: '内置闸门',
+        position: 1,
+        builtin: 'todo',
+        entryMode: 'agent',
+        agentId: 'ag1',
+        judge: { maxFails: 2 },
+      }),
+      sStage({ id: 'g1', position: 2, entryMode: 'agent', agentId: 'ag1', judge: { maxFails: 2 } }),
+      sStage({ id: 'u1', position: 3 }),
+      blockedB,
+      doneB,
+      cancelledB,
+    ]
+    const once = completeExits(stages)
+    const todo = once.find((row) => row.id === 'todo')
+    const builtinGate = once.find((row) => row.id === 'builtin-gate')
+    const gate = once.find((row) => row.id === 'g1')
+    const custom = once.find((row) => row.id === 'u1')
+    expect(custom?.exits.errored).toEqual({ do: 'goto', stageId: 'bs-blocked' })
+    expect(gate?.exits.failed).toEqual({ do: 'goto', stageId: 'bs-blocked' })
+    expect(gate?.exits.errored).toEqual({ do: 'goto', stageId: 'bs-blocked' })
+    expect(todo?.exits.errored).toEqual({ do: 'await' })
+    expect(builtinGate?.exits.errored).toEqual({ do: 'await' })
+    expect(builtinGate?.exits.failed).toEqual({ do: 'await' })
+    expect(custom?.exits.done).toEqual({ do: 'goto', stageId: 'bs-done' })
+    expect(gate?.exits.passed).toEqual({ do: 'goto', stageId: 'u1' })
+    expect(blockedB.exits).toEqual({})
+    expect(completeExits(once)).toEqual(once)
+  })
+
+  it('内置终态不产生出口：完成 / 取消阶段 completeExits 后仍为空出口表', () => {
+    const once = completeExits([
+      sStage({ id: 'todo', name: '待办', position: 0, builtin: 'todo' }),
+      blockedB,
+      doneB,
+      cancelledB,
+    ])
+    expect(once.find((row) => row.id === 'bs-done')?.exits).toEqual({})
+    expect(once.find((row) => row.id === 'bs-cancelled')?.exits).toEqual({})
+  })
+
+  it('内置闸门阶段未通过且未配出口：保持原地等待，不进入已阻塞', () => {
+    const builtinGate = sStage({
+      id: 'todo',
+      name: '待办',
+      position: 0,
+      builtin: 'todo',
+      entryMode: 'agent',
+      agentId: 'ag1',
+      judge: { maxFails: 3 },
+    })
+    const f = sWf([builtinGate, blockedB])
+    const r = moveTask(sTask('todo'), { type: 'RUN_SUCCEEDED', runId: 'r', verdict: 'fail' }, f)
+    expect(r.task.currentStageId).toBe('todo')
+    expect(r.task.gateFailsByStage).toEqual({ todo: 1 })
+    expect(r.failureDefault).toBeUndefined()
+  })
+
+  it('缺省失败算离开阶段：进入已阻塞后不派活、无进入 run 效果', () => {
+    const f = sWf([
+      sStage({ id: 'u1', position: 0, entryMode: 'agent', agentId: 'ag1' }),
+      blockedB,
+      doneB,
+    ])
+    const r = moveTask(sTask('u1'), { type: 'RUN_FAILED', runId: 'r' }, f)
+    expect(r.task.currentStageId).toBe('bs-blocked')
+    expect(r.effects).toEqual([{ type: 'none' }])
+    expect(r.failureDefault).toBe('errored')
+  })
+
+  it('显式 close / goto 失败出口原样生效，不被缺省覆盖', () => {
+    const f = sWf([
+      sStage({
+        id: 'a',
+        position: 0,
+        exits: { errored: { do: 'close' } },
+      }),
+      sStage({
+        id: 'b',
+        position: 1,
+        exits: { errored: { do: 'goto', stageId: 'a' } },
+      }),
+      blockedB,
+    ])
+    const closed = moveTask(sTask('a'), { type: 'RUN_FAILED', runId: 'r' }, f)
+    expect(closed.archive).toBe(true)
+    expect(closed.failureDefault).toBeUndefined()
+    const goto = moveTask(sTask('b'), { type: 'RUN_FAILED', runId: 'r' }, f)
+    expect(goto.task.currentStageId).toBe('a')
+    expect(goto.failureDefault).toBeUndefined()
+  })
 })
 
 describe('kernel 阶段状态机的性质（fast-check 随机生成）', () => {
@@ -924,7 +1147,7 @@ describe('kernel 阶段状态机的性质（fast-check 随机生成）', () => {
     )
   })
 
-  it('判定失败累计到 maxFails 才放行：放行时清空并标 gateExhausted', () => {
+  it('判定失败且显式原地等待：累计到 maxFails 才放行，放行时清空并标 gateExhausted', () => {
     fc.assert(
       fc.property(fc.integer({ min: 1, max: 3 }), (maxFails) => {
         const flow = judgedFlow(maxFails)
@@ -946,7 +1169,7 @@ describe('kernel 阶段状态机的性质（fast-check 随机生成）', () => {
     )
   })
 
-  it('执行出错不消耗判定预算：RUN_FAILED 保预算并停在原阶段', () => {
+  it('执行出错且显式原地等待不消耗判定预算：RUN_FAILED 保预算并停在原阶段', () => {
     fc.assert(
       fc.property(fc.integer({ min: 0, max: 3 }), (fails) => {
         const flow = judgedFlow(3)

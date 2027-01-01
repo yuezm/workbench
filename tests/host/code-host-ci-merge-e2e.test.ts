@@ -6,6 +6,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { cleanEnv, gitOk } from '../support/process'
 import { createCodeHostService } from '@workbench/host-code-host'
 
@@ -190,6 +191,7 @@ async function startHost(apiUrl: string): Promise<{
   const { startWorkbenchServer } = await import('@workbench/server/lifecycle')
   const { loadServerConfig } = await import('@workbench/server/config')
   const repo = makeRepo()
+  seedChannelIsolation(join(dataDir, 'ai-workflow.db'))
   let assembled: Awaited<ReturnType<typeof createWorkbench>> | undefined
   const server = await startWorkbenchServer({
     config: loadServerConfig({

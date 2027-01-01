@@ -10,6 +10,7 @@ import type { PluginView } from '@workbench/protocol/plugins'
 import type { SystemDependency } from '@workbench/protocol/system-deps'
 import { createWorkbench, type Workbench } from '@workbench/bundle-base'
 import { gitTargetEnv } from '@workbench/host/git-branches'
+import { seedChannelIsolation } from '../support/channel-isolation'
 
 const created: string[] = []
 let workbench: Workbench | null = null
@@ -22,6 +23,7 @@ afterEach(async () => {
 
 const boot = async (): Promise<Workbench> => {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'wb-views-'))
+  seedChannelIsolation(path.join(dataDir, 'ai-workflow.db'))
   created.push(dataDir)
   workbench = await createWorkbench({ dataDir, publish: () => undefined })
   return workbench

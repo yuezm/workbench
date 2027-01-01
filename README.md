@@ -120,7 +120,7 @@ docker run -d --name workbench \
 | --------------------- | --------------------------------------------------------------------------------------------------------- |
 | `pnpm check:types`    | 只要类型（tsc node + web 双工程）                                                                         |
 | `pnpm check:lint`     | ESLint（含架构边界与 react-hooks 规则；只输出 error）                                                     |
-| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 文档体检                   |
+| `pnpm check:guards`   | 机械守卫：floor / 内核预算 / 密钥 / UI 规则 / 依赖方向 / 派生路径 / 变异范围 / 测试隔离 / 文档体检        |
 | `pnpm check:test`     | 单元 + 集成用例（`tests/server/**` 会真起 HTTP 服务；监听模式 `pnpm exec vitest`）                        |
 | `pnpm check:coverage` | 覆盖率阈值 + 改动行覆盖率 ≥ 100%                                                                          |
 | `pnpm check:e2e`      | 构建后跑全部 E2E（每个用例独立服务进程 + Chromium；单档：`pnpm check:e2e -- tests/e2e/api-only.spec.ts`） |

@@ -10,8 +10,8 @@ import type { PluginSetting } from '@workbench/protocol/plugins'
 
 const kernel: KernelPort = { decide, project, viewSpec, nextWakeAt }
 
-/** 新增会把消息交给真人的通道时，加入停用清单。 */
-export const ISOLATED_CHANNEL_IDS = ['feishu'] as const
+/** 内置通道中声明了 `net` / `spawn` 等外部能力的都要停用（守卫 scripts/check/test-isolation.mjs 校验）。 */
+export const ISOLATED_CHANNEL_IDS = ['feishu', 'webhook-channel'] as const
 
 /** 固定 commandId：同一份 userData 反复 prepare 只落一条事实（命令幂等）。 */
 export const ISOLATION_COMMAND_ID = 'e2e-isolate-external-channels'

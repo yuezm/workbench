@@ -5,6 +5,8 @@ export const CONNECTOR_ENV_KEYS = {
   taskId: 'WORKBENCH_CONNECTOR_TASK_ID',
   stageId: 'WORKBENCH_CONNECTOR_STAGE_ID',
   stateDir: 'WORKBENCH_CONNECTOR_STATE_DIR',
+  /** 连接器 CLI 单文件产物的绝对路径；智能体指令据此调用，不依赖工作目录。 */
+  cli: 'WORKBENCH_CONNECTOR_CLI',
 } as const
 
 /** 阶段子进程环境里宿主注入的连接器键：子进程自带同名键一律剔除。 */
@@ -14,6 +16,7 @@ export const CONNECTOR_RESERVED_ENV_KEYS: readonly string[] = [
   CONNECTOR_ENV_KEYS.taskId,
   CONNECTOR_ENV_KEYS.stageId,
   CONNECTOR_ENV_KEYS.stateDir,
+  CONNECTOR_ENV_KEYS.cli,
 ]
 
 /** 短期令牌前缀；服务端据此与主 API 口令区分，令牌本身只经 Authorization 头传递。 */

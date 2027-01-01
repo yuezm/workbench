@@ -4,7 +4,7 @@ export type SystemDependencyId = 'node' | 'git' | 'gh'
 /** ok = 已就绪；missing = 找不到可执行文件；needs_login = gh 已安装但没有可用凭据。 */
 export type SystemDependencyStatus = 'ok' | 'missing' | 'needs_login'
 
-/** GitHub PR 凭据来源：gh 登录态或环境变量；环境变量优先，与 git:mr 的取用顺序一致。 */
+/** GitHub 凭据来源：gh 登录态或环境变量；环境变量优先，与连接器调用 GitHub API 的取用顺序一致。 */
 export type SystemDependencyAuthSource = 'GH_TOKEN' | 'GITHUB_TOKEN' | 'gh'
 
 export interface SystemDependency {

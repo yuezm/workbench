@@ -3,7 +3,10 @@ import type { CodeHostService } from '@workbench/host-code-host'
 import type { RunRow } from '@workbench/protocol/entities'
 
 export interface ConnectorSchedulerBinding {
-  issue(run: RunRow, leaseId: string): { url: string; token: string; stateDir?: string }
+  issue(
+    run: RunRow,
+    leaseId: string,
+  ): { url: string; token: string; stateDir?: string; cliPath?: string }
   revoke(runId: string): void
 }
 
@@ -21,6 +24,8 @@ export function createConnectorEnvSource(deps: {
   mainBranchOf: (run: RunRow) => string | null
   /** 宿主数据目录下的连接器状态目录（「等CI」检查命令跨轮保存计时与宽限）；缺省不注入。 */
   stateDir?: string
+  /** 连接器 CLI 单文件产物绝对路径；缺省不注入。 */
+  cliPath?: string
 }): ConnectorEnvSource {
   let baseUrl: string | null = null
   return {
@@ -41,6 +46,7 @@ export function createConnectorEnvSource(deps: {
           ...(deps.stateDir === undefined || deps.stateDir === ''
             ? {}
             : { stateDir: deps.stateDir }),
+          ...(deps.cliPath === undefined || deps.cliPath === '' ? {} : { cliPath: deps.cliPath }),
         }
       },
       revoke: (runId) => {

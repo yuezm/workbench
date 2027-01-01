@@ -12,9 +12,12 @@
 要求 Node ≥ 22.13（`node:sqlite`）。`node:sqlite` 仍带实验特性告警，`pnpm start` / `pnpm dev`
 已经带上 `--disable-warning=ExperimentalWarning`；手工用 `node` 起服务时自己加这个参数。
 
-GitHub 自动创建 PR（`pnpm git:mr` 的 GitHub 通道）另需 [GitHub CLI](https://cli.github.com/)（`gh`）并登录一次：
-`gh auth login --hostname github.com --git-protocol ssh`；也可用 `GH_TOKEN` / `GITHUB_TOKEN`。工作台「设置 → 依赖」现场检测
-Node.js 与 Git 的安装状态；GitHub CLI 的安装与登录状态在「设置 → 连接 → GitHub」检测。
+代码交付后段（提PR、等CI、确认合并、合并）经宿主内置的代码托管连接器完成：智能体与脚本调连接器 CLI
+`out/server/workbench-code-host.cjs`（`pnpm build` 产出，宿主经 `WORKBENCH_CONNECTOR_CLI` 等环境变量注入地址与短期令牌），
+统一走本机连接器路由，不再用仓库里的提交脚本。GitHub 需 [GitHub CLI](https://cli.github.com/)（`gh`）登录一次：
+`gh auth login --hostname github.com --git-protocol ssh`，或用 `GH_TOKEN` / `GITHUB_TOKEN`；GitLab 用 `GITLAB_TOKEN`
+（`api` 权限）。工作台「设置 → 依赖」现场检测 Node.js 与 Git 的安装状态；GitHub CLI 的安装与登录状态在
+「设置 → 连接 → GitHub」检测。连接器口径见 [SPEC-code-host-connector](docs/specs/SPEC-code-host-connector.md)。
 
 ```bash
 pnpm install
@@ -136,7 +139,6 @@ docker run -d --name workbench \
 | -------------- | -------------------------------------------------------------- |
 | `pnpm start`   | 运行构建产物 `out/server/index.js`（已带 `--disable-warning`） |
 | `pnpm prepare` | 安装 husky（`pnpm install` 自动执行）                          |
-| `pnpm git:mr`  | 提交 MR                                                        |
 
 ## 目录
 
@@ -149,7 +151,7 @@ workbench/
 │   ├── core/{protocol,kernel}          # 契约（含校验）与纯内核：收事件、按规则分活、派活、记账
 │   ├── sdk/capabilities                # 插件能力面（spawn / net / notify / paths 的门控）
 │   ├── contract/{api,app-events}       # 跨端契约（三动词 WorkbenchApi、app 事件白名单）
-│   ├── host/{host,store,frontend-static}  # 宿主：调度、通道、进程、插件发现；store 是唯一写库点
+│   ├── host/{host,store,code-host,frontend-static}  # 宿主：调度、通道、进程、插件发现；连接器；store 是唯一写库点
 │   ├── api/http                        # HTTP/SSE/鉴权/应答信封
 │   ├── plugins/                        # 四类插件一包一个：executor-* / source-* / channel-* / kit+registry
 │   ├── bundle/{base,web}               # 服务端装配（Web 可选）

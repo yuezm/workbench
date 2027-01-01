@@ -1414,6 +1414,29 @@ describe('WorkflowEditor 校验与失败反馈', () => {
     expect(onSave).not.toHaveBeenCalled()
   })
 
+  it('阶段名重复：拦住保存，把右侧展开拉到重复的阶段并就地提示', async () => {
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(
+      <WorkflowEditor
+        workflow={workflowWith([{ name: '进行中' }, { name: '收尾' }])}
+        onSave={onSave}
+        onCancel={vi.fn()}
+      />,
+    )
+
+    await user.click(screen.getByRole('button', { name: '阶段3' }))
+    await user.clear(screen.getByLabelText('阶段3名称'))
+    await user.type(screen.getByLabelText('阶段3名称'), ' 进行中 ')
+    // 展开回阶段 2：保存时应自动跳回重复的阶段 3
+    await user.click(screen.getByRole('button', { name: '阶段2' }))
+    await user.click(screen.getByRole('button', { name: '保存' }))
+
+    expect(await screen.findByText('阶段名称「进行中」重复，请保持阶段名唯一')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '阶段3' })).toHaveAttribute('aria-current', 'true')
+    expect(onSave).not.toHaveBeenCalled()
+  })
+
   it('空白草稿直接保存：内置阶段不算「没有阶段」，只报工作流名称必填', async () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()

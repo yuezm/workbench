@@ -59,8 +59,10 @@ status: active
 - `RunEvent`：`runId`、`seq`（同 run 内单调递增）、`type`（`status` / `text` / `thinking` / `tool_call` / `tool_result`）与对应负载；
   `thinking` 与工具事件不并入 `output`。
 - `Card`：`runId`（停机卡可为 `null`）、`taskId`、`conversationId`、`kind`（`ask` / `notice` / `stall`）、`title`、`text`、
-  `options`、`key`、`version`、`status`（`open` / `answered` / `resolved`）、`delivery`（`pending` / `delivered` /
-  `failed`，至少一个通道确认即为 `delivered`）、`optionIndex`、`answeredBy`、`answeredAt`。
+  `options`、`optionActions`（可选，与 `options` 平行的 `(OptionAction | null)[]`，缺省或项为 `null` 按无去向）、`key`、`version`、
+  `status`（`open` / `answered` / `resolved`）、`delivery`（`pending` / `delivered` / `failed`，至少一个通道确认即为 `delivered`）、
+  `optionIndex`、`answeredBy`、`answeredAt`。`OptionAction` 为 `{do:'goto', stage}` / `{do:'retry'}` / `{do:'await'}` /
+  `{do:'close'}`，口径见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「类型契约」。
 
 ### 对话与线程
 
@@ -88,7 +90,8 @@ status: active
   `purpose='chat'` 与 `ruleId`（非规则触发为 `null`）。
 - `run.events` / `run.last-event-seq`（`runId`）：运行事件流与最大 `seq`。
 - `run.approvals`（`runId`）：宿主只读：dsh 会话日志里的执行提权记录（审计用，详见运行时册「智能体执行配置」）。
-- `cards.open`（无参）/ `cards.byRun`（`runId`）：未关闭卡片查询。
+- `cards.open`（无参）/ `cards.byRun`（`runId`）/ `cards.byTask`（`taskId`）：未关闭卡片与按运行、按任务查询（`cards.byTask`
+  按 `createdAt` 升序、同毫秒按写入序；连接器合并护栏据此找最近一张确认卡）。
 - `comments.byTask` / `reviews.byTask`（`taskId`）：任务反馈与评审报告。
 - `thread.byId`（`threadId`）/ `threads.open`（无参）：线程查询。
 - `workflow.stage-metrics`（`workflowId`）：阶段指标 `runs`、`verdicts`、`degraded`、`asks`、`humanComments`、`byTier`。
@@ -112,12 +115,14 @@ status: active
   `project.create` / `project.update` 对 `mainBranch` trim 与形状校验，非法拒绝 `invalid_input`；
   `agent.remove` 被工作流阶段或对话（含已归档对话）引用时拒绝；`project.remove` 在该工作区下存在未结束的阶段运行任务
   （内核 `activeTaskIds`：存在 `purpose='stage'` 且状态为 `queued` / `running` / `waiting` 的 run 的任务）时拒绝。
-- 工作流：`workflow.create` / `workflow.update` / `workflow.remove`；删除工作流产 `stage.deleted` / `task.removed` /
+- 工作流：`workflow.create` / `workflow.update` / `workflow.remove`；阶段名去空白后必填且唯一（内置与用户阶段一起判重，重复拒收
+  `阶段名称「<名称>」重复，请保持阶段名唯一`）；删除工作流产 `stage.deleted` / `task.removed` /
   `run.removed`，不依赖 SQL 级联保证重建等价。
 - 任务：`task.create`（`input` 含 `title` / `workflowId`，`projectId` 省略或 `null` = 默认目录且非空时须存在，可选 `stageId` 起始阶段、
   `parentTaskId`）、`task.move`、`task.update`（只改 `description`）、`task.archive`（`archived` 缺省 `true`）、`task.remove`、
   `task.tier`、`task.stop`、`task.rerun`、`task.reask`、`task.comment`。
-- 卡片与线程：`card.answer`（`cardId`、`optionIndex`、`via`、`note?`）、`card.resolve`，以及 `thread.*` 系列命令。
+- 卡片与线程：`card.answer`（`cardId`、`optionIndex`、`via`、`note?`；所选选项带去向时先结算等待 run 再按去向动任务，
+  见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」）、`card.resolve`，以及 `thread.*` 系列命令。
 
 ### 桥接与推送
 

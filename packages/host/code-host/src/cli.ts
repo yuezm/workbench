@@ -45,6 +45,7 @@ const HELP = [
   '环境变量（由宿主注入，不要手写）：',
   `  ${CONNECTOR_ENV_KEYS.url}        连接器服务地址`,
   `  ${CONNECTOR_ENV_KEYS.tokenKey}    绑定当前任务/阶段/运行的短期令牌`,
+  `  ${CONNECTOR_ENV_KEYS.cli}        本 CLI 产物绝对路径（供智能体指令调用）`,
 ].join('\n')
 
 const SUBMIT_FLAGS = new Set(['--title', '--body', '--target', '--head'])

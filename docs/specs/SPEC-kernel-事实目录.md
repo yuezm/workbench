@@ -33,7 +33,7 @@ status: active
 
 ## 运行与卡片
 
-- `run.queued`：`run`（整行，`prompt` 入账，`queueSeq` 由事实 `seq` 回填）
+- `run.queued`：`run`（整行，`prompt` 入账，`queueSeq` 由事实 `seq` 回填；脚本轮 `later` 重排为 `notBefore=later`、`turn+1`）
 - `run.claimed`：`run`（含 `leaseId` / `attempt` / `leaseUntil` / `deadlineAt`）
 - `run.lease_extended`：`run`（心跳延 `leaseUntil`，停机补时延 `deadlineAt`）
 - `run.waiting`：`run, cardIds, turn`（释放租约与并发位）
@@ -45,12 +45,13 @@ status: active
 - `run.receipt_rejected`：`runId, leaseId, turn, reason`（仅审计，不改业务视图）
 - `run.removed`：`runId`
 - `stage.errored`：`task, stage, stageName, reason, reportId, findings[]`（仅审计，不改业务视图）
-- `card.opened`：`card`（整行，`version=1`，`delivery='pending'`）
+- `card.opened`：`card`（整行，`version=1`，`delivery='pending'`；整行含 `optionActions`，与 `options` 平行，旧事实缺省归一为空数组）
 - `card.updated`：`card`（`version+1`、重置 `pending`）、`changes?`
 - `card.delivered`：`card`、`ref`（`delivery='delivered'`）
 - `card.delivery_failed`：`card`、`error`（`delivery='failed'`）
-- `card.answered`：整行 `card`（`status='answered'`）、`by`（`ui` 或 `channel`）、可选 `note`
-- `card.resolved`：整行 `card`（`status='resolved'`）、`reason`（`agent` / `manual` / `cancelled` / `expired`）
+- `card.answered`：整行 `card`（`status='answered'`）、`by`（`ui` 或 `channel`）、可选 `note`；带去向选项作答同批另产
+  `run.succeeded`（结算等待 run）、`task.moved`（`goto`）与进入/结束事实
+- `card.resolved`：整行 `card`（`status='resolved'`）、`reason`（`agent` / `manual` / `cancelled` / `expired`；带去向卡不产 `expired`）
 
 - 卡片投递去重与 `delivery` / `deliveryRef` 字段口径统一见
   [SPEC-plugins-接口-channel与app.md](./SPEC-plugins-接口-channel与app.md)「投递两层账与去重」。

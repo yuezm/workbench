@@ -30,6 +30,7 @@ status: active
 | `protocol` | `@workbench/protocol` | 命令/视图/回执/规则类型与校验 | [SPEC-kernel.md](../specs/SPEC-kernel.md) |
 | `sdk` | `@workbench/capabilities` | 插件能力接口：日志、时钟、受约束 process/net | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
 | `host` | `@workbench/host`、`host-store` | 写库重建、定时器、spawn、插件装载 | [SPEC-host.md](../specs/SPEC-host.md) |
+| `host-code-host` | `@workbench/host-code-host` | 代码托管连接器（接口/适配器/CLI） | [SPEC](../specs/SPEC-code-host-connector.md) |
 | `server` | `apps/server`（`@workbench/server`） | 装配根、HTTP/SSE、鉴权与加密 | [SPEC-server.md](../specs/SPEC-server.md) |
 | `plugins` | `@workbench/{executor,source,channel}-*` 等 | 内置插件与静态注册表 | [SPEC-plugins.md](../specs/SPEC-plugins.md) |
 | `shell` | `@workbench/client-shell` 等 | 顶栏标签、`AppPlugin` 注册表、`kernelStore` | [SPEC-shell.md](../specs/SPEC-shell.md) |
@@ -44,6 +45,8 @@ status: active
   内部链路见 [ARCHITECTURE-任务派生与汇聚.md](./ARCHITECTURE-任务派生与汇聚.md)。
 - `review-handoff`（评审结论交接修复）：[SPEC-review-handoff.md](../specs/SPEC-review-handoff.md)。
 - `thread-topics`（话题与跨工作流派单）：[SPEC-thread-topics.md](../specs/SPEC-thread-topics.md)。
+- `code-host-connector`（代码托管连接器与代码交付后段：提PR、等CI、确认合并、合并）：
+  [SPEC-code-host-connector.md](../specs/SPEC-code-host-connector.md)。
 - 执行记录落盘（`artifacts` 运行产物归档，SPEC 未声明 Module id）：[SPEC-artifacts.md](../specs/SPEC-artifacts.md)。
 
 ## 包依赖方向
@@ -57,8 +60,10 @@ status: active
 - `plugins-registry` 是「插件互不 import」的装配例外：它直接依赖全部内置具体插件包，供唯一静态注册点使用。
 - `host → kernel + protocol + sdk + host-store + plugins-registry`：其中 `plugins-registry` 用于消费注册表清单/类型，
   插件实例与适配器由装配根注入 `host`。
-- `api-http → host + protocol + host-frontend-static`；`bundle-base` / `bundle-web` 与 `apps/server`（`@workbench/server`）
-  在装配层组合 `host`、`api-http`、`plugins-registry` 等。
+- `host-code-host → protocol`（只含平台适配器、连接器服务、短期令牌与 CLI，不依赖宿主与内核）。
+- `api-http → host + protocol + host-code-host + host-frontend-static`：连接器五条路由由 `api-http` 转交连接器服务；
+  `bundle-base` / `bundle-web` 与 `apps/server`（`@workbench/server`）在装配层组合 `host`、`api-http`、`host-code-host`、
+  `plugins-registry` 等（`bundle-base` 经 tsconfig paths 引用 `host-code-host`，不声明包依赖）。
 - `client` 域包按 `scripts/check/packages.mjs` 只依赖 `protocol`、`contract`（`@workbench/contract-api`、`@workbench/app-events`）
   与 `client` 内部包（如 `client-bridge`），不依赖服务端包。
 
@@ -86,10 +91,13 @@ status: active
     [SPEC-ai-workflow-界面.md](../specs/SPEC-ai-workflow-界面.md)。
 12. **准入与产出分开判**：`acceptance` / `judge`（验收闸门判定 `judge`）判产出；`admission` / `mandate` 判该不该接与做到哪，两者不共用事实。
     `Authority` 随 `rule_sets` 版本化（契约见 [SPEC-authority.md](../specs/SPEC-authority.md)）。
+13. **连接器与平台凭据不出宿主**：代码托管连接器是宿主内置能力（非插件）；任务子进程只拿本机连接器地址与绑定当前
+    run 的短期令牌，令牌只放行连接器路由，主 API 口令与浏览器会话不能调连接器路由；平台凭据只在宿主内解析与使用。
 
 ## 构建顺序
 
 先构建被依赖包再构建依赖包（拓扑次序，同层可并行）：
 
-`protocol` → `sdk`、`plugins-kit`、`ui-kit` → `kernel` 与具体插件 → `plugins-registry`、`contract`、`host-store`
-→ `host`、`ui-primitives` → `api-http`、`bundle` → `apps/server` 及 client 内部包 → `shell`、`app-ai-workflow` → `apps/web`
+`protocol` → `sdk`、`plugins-kit`、`ui-kit`、`host-code-host` → `kernel` 与具体插件 → `plugins-registry`、`contract`、
+`host-store` → `host`、`ui-primitives` → `api-http`、`bundle` → `apps/server` 及 client 内部包 → `shell`、`app-ai-workflow`
+→ `apps/web`

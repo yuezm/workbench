@@ -227,7 +227,7 @@ describe('确认合并阶段说明', () => {
       '影响范围',
       '评审',
       '验收',
-      'workbench-code-host',
+      'WORKBENCH_CONNECTOR_CLI',
       'merge-status',
       'mergeable',
       'reasons',

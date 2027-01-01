@@ -186,7 +186,7 @@ export const CONFIRM_MERGE_STAGE_INSTRUCTIONS = `### 目标
 ### 产出
 - 先读齐上下文：任务标题与需求、方案与影响范围、代码评审结论、验收结论、PR/MR 链接与编号。
 - 用连接器命令查询合并状态（宿主已注入连接器环境变量，不要手写地址与令牌）：
-  \`node out/server/workbench-code-host.cjs merge-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]\`
+  \`node "$WORKBENCH_CONNECTOR_CLI" merge-status [--pr <编号>] [--head <源分支>] [--target <目标分支>]\`（PowerShell 写 \`$env:WORKBENCH_CONNECTOR_CLI\`；路径由宿主注入，不要手写相对路径）
   stdout 输出 JSON：\`mergeable\`（是否可合并）、\`reasons\`（不可合并原因）、\`mergeableState\`（平台原始状态）、\`pr\`（\`number\` / \`url\` / \`headSha\` / \`head\` / \`target\`）。
 - 可合并（\`mergeable\` 为 true）：调用 \`ask_user\` 发不过期的确认卡——\`key\` 为 \`"merge"\`，标题如「确认合并 PR #12」，\`text\` 分行列出：任务、方案、影响范围、代码评审结论、验收结论、PR/MR 链接、\`head 提交：<pr.headSha>\`（取自 merge-status 输出的 \`pr.headSha\`，合并护栏据此核对 head 未变）；选项固定三个：\`确认合并（推荐）\`、\`暂不合并\`、\`退回修改\`；\`optionActions\` 与之一一对应：\`{"do":"goto","stage":"合并"}\`、\`{"do":"await"}\`、\`{"do":"goto","stage":"写代码"}\`。
 - 不可合并（\`mergeable\` 为 false）：不要发确认卡，改发「不可合并」失败卡——\`key\` 为 \`"merge-blocked"\`，标题「不可合并」，\`text\` 逐条写出 \`reasons\` 与 \`mergeableState\` 并附 PR/MR 链接；选项固定三个：\`重新检查（推荐）\`、\`退回写代码\`、\`暂不处理\`；\`optionActions\` 依次为 \`{"do":"retry"}\`、\`{"do":"goto","stage":"写代码"}\`、\`{"do":"await"}\`。

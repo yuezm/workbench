@@ -9,7 +9,7 @@ function dep(over: Partial<SystemDependency> = {}): SystemDependency {
   return {
     id: 'gh',
     label: 'GitHub CLI',
-    purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+    purpose: '为代码托管连接器调用 GitHub API 提供凭据',
     status: 'ok',
     version: '2.108.0',
     path: 'C:/Program Files/GitHub CLI/gh.exe',
@@ -50,7 +50,7 @@ describe('ConnectionDetail · GitHub 子页', () => {
     expect(screen.getByText('v2.108.0')).toBeInTheDocument()
     expect(screen.getByText('C:/Program Files/GitHub CLI/gh.exe')).toBeInTheDocument()
     expect(screen.getByText('凭据来源：gh 登录')).toBeInTheDocument()
-    expect(screen.getByText('为 git:mr 自动创建 GitHub PR 提供凭据')).toBeInTheDocument()
+    expect(screen.getByText('为代码托管连接器调用 GitHub API 提供凭据')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '重新检查 GitHub 连接' })).toBeEnabled()
     expect(screen.queryByRole('switch')).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()

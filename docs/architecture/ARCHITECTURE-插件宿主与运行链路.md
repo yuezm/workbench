@@ -30,6 +30,9 @@ status: active
   （与 `remote` 未注入传输时的失败收口共用同一错误码，细则见 [SPEC-host.md](../specs/SPEC-host.md)「宿主职责」与
   [SPEC-plugins-内置与扩展.md](../specs/SPEC-plugins-内置与扩展.md)「内置插件清单」）。
 - 内置插件编译期注册；用户目录外部插件（`source` / `channel`）以独立子进程 + JSONL 帧运行，宿主按能力授权下发 config / secret 并过滤环境变量。
+- 代码托管连接器不是插件：它是宿主内置能力（包 `@workbench/host-code-host`，规格见
+  [SPEC-code-host-connector.md](../specs/SPEC-code-host-connector.md)），由装配层创建连接器服务与令牌签发源，`api-http` 把五条连接器路由
+  转交给它；任务子进程经 `WORKBENCH_CONNECTOR_*` 环境变量与连接器 CLI 调用，平台凭据只在宿主内解析与使用。
 
 ### 对象分层
 
@@ -92,9 +95,13 @@ sequenceDiagram
     C-->>S: 人作答后 UI 调桥接口 dispatch
     S->>H: dispatch(card.answer)（Command）
     H->>K: decide(view, card.answer, now, env)
-    K-->>H: facts（card.answered + run.queued 等）
+    K-->>H: facts（card.answered + run.queued 等；带去向选项先结算等待 run 再按去向动任务）
   else 跑完
     H->>H: 落 run.succeeded 与阶段流转事实
+  end
+  opt 脚本轮回执 only later
+    H->>K: decide(view, run.receipt, now, env)
+    K-->>H: facts（run.queued，notBefore=later，脚本保留原 prompt 不续接）
   end
   H-->>S: SSE 事件流推送事实与视图失效通知
 ```
@@ -115,9 +122,11 @@ sequenceDiagram
 外部行为承诺见 [SPEC-host.md](../specs/SPEC-host.md)「启动、关闭与生效时机」与 [SPEC-server.md](../specs/SPEC-server.md)「装配与退出顺序」。
 代码锚点：
 
-- `apps/server/src/lifecycle.ts`：进程入口、实例锁、HTTP 生命周期与总超时。
-- `packages/bundle/base/src/index.ts`：`createWorkbench` 装配与 `shutdown` 清理。
-- `packages/api/http/src/http.ts`：`closeServer` 关连接逻辑。
+- `apps/server/src/lifecycle.ts`：进程入口、实例锁、HTTP 生命周期与总超时；监听成功后把实际地址回填给连接器。
+- `packages/bundle/base/src/index.ts`：`createWorkbench` 装配与 `shutdown` 清理（含连接器服务与令牌签发源、退出撤销全部令牌）。
+- `packages/bundle/base/src/connector-wiring.ts`：把连接器令牌签发/撤销接到调度器的环境变量来源（地址未就绪时不签发）。
+- `packages/host/code-host/`：`@workbench/host-code-host` 连接器服务、GitHub / GitLab 适配器、令牌与连接器 CLI 入口。
+- `packages/api/http/src/http.ts`：`closeServer` 关连接逻辑；连接器路由只认连接器令牌。
 
 ### 启动顺序
 
@@ -128,9 +137,10 @@ sequenceDiagram
    - 建会话根目录、解析默认工作目录，构造 `sdkHost`、执行器注册表、secret 加密与 `plugin_secrets`、网络能力。
    - 发现用户目录插件并与内置合并 catalog，解析通道/来源条目；建 `process_registry` 并执行启动对账 `reconcile`（含 `downtimeMs` 补时）。
    - 构造 `feed`、`effects`、`channels` 并 `channels.startAll()`（补投未同步 open 卡）；再 `sources.startAll()`。
-   - 构造 `clock`、`scheduler`、宿主视图解析、`createCommandRouter` 与飞书管理面；最后 `scheduler.wake()` 唤醒遗留 `queued` run、`clock.start()`。
-3. `lifecycle.ts`：`createWorkbench` 成功后 `startWebServer` 监听 HTTP/SSE（此时才对外收请求）→ 打印监听地址行 → 挂 SIGINT/SIGTERM。
-   任一步骤抛错释放实例锁并向上抛（入口记退出码 1）。
+   - 构造 `clock`、`scheduler`、宿主视图解析、`createCommandRouter` 与飞书管理面；创建连接器服务与令牌签发源（令牌签发接调度器、
+     `cardsOfTask` 接 `cards.byTask`），最后 `scheduler.wake()` 唤醒遗留 `queued` run、`clock.start()`。
+3. `lifecycle.ts`：`createWorkbench` 成功后 `startWebServer` 监听 HTTP/SSE（此时才对外收请求）→ 回填连接器地址（`setConnectorUrl`）→
+   打印监听地址行 → 挂 SIGINT/SIGTERM。任一步骤抛错释放实例锁并向上抛（入口记退出码 1）。
 
 ### 退出顺序（SIGINT / SIGTERM，幂等）
 
@@ -141,7 +151,7 @@ sequenceDiagram
 1. `server.stop()`：并行发起 `web.close()`（`closeServer` 停收新连接、周期清扫空闲连接，由常量 `CLOSE_GRACE_MS` 控制宽限期，
    到期强制断开所有连接）与 `events.close()`（显式关闭全部 SSE，否则 `server.close()` 等长连接会死锁），再 `await` HTTP 关闭完成。
 2. `workbench.shutdown()`（`bundle/base`）：先 `scheduler.cancelAll()`（杀进程树写取消终态）与 `clock.stop()`，
-   再依次 `sources.stopAll()` → `channels.stopAll()` → `feed.stop()` → `db.close()`。
+   再依次 `sources.stopAll()` → `channels.stopAll()` → 撤销全部连接器令牌 → `feed.stop()` → `db.close()`。
 3. `finally` 释放实例锁 `lock.release()`；外层到点或完成后显式 `process.exit(0)`，防插件残留句柄吊住进程。
 
 ## 关键决策
@@ -164,3 +174,13 @@ sequenceDiagram
   MCP 配置结构，插件包本身不 import `node:fs`、不读写暂存文件、不解析回执。
 - **提交点唯一**：暂存文件只在 run 返回 `succeeded` 时由调度器读入并用 `applyReceiptFields` 合并进 `Receipt`，
   随后走原有 `run.receipt` 命令一次事务提交（幂等、租约、`ask` 挂起与 `hops` 规则全部复用内核原逻辑）；其它终态与异常路径只删文件不合并。
+
+## 连接器 CLI 的进程与文件边界
+
+- **单文件产物**：`vite.server.config.mts` 与 `scripts/build/code-host-cli.mjs` 把连接器 CLI 打包为
+  `out/server/workbench-code-host.cjs`（只外置 `node:*`），与服务入口同目录，随 `pnpm build` 产出。
+- **路径注入**：装配层把该产物绝对路径交给令牌签发源（可用 `WorkbenchOptions.connectorCliPath` 覆盖，测试可指向临时构建产物），
+  调度器写入 `Turn.env.WORKBENCH_CONNECTOR_CLI`；智能体指令引用 `$WORKBENCH_CONNECTOR_CLI` 而不硬编码仓库相对路径，
+  脚本阶段步骤 `args` 是字面 argv，由工作流配置写实际路径。
+- **调用边界**：CLI 只认 `WORKBENCH_CONNECTOR_URL` 与 `WORKBENCH_CONNECTOR_TOKEN`（绑定当前 run 的短期令牌，经 `Authorization` 头传递），
+  不读平台凭据、不直连平台接口；平台调用全部回到宿主连接器服务，由宿主解析凭据并脱敏输出。

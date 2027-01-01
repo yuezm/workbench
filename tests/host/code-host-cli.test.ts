@@ -378,22 +378,28 @@ describe('createConnectorEnvSource', () => {
     expect(tokens.verify(issued.token)?.mainBranch).toBe('')
   })
 
-  it('配置 stateDir 时随签发结果返回（「等CI」状态目录）；空串不返回', () => {
+  it('配置 stateDir / cliPath 时随签发结果返回；空串不返回', () => {
     const tokens = createTokenRegistry()
     const withDir = createConnectorEnvSource({
       service: { tokens },
       mainBranchOf: () => null,
       stateDir: '/data/connector-state',
+      cliPath: '/opt/workbench/workbench-code-host.cjs',
     })
     withDir.setUrl('http://127.0.0.1:9001')
     expect(withDir.connector.issue(run, 'run-1:1').stateDir).toBe('/data/connector-state')
+    expect(withDir.connector.issue(run, 'run-1:1').cliPath).toBe(
+      '/opt/workbench/workbench-code-host.cjs',
+    )
     const emptyDir = createConnectorEnvSource({
       service: { tokens },
       mainBranchOf: () => null,
       stateDir: '',
+      cliPath: '',
     })
     emptyDir.setUrl('http://127.0.0.1:9001')
     expect(emptyDir.connector.issue(run, 'run-1:1').stateDir).toBeUndefined()
+    expect(emptyDir.connector.issue(run, 'run-1:1').cliPath).toBeUndefined()
   })
 })
 

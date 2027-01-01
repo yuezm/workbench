@@ -26,10 +26,21 @@ status: active
      同一批多张卡各有 `note` 时，只有最后答完那次续接带上已答卡的问答与当次附言，其余卡的附言仍留在各自事实与卡片记录里。
    - 该 run 全部 open `ask` 卡答完才产 `run.queued`（`turn+1`、`resumeSessionId = sessionId ?? resumeSessionId`、清 `notBefore`、
      租约与 `cancelRequested`），续接提示词为确定性的全部问答对加附言；未答完保持 `waiting`。
+   - **带去向选项**：所选选项在 `card.optionActions` 中带去向（校验见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)
+     「类型契约」）时走去向分支：先产 `card.answered` 与结算等待 run 的 `run.succeeded`（终态，不写 output/error、
+     不走出口表、不续接），再执行去向；去向不可执行时整次作答 reject 零事实，卡片保持 `open` 可重选。
+     - `goto`：目标阶段按名称唯一匹配且不能是当前阶段，否则 `invalid_input`；落点即目标、不套出口表与档位过滤；
+       落到终态阶段同批产 `task.finished`，否则按进入效果派下一轮。
+     - `retry`：要求任务未结束、当前阶段为 `agent`/`script` 且能派活，否则 `conflict`；按人工重跑口径
+       （`roundSession='resume'`）在当前阶段再排一轮，不改阶段、不耗闸门预算。
+     - `await`：停在当前阶段，无活跃 run。`close`：任务以 `done` 结束并归档（同批 `task.finished` + `task.archived`
+       与线程/子任务结算）。
+   - 带任何去向的卡不过期：不参与超时续跑、不把超时时刻排进 `nextWakeAt`；未答时任务保持「执行中」。
+     旧事实缺 `optionActions` 时按无去向普通卡处理（投影归一为空数组）。
    - `card.resolve` 手动关悬空卡（产 `card.resolved{reason:'manual'}`），不改 run 状态；要让 `waiting` 的 run 收尾须用 `task.stop`。
 4. **超时续跑**：open `ask` 卡自 `createdAt` 起 20 分钟未答、且所属 run 仍为 `waiting` 的阶段运行时，`clock.tick` 关闭该 run 下到期
    open `ask` 卡（`card.resolved{reason:'expired'}`），并仅续排一轮同会话（提示词写明超时约束）；不挂 run 的卡不做超时续跑。
-   该到期时刻由 `nextWakeAt` 纳入唤醒排期，宿主定时器到点触发 `clock.tick`。
+   带任何去向的卡不过期（不关闭、不续排）。该到期时刻由 `nextWakeAt` 纳入唤醒排期，宿主定时器到点触发 `clock.tick`。
 5. **续接失败**：执行器报 `resume_rejected` 时开新会话重试一次，仍失败按 `failed` 落库。
 6. **停机卡（`kind='stall'`）**：选项固定为「我去处理」，不挂在等待中的 run 上（`runId` 可为 `null` 或指向触发轮次），不阻塞续接，
    也不被 run/任务完成收尾逻辑自动收起。回答只确认接手：产 `card.answered` + `card.resolved{reason:'manual'}`，不续接 run。

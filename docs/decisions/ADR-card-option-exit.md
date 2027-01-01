@@ -1,6 +1,6 @@
 ---
 type: adr
-status: draft
+status: active
 ---
 
 # ADR：拍板卡选项带去向，带去向的卡不过期
@@ -43,8 +43,10 @@ status: draft
 
 ## 强制手段
 
-- `tests/kernel/decide.card.test.ts`：带去向选项结算等待 run 且不走原出口；普通卡仍续接。
+- `tests/kernel/decide.card-exit.test.ts`：带去向选项结算等待 run 且不走原出口；普通卡仍续接；去向非法时作答被拒。
 - `tests/kernel/scopes/cards.test.ts`：不过期卡在超时时刻不被关闭、不续跑。
 - `tests/protocol/validate.test.ts`：去向枚举、与选项等长、阶段名上限。
 - `tests/renderer/src/apps/ai-workflow/components/ApprovalCards.test.tsx`：选项文案展示与回传下标不变。
-- `tests/tools/code-host-merge.test.ts`：无确认卡或确认项不符时拒绝合并。
+- `tests/kernel/decide.confirm-merge.test.ts`、`tests/kernel/decide.merge-stage.test.ts`：确认合并卡与合并阶段的选项去向。
+- `tests/host/code-host-merge-guard.test.ts`、`tests/host/code-host-do-merge-e2e.test.ts`：无确认卡或确认项不符时拒绝合并。
+- `tests/host/code-host-workflow-e2e.test.ts`：假 GitHub 与假 GitLab 走通「放弃」落「已阻塞」。

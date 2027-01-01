@@ -57,7 +57,7 @@ function ghDep(overrides: Partial<SystemDependency> = {}): SystemDependency {
   return {
     id: 'gh',
     label: 'GitHub CLI',
-    purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+    purpose: '为代码托管连接器调用 GitHub API 提供凭据',
     status: 'ok',
     version: '2.108.0',
     path: 'C:/Program Files/GitHub CLI/gh.exe',
@@ -136,7 +136,7 @@ describe('ConnectionsSettings（连接总览）', () => {
     expect(await within(githubCard).findByText('可用')).toBeInTheDocument()
     expect(within(githubCard).getByText('内置')).toBeInTheDocument()
     expect(
-      within(githubCard).getByText('为 git:mr 自动创建 GitHub PR 提供凭据'),
+      within(githubCard).getByText('为代码托管连接器调用 GitHub API 提供凭据'),
     ).toBeInTheDocument()
     expect(within(githubCard).queryByRole('switch')).not.toBeInTheDocument()
 

@@ -305,6 +305,20 @@ function validateDraft(draft: DraftWorkflow, scriptRuntimes: readonly Runtime[])
   const unnamed = draft.stages.findIndex((stage) => stage.name.trim() === '')
   if (unnamed >= 0) return { ...errors, stageIndex: unnamed, stageName: '阶段名称必填' }
 
+  // 阶段名是选项去向的契约：重名时保存必被内核拒收，这里先就地指出
+  const seenNames = new Set<string>()
+  for (let i = 0; i < draft.stages.length; i += 1) {
+    const label = draft.stages[i].name.trim()
+    if (seenNames.has(label)) {
+      return {
+        ...errors,
+        stageIndex: i,
+        stageName: `阶段名称「${label}」重复，请保持阶段名唯一`,
+      }
+    }
+    seenNames.add(label)
+  }
+
   const dangling = draft.stages.findIndex((stage) => hasDanglingTarget(stage, count))
   if (dangling >= 0) {
     const label = draft.stages[dangling].name.trim()

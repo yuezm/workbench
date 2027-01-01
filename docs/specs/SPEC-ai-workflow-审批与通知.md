@@ -14,8 +14,9 @@ status: active
 
 - 回执 `events[]` 产派生 `event.received`（`hops+1`）或超限 `event.dropped`，与建卡同批按内核规则处理。
 - 「执行中」= 任务存在 `queued` / `running` / `waiting` run；`waiting` 不占并发位、不参与领取。
-- 带去向选项的卡（`optionActions`）同样算「执行中」且不过期：不参与超时续跑，作答时先结算等待 run 再按去向动任务
-  （`goto` / `retry` / `await` / `close`）；通知与界面口径不变，仍按一张 `ask` 卡处理（desktop 一张一次、飞书投 `open` 卡）。
+- 带去向选项的卡（`optionActions`）同样算「执行中」且不过期，作答语义见
+  [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」；通知与界面口径不变，仍按一张 `ask` 卡处理
+  （desktop 一张一次、飞书投 `open` 卡）。
 - 要让 `waiting` 的 run 结束而不续接：在任务详情点「停止执行」（`task.stop`）；`card.resolve` 只关卡不停 run。
 
 ### 卡片在界面上的落点

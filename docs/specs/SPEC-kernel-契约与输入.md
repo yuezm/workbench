@@ -35,7 +35,7 @@ status: active
 - 宿主装载视图只取该输入声明的投影表切片，禁止无声明全表装载；下次唤醒时刻汇总 cron、`notBefore`、租约与提醒等到期项取最近值。
 - 投影是事实的纯函数映射，实时写入与全量重建共用同一映射，同一事实集实时投影与任意顺序分批重建结果逐表全等。
 - 选项去向 `OptionAction`：`{do:'goto', stage}`（按阶段名跳转）或 `{do:'retry'}`（原地重跑）或 `{do:'await'}`（原地等待）或
-  `{do:'close'}`（结束并归档）；`goto` 的 `stage` 去空白非空且 ≤100 字，其余动作不接受 `stage`。卡片的 `optionActions` 与
+  `{do:'close'}`（结束并归档）；`goto` 的 `stage` 去空白非空且 ≤100 字，其余动作的 `stage` 须省略或为 `null`（给了非空值即拒收）。卡片的 `optionActions` 与
   `options` 平行对应（每项 `OptionAction | null`，数量须与 `options` 一致、≤20 项）；缺省、`null` 项按无去向处理；
   带任何去向的卡不过期，作答语义见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。
 - 协议包另导出连接器契约（请求/应答类型、连接器环境键与路由路径，`platform` 为不透明平台名），口径见

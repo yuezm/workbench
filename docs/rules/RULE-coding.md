@@ -62,7 +62,9 @@ status: active
 ## 测试与源码目录边界
 
 - 包内 `src/` 只放产品代码；测试统一放 `tests/` 按层镜像包路径
-  （如 `packages/api/http/src/http.ts` ↔ `tests/server/http.test.ts`），夹具放 `tests/support/`，E2E 放 `tests/e2e/`。
+  （如 `packages/api/http/src/http.ts` ↔ `tests/server/http.test.ts`），夹具放 `tests/support/`。
+  `tests/e2e/` 是 Playwright 浏览器 E2E（`*.spec.ts`）；需要真实宿主装配或子进程、但不需浏览器的集成 E2E
+  放 `tests/host/*-e2e.test.ts`（Vitest）。
   测试分层与单档命令见 [TESTING-分层与命令.md](../testing/TESTING-分层与命令.md)。
 
 ## 评审维护纪律

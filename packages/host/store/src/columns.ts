@@ -319,6 +319,7 @@ export const TABLE_SHAPES: Readonly<Record<ProjectionTable, TableShape>> = {
     col2('text', 'text'),
     col2('kind', 'kind'),
     col('options', 'options_json', jsonArray),
+    col('optionActions', 'option_actions_json', jsonArray),
     col2('key', 'key'),
     col2('version', 'version'),
     col2('status', 'status'),

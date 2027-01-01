@@ -539,9 +539,9 @@ describe('kernel/decide 派单——阶段保存校验', () => {
         input: {
           name: 'wf-a',
           stages: [
-            stageInput({ id: 'st-a0', handoffs: [handoff({ stageId: 'st-b1' })] }),
-            stageInput({ id: 'st-a1' }),
-            stageInput({ id: 'st-a2' }),
+            stageInput({ id: 'st-a0', name: 'st-a0', handoffs: [handoff({ stageId: 'st-b1' })] }),
+            stageInput({ id: 'st-a1', name: 'st-a1' }),
+            stageInput({ id: 'st-a2', name: 'st-a2' }),
           ],
         },
       }),

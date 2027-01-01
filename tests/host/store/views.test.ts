@@ -842,6 +842,32 @@ describe('queryView：卡片审批（cards.open / cards.byRun，M4）', () => {
     expect(queryView(db, 'cards.byRun', { runId: 'run-missing' })).toEqual([])
   })
 
+  it('cards.byTask：按任务过滤（含各 run 与已答 / 已关闭），按 createdAt 升序', () => {
+    const db = memory()
+    seed(db)
+    seedRunProjection(db)
+
+    // 夹具里 sample.card 默认 taskId='tk-1'：五张卡同属 tk-1，跨 run 按 createdAt 升序
+    expect(queryView(db, 'cards.byTask', { taskId: 'tk-1' })).toEqual([
+      card,
+      cardAnswered,
+      cardResolved,
+      cardWaiting,
+      cardOpenRunning,
+    ])
+    expect(queryView(db, 'cards.byTask', { taskId: 'tk-2' })).toEqual([])
+    expect(queryView(db, 'cards.byTask', { taskId: 'tk-missing' })).toEqual([])
+  })
+
+  it('cards.byTask 缺参数 / 非法参数：StoreError(invalid_input)', () => {
+    const db = memory()
+    for (const params of [undefined, null, 42, {}, { taskId: '' }, { taskId: 7 }]) {
+      const error = captureError(() => queryView(db, 'cards.byTask', params))
+      expect((error as StoreError).code).toBe('invalid_input')
+      expect((error as StoreError).message).toContain('taskId')
+    }
+  })
+
   it('空库：两个视图都返回空数组', () => {
     const db = memory()
 

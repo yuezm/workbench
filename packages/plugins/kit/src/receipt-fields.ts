@@ -5,7 +5,7 @@ import type { Ask, RawEvent, Receipt, SpawnTask } from '@workbench/protocol/inpu
 import type { FindingAddress, ReviewFindingInput } from '@workbench/protocol/review'
 import { FINDING_DISPOSITIONS, REVIEW_LIMITS, REVIEW_SEVERITIES } from '@workbench/protocol/review'
 import { RECEIPT_KEYS } from '@workbench/protocol/receipt-keys'
-import { COMMAND_LIMITS } from '@workbench/protocol/validate'
+import { COMMAND_LIMITS, isOptionAction } from '@workbench/protocol/validate'
 import { THREAD_LIMITS } from '@workbench/protocol/thread'
 
 export interface ReceiptBlock {
@@ -49,6 +49,11 @@ const parseAskList = (value: unknown): Ask[] | null => {
     if (entry.options.length === 0 || entry.options.length > COMMAND_LIMITS.askOptions) return null
     for (const option of entry.options) {
       if (!isText(option, COMMAND_LIMITS.title)) return null
+    }
+    if (entry.optionActions !== undefined && entry.optionActions !== null) {
+      if (!Array.isArray(entry.optionActions)) return null
+      if (entry.optionActions.length !== entry.options.length) return null
+      if (!entry.optionActions.every(isOptionAction)) return null
     }
     if (!isOptionalText(entry.key, COMMAND_LIMITS.id)) return null
   }

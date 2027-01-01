@@ -119,7 +119,7 @@ export async function executeHermesRun(
   // 运行配置来自宿主折算的 Turn；cwd 缺省回落到宿主默认目录。
   const modelSelection = turn.model ?? null
   const cwd = turn.cwd || sdk.paths.cwd
-  const launched = startProcess(sdk, runtime.command, ['acp'], cwd, turn.env ?? {})
+  const launched = startProcess(sdk, runtime.command, ['acp'], cwd, turn.env ?? {}, turn.envUnset)
   if ('error' in launched) {
     return toReceipt(turn, {
       status: 'failed',

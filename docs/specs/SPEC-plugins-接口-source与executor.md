@@ -50,11 +50,18 @@ status: active
 | `prompt` | 内核拼好、宿主传入的提示词（脚本阶段为资料文本） |
 | `cwd` | 执行目录：项目路径 > 脚本 cwd > 空串（宿主用 `sdk.paths.cwd` 兜底） |
 | `steps?` / `runAll?` | 脚本步骤 argv 与是否跑完（false 为首个非 0 停） |
-| `access, model?, effort?, env?` | 权限（映射自 `permissionMode`）、模型、思考强度、环境变量（覆盖式合入基线，不清空） |
+| `access, model?, effort?, env?, envUnset?` | 权限（映射自 `permissionMode`）、模型、思考强度、环境变量（覆盖式合入基线，不清空）、继承宿主环境时须剔除的键名 |
 | `resumeSessionId?` / `fallbackPrompt?` | 续接会话 id，及续接被拒后带完整历史的重试提示词 |
 | `timeoutMs, contextFile?, signal` | 超时（`deadlineAt - now`）、资料文件路径（非指令）、中止信号 |
 
-`Turn.env` 另含宿主按 run 归属工作区注入的 `WORKBENCH_MAIN_BRANCH`（工作区 `mainBranch` 非空时；智能体/脚本自带同名键被剔除）。
+`Turn.env` 另含宿主按 run 归属工作区注入的 `WORKBENCH_MAIN_BRANCH`（工作区 `mainBranch` 非空时；智能体/脚本自带同名键被剔除），
+以及代码托管连接器的 `WORKBENCH_CONNECTOR_URL` / `WORKBENCH_CONNECTOR_TOKEN` / `WORKBENCH_CONNECTOR_TASK_ID` /
+`WORKBENCH_CONNECTOR_STAGE_ID` / `WORKBENCH_CONNECTOR_STATE_DIR` / `WORKBENCH_CONNECTOR_CLI`（未装配或签发失败时不注入；
+智能体/脚本自带同名键被剔除；口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)）。
+
+`Turn.envUnset` 是宿主要求从继承环境里剔除的键名（平台凭据，如 `GH_TOKEN` / `GITHUB_TOKEN` / `GITLAB_TOKEN`）；
+四个执行器启动阶段子进程时以 `envMode:'inherit'` 继承宿主环境，并把 `envUnset` 转成 `envPatch.unset`，
+使平台凭据不进入阶段子进程；未给 `envUnset` 时执行器缺省剔除同一组平台凭据键。
 
 `ExecutorIO` 提供 `emit(event: RunEvent)`（事件 `type` 只取 `status` / `text` / `thinking` / `tool_call` / `tool_result`；
 token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可选 `session(id)` 与 `process(pid)`（spawn 即报，供崩溃对账）。
@@ -84,11 +91,16 @@ token 用量经回执 `Receipt.usage` 入账，不经 `RunEvent` 上报）、可
   `ask` 的 `title` 与 `options` 非空、`later` 须为可解析 ISO 时间、`verdict` 只能是 `pass|fail`、
   `checks[].exitCode` 为整数且 `acceptance` 为正整数、`findings[].key` 不重复、`severity` 取 `blocker|high|medium|low`、
   `addresses[].disposition` 为 `fixed` 须带 `checkRef`、为 `rejected`/`deferred` 须带 `note`。
+  `ask[].optionActions` 可选：与 `options` 等长（每项 `null` 或 `{do, stage?}`），`do` 取
+  `goto` / `retry` / `await` / `close`，`goto` 须带非空阶段名（≤100 字），其余动作不接受 `stage`；
+  缺省或 `null` 按无去向；不合法只丢 `ask` 键（整个 `ask` 字段）。
 
 ### MCP 语义工具（模型回执主通道）
 
 - **12 个语义工具**：一个工具只写一类回执字段，工具名固定为：
-  - `ask_user`（写 `ask`，本轮多次调用只留最后一次）、`create_notice`（`notices` 追加去重）、`resolve_cards`（`resolves` 追加去重）
+  - `ask_user`（写 `ask`，本轮多次调用只留最后一次；可选 `optionActions` 与 `options` 等长，给选项附去向：
+    `goto` 阶段名 / `retry` 原地重跑 / `await` 原地等待 / `close` 结束归档，带任何去向的卡不过期）、
+    `create_notice`（`notices` 追加去重）、`resolve_cards`（`resolves` 追加去重）
   - `schedule_recheck`（`later`，后写覆盖）、`emit_event`（`events` 按内容去重）、`spawn_tasks`（`spawn` 累加，超上限截断）
   - `add_note`（`notes` 追加去重）、`pass_gate`（设 `verdict=pass` 并替换 `checks`）、`fail_gate`（设 `verdict=fail` 并清空 `checks`）
   - `report_deliverables`（`deliverables` 覆盖）、`report_findings`（`findings` 覆盖）、

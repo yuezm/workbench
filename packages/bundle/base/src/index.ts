@@ -38,6 +38,8 @@ import { createStore, DEFAULT_LIMITS, type Store } from '@workbench/host-store/i
 import { importLegacyIfNeeded } from '@workbench/host-store/import'
 import { createSdkHost } from '@workbench/host/sdk-host'
 import { createExecutorRegistry } from '@workbench/host/executor-registry'
+import { createCodeHostService } from '@workbench/host-code-host'
+import { createConnectorEnvSource } from './connector-wiring'
 import {
   channels as pluginChannels,
   detectAll,
@@ -90,6 +92,8 @@ export interface WorkbenchOptions {
   log?: (line: string) => void
   publish: (event: ServerEvent) => void
   clients?: () => number
+  /** 连接器 CLI 产物路径；缺省取装配目录下的 workbench-code-host.cjs。 */
+  connectorCliPath?: string
 }
 
 export interface Workbench {
@@ -97,6 +101,10 @@ export interface Workbench {
   readonly store: Store
   info(): ServerInfo
   readonly lark: ReturnType<typeof createLarkAdmin>
+  /** 代码托管连接器：宿主内运行，凭据不出宿主；HTTP 层经 ApiDeps.connector 接入。 */
+  readonly connector?: ReturnType<typeof createCodeHostService>
+  /** HTTP 监听后回填连接器服务地址；未回填前阶段子进程拿不到连接器环境。 */
+  setConnectorUrl?(url: string): void
   shutdown(): Promise<void>
 }
 
@@ -251,6 +259,17 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     onTick: clockTickHook(schedulerHolder),
   })
   clockHolder.current = clock
+  const connector = createCodeHostService({
+    env,
+    // 合并护栏按任务查最近一张已答确认卡：走 store 的 cards.byTask 视图。
+    cardsOfTask: (taskId) => store.query('cards.byTask', { taskId }),
+  })
+  const connectorSource = createConnectorEnvSource({
+    service: connector,
+    mainBranchOf: (run) => mainBranchOfRun(store, run),
+    stateDir: path.join(dataDir, 'connector-state'),
+    cliPath: options.connectorCliPath ?? path.join(__dirname, 'workbench-code-host.cjs'),
+  })
   const scheduler: Scheduler = createScheduler({
     dispatch: passthroughDispatch(effects),
     runtimes: () => store.query('runtimes.all'),
@@ -268,6 +287,7 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     ...chatStreamHooksOf(feed),
     chatFallbackPrompt: (run) => chatFallbackPromptOf(store, run),
     mainBranchOf: (run) => mainBranchOfRun(store, run),
+    connector: connectorSource.connector,
     receiptMcp: {
       stagedDir: receiptTool === null ? null : path.join(dataDir, 'ai-workflow', 'mcp-staged'),
       toolNamesOf: (run) => mcpToolNamesOfRun(store, run),
@@ -307,6 +327,8 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
     router,
     store,
     lark,
+    connector,
+    setConnectorUrl: (url) => connectorSource.setUrl(url),
     info: () => ({
       name: SERVER_NAME,
       version: SERVER_VERSION,
@@ -322,6 +344,8 @@ export async function createWorkbench(options: WorkbenchOptions): Promise<Workbe
       closed = true
       // 退出先尽力取消活跃 run：立即杀进程树并写取消终态，不等待回执。
       scheduler.cancelAll()
+      // 所有阶段令牌随服务退出失效；内存态不落盘，重启后天然为空。
+      connector.tokens.revokeAll()
       clock.stop()
       // 关闭顺序：先停来源（不再收事件）再停通道（abort 投递）。
       await sources.stopAll()

@@ -385,6 +385,17 @@ const readCardsByRun = (db: DatabaseSync, runId: string): Card[] =>
       .all(runId) as unknown as object[]
   ).map(mapCard)
 
+const readCardsByTask = (db: DatabaseSync, taskId: string): Card[] =>
+  (
+    db
+      .prepare(
+        `SELECT ${columnsOf('cards')} FROM cards
+         WHERE task_id = ?
+         ORDER BY created_at, rowid`,
+      )
+      .all(taskId) as unknown as object[]
+  ).map(mapCard)
+
 const readMessagesByConversation = (db: DatabaseSync, conversationId: string): Message[] =>
   (
     db
@@ -1221,6 +1232,8 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
       return readOpenCards(db)
     case 'cards.byRun':
       return readCardsByRun(db, readStringParam(params, 'runId'))
+    case 'cards.byTask':
+      return readCardsByTask(db, readStringParam(params, 'taskId'))
     case 'runs.waiting':
       return readWaitingRuns(db)
     case 'tasks.executing':

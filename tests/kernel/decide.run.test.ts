@@ -1207,6 +1207,7 @@ describe('kernel/decide run.receipt 回执', () => {
             text: '',
             kind: 'ask',
             options: ['好'],
+            optionActions: [],
             key: null,
             version: 1,
             status: 'open',
@@ -3359,6 +3360,80 @@ describe('脚本轮（M40）：退出码即闸门结论', () => {
     expect(queued).toHaveLength(1)
     expect(queued[0]?.stageId).toBe('st-2')
     expect(queued[0]?.cwd).toBe('')
+  })
+
+  it('等CI 脚本轮：later 回执回 queued 到点复查（保留原 prompt），不落终态也不流转阶段', () => {
+    const LATER = '2026-11-04T12:02:00.000Z'
+    const decision = receive(
+      scriptView({ judge: null }, { prompt: '等CI 脚本上下文' }),
+      'run-1',
+      receipt({ status: 'succeeded', exitCode: 0, later: LATER }),
+    )
+    const queued = decision.facts
+      .filter((fact) => fact.type === 'run.queued')
+      .map((fact) => (fact.payload as { run: RunRow }).run)
+    expect(queued).toHaveLength(1)
+    expect(queued[0]).toMatchObject({
+      status: 'queued',
+      turn: 2,
+      notBefore: LATER,
+      prompt: '等CI 脚本上下文',
+    })
+    expect(decision.facts.some((fact) => fact.type === 'run.succeeded')).toBe(false)
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
+  })
+
+  it('等CI 脚本轮：成功回执（无回执块）走 done 出口进入下一阶段', () => {
+    const decision = receive(
+      scriptView({ judge: null }),
+      'run-1',
+      receipt({ status: 'succeeded', exitCode: 0, output: 'CI 通过' }),
+    )
+    expect(decision.facts.some((fact) => fact.type === 'run.succeeded')).toBe(true)
+    const moved = decision.facts.find((fact) => fact.type === 'task.moved')
+    expect(moved?.payload).toMatchObject({ from: 'st-2', to: 'st-3' })
+    // 进入下一阶段（agent 入口）新排一轮入口 run
+    const queued = decision.facts.filter((fact) => fact.type === 'run.queued')
+    expect(queued).toHaveLength(1)
+  })
+
+  it('等CI 脚本轮：失败卡回执挂起等答，卡片带选项去向；不走 done 出口', () => {
+    const decision = receive(
+      scriptView({ judge: null }),
+      'run-1',
+      receipt({
+        status: 'succeeded',
+        exitCode: 0,
+        ask: [
+          {
+            title: 'CI 失败',
+            text: 'lint 失败',
+            options: ['让智能体重修（推荐）', '重跑 CI', '暂不处理', '放弃'],
+            optionActions: [
+              { do: 'goto', stage: '写代码' },
+              { do: 'retry' },
+              { do: 'await' },
+              { do: 'goto', stage: '已阻塞' },
+            ],
+          },
+        ],
+      }),
+    )
+    const opened = decision.facts.find((fact) => fact.type === 'card.opened')
+    expect(opened?.payload).toMatchObject({
+      card: {
+        title: 'CI 失败',
+        options: ['让智能体重修（推荐）', '重跑 CI', '暂不处理', '放弃'],
+        optionActions: [
+          { do: 'goto', stage: '写代码' },
+          { do: 'retry' },
+          { do: 'await' },
+          { do: 'goto', stage: '已阻塞' },
+        ],
+      },
+    })
+    expect(decision.facts.some((fact) => fact.type === 'run.waiting')).toBe(true)
+    expect(decision.facts.some((fact) => fact.type === 'task.moved')).toBe(false)
   })
 })
 

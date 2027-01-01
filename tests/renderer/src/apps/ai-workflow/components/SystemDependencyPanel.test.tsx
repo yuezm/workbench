@@ -30,7 +30,7 @@ const NODE_DEP = makeDep({
 const GH_OK = makeDep({
   id: 'gh',
   label: 'GitHub CLI',
-  purpose: '为 git:mr 自动创建 GitHub PR 提供凭据',
+  purpose: '为代码托管连接器调用 GitHub API 提供凭据',
   version: '2.108.0',
   path: 'C:/Program Files/GitHub CLI/gh.exe',
   authSource: 'gh',

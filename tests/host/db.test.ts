@@ -1522,6 +1522,7 @@ describe('openDatabase：一次性升级的边角（cards / rule_sets / stages �
       const columns = columnNames(db, 'cards')
       expect(columns.has('kind')).toBe(true)
       expect(columns.has('delivery_refs_json')).toBe(true)
+      expect(columns.has('option_actions_json')).toBe(true)
       // 第二次：列齐了，什么都不做
       expect(upgradeLegacyCards(db)).toBe(false)
     } finally {

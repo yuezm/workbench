@@ -47,6 +47,9 @@ export interface StartServerOptions {
 }
 
 export function displayHost(host: string): string {
+  // 通配监听地址不能直接当访问地址：本机子进程与浏览器都连回环。
+  if (host === '0.0.0.0') return '127.0.0.1'
+  if (host === '::') return '[::1]'
   return host.includes(':') ? `[${host}]` : host
 }
 
@@ -81,11 +84,14 @@ export async function startWorkbenchServer(options: StartServerOptions): Promise
         events,
         listDirs: (target) => listDirectories(target),
         info: () => workbench.info(),
+        connector: workbench.connector,
         webDir: options.webDir === undefined ? config.webDir : options.webDir,
         log,
       },
       { host: config.host, port: config.port },
     )
+    // 端口确定后再把连接器地址交给调度器：阶段子进程拿到的一定是可连的本机地址。
+    workbench.setConnectorUrl?.(`http://${displayHost(config.host)}:${web.port}`)
   } catch (error) {
     lock.release()
     throw error

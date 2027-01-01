@@ -162,6 +162,10 @@ const deletedSourceStems = new Set(
 )
 // 功能整体下线时，仅当登记的全部源码都在本次改动中被动过，才豁免测试与断言减少。
 const FEATURE_REMOVALS = {
+  'tests/tools/git-mr-github.test.ts': {
+    sources: ['scripts/git/submit-mr.mjs', 'package.json'],
+    reason: '旧提交脚本 submit-mr 及其 pnpm git:mr 入口整体退役（由代码托管连接器替代），GitHub 通道用例随脚本删除',
+  },
   'tests/e2e/pomodoro.spec.ts': {
     sources: [
       'packages/client/app-pomodoro/src/index.tsx',

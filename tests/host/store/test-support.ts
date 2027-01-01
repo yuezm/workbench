@@ -256,6 +256,7 @@ export const sample = {
       text: '做哪个？',
       kind: 'ask',
       options: ['甲', '乙'],
+      optionActions: [],
       key: null,
       version: 1,
       status: 'open',

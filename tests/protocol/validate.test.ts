@@ -17,6 +17,7 @@ import {
 } from '@workbench/protocol/entities'
 import {
   COMMAND_LIMITS,
+  isOptionAction,
   validateCommand,
   validateInput,
   validateQuery,
@@ -1336,6 +1337,74 @@ describe('validateQuery（M5：query 动词入口）', () => {
     ).toBe('externalRef最长 200 个字符')
   })
 
+  it('receipt.ask 的选项去向：四种动作、与选项等长、阶段名上限；缺省按无去向', () => {
+    const askReceipt = (ask: unknown): unknown => ({
+      type: 'run.receipt',
+      runId: 'run-1',
+      receipt: { status: 'succeeded', leaseId: 'run-1:1', turn: 1, ask: [ask] },
+    })
+    const base = { title: '怎么选', options: ['A', 'B'] }
+    // 缺省或全 null：旧回执照常通过
+    expect(validateInput(askReceipt(base)).ok).toBe(true)
+    expect(validateInput(askReceipt({ ...base, optionActions: [null, null] })).ok).toBe(true)
+    // 四种动作都接受
+    expect(
+      validateInput(
+        askReceipt({
+          ...base,
+          options: ['A', 'B', 'C', 'D'],
+          optionActions: [
+            { do: 'goto', stage: '写代码' },
+            { do: 'retry' },
+            { do: 'await' },
+            { do: 'close' },
+          ],
+        }),
+      ).ok,
+    ).toBe(true)
+    expect(validateInput(askReceipt({ ...base, optionActions: [null, { do: 'retry' }] })).ok).toBe(
+      true,
+    )
+    // 未知动作、非对象、非数组
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'merge' }, null] })).ok).toBe(
+      false,
+    )
+    expect(validateInput(askReceipt({ ...base, optionActions: [42, null] })).ok).toBe(false)
+    expect(validateInput(askReceipt({ ...base, optionActions: { do: 'retry' } })).ok).toBe(false)
+    // 数量必须与选项一致
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'retry' }] })).ok).toBe(false)
+    expect(
+      validateInput(
+        askReceipt({ ...base, optionActions: [{ do: 'retry' }, null, { do: 'close' }] }),
+      ).ok,
+    ).toBe(false)
+    // goto 必须有非空阶段名且不超过上限
+    expect(validateInput(askReceipt({ ...base, optionActions: [{ do: 'goto' }, null] })).ok).toBe(
+      false,
+    )
+    expect(
+      validateInput(askReceipt({ ...base, optionActions: [{ do: 'goto', stage: '  ' }, null] })).ok,
+    ).toBe(false)
+    expect(
+      validateInput(
+        askReceipt({
+          ...base,
+          optionActions: [{ do: 'goto', stage: longText(COMMAND_LIMITS.optionStage + 1) }, null],
+        }),
+      ).ok,
+    ).toBe(false)
+    // 非 goto 动作不接受 stage 字段
+    expect(
+      validateInput(
+        askReceipt({ ...base, optionActions: [{ do: 'retry', stage: '写代码' }, null] }),
+      ).ok,
+    ).toBe(false)
+    // 拒绝信息指向 optionActions 下标
+    const bad = validateInput(askReceipt({ ...base, optionActions: [null, { do: 'merge' }] }))
+    expect(bad.ok).toBe(false)
+    expect(bad.ok ? '' : bad.message).toContain('receipt.ask[0].optionActions[1]')
+  })
+
   it('receipt.notes：逐条 ≤2000 字、≤100 条（M6.5）', () => {
     const receipt = (notes: unknown): unknown => ({
       type: 'run.receipt',
@@ -2148,5 +2217,25 @@ describe('rules.replace：准入配置（A1）形状', () => {
     expect(
       message({ mode: 'auto', sources: [{ id: 'github', admission: { botAddressed: 'allow' } }] }),
     ).toBe('authority.sources[0].admission.botAddressed取值必须是 explicit / inferred / ignore')
+  })
+})
+
+describe('isOptionAction', () => {
+  it('选项去向纯校验：null 允许；四种动作合法；goto 须带非空阶段名；非 goto 不接受 stage', () => {
+    expect(isOptionAction(null)).toBe(true)
+    expect(isOptionAction({ do: 'retry' })).toBe(true)
+    expect(isOptionAction({ do: 'await' })).toBe(true)
+    expect(isOptionAction({ do: 'close' })).toBe(true)
+    expect(isOptionAction({ do: 'goto', stage: '写代码' })).toBe(true)
+    expect(isOptionAction({ do: 'goto', stage: '  ' })).toBe(false)
+    expect(isOptionAction({ do: 'goto' })).toBe(false)
+    expect(isOptionAction({ do: 'goto', stage: longText(COMMAND_LIMITS.optionStage + 1) })).toBe(
+      false,
+    )
+    expect(isOptionAction({ do: 'retry', stage: '写代码' })).toBe(false)
+    expect(isOptionAction({ do: 'merge' })).toBe(false)
+    expect(isOptionAction(42)).toBe(false)
+    expect(isOptionAction([])).toBe(false)
+    expect(isOptionAction('retry')).toBe(false)
   })
 })

@@ -20,7 +20,7 @@ status: active
   `ref` 为该通道上次成功发出的引用（未发过为 `null`），有值原地更新、无值新发；`context` 为只读归属上下文（见下）。
 - `delivered(cardId, version, ref): Promise<void>`：回报本通道送达。
 - `answer(cardId, optionIndex, ref?, byRef?): Promise<{ changed, status }>`：通道侧回答（宿主发 `card.answer`，
-  `via='channel'`）；
+  `via='channel'`）；选项去向对通道透明，仍按 `optionIndex` 回传，通道不感知也不展示去向；
   卡已不在等你时返回 `changed=false` 而不抛错，通道据此把消息刷成终态。
 - `submit(text, ref?, agent?)` 与 `onProgress(handler)`：协议保留给外部 IM 聊天通道的入站派活/进展能力；内置飞书通道不使用。
 - `signal: AbortSignal`：停用或退出时 abort。

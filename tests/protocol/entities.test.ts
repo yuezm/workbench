@@ -22,6 +22,7 @@ import {
   RUN_TERMINAL_STATUSES,
   STAGE_KINDS,
   builtinStageKind,
+  duplicateStageNameMessage,
   isBuiltinStageName,
   normalizeDeliverables,
   permissionModeOfAccess,
@@ -664,5 +665,12 @@ describe('normalizeDeliverables（回执输入 → 落库形态）', () => {
       gates: [],
     })
     expect(normalizeDeliverables({ branch: null, commits: [] }).branch).toBeNull()
+  })
+})
+
+describe('duplicateStageNameMessage', () => {
+  it('生成阶段重名提示：内核与编辑器共用同一文案', () => {
+    expect(duplicateStageNameMessage('写代码')).toBe('阶段名称「写代码」重复，请保持阶段名唯一')
+    expect(duplicateStageNameMessage('待办')).toBe('阶段名称「待办」重复，请保持阶段名唯一')
   })
 })

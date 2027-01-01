@@ -610,3 +610,164 @@ describe('错误兜底与收尾（createRequestHandler / closeServer / startWebS
     await h.close()
   })
 })
+
+describe('代码托管连接器路由（/api/connector/submit-change）', () => {
+  it('POST：独立于主 API 口令鉴权，先验令牌再读请求体，把 Bearer 令牌与请求体交给连接器并原样回信封', async () => {
+    const handle = vi.fn(
+      async (request: { pathname: string; token: string | null; body: unknown }) => ({
+        status: 200,
+        body: { ok: true, value: { echo: request.body, token: request.token } },
+      }),
+    )
+    const authorize = vi.fn((token: string | null) =>
+      token === 'wbc_abc'
+        ? null
+        : {
+            status: 401,
+            body: {
+              ok: false,
+              error: { code: 'unauthorized', message: '连接器令牌无效或已失效' },
+            },
+          },
+    )
+    const connector = { authorize, handle } as unknown as ApiDeps['connector']
+    const h = await harness({ connector }, TOKEN)
+    // 即使主 API 要登录，连接器路由也不看主口令/会话；连接器自己验令牌
+    const res = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+      body: JSON.stringify({ title: 't' }),
+    })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({
+      ok: true,
+      value: { echo: { title: 't' }, token: 'wbc_abc' },
+    })
+    expect(authorize).toHaveBeenCalledWith('wbc_abc')
+    expect(handle).toHaveBeenCalledWith({
+      pathname: '/api/connector/submit-change',
+      token: 'wbc_abc',
+      body: { title: 't' },
+    })
+    // 没带 Authorization 且请求体不是合法 JSON：先验令牌直接 401，不读请求体、不调 handle
+    const anonymous = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{oops',
+    })
+    expect(anonymous.status).toBe(401)
+    expect(authorize).toHaveBeenLastCalledWith(null)
+    expect(handle).toHaveBeenCalledTimes(1)
+    // 已授权但请求体不是合法 JSON：读体失败回 400，不调 handle
+    const badJson = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+      body: '{oops',
+    })
+    expect(badJson.status).toBe(400)
+    expect(handle).toHaveBeenCalledTimes(1)
+    await h.close()
+  })
+
+  it('未装配连接器：501；非 POST：405；跨站来源：403；已授权坏 JSON：400', async () => {
+    const h = await harness({}, TOKEN)
+    const missing = await fetch(`${h.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(missing.status).toBe(501)
+    expect((await missing.json()) as unknown).toMatchObject({
+      ok: false,
+      error: { code: 'unsupported' },
+    })
+    const wrongMethod = await fetch(`${h.base}/api/connector/submit-change`)
+    expect(wrongMethod.status).toBe(405)
+    const handle = vi.fn(async () => ({ status: 200, body: { ok: true as const, value: null } }))
+    const h2 = await harness(
+      { connector: { authorize: () => null, handle } as unknown as ApiDeps['connector'] },
+      TOKEN,
+    )
+    const crossSite = await fetch(`${h2.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { origin: 'http://evil.example', 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(crossSite.status).toBe(403)
+    const badJson = await fetch(`${h2.base}/api/connector/submit-change`, {
+      method: 'POST',
+      headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+      body: '{oops',
+    })
+    expect(badJson.status).toBe(400)
+    expect(handle).not.toHaveBeenCalled()
+    await h.close()
+    await h2.close()
+  })
+
+  it('全部连接器路由（ci-status / merge-status / merge）同样只认 POST 与连接器独立鉴权', async () => {
+    const handle = vi.fn(
+      async (request: { pathname: string; token: string | null; body: unknown }) => ({
+        status: 200,
+        body: {
+          ok: true,
+          value: { path: request.pathname, token: request.token, body: request.body },
+        },
+      }),
+    )
+    const h = await harness(
+      { connector: { authorize: () => null, handle } as unknown as ApiDeps['connector'] },
+      TOKEN,
+    )
+    for (const path of [
+      '/api/connector/ci-status',
+      '/api/connector/merge-status',
+      '/api/connector/merge',
+    ]) {
+      const res = await fetch(`${h.base}${path}`, {
+        method: 'POST',
+        headers: { authorization: 'Bearer wbc_abc', 'content-type': 'application/json' },
+        body: JSON.stringify({ number: 5 }),
+      })
+      expect(res.status).toBe(200)
+      expect(await res.json()).toEqual({
+        ok: true,
+        value: { path, token: 'wbc_abc', body: { number: 5 } },
+      })
+      expect(handle).toHaveBeenLastCalledWith({
+        pathname: path,
+        token: 'wbc_abc',
+        body: { number: 5 },
+      })
+      const wrongMethod = await fetch(`${h.base}${path}`)
+      expect(wrongMethod.status).toBe(405)
+      const crossSite = await fetch(`${h.base}${path}`, {
+        method: 'POST',
+        headers: { origin: 'http://evil.example', 'content-type': 'application/json' },
+        body: '{}',
+      })
+      expect(crossSite.status).toBe(403)
+    }
+    // HTTP 层不校验主口令，只把 Authorization 的 Bearer 原样交给连接器（连接器自己验短期令牌）
+    const viaMain = await fetch(`${h.base}/api/connector/ci-status`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TOKEN}`, 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(viaMain.status).toBe(200)
+    expect(handle).toHaveBeenLastCalledWith({
+      pathname: '/api/connector/ci-status',
+      token: TOKEN,
+      body: {},
+    })
+    const noConnector = await harness({}, TOKEN)
+    const missing = await fetch(`${noConnector.base}/api/connector/merge`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{}',
+    })
+    expect(missing.status).toBe(501)
+    await h.close()
+    await noConnector.close()
+  })
+})

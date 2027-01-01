@@ -13,7 +13,8 @@ status: active
 [SPEC-ai-workflow-柔性工作流.md](./SPEC-ai-workflow-柔性工作流.md)「阶段状态机」。内核不变量：
 
 - `entry_mode` 为 `none` / `agent` / `script` / `user`；每次真实进入新阶段（`from ≠ to`）都重新执行进入效果，终态类别（`done` / `closed`）不派活。
-  自动流转由 `run.succeeded` / `run.failed` 驱动；打回目标等于当前阶段时零效果。
+  自动流转由 `run.succeeded` / `run.failed` 驱动；打回目标等于当前阶段时零效果。带去向卡片的作答先结算等待 run（终态、不走出口表）
+  再按去向动任务，见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。
 - 人工 `task.move` 落点即目标，不套用出口表；存在活跃 run（`queued` / `running` / `waiting`）时拒绝移动、归档或重跑。
 - 「执行中」由内核视图统一计算（存在 `queued` / `running` / `waiting` run），UI 与插件不得自行推导；`waiting` 不占租约与并发位。
 - 阶段 id 稳定：只发 `stage.created` / `stage.updated` / `stage.deleted`；删除用 tombstone。有活跃 run 的工作流拒绝改阶段。
@@ -30,6 +31,9 @@ status: active
   要求新建分支、创建 worktree、判断合并基线、回执 `deliverables.base` 与提 PR/MR 目标分支都以它为准，并提示环境变量
   `WORKBENCH_MAIN_BRANCH` 已下发；仓库默认分支不一致时以工作区设置为准。未设置或归属默认目录时整段消失；脚本阶段、补回执/补处置轮不加入该段。
   超时取「脚本 `timeoutMs` > 阶段 `runTimeoutMs` > 全局缺省」。脚本并发按连接 1 条。运行时或脚本缺失时不产入口 run（任务停在列里）。
+- 脚本轮回执只有 `later`（无 `ask` / `notices`）时不落终态：回 `queued`（`notBefore=later`、`turn+1`、保留原 `prompt` 不续接会话），
+  到点由 `nextWakeAt` / `clock.tick` 唤醒再跑同一脚本，不占并发位；持久化在 run 行上，重启不丢。脚本轮发 `ask` 卡时 run 进 `waiting`，
+  作答带去向按选项去向动任务；不带去向的卡答完后按 `laterPrompt` 续排一轮（脚本轮不续接会话）。
 
 ## 闸门补充口径
 

@@ -55,7 +55,8 @@ flowchart TB
                         ──▶ 全部内置具体插件 + capabilities + plugins-kit + protocol（「插件不互引」的唯一静态装配例外）
 @workbench/host         ──▶ kernel + protocol + capabilities + host-store + plugins-registry + app-events；不 import server / 前端
 @workbench/host-store   ──▶ kernel + protocol（唯一写库点）
-@workbench/api-http     ──▶ host + host-store + protocol + host-frontend-static
+@workbench/host-code-host ──▶ protocol（代码托管连接器：适配器、服务、短期令牌、CLI；不依赖宿主与内核）
+@workbench/api-http     ──▶ host + host-store + host-code-host + protocol + host-frontend-static
 @workbench/bundle-*     ──▶ 服务端全域（装配层）；闭包里不得出现前端包
 apps/server             ──▶ bundle-base + bundle-web + api-http
 @workbench/client-*     ──▶ protocol + contract-api + app-events（按包所需）+ client 内部；不 import 服务端 / Node 内置
@@ -118,6 +119,9 @@ Agent 回执里的 `ask` / `events` / `later` 也回到内核按规则与阶段�
 ### 机制不变量
 
 - **挂起零消耗**：等待人拍板时不占进程与租约，回答后按会话续接重开一轮（状态序列见 [SPEC-kernel-安全与重建.md](../specs/SPEC-kernel-安全与重建.md)）。
+- **选项去向**：`ask` 卡片选项可带 `goto` / `retry` / `await` / `close` 去向；带去向的卡不过期，作答先结算等待 run 再按去向动任务
+  （契约见 [SPEC-kernel-安全与重建.md](../specs/SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」与
+  [SPEC-kernel-契约与输入.md](../specs/SPEC-kernel-契约与输入.md)「类型契约」）。
 - **事件溯源**：唯一权威是只追加的 `facts`；`project(fact)` 是纯函数，投影可按 `projection_meta.format` 重建；`why` 可还原因果链。
 - **指令数据分离**：外部文字只进资料文件与 `summary` 数据段；目标、目录与权限只来自本机规则与配置。
 - **跳数熔断**：回执派生事件继承并递增 `hops`，超过上限只记审计不派活（上限口径见

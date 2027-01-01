@@ -4,6 +4,7 @@ import type {
   Card,
   CardAnswerVia,
   CardResolveReason,
+  OptionAction,
   RunRow,
   Task,
 } from '@workbench/protocol/entities'
@@ -11,7 +12,9 @@ import { STALL_REMIND_DELAYS_MS } from '@workbench/protocol/channels'
 import type { CardAnswerCommand } from '@workbench/protocol/commands'
 import type { Receipt } from '@workbench/protocol/inputs'
 import type { Actor, Decision, Environment, FactDraft, Id, Iso, View } from '../core/types'
+import { hasOptionExit } from '../core/option-exit'
 import { answerPrompt, expiredPrompt } from './prompt'
+import { optionExitAnswer } from './card-exit'
 import { plusMs } from './run'
 
 const HOST: Actor = { kind: 'host', via: 'scheduler' }
@@ -46,6 +49,21 @@ function openCardsOfRun(view: View, runId: Id): Card[] {
   return cardsOfRun(view, runId).filter((card) => card.status === 'open')
 }
 
+/** 选项去向逐项比较（不依赖 JSON 序列化键顺序）；null 与缺失项都表示无去向。 */
+function sameOptionActions(
+  left: readonly (OptionAction | null)[] | undefined,
+  right: readonly (OptionAction | null)[],
+): boolean {
+  const a = left ?? []
+  if (a.length !== right.length) return false
+  return a.every((entry, index) => {
+    const other = right[index] ?? null
+    if (entry === null || other === null) return entry === null && other === null
+    if (entry.do !== other.do) return false
+    return entry.do !== 'goto' || other.do !== 'goto' || entry.stage === other.stage
+  })
+}
+
 const isBlocking = (card: Card): boolean => card.kind === 'ask'
 
 /** 回执产卡的固定事实顺序：ask → notices → resolves；只有 ask 的 id 进 cardIds。 */
@@ -71,11 +89,18 @@ export function cardsFromReceipt(
     const key = ask.key ?? null
     const existing = key === null ? undefined : open.find((card) => card.key === key)
     if (existing) {
+      // 未带去向（undefined）表示沿用原去向；显式给出（含空数组）才覆盖。
+      const optionActions =
+        ask.optionActions === undefined
+          ? [...(existing.optionActions ?? [])]
+          : [...ask.optionActions]
+      const actionsChanged = !sameOptionActions(existing.optionActions, optionActions)
       const card: Card = {
         ...existing,
         title: ask.title,
         text: ask.text ?? '',
         options: [...ask.options],
+        optionActions,
         version: existing.version + 1,
         delivery: 'pending',
         deliveryRef: null,
@@ -90,7 +115,14 @@ export function cardsFromReceipt(
         at: now,
         payload: {
           card,
-          changes: ['title', 'text', 'options', 'version', 'delivery'],
+          changes: [
+            'title',
+            'text',
+            'options',
+            ...(actionsChanged ? ['optionActions'] : []),
+            'version',
+            'delivery',
+          ],
         },
       })
       cardIds.push(card.id)
@@ -106,6 +138,7 @@ export function cardsFromReceipt(
       text: ask.text ?? '',
       kind: 'ask',
       options: [...ask.options],
+      optionActions: ask.optionActions ? [...ask.optionActions] : [],
       key,
       version: 1,
       status: 'open',
@@ -137,6 +170,7 @@ export function cardsFromReceipt(
       text: '',
       kind: 'notice',
       options: [],
+      optionActions: [],
       key: null,
       version: 1,
       status: 'open',
@@ -287,9 +321,23 @@ export function expiredCardFacts(
 ): FactDraft<'card.resolved' | 'run.queued'>[] {
   const facts: FactDraft<'card.resolved' | 'run.queued'>[] = []
   const byRun = new Map<Id, { run: RunRow; cards: Card[] }>()
+  const blockedRuns = new Set<Id>()
+  for (const card of view.cards.values()) {
+    if (
+      card.runId !== null &&
+      card.status === 'open' &&
+      card.kind === 'ask' &&
+      hasOptionExit(card)
+    ) {
+      blockedRuns.add(card.runId)
+    }
+  }
   for (const card of view.cards.values()) {
     // 不挂 run 的卡（进入「会喊人」阶段开的停机卡）没有「等的哪一轮」，无从续接
     if (card.status !== 'open' || card.kind !== 'ask' || card.runId === null) continue
+    if (hasOptionExit(card)) continue
+    // 同 run 还有带去向的 open 卡：普通卡也不关闭、不续跑，避免绕过带去向卡
+    if (blockedRuns.has(card.runId)) continue
     if (expiredAt(card) > now) continue
     const run = view.runs.get(card.runId)
     if (!run || run.status !== 'waiting' || run.purpose !== 'stage') continue
@@ -331,7 +379,7 @@ export function answerFacts(
   view: View,
   input: CardAnswerCommand,
   now: Iso,
-  _env: Environment,
+  env: Environment,
 ): Decision {
   const card = view.cards.get(input.cardId)
   if (!card)
@@ -412,6 +460,11 @@ export function answerFacts(
     updatedAt: now,
   }
   const note = input.note?.trim() ?? ''
+  const action = card.optionActions?.[input.optionIndex] ?? null
+  if (action !== null) {
+    return optionExitAnswer(view, answered, action, run, by, byRef, note, now, env)
+  }
+
   const facts: FactDraft[] = [
     {
       type: 'card.answered',

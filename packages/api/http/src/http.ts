@@ -13,9 +13,11 @@ import {
 } from '@workbench/protocol/http'
 import type { IpcResponse } from '@workbench/protocol/ipc'
 import type { CommandRouter } from '@workbench/host/commands'
+import type { CodeHostService } from '@workbench/host-code-host'
+import { CONNECTOR_PATHS } from '@workbench/protocol/connector'
 import { asLarkAction, runLarkAction, type LarkAdmin } from '@workbench/host/lark-admin'
 import { StoreError } from '@workbench/host-store/index'
-import type { Authenticator } from './auth'
+import { bearerToken, type Authenticator } from './auth'
 import type { EventStream } from './event-stream'
 import { cacheControlOf, contentTypeOf, resolveStaticFile } from '@workbench/host-frontend-static'
 
@@ -34,6 +36,8 @@ export interface ApiDeps {
   auth: Authenticator
   router: CommandRouter
   lark?: LarkAdmin
+  /** 宿主内置代码托管连接器；未装配时连接器路由回 501。 */
+  connector?: CodeHostService
   /** 参数已归一化（body 必有）：空串由 POST /api/notify 入口补齐，宿主侧不再兜底。 */
   notify(payload: { title: string; body: string }): void
   events: EventStream
@@ -101,6 +105,13 @@ export function isSameOrigin(req: IncomingMessage): boolean {
   } catch {
     return false
   }
+}
+
+/** 连接器路由集合：全部只认宿主签发的短期连接器令牌，主 API 口令与浏览器会话都不能调。 */
+const CONNECTOR_PATH_SET: ReadonlySet<string> = new Set(Object.values(CONNECTOR_PATHS))
+
+export function isConnectorPath(pathname: string): boolean {
+  return CONNECTOR_PATH_SET.has(pathname)
 }
 
 /** 纯 API 模式根路径回 200 纯文本说明，不用 404/500：服务端是产品本体，Web 仅是可选展示层。 */
@@ -179,6 +190,28 @@ export async function handleRequest(
           : `没有这个页面：${pathname}（Web 产物目录：${deps.webDir}）`,
       )
     }
+    return
+  }
+
+  // 连接器路由独立鉴权（只认宿主签发的短期连接器令牌），主 API 口令与浏览器会话都不能调。
+  if (isConnectorPath(pathname)) {
+    if (method !== 'POST') throw new HttpError(405, 'method_not_allowed', '连接器路由只支持 POST')
+    if (!isSameOrigin(req)) throw new HttpError(403, 'forbidden_origin', '拒绝跨站请求')
+    if (deps.connector === undefined)
+      throw new HttpError(501, 'unsupported', '代码托管连接器未装配')
+    const token = bearerToken(req.headers.authorization)
+    // 未授权检查先于请求体校验：令牌不通过时连请求体都不读，直接回连接器的 401 信封。
+    const denied = deps.connector.authorize(token)
+    if (denied !== null) {
+      sendJson(res, denied.status, denied.body)
+      return
+    }
+    const result = await deps.connector.handle({
+      pathname,
+      token,
+      body: await readJsonBody(req),
+    })
+    sendJson(res, result.status, result.body)
     return
   }
 

@@ -315,6 +315,11 @@ export function isBuiltinStageName(name: string): boolean {
   return BUILTIN_STAGE_KEYS.some((key) => BUILTIN_STAGE_NAMES[key] === name.trim())
 }
 
+/** 阶段名是选项去向的契约：重名会让 goto 目标有歧义；内核拒收与编辑器拦截共用此文案。 */
+export function duplicateStageNameMessage(name: string): string {
+  return `阶段名称「${name}」重复，请保持阶段名唯一`
+}
+
 /** `wake` 唤醒父智能体、`notify` 只通知等人、`complete` 父任务直接完成。 */
 export const ON_CHILDREN_SETTLED = ['wake', 'notify', 'complete'] as const
 
@@ -840,6 +845,14 @@ export type CardKind = (typeof CARD_KINDS)[number]
 /** 回答来源：`ui` = in-app 界面，`channel` = 通道插件回传（记 `card.answered.by`）。 */
 export const CARD_ANSWER_VIA = ['ui', 'channel'] as const
 
+/** 选项去向：选定带去向的选项后任务怎么流转；与选项下标平行存放。 */
+export const OPTION_ACTION_KINDS = ['goto', 'retry', 'await', 'close'] as const
+
+export type OptionActionKind = (typeof OPTION_ACTION_KINDS)[number]
+
+export type OptionAction =
+  { do: 'goto'; stage: string } | { do: 'retry' } | { do: 'await' } | { do: 'close' }
+
 export type CardAnswerVia = (typeof CARD_ANSWER_VIA)[number]
 
 /** 关闭原因：`agent` = 回执 `resolves`，`manual` = `card.resolve`，`cancelled` = run 取消。 */
@@ -881,6 +894,8 @@ export interface Card {
   kind: CardKind
   /** 可选项文案；回答时回传下标。信息卡（`notices`）为空数组 */
   options: string[]
+  /** 与 `options` 平行的选项去向；缺省或对应项为 null 表示该选项无去向（老数据按全无去向处理）。 */
+  optionActions?: (OptionAction | null)[]
   /** 稳定键：同一 run 内同 key 的 open 卡再次出现时产 `card.updated` */
   key: string | null
   /** 卡片版本（1 基；更新 +1，投递按版本去重） */

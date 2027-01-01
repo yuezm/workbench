@@ -1,5 +1,5 @@
 import type { ScriptStep, StageExitGuard, StageInput } from '@workbench/protocol/entities'
-import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
+import { WORKFLOW_TIERS, duplicateStageNameMessage } from '@workbench/protocol/entities'
 
 /** errored 只表示执行出错（崩溃/超时）；业务未通过走判定的 failed。 */
 const EXIT_LABELS: Record<StageExitGuard, string> = {
@@ -15,9 +15,14 @@ export function validateStageSet(
 ): string | null {
   if (!stages.length) return '工作流至少需要一个阶段'
   const n = stages.length
+  const seenNames = new Set<string>()
   for (let i = 0; i < stages.length; i += 1) {
     const s = stages[i]
-    if (!s.name?.trim()) return `第 ${i + 1} 个阶段名称必填`
+    const name = s.name?.trim() ?? ''
+    if (!name) return `第 ${i + 1} 个阶段名称必填`
+    // 阶段名是选项去向的契约：重名会让 goto 目标有歧义，保存时即拒收
+    if (seenNames.has(name)) return duplicateStageNameMessage(name)
+    seenNames.add(name)
     if (s.entryMode === 'agent' && !s.agentId) {
       return `阶段「${s.name}」设为交给智能体时必须选择智能体`
     }

@@ -545,9 +545,11 @@ describe('reportStartupError', () => {
 })
 
 describe('displayHost', () => {
-  it('IPv6 加方括号，IPv4/域名原样', () => {
+  it('IPv6 加方括号，IPv4/域名原样；通配监听地址映射为回环', () => {
     expect(displayHost('127.0.0.1')).toBe('127.0.0.1')
     expect(displayHost('::1')).toBe('[::1]')
-    expect(displayHost('::')).toBe('[::]')
+    expect(displayHost('0.0.0.0')).toBe('127.0.0.1')
+    expect(displayHost('::')).toBe('[::1]')
+    expect(displayHost('me.local')).toBe('me.local')
   })
 })

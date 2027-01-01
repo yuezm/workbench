@@ -15,9 +15,12 @@ status: active
 | 单元 | `tests/**`（主体镜像 `packages/*/src`） | Vitest | 纯逻辑与孤立组件；内核状态转移与钳制规则 |
 | 契约 | `tests/server/`、`tests/api/` 等 | Vitest（node 环境） | 三动词载荷、应答信封、SSE 帧与桥接形状不漂移 |
 | E2E | `tests/e2e/*.spec.ts` | Playwright + 独立服务进程 | 构建产物真实服务与 Chromium 的关键路径 |
+| 集成 E2E | `tests/host/*-e2e.test.ts` | Vitest（node 环境）+ 子进程 | 真实宿主装配或连接器 CLI 子进程，不需浏览器 |
 | 性质/变异 | 内联在 `tests/**`；范围见 `scripts/mutation/targets.mjs` | fast-check / Stryker | 不变量穷举与断言有效性自检（见假绿防护分册） |
 
-测试文件统一放 `tests/`，夹具放 `tests/support/`，包内 `src/` 只放产品代码。`tests/` 现有目录为
+测试文件统一放 `tests/`，夹具放 `tests/support/`，包内 `src/` 只放产品代码。`tests/e2e/` 专放 Playwright 浏览器 E2E
+（`playwright.config.ts` 的 testDir，只匹配 `*.spec.ts`）；`pnpm test`（Vitest）只扫 `tests/**/*.test.ts`，
+所以需要真实宿主装配/子进程但不需浏览器的集成 E2E 命名 `tests/host/*-e2e.test.ts`，随单测与覆盖率门禁一起跑。`tests/` 现有目录为
 `architecture.test.ts` 与 `e2e/`、`host/`、`kernel/`、`plugins/`、`protocol/`、`renderer/`、`sdk/`、`server/`、`sim/`、
 `support/`、`tools/`：其中 `tests/renderer/**`（下含 `shell/`、`src/`）沿用早期 `src/renderer` 布局镜像前端用例，
 与按包名镜像的 `tests/host`、`tests/kernel` 等并存。

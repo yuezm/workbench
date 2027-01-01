@@ -1,5 +1,6 @@
 /** 宿主只负责领取与执行收尾；领取顺序由内核决定，执行器异常或无回执必须补兜底终态。 */
 import { MAIN_BRANCH_ENV_KEY } from '@workbench/protocol/branch'
+import { CONNECTOR_ENV_KEYS, CONNECTOR_RESERVED_ENV_KEYS } from '@workbench/protocol/connector'
 import { RUN_ERROR_CODES } from '@workbench/protocol/entities'
 import type {
   Agent,
@@ -20,6 +21,7 @@ import type {
 import type { Fact, Id, Iso } from '@workbench/kernel/core/types'
 import { parseModelId } from '@workbench/protocol/model-id'
 import { COMMAND_LIMITS } from '@workbench/protocol/validate'
+import { PLATFORM_CREDENTIAL_ENV_KEYS } from '@workbench/plugins-kit/executor-env'
 import {
   MCP_ENV_LEASE_ID,
   MCP_ENV_RUN_ID,
@@ -75,6 +77,22 @@ export interface SchedulerTimer {
 /** 帧批量入账的默认时间窗（毫秒）：16ms ≈ 一帧，避免每来一条帧都写一次库。 */
 export const DEFAULT_FRAME_FLUSH_MS = 16
 
+/** 连接器令牌签发绑定：装配根实现（见 bundle-base 的 connector-wiring），调度器只认此形状。 */
+export interface ConnectorSchedulerBinding {
+  issue(
+    run: RunRow,
+    leaseId: string,
+  ): {
+    url: string
+    token: string
+    /** 「等CI」检查命令跨轮保存状态用的宿主数据目录（不在用户仓库内）。 */
+    stateDir?: string
+    /** 连接器 CLI 单文件产物绝对路径（宿主解析，供智能体指令调用）。 */
+    cliPath?: string
+  }
+  revoke(runId: Id): void
+}
+
 export interface SchedulerDeps {
   dispatch: SchedulerStore['dispatch']
   runtimes: () => Runtime[]
@@ -102,6 +120,8 @@ export interface SchedulerDeps {
   chatFallbackPrompt?: (run: RunRow) => string | null
   /** 当前工作区主分支；返回 null/空白表示未设置（不注入 WORKBENCH_MAIN_BRANCH）。 */
   mainBranchOf?: (run: RunRow) => string | null
+  /** 代码托管连接器：每轮签发绑定 run/任务/阶段的短期令牌，运行结束撤销。 */
+  connector?: ConnectorSchedulerBinding
   /** 写入口吞掉单次失败后必须从这里留痕，否则回执写不进去时外部完全看不到。 */
   log?: (line: string) => void
   /** MCP 回执工具暂存配置：注入子进程 env，run 正常结束时把暂存块合并进 Receipt。 */
@@ -376,6 +396,31 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     }
   }
 
+  /** 连接器注入环境；未装配或签发异常返回空对象（连接器不可用不能拦住普通任务）。 */
+  const connectorEnvOf = (run: RunRow, leaseId: string): Record<string, string> => {
+    if (deps.connector === undefined) return {}
+    try {
+      const issued = deps.connector.issue(run, leaseId)
+      return {
+        [CONNECTOR_ENV_KEYS.url]: issued.url,
+        [CONNECTOR_ENV_KEYS.tokenKey]: issued.token,
+        ...(run.taskId === null ? {} : { [CONNECTOR_ENV_KEYS.taskId]: run.taskId }),
+        ...(run.stageId === null ? {} : { [CONNECTOR_ENV_KEYS.stageId]: run.stageId }),
+        ...(issued.stateDir === undefined || issued.stateDir === ''
+          ? {}
+          : { [CONNECTOR_ENV_KEYS.stateDir]: issued.stateDir }),
+        ...(issued.cliPath === undefined || issued.cliPath === ''
+          ? {}
+          : { [CONNECTOR_ENV_KEYS.cli]: issued.cliPath }),
+      }
+    } catch (error) {
+      deps.log?.(
+        `[scheduler] 签发连接器令牌失败：${error instanceof Error ? error.message : String(error)}`,
+      )
+      return {}
+    }
+  }
+
   /** deadlineAt 是唯一超时口径；cwd/access 已由内核入队时写入 run，执行配置来自智能体。 */
   const turnOf = (
     run: RunRow,
@@ -389,12 +434,18 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
     // 回执上下文只经 mcpEnv 显式写入 MCP 配置：混进智能体进程环境会污染它起的子进程（测试、脚本）。
     const agentEnv: Record<string, string> = Object.fromEntries(
       Object.entries(baseEnv).filter(
-        ([key]) => !RESERVED_MCP_KEYS.has(key) && key !== MAIN_BRANCH_ENV_KEY,
+        ([key]) =>
+          !RESERVED_MCP_KEYS.has(key) &&
+          key !== MAIN_BRANCH_ENV_KEY &&
+          !CONNECTOR_RESERVED_ENV_KEYS.includes(key),
       ),
     )
     // 工作区主分支是唯一权威：智能体/脚本自带同名键已剔除，只在工作区设置非空时注入。
     const mainBranch = (deps.mainBranchOf?.(run) ?? '').trim()
     if (mainBranch !== '') agentEnv[MAIN_BRANCH_ENV_KEY] = mainBranch
+    // 连接器地址与短期令牌只来自宿主签发；子进程自带同名键已剔除，签发失败不注入也不影响本轮执行。
+    const connectorEnv = connectorEnvOf(run, leaseId)
+    Object.assign(agentEnv, connectorEnv)
     return {
       runId: run.id,
       leaseId,
@@ -408,6 +459,7 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       model: target.kind === 'agent' ? modelOf(target.agent) : null,
       effort: target.kind === 'agent' ? target.agent.reasoningEffort : null,
       env: agentEnv,
+      envUnset: PLATFORM_CREDENTIAL_ENV_KEYS,
       mcpEnv,
       resumeSessionId: run.resumeSessionId,
       fallbackPrompt: run.purpose === 'chat' ? (deps.chatFallbackPrompt?.(run) ?? null) : null,
@@ -511,6 +563,8 @@ export function createScheduler(deps: SchedulerDeps): Scheduler {
       registry.remove(run.id)
       controllers.delete(run.id)
       frameSeq.delete(run.id)
+      // 运行结束（成功/失败/取消）即撤销本轮连接器令牌，旧令牌不能再用。
+      deps.connector?.revoke(run.id)
       // 先领取下一条再释放空闲等待，顺序反了 idle() 会在下一轮启动前提前返回。
       wake()
       releaseIdle()

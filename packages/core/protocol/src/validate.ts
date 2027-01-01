@@ -14,6 +14,7 @@ import {
   GATE_VERDICTS,
   DELIVERABLE_LIMITS,
   ON_CHILDREN_SETTLED,
+  OPTION_ACTION_KINDS,
   PERMISSION_MODES,
   PROBE_STATES,
   RUN_ERROR_CODES,
@@ -86,6 +87,8 @@ export const COMMAND_LIMITS = {
   /** 回执里的数组字段（ask / events / notices / resolves）上限 */
   receiptItems: 100,
   askOptions: 20,
+  /** 选项去向 `goto` 的阶段名上限（与阶段名同口径） */
+  optionStage: 100,
   cardNote: 2000,
   /** 事件摘要上限（SPEC-kernel-安全与重建.md：≤200 字） */
   summary: 200,
@@ -1109,17 +1112,47 @@ const checkUsage = (value: unknown, label: string): Check => {
   )
 }
 
+/** 单个选项去向：null 表示该选项无去向；goto 须带非空阶段名，其余动作不接受 stage。 */
+const checkOptionAction = (value: unknown, label: string): Check => {
+  if (value === undefined || value === null) return null
+  const action = asRecord(value)
+  if (!action) return `${label} 必须是对象或 null`
+  const kind = enumOf(action.do, `${label}.do`, OPTION_ACTION_KINDS)
+  if (kind !== null) return kind
+  if (action.do === 'goto')
+    return required(action.stage, `${label}.stage`, COMMAND_LIMITS.optionStage)
+  return action.stage === undefined || action.stage === null ? null : `${label}.stage 仅适用于 goto`
+}
+
+/** 单个选项去向的布尔版（与 checkOptionAction 同口径）：回执预过滤与协议校验共用。 */
+export function isOptionAction(value: unknown): boolean {
+  return checkOptionAction(value, '') === null
+}
+
+const checkOptionActions = (value: unknown, count: number, label: string): Check => {
+  if (value === undefined || value === null) return null
+  if (!Array.isArray(value)) return `${label} 必须是数组`
+  if (value.length !== count) return `${label} 数量必须与 options 一致`
+  return checkList(value, label, COMMAND_LIMITS.askOptions, checkOptionAction)
+}
+
+const checkAskOptions = (ask: Obj, label: string): Check => {
+  const options = ask.options
+  if (!Array.isArray(options)) return `${label}.options 必须是数组`
+  return (
+    checkList(options, `${label}.options`, COMMAND_LIMITS.askOptions, (option, at) =>
+      text(option, at, COMMAND_LIMITS.title),
+    ) ?? checkOptionActions(ask.optionActions, options.length, `${label}.optionActions`)
+  )
+}
+
 const checkAsk = (value: unknown, label: string): Check => {
   const ask = asRecord(value)
   if (!ask) return `${label} 必须是对象`
   return (
     required(ask.title, `${label}.title`, COMMAND_LIMITS.title) ??
     optionalText(ask.text, `${label}.text`, COMMAND_LIMITS.description) ??
-    (Array.isArray(ask.options)
-      ? checkList(ask.options, `${label}.options`, COMMAND_LIMITS.askOptions, (option, at) =>
-          text(option, at, COMMAND_LIMITS.title),
-        )
-      : `${label}.options 必须是数组`) ??
+    checkAskOptions(ask, label) ??
     optionalText(ask.key, `${label}.key`, COMMAND_LIMITS.id)
   )
 }

@@ -23,6 +23,10 @@ status: active
 - **scheduler**：按运行时 `run.claim`（`capacity` ≤8，放行由 `maxConcurrent` 与线程闸门决定）；按 `executorKey` 调执行器 `run(turn)
 `（配置取自智能体），回执交内核，不自行定派活目标；构造 `Turn.env` 时剔除保留键并按 run 归属工作区注入 `WORKBENCH_MAIN_BRANCH`
   （任务经任务 `projectId`、聊天经对话 `projectId`，未设置不注入，智能体/脚本自带同名键被覆盖剔除）；
+  同时为每个领取的阶段运行签发连接器短期令牌并注入 `WORKBENCH_CONNECTOR_URL` / `WORKBENCH_CONNECTOR_TOKEN` /
+  `WORKBENCH_CONNECTOR_TASK_ID` / `WORKBENCH_CONNECTOR_STAGE_ID` / `WORKBENCH_CONNECTOR_STATE_DIR` /
+  `WORKBENCH_CONNECTOR_CLI`（连接器未装配、地址未就绪或签发失败时不注入，不拦执行；智能体/脚本自带同名键被剔除；
+  run 落终态即撤销该 run 令牌）；
   运行帧按 `maxFramesPerBatch` 分批写 `run.frames` 事实，一轮结束写终态与 `message.appended`。
 - **executor-registry**：只按 `runtime.executorKey` 查注入清单；未知 key 返回 `null`，调度器不 spawn，直接 `run.host_settled` 落
   `failed`（`runtime_missing`，文案带 key）。
@@ -33,6 +37,9 @@ status: active
 - **artifacts**：写事件资料与运行归档（见 [SPEC-artifacts.md](./SPEC-artifacts.md)）。
 - **plugins**：用户目录发现与 manifest 校验、能力授权与启停（`plugins.settings`）、secret 用主密钥加密存 `plugin_secrets`、外部插件子进程 JSONL
   适配与失败隔离。
+- **code-host（内置代码托管连接器）**：宿主内置能力（包 `@workbench/host-code-host`，非插件），统一接口提供提交变更、查询 CI 状态、
+  查询合并状态、合并与合并护栏，GitHub / GitLab 各一个适配器；内存态签发、校验与撤销绑定当前 run 的短期令牌（`wbc_` 前缀）；
+  合并护栏按令牌绑定任务取 `cards.byTask` 找最近一张确认卡。口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)。
 
 执行器清单由装配根注入，宿主不 import 具体插件实现；测试可注入假插件。
 
@@ -82,7 +89,7 @@ status: active
   [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)）。
 - `system.dependencies`：现场探测 Node.js、Git、GitHub CLI，返回名称、用途、状态（`ok` / `missing` / `needs_login`）、版本、路径与修复指引；绝不回传
   token；数据形状不变，依赖页过滤消费 Node.js / Git，GitHub 连接子页与总览过滤消费 `gh`。
-  `gh` 凭据按 `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token` 判定。
+  `gh` 凭据按 `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token` 判定；`gh` 用途口径为「为代码托管连接器调用 GitHub API 提供凭据」。
 - 读侧派生口径：
   - `tasks.executing`：存在 `queued/running/waiting` run 的任务 id 去重集合（看板「执行中」只读它）。
   - `projects.executing`：`projectIds`（存在 `queued/running/waiting` 阶段 run 或当前阶段为内置「已阻塞」的未归档任务的项目 id，升序去重）与
@@ -104,9 +111,10 @@ status: active
 外部可观察承诺如下：
 
 - **启动**：同一数据目录的实例锁先于开库、装配与启动对账获取；启动对账在通道与来源启动前完成。装配全部成功后才监听 HTTP/SSE 对外服务，
-  监听成功才打印 `workbench listening on …` 地址行；装配或监听失败释放实例锁并以退出码 1 结束。
+  监听成功才打印 `workbench listening on …` 地址行，并把实际监听地址回填给连接器（未就绪前不向子进程注入连接器变量）；
+  装配或监听失败释放实例锁并以退出码 1 结束。
 - **关闭**：收到 SIGINT / SIGTERM 触发幂等优雅关闭；先关 HTTP 与 SSE 停收外部请求，再取消在跑 run（杀进程树并写取消终态，不等待回执）、
-  停时钟、停来源、停通道、停事实推送并关库，最后释放实例锁。关闭总上限 10 s（`STOP_DEADLINE_MS`），超时放弃剩余清理动作直接退出；
+  停时钟、停来源、停通道、撤销全部连接器令牌、停事实推送并关库，最后释放实例锁。关闭总上限 10 s（`STOP_DEADLINE_MS`），超时放弃剩余清理动作直接退出；
   正常关闭、清理抛错或超时退出均以进程退出码 0 结束，避免插件遗留句柄拖住进程。
 - **插件设置生效时机**：`plugin.set` 只写设置事实与 secret；端口、地址、secret 等运行期配置需重启服务生效（UI 提示「重启后生效」），不做热重启状态机。
 
@@ -122,3 +130,6 @@ status: active
   `LOCALAPPDATA` / `HOME` / `SHELL` / `LANG` 与 `LC_*`，不继承其余 `process.env`。
 - webhook 来源只绑 `127.0.0.1`，端口/路径/签名密钥必须显式配置，未配置不监听。服务端不代理外部链接（页面只放 `http(s)` 直链）。
 - 数据目录权限收紧（Unix `0700`、Windows `icacls` 授当前账号与 SYSTEM）：失败只记日志不阻断启动；只挡其它系统账号，不隔离同账号进程（需隔离时用独立账号或容器）。
+- 连接器安全：平台凭据（`GH_TOKEN` / `GITHUB_TOKEN` / `GITLAB_TOKEN` / `gh auth token`）只在宿主进程内解析与使用，不写库、不写日志、
+  不进任务环境；任务子进程只拿本机连接器地址与绑定当前 run 的短期令牌（只放行连接器路由，重启或运行结束即失效）；
+  连接器 CLI 输出与错误消息里出现的令牌和平台凭据替换为 `***`。

@@ -33,6 +33,7 @@ status: active
 | `ai-workflow/sessions/` | 执行器会话（跨轮续接） |
 | `plugins/` | 用户目录插件（与内置合并，同名覆盖） |
 | `secret.key` | 插件 secret 主密钥（32 字节，`0600`） |
+| `connector-state/` | 代码托管连接器等 CI 跨轮状态目录（按任务/阶段分文件，见连接器 SPEC） |
 | `token` | 可选共享口令文件（`WORKBENCH_TOKEN` 未设时读取） |
 | `logs/` | 结构日志（按天轮转，保留 7 天） |
 
@@ -59,6 +60,10 @@ status: active
 
 启动日志说明口令来源（环境变量或口令文件），绝不打印口令本身。
 
+连接器平台凭据走宿主进程环境（不属于 `WORKBENCH_*` 配置）：GitHub 取 `GH_TOKEN` > `GITHUB_TOKEN` > `gh auth token`
+（API 基址 `GITHUB_API_URL`），GitLab 取 `GITLAB_TOKEN`（API 基址 `GITLAB_API_URL` > `CI_SERVER_URL` 派生 > 远端主机派生），
+只由宿主连接器解析与使用、不写库不进任务环境；口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)「凭据解析」。
+
 ## HTTP 契约
 
 路由路径常量 `API_PATHS` 与请求/应答类型集中在 `packages/core/protocol/src/http.ts`。客户端 bridge 的三动词是
@@ -84,6 +89,11 @@ HTTP 路由名不叫 `subscribe`。具名辅助路由（`health` / `session` / `
 | POST | `/api/notify` | 是 | `{title, body?}` → 向所有在线页面广播 `notice` |
 | GET | `/api/fs/dirs?path=` | 是 | 列本机目录：`{path, parent, roots, entries}`；`roots` 为盘符 |
 | GET | `/api/events` | 是 | SSE：facts / stream / stream-end / notice |
+| POST | `/api/connector/submit-change` | 连接器令牌 | 提交变更（推送分支 + 建/更新 PR/MR），见连接器 SPEC |
+| POST | `/api/connector/ci-status` | 连接器令牌 | 查询 CI 状态与检查明细 |
+| POST | `/api/connector/merge-status` | 连接器令牌 | 查询合并状态（可合并性） |
+| POST | `/api/connector/merge` | 连接器令牌 | 执行平台合并并删除源分支 |
+| POST | `/api/connector/merge-guard` | 连接器令牌 | 合并护栏：核对确认卡、CI、head 与可合并性后合并 |
 | GET/HEAD | `/` 或其它非 `/api/` 路径 | — | 静态产物（规则见下）；纯 API 模式下仅 `/` 返回 200 说明，其余 404 |
 
 错误码与 HTTP 状态：
@@ -92,13 +102,16 @@ HTTP 路由名不叫 `subscribe`。具名辅助路由（`health` / `session` / `
 | 状态 | code | 场景 |
 | --- | --- | --- |
 | 400 | `invalid_json` / `invalid_body` | 请求体不是 JSON / 缺字段 |
-| 401 | `unauthorized` | 没带口令或口令错 |
+| 401 | `unauthorized` | 没带口令或口令错（连接器路由为令牌无效或已撤销） |
 | 403 | `forbidden_origin` | 写请求的 `Origin` 与 `Host` 不一致 |
 | 404 | `not_found` | 未知接口 / 文件不存在 |
-| 405 | `method_not_allowed` | 静态路径收到非 GET/HEAD |
+| 405 | `method_not_allowed` | 静态路径收到非 GET/HEAD；连接器路由收到非 POST |
 | 413 | `payload_too_large` | 请求体 > 1 MiB |
 | 500 | `StoreError.code` 或 `internal` | 命令/查询被拒或内部异常 |
-| 501 | `unsupported` | 未装配的能力（如无 `lark-cli` 的飞书管理） |
+| 501 | `unsupported` | 未装配的能力（如无 `lark-cli` 的飞书管理、连接器未装配） |
+
+连接器五条路由的其余错误码（`invalid_request`、`not_a_repo`、`missing_credentials`、`platform_error`、`rate_limited` 等）
+与 HTTP 状态映射见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)「HTTP 路由与鉴权边界」。
 
 ## 鉴权
 
@@ -108,6 +121,9 @@ HTTP 路由名不叫 `subscribe`。具名辅助路由（`health` / `session` / `
   自动携带；未配置 token（回环免鉴权模式）时业务接口免鉴权，`POST /api/session` 因无口令可校验恒返回 401，客户端无需换取 cookie。
   浏览器不使用 localStorage / sessionStorage 存 token，token 也不进 URL 或日志。
 - 写请求带 `Origin` 时必须与 `Host` 同源（`403 forbidden_origin`）。
+- 连接器路由只认 `Authorization: Bearer <wbc_ 令牌>`（宿主为阶段运行签发的短期令牌，只放行连接器路由）：主 API 口令、
+  `x-workbench-token` 与浏览器会话不能调用连接器路由，连接器令牌也不能调用主 API 路由；连接器路由不查主 API 口令。
+  令牌只经请求头传递，不进 URL、日志或前端存储；连接器服务未装配时返回 `501 unsupported`。
 
 ## 事件流（SSE）与静态托管
 
@@ -133,12 +149,15 @@ HTTP 路由名不叫 `subscribe`。具名辅助路由（`health` / `session` / `
 
 内部装配与启停步骤顺序见
 [ARCHITECTURE-插件宿主与运行链路.md](../architecture/ARCHITECTURE-插件宿主与运行链路.md)「装配与启停顺序」，外部可观察承诺同
-[SPEC-host.md](./SPEC-host.md)「启动、关闭与生效时机」：实例锁先于装配获取、装配完成后才监听 HTTP/SSE；SIGINT / SIGTERM 幂等退出总上限 10 s，
-退出时尽力取消在跑 run 写取消终态、释放实例锁，正常退出、清理异常与超时兜底均以退出码 0 结束。
+[SPEC-host.md](./SPEC-host.md)「启动、关闭与生效时机」：实例锁先于装配获取、装配完成后才监听 HTTP/SSE（监听成功后把实际地址回填给
+连接器，供阶段子进程调用）；SIGINT / SIGTERM 幂等退出总上限 10 s，退出时尽力取消在跑 run 写取消终态、撤销全部连接器令牌、释放实例锁，
+正常退出、清理异常与超时兜底均以退出码 0 结束。
 
 ## 部署与已知边界
 
 - systemd：`Type=simple`、`Restart=always`、`EnvironmentFile` 注入 `WORKBENCH_TOKEN`。容器：挂数据卷，`WORKBENCH_HOST=0.0.0.0` 配
   token。
 - 反向代理：终止 TLS、SSE 关缓冲、原样透传 `Host` 头（同源判定依赖它）。
+- 构建产物：`pnpm build` 同时产出服务入口 `out/server/index.js` 与连接器 CLI 单文件 `out/server/workbench-code-host.cjs`
+  （宿主经 `WORKBENCH_CONNECTOR_CLI` 注入其绝对路径）。
 - 边界：不做接口速率限制（自用回环前提）；SSE 单广播无连接级权限隔离与客户端数硬上限；目录浏览不做路径沙箱（上限为服务进程账号的文件读权限）。

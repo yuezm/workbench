@@ -1,6 +1,6 @@
 ---
 type: adr
-status: draft
+status: active
 ---
 
 # ADR：代码托管连接器内置在宿主
@@ -40,6 +40,8 @@ status: draft
 
 ## 强制手段
 
-- `tests/host/code-host.test.ts`：两个适配器的提交/查状态/合并契约与错误归一（落地时新增）。
-- `tests/host/code-host-auth.test.ts`：CLI 令牌只放行连接器路由、无法冒充其它任务（落地时新增）。
+- `tests/host/code-host.test.ts`、`tests/host/code-host-gitlab.test.ts`：两个适配器的提交/查状态/合并契约与错误归一。
+- `tests/host/code-host-auth.test.ts`：CLI 令牌只放行连接器路由、无法冒充其它任务。
+- `tests/host/code-host-cli.test.ts`：CLI 子命令、参数与错误码、输出脱敏。
+- `tests/host/code-host-workflow-e2e.test.ts`：假 GitHub 与假 GitLab 走通整条代码交付后段。
 - `tests/tools/check-packages.test.ts`：宿主连接器包不进客户端依赖。

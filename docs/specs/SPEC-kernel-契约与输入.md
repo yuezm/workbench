@@ -34,6 +34,13 @@ status: active
   [ARCHITECTURE-内核与分层.md](../architecture/ARCHITECTURE-内核与分层.md)「内核端口与投影编码」。
 - 宿主装载视图只取该输入声明的投影表切片，禁止无声明全表装载；下次唤醒时刻汇总 cron、`notBefore`、租约与提醒等到期项取最近值。
 - 投影是事实的纯函数映射，实时写入与全量重建共用同一映射，同一事实集实时投影与任意顺序分批重建结果逐表全等。
+- 选项去向 `OptionAction`：`{do:'goto', stage}`（按阶段名跳转）或 `{do:'retry'}`（原地重跑）或 `{do:'await'}`（原地等待）或
+  `{do:'close'}`（结束并归档）；`goto` 的 `stage` 去空白非空且 ≤100 字，其余动作不接受 `stage`。卡片的 `optionActions` 与
+  `options` 平行对应（每项 `OptionAction | null`，数量须与 `options` 一致、≤20 项）；缺省、`null` 项按无去向处理；
+  带任何去向的卡不过期，作答语义见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。
+- 协议包另导出连接器与工作流文案契约：`@workbench/protocol/connector`（连接器请求/应答类型、`CONNECTOR_ENV_KEYS`、
+  `CONNECTOR_PATHS`）、`@workbench/protocol/confirm-merge`（确认合并/不可合并/合并失败卡常量与阶段说明）、
+  `@workbench/protocol/submit-pr`（「提PR」阶段说明），口径见 [SPEC-code-host-connector.md](./SPEC-code-host-connector.md)。
 - 可重建状态投影涵盖：任务、工作流与阶段、智能体、运行时、项目、运行与运行事件、对话与消息、卡片、规则集与规则触发记录、线程、插件设置、
   任务反馈、评审报告、事件与事件跳过记录、授权与研判结论。原始事实日志本身不可被清空。
 - `Limits` 缺省值：`maxStagesPerWorkflow=50`、`maxArrayLength=500`、`maxHops=8`、`leaseMs=600000`（10 min）、
@@ -60,9 +67,12 @@ status: active
 - `task.reask`：限 `agent` 入口。闸门轮次数 ≤1 时补 `verdict`/`checks`；非闸门在报告打回本阶段且仍有 open 阻断项、轮次数 ≤2 时补 `addresses`（均续接会话）。
 - `thread.open` / `note` / `close` / `bind` / `remove`：笔记 ≤2000 字；`bind` 的入口未被占用；`remove` 要求线程内无活跃 run。
 - `card.answer`：卡为 `open`、`optionIndex` 在范围内；普通 ask 卡要求 run 为 `waiting`（`stall` 卡只确认接手、不续接 run）；同 run 的 open
-  卡全答完才续接。
+  卡全答完才续接。所选选项带去向时先结算等待 run（终态、不走出口表、不续接）再按去向动任务（`goto` 按阶段名唯一匹配且
+  非当前阶段，`retry` 要求当前阶段可派活，`await` 停在当前阶段，`close` 结束并归档）；去向不可执行整次 reject 零事实，
+  细则见 [SPEC-kernel-安全与重建.md](./SPEC-kernel-安全与重建.md)「审批（挂起零消耗）」。
 - `card.resolve`：卡为 `open`；置 `resolved{reason:'manual'}`，不改 run 状态。
-- `workflow.*` / `agent.*` / `runtime.*`：引用完整、字段合法；有活跃 run 拒改阶段；被引用时拒删。`runtime.probe` 由宿主编排，进 `decide` 返回
+- `workflow.*` / `agent.*` / `runtime.*`：引用完整、字段合法；阶段名去空白后必填且唯一（内置与用户阶段一起判重，重复拒收
+  `阶段名称「<名称>」重复，请保持阶段名唯一`）；有活跃 run 拒改阶段；被引用时拒删。`runtime.probe` 由宿主编排，进 `decide` 返回
   `unsupported`。
 - `project.create` / `update` / `remove`：名称与路径必填且唯一；`mainBranch` 可选（创建缺省空串，更新缺省保持、空串/空白清空），
   trim 后非空须为合法 git 分支名形状，非法拒绝 `invalid_input`；有执行中任务拒删；删除把其余任务与会话改归默认目录（`projectId=null`）。
@@ -82,7 +92,8 @@ status: active
 - `run.claim`：运行时已配置且启用、`capacity` 1–8；领取前做授权重校验（见 [SPEC-authority.md](./SPEC-authority.md)「恢复前重校验」），
   再按窗口放行产 `run.claimed`。
 - `run.heartbeat`：`leaseId` 匹配当前租约 → `run.lease_extended`（只延 `leaseUntil`）。
-- `run.receipt`：run 匹配、`leaseId` 与 `turn` 对应当前轮 → 终态事实 + 回执字段效果 + 阶段流转；
+- `run.receipt`：run 匹配、`leaseId` 与 `turn` 对应当前轮 → 终态事实 + 回执字段效果 + 阶段流转；只有 `later`（无 `ask` / `notices`）
+  时不落终态，回 `queued`（`notBefore=later`、`turn+1`、续接同会话；脚本轮保留原 `prompt`、不续接）；同时有 `ask` 时 `ask` 优先。
   不匹配产 `run.receipt_rejected`（不重复推进）。定时任务触发的聊天 run（`purpose='chat'` 且 `ruleId` 非空）剥离
   `ask` / `later` / `notices` / `resolves` / `spawn` 后按 `status` 落终态写 `output`；其派生事件 `source` 强制加 `derived:` 前缀。
 - `run.frames`：批量协议帧入账（超单批 500 上限分包，不丢弃）。`run.cancel`：run 为 `queued`/`running`/`waiting` → `run.cancel_requested`。

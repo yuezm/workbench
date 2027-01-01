@@ -1,6 +1,6 @@
 ---
 type: adr
-status: draft
+status: active
 ---
 
 # ADR：等 CI 走独立脚本阶段并用 later 复查
@@ -40,6 +40,8 @@ PR/MR 建好后线上 CI 通常要跑几分钟到几十分钟，期间不能直�
 
 ## 强制手段
 
-- `tests/kernel/decide.card.test.ts`：`later` 复查回队、`ask` 优先于 `later`（已有，落地时补脚本轮用例）。
-- `tests/tools/code-host-ci-status.test.ts`：必过/全量检查、宽限期无 CI、超时、head 变化重置（落地时新增）。
-- `tests/tools/code-host-merge.test.ts`：合并前复核 CI 与 head SHA（落地时新增）。
+- `tests/kernel/decide.card.test.ts`：`later` 复查回队、`ask` 优先于 `later`、脚本轮 `later` 保留原 prompt 且不续接。
+- `tests/host/code-host-ci-wait.test.ts`、`tests/host/code-host-ci-wait-e2e.test.ts`：必过/全量检查、宽限期无 CI、超时、head 变化重置。
+- `tests/host/code-host-ci-status.test.ts`：CI 状态查询与检查归一。
+- `tests/host/code-host-merge-guard.test.ts`、`tests/host/code-host-ci-merge-e2e.test.ts`：合并前复核 CI 与 head SHA。
+- `tests/host/code-host-workflow-e2e.test.ts`：假 GitHub 与假 GitLab 走通「等CI → 确认合并 → 合并 → 已完成」。

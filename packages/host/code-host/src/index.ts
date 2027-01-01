@@ -29,6 +29,7 @@ export {
   type MergeGuardTarget,
 } from './merge-guard'
 export { rejectionReasons, runDoMerge, type DoMergeArgs, type DoMergeIo } from './do-merge'
+export { runDeliver, type DeliverArgs, type DeliverIo } from './deliver'
 export { createTokenRegistry, type TokenRegistry } from './token'
 export type {
   CodeHostConnector,

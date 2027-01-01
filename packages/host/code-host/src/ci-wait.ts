@@ -56,17 +56,52 @@ export interface WaitCiArgs {
   maxWaitMinutes: number
 }
 
-type Outcome =
+export type CiOutcome =
   | { kind: 'later'; headSha: string | null; summary: string }
-  | { kind: 'passed'; headSha: string | null; summary: string }
+  | { kind: 'passed'; headSha: string; summary: string }
   | { kind: 'card'; title: string; text: string }
+
+type Outcome = CiOutcome
+
+export interface CiCheckRoundResult {
+  outcome: Outcome
+  next: { headSha: string | null; startedAt: string } | null
+}
+
+/** 单轮 CI 查询与结论归一（供 deliver 复用，保持与 wait-ci 完全一致的等待/宽限/超时/失败口径）。 */
+export async function evaluateCiRound(input: {
+  fetchImpl: typeof fetch
+  baseUrl: string
+  token: string
+  selector: PrSelector
+  maxWaitMinutes: number
+  nowMs: number
+  state: { headSha: string | null; startedAt: string } | null
+}): Promise<CiCheckRoundResult> {
+  const { fetchImpl, baseUrl, token, selector, maxWaitMinutes, nowMs, state } = input
+  const queried = await queryCiStatus(fetchImpl, baseUrl, token, selector)
+  if (queried.ok) {
+    return decideWaitCi({ nowMs, state, result: queried.result, maxWaitMinutes })
+  }
+  if (queried.transient) {
+    return transientWaitOutcome({
+      nowMs,
+      state,
+      code: queried.code,
+      message: queried.message,
+      maxWaitMinutes,
+    })
+  }
+  return {
+    outcome: { kind: 'card', ...deterministicCard(queried.code, queried.message) },
+    next: null,
+  }
+}
 
 interface WaitState {
   headSha: string | null
-  /** 本轮等待起点（ISO）；head 变化或首次检查时写入。 */
   startedAt: string
 }
-
 const STATE_FILE_RE = /[^A-Za-z0-9._-]/gu
 const CHECK_NAME_LIMIT = 80
 const MAX_WAIT_MINUTES_CAP = 7 * 24 * 60
@@ -188,14 +223,23 @@ function laterJson(nowMs: number): string {
   return ['```json', JSON.stringify({ later: at }), '```'].join('\n')
 }
 
-function cardJson(title: string, text: string): string {
-  const ask = {
-    title,
-    text,
-    options: [...CI_FAILURE_OPTIONS],
-    optionActions: CI_FAILURE_OPTION_ACTIONS,
+/** 由 Outcome 构造标准输出文本（later 回执或 ask 卡回执；passed 只输出摘要、无回执块）。 */
+export function renderCiOutcomeLines(outcome: CiOutcome, nowMs: number): string[] {
+  switch (outcome.kind) {
+    case 'later':
+      return [outcome.summary, laterJson(nowMs)]
+    case 'passed':
+      return [outcome.summary]
+    case 'card': {
+      const ask = {
+        title: outcome.title,
+        text: outcome.text,
+        options: [...CI_FAILURE_OPTIONS],
+        optionActions: CI_FAILURE_OPTION_ACTIONS,
+      }
+      return [outcome.text, ['```json', JSON.stringify({ ask: [ask] }), '```'].join('\n')]
+    }
   }
-  return ['```json', JSON.stringify({ ask: [ask] }), '```'].join('\n')
 }
 
 /** 纯决策：根据当前时间、已存状态与本次查询结果决定输出什么（便于单测逐条覆盖）。 */
@@ -357,13 +401,13 @@ function deterministicCard(code: string, message: string): { title: string; text
   return { title: 'CI 查询失败', text: `${head}\n${detail}` }
 }
 
-function transientOutcome(input: {
+function transientWaitOutcome(input: {
   nowMs: number
-  state: WaitState | null
+  state: { headSha: string | null; startedAt: string } | null
   code: string
   message: string
   maxWaitMinutes: number
-}): { outcome: Outcome; next: WaitState | null } {
+}): CiCheckRoundResult {
   const { nowMs, state, code, message, maxWaitMinutes } = input
   const base: WaitState =
     state === null ? { headSha: null, startedAt: new Date(nowMs).toISOString() } : state
@@ -395,22 +439,6 @@ function transientOutcome(input: {
   }
 }
 
-function emit(outcome: Outcome, nowMs: number, stdout: (line: string) => void): void {
-  switch (outcome.kind) {
-    case 'later':
-      stdout(outcome.summary)
-      stdout(laterJson(nowMs))
-      return
-    case 'passed':
-      stdout(outcome.summary)
-      return
-    case 'card':
-      stdout(outcome.text)
-      stdout(cardJson(outcome.title, outcome.text))
-      return
-  }
-}
-
 /** 执行一轮「等CI」检查：返回进程退出码（0 成功输出回执/摘要；2 参数或环境缺失）。 */
 export async function runWaitCi(args: WaitCiArgs, io: WaitCiIo): Promise<number> {
   const { stdout, stderr } = redactingIo(io.env, io)
@@ -426,31 +454,17 @@ export async function runWaitCi(args: WaitCiArgs, io: WaitCiIo): Promise<number>
   const nowMs = now().getTime()
   const file = statePath(io.env)
   const state = readState(file)
-  const queried = await queryCiStatus(io.fetch ?? globalThis.fetch, baseUrl, token, args.selector)
-  let decision: { outcome: Outcome; next: WaitState | null }
-  if (!queried.ok) {
-    decision = queried.transient
-      ? transientOutcome({
-          nowMs,
-          state,
-          code: queried.code,
-          message: queried.message,
-          maxWaitMinutes: args.maxWaitMinutes,
-        })
-      : {
-          outcome: { kind: 'card', ...deterministicCard(queried.code, queried.message) },
-          next: null,
-        }
-  } else {
-    decision = decideWaitCi({
-      nowMs,
-      state,
-      result: queried.result,
-      maxWaitMinutes: args.maxWaitMinutes,
-    })
-  }
+  const decision = await evaluateCiRound({
+    fetchImpl: io.fetch ?? globalThis.fetch,
+    baseUrl,
+    token,
+    selector: args.selector,
+    maxWaitMinutes: args.maxWaitMinutes,
+    nowMs,
+    state,
+  })
   if (decision.next === null) clearState(file)
   else writeState(file, decision.next)
-  emit(decision.outcome, nowMs, stdout)
+  for (const line of renderCiOutcomeLines(decision.outcome, nowMs)) stdout(line)
   return 0
 }

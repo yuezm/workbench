@@ -15,21 +15,21 @@ status: active
   合并与合并护栏五类操作；GitHub 与 GitLab 各一个适配器。不是插件，不是派活目标，不在客户端运行。
 - 凭据只在宿主进程内解析与使用，不出宿主；阶段子进程只拿到宿主注入的连接器路由地址、短期令牌与状态/CLI 路径。
 - 新增代码托管平台只在宿主加一个适配器，不改内核、卡片与工作流脚本。
-- 任务里的智能体与脚本统一经连接器命令行客户端（CLI）调用；脚本阶段只调检查层（`wait-ci`）与执行层（`do-merge`），
-  不自己拼平台接口。旧仓库提交脚本退役，其他项目里的旧拷贝不在范围内。
+- 任务里的智能体与脚本统一经连接器命令行客户端（CLI）调用；脚本阶段调编排命令 `deliver`（代码交付工作流「合代码」
+  阶段），或旧检查层（`wait-ci`）与执行层（`do-merge`），不自己拼平台接口。旧仓库提交脚本退役。
 
 ## 宿主注入环境变量
 
 宿主为每个领取的阶段运行签发短期令牌，并把下列变量写入 `Turn.env`；智能体/脚本自带同名键一律剔除：
 
-| 变量                            | 内容                                                                |
-| ------------------------------- | ------------------------------------------------------------------- |
-| `WORKBENCH_CONNECTOR_URL`       | 连接器服务地址；HTTP 监听成功后才回填，未就绪时不注入               |
-| `WORKBENCH_CONNECTOR_TOKEN`     | 绑定当前任务/阶段/运行/租约的短期令牌，只经 `Authorization` 头传递  |
-| `WORKBENCH_CONNECTOR_TASK_ID`   | 当前任务 id（无任务不注入）                                         |
-| `WORKBENCH_CONNECTOR_STAGE_ID`  | 当前阶段 id（无阶段不注入）                                         |
-| `WORKBENCH_CONNECTOR_STATE_DIR` | 「等CI」跨轮状态目录（宿主数据目录内，按任务/阶段分文件）           |
-| `WORKBENCH_CONNECTOR_CLI`       | 连接器命令行客户端的绝对路径（智能体/脚本据此调用，不依赖工作目录） |
+| 变量                            | 内容                                                                  |
+| ------------------------------- | --------------------------------------------------------------------- |
+| `WORKBENCH_CONNECTOR_URL`       | 连接器服务地址；HTTP 监听成功后才回填，未就绪时不注入                 |
+| `WORKBENCH_CONNECTOR_TOKEN`     | 绑定当前任务/阶段/运行/租约的短期令牌，只经 `Authorization` 头传递    |
+| `WORKBENCH_CONNECTOR_TASK_ID`   | 当前任务 id（无任务不注入）                                           |
+| `WORKBENCH_CONNECTOR_STAGE_ID`  | 当前阶段 id（无阶段不注入）                                           |
+| `WORKBENCH_CONNECTOR_STATE_DIR` | 「等CI」与「合代码」跨轮状态目录（宿主数据目录内，按任务/阶段分文件） |
+| `WORKBENCH_CONNECTOR_CLI`       | 连接器命令行客户端的绝对路径（智能体/脚本据此调用，不依赖工作目录）   |
 
 - 连接器未装配或签发失败时不注入连接器变量，普通任务照常执行。
 - 令牌前缀 `wbc_`，内存态只存摘要、不落盘；同一运行重新签发会作废旧令牌，运行结束（成功/失败/取消）即撤销该运行令牌，
@@ -170,8 +170,8 @@ status: active
 - 基础子命令：`submit --title <标题> [--body <正文>] [--target <目标分支>] [--head <源分支>]`、`ci-status`、`merge-status`、
   `merge [--head-sha <提交号>]`；选择参数为 `[--pr <编号>] [--head <源分支>] [--target <目标分支>]`（`--pr` 须为正整数）。
   成功时 stdout 输出单行 JSON（连接器返回的 `value`），退出码 0。
-- 检查层 `wait-ci [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--max-wait-minutes <分钟>]` 与执行层
-  `do-merge [--pr <编号>] [--head <源分支>] [--target <目标分支>]` 供脚本阶段直接调用，输出见下两节。
+- 脚本编排子命令 `deliver` 见「合代码编排命令（`deliver`）」节；检查层 `wait-ci` 与执行层 `do-merge` 供拆分阶段的
+  脚本直接调用，输出见各自小节。
 - 无参数、`--help` 或 `-h` 打印帮助并退出 0；未知子命令、非法参数、缺参数取值退出 2 并在 stderr 说明；
   缺连接器环境变量退出 2 并说明缺哪个键；连接器调用失败、无法连接或非 JSON 响应在 stderr 输出
   `连接器调用失败（<code>）：<message>` 并退出 1。
@@ -208,6 +208,38 @@ status: active
 - 护栏拒绝：先输出 `合并被拒绝（<拒绝码>）：<原因；原因…>`，再输出合并失败卡回执块，退出 0（内核挂起等待作答，
   不自动重排合并）。连接失败、非 JSON 响应或错误信封同样输出合并失败卡（首行 `合并未完成：<原因>`），退出 0。
 
+## 合代码编排命令（`deliver`）
+
+「合代码」脚本阶段调用 `deliver [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--title <标题>] [--body <正文>]`
+`[--max-wait-minutes <分钟>]`（`--auto-merge` 为无值开关）。每次运行是一次幂等对账，不保存「第几步」游标，
+只通过现有 `submit-change`、`ci-status`、`merge-status`、`merge` 与 `merge-guard` 五个路由推进：
+
+- 状态文件：`WORKBENCH_CONNECTOR_STATE_DIR`（未注入时用系统临时目录 `workbench-deliver`）下按任务与阶段各一个文件，
+  内容 `{prNumber, title, headSha, startedAt}`（`prNumber` 与 `title` 在拿到 PR 后保留，等待计时 `headSha`/`startedAt`
+  只在 CI 等待中有效，得出通过、确认卡、失败卡或超时后清空计时字段但保留 `prNumber`/`title`；合并成功后删整个文件）。
+- 提交变更：未给 `--pr` 且状态文件无 `prNumber` 时调 `submit-change`（标题取 `--title`，缺省取当前 HEAD 提交首行主题，
+  再缺省退分支名；正文取 `--body` 缺省空串）；`submit-change` 失败时输出标题「提交 PR/MR 失败」的卡并挂起（选项与去向同
+  合并失败卡，第一选项文案为「重试提交（推荐）」）。给了 `--pr` 或已有 `prNumber` 时不重复 `submit`。
+- 等 CI：调 `ci-status` 并按 `wait-ci` 同一判定规则（复查间隔、宽限期、`--max-wait-minutes` 上限、head 变化重置计时、
+  临时错误与确定性错误归类）执行；等待或未出结论输出 `later` 回执，CI 失败/超时/查询失败输出与 `wait-ci` 相同的
+  失败卡（标题、正文与四个选项去向一致），退出码均为 0。
+- CI 通过且无 `--auto-merge`：调 `merge-guard`（宿主合并护栏照旧核对最近确认卡、CI、head 与可合并性）。
+  - 合并成功：删状态文件，输出与 `do-merge` 相同的成功摘要（无回执块），阶段走 `done` 出口进入「已完成」。
+  - 拒绝码为 `no_confirm_card` / `confirm_card_open` / `confirm_card_not_approved` / `confirm_head_unknown` 或
+    `head_changed`：再调 `merge-status`；可合并时发确认合并卡（正文带最新 `headSha` 与 PR 链接，任务行取状态里的标题；选项为
+    `确认合并（推荐）`、`暂不合并`、`退回修改`，去向依次为 `{"do":"retry"}`、`{"do":"await"}`、`{"do":"goto","stage":"写代码"}`），
+    不可合并时改发不可合并卡。
+  - 拒绝码为 `ci_not_passed`（护栏内复查 CI 未过）：重新调一次 `ci-status` 交回 CI 判定——CI 失败发 CI 失败卡，仍在等待
+    输出 `later`（沿用计时与总上限，防无限等待）。拒绝码为 `not_mergeable`（含护栏报不可合并）与其余拒绝码（含
+    `merge_failed`、`ci_error`、`platform_error`）：统一发合并失败卡（与 `do-merge` 相同，原因取护栏返回原因）。
+- `--auto-merge`：CI 通过后不调 `merge-guard`，改为调 `merge-status`（不可合并发不可合并卡、`mergeStatus` 报错或临时
+  查询失败走 `merge-status` 对应处理；`headSha` 与刚通过的 `ci-status` 不一致则 `later` 重新走 CI 判定），可合并时调
+  `merge`（带 `headSha`），成功输出成功摘要，平台合并报错发合并失败卡。
+- 不可合并卡：标题与正文同「卡片口径」的不可合并卡，键 `merge-blocked`，选项去向依次为 `{"do":"retry"}`、
+  `{"do":"goto","stage":"写代码"}`、`{"do":"await"}`。各 `retry` 均为原地重跑本阶段（即再执行一轮 `deliver`）。
+- 连接失败与非 JSON 响应在 `submit`/`merge` 调用处按对应失败卡处理；在 `ci-status` 查询处按临时错误等待处理。
+  参数非法或缺连接器环境输出 stderr 并退出 2；正常流程（含发卡、`later`、拒绝）均退出 0，输出与错误一律脱敏。
+
 ## 卡片口径
 
 卡片常量由连接器能力提供（连接器模块导出，内核不依赖），连接器与工作流配置共用；
@@ -228,8 +260,7 @@ status: active
 - 合并失败卡正文分行：`PR/MR 链接：`（未知写 `未提供`）、`失败原因：` 与逐条 `- <原因>`（无原因写 `- 未给出具体原因`）。
 - 正文长度：所有卡片正文封顶到回执 `ask.text` 上限（2000 字）；列表放不下时保留靠前项并写 `…等 N 项`
   （合并护栏原因里的检查名/原因以 `、`/`；` 行内连接，同样写 `…等 N 项`），PR/MR 链接、head 提交行与关键原因优先保留。
-- 「提PR」阶段说明（连接器能力的 `SUBMIT_PR_STAGE_INSTRUCTIONS`）只写连接器提交变更命令
-  `node "$WORKBENCH_CONNECTOR_CLI" submit --title <标题> --body <正文> [--target <目标分支>]`（PowerShell 用
-  `$env:WORKBENCH_CONNECTOR_CLI`）：不按平台分支、不调用仓库旧提交脚本、不手拼平台接口、不自行合并；命令成功即进入「等CI」，
-  失败走本阶段失败出口。「确认合并」阶段说明（`CONFIRM_MERGE_STAGE_INSTRUCTIONS`）同样用 `node "$WORKBENCH_CONNECTOR_CLI"`
-  调 `merge-status` 后按可合并与否发确认卡或不可合并卡。
+- `deliver` 确认合并卡正文分行同下述确认合并卡格式，但「任务：」取 `submit` 时标题（未给时缺省标题），确认项去向为
+  `{"do":"retry"}`（原地重跑本阶段脚本），不跳往其它阶段；`mergeConfirmAsk` 的默认选项去向只供旧「确认合并」阶段使用。
+- 「提PR」阶段说明（`SUBMIT_PR_STAGE_INSTRUCTIONS`）与「确认合并」阶段说明（`CONFIRM_MERGE_STAGE_INSTRUCTIONS`）
+  仅供仍手动配置四阶段拆分的旧工作流参考；现行「代码交付」工作流为「合代码」单脚本阶段（无阶段说明文本）。

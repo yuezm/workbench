@@ -5,6 +5,9 @@ status: active
 
 # ADR：等 CI 走独立脚本阶段并用 later 复查
 
+> Superseded by: [ADR：代码交付后段收敛为单脚本阶段「合代码」](./ADR-merge-delivery-single-stage.md)
+> （「独立脚本阶段」编排被取代；`later` 复查、CI 判定与合并复核口径保留）。
+
 > 决策日期 2027-01-01。相关：代码交付工作流「提PR → 等CI → 确认合并 → 合并」。
 
 ## 背景

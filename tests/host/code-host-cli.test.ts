@@ -460,3 +460,157 @@ describe('连接器 CLI · 默认 fetch', () => {
     }
   })
 })
+
+describe('连接器 CLI · deliver 参数解析与分派', () => {
+  it('非法参数与缺取值均退出 2 并输出中文错误（不发起请求）', async () => {
+    const cases: Array<{ argv: string[]; message: string }> = [
+      { argv: ['--unknown'], message: '不认识的参数' },
+      { argv: ['--pr'], message: '缺少取值' },
+      { argv: ['--title', '--body'], message: '缺少取值' },
+      { argv: ['--pr', 'abc'], message: '正整数' },
+      { argv: ['--max-wait-minutes', '0'], message: '正整数' },
+      { argv: ['--max-wait-minutes', '99999'], message: '不能超过' },
+      { argv: ['--title', '   '], message: '不能为空' },
+    ]
+    for (const c of cases) {
+      const { io, err } = capture(BASE_ENV)
+      const code = await runCodeHostCli(['deliver', ...c.argv], io)
+      expect(code, c.argv.join(' ')).toBe(2)
+      expect(err.join('\n')).toContain(c.message)
+    }
+  })
+
+  it('合法参数（--auto-merge / --title / --body / --head / --target）透传到 deliver 执行', async () => {
+    const calls: string[] = []
+    const fakeFetch: FetchLike = (async (url: string) => {
+      calls.push(url)
+      const u = String(url)
+      if (u.includes('ci-status')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            value: {
+              platform: 'github',
+              pr: {
+                number: 12,
+                url: 'http://pr/12',
+                headSha: 'abcdef123456',
+                head: 'feat/x',
+                target: 'main',
+              },
+              status: 'passed',
+              scope: 'all',
+              noChecks: false,
+              headSha: 'abcdef123456',
+              checks: [],
+            },
+          }),
+        )
+      }
+      if (u.includes('merge-status')) {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            value: {
+              platform: 'github',
+              pr: {
+                number: 12,
+                url: 'http://pr/12',
+                headSha: 'abcdef123456',
+                head: 'feat/x',
+                target: 'main',
+              },
+              mergeable: false,
+              reasons: ['不可合并'],
+              mergeableState: 'dirty',
+            },
+          }),
+        )
+      }
+      return new Response('{"ok":false}', { status: 500 })
+    }) as unknown as FetchLike
+    const { io, out } = capture(BASE_ENV, fakeFetch)
+    const code = await runCodeHostCli(
+      [
+        'deliver',
+        '--pr',
+        '12',
+        '--head',
+        'feat/x',
+        '--target',
+        'main',
+        '--title',
+        'feat: 标题',
+        '--body',
+        '正文',
+        '--max-wait-minutes',
+        '15',
+        '--auto-merge',
+      ],
+      io,
+    )
+    expect(code).toBe(0)
+    expect(out.join('\n')).toContain('不可合并')
+    expect(calls.some((u) => u.includes('ci-status'))).toBe(true)
+  })
+})
+
+it('deliver 无 --body 且注入 fetch 时走到 runDeliver 并透传自定义 fetch', async () => {
+  const fakeFetch: FetchLike = (async () =>
+    new Response(
+      JSON.stringify({
+        ok: true,
+        value: {
+          platform: 'github',
+          pr: { number: 1, url: 'http://pr/1', headSha: 'abc1234567', head: 'a', target: 'main' },
+          status: 'failed',
+          scope: 'all',
+          noChecks: false,
+          headSha: 'abc1234567',
+          checks: [{ name: 'x', url: null, state: 'failed', raw: 'failure' }],
+        },
+      }),
+    )) as unknown as FetchLike
+  const { io, out } = capture(BASE_ENV, fakeFetch)
+  const code = await runCodeHostCli(['deliver', '--pr', '1', '--title', 't'], io)
+  expect(code).toBe(0)
+  expect(out.join('\n')).toContain('CI 失败')
+})
+
+it('deliver 仅给 --body 不给 --title 且不带 io.fetch 时正常透传参数', async () => {
+  const original = globalThis.fetch
+  const calls: string[] = []
+  globalThis.fetch = (async (url: string) => {
+    calls.push(String(url))
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        value: {
+          platform: 'github',
+          pr: {
+            number: 12,
+            url: 'http://pr/12',
+            headSha: 'abcdef123456',
+            head: 'feat/x',
+            target: 'main',
+          },
+          status: 'waiting',
+          scope: 'all',
+          noChecks: false,
+          headSha: 'abcdef123456',
+          checks: [{ name: 'build', url: null, state: 'waiting', raw: 'in_progress' }],
+        },
+      }),
+    )
+  }) as unknown as FetchLike
+  try {
+    const { io, out } = capture({ ...BASE_ENV, WORKBENCH_CONNECTOR_TOKEN: 'wbc_secret_abcdef' })
+    // 删除 io.fetch，让 runDeliver 使用 io.fetch ?? globalThis.fetch 分支
+    delete (io as { fetch?: FetchLike }).fetch
+    const code = await runCodeHostCli(['deliver', '--pr', '12', '--body', '仅正文'], io)
+    expect(code).toBe(0)
+    expect(out.join('\n')).toContain('later')
+  } finally {
+    globalThis.fetch = original
+  }
+})

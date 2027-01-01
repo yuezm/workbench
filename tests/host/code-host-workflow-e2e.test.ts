@@ -1,11 +1,10 @@
 // @vitest-environment node
 /**
  * 端到端：真实宿主装配 + 打包后的连接器 CLI 子进程 + 假 GitHub / 假 GitLab 平台 + 临时裸仓库，
- * 走通「代码交付」12 阶段工作流的后段：
- * - 提PR（连接器 submit）→ 等CI（脚本 wait-ci）→ 确认合并（merge-status 发不过期确认卡）→ 用户选确认合并
- *   → 合并（脚本 do-merge 走合并护栏）→ 已完成；
+ * 走通「代码交付」9 阶段工作流的「合代码」单脚本阶段：
+ * - 「合代码」（脚本 deliver：submit 建单 → later/直接查 CI → merge-guard 发确认卡）→ 用户选确认合并（retry 原地重跑）
+ *   → 同一「合代码」阶段再次执行 deliver 走合并护栏合入 → 已完成；
  * - CI 失败卡选「放弃」→ 任务落「已阻塞」，不排新 run、不结束任务。
- * 阶段配置与活库「代码交付」一致（12 阶段、阶段名唯一、出口按名指向正确阶段、提PR/确认合并接连接器指令）。
  */
 import { execFileSync } from 'node:child_process'
 import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -15,8 +14,6 @@ import { delimiter, join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { cleanEnv, git, gitOk } from '../support/process'
 import type { Workbench } from '@workbench/bundle-base'
-import { CONFIRM_MERGE_STAGE_INSTRUCTIONS } from '@workbench/host-code-host/confirm-merge'
-import { SUBMIT_PR_STAGE_INSTRUCTIONS } from '@workbench/host-code-host/submit-pr'
 import type {
   Agent,
   Card,
@@ -36,8 +33,6 @@ const PLATFORM_TOKEN = 'platform-secret-token'
 const HEAD_SHA = '1'.repeat(40)
 const MERGE_SHA = '2'.repeat(40)
 
-const SUBMIT_HELPER = join(helpersDir, 'submit-helper.mjs')
-const CONFIRM_HELPER = join(helpersDir, 'confirm-helper.mjs')
 const NOOP_HELPER = join(helpersDir, 'noop-helper.mjs')
 
 beforeAll(async () => {
@@ -45,71 +40,6 @@ beforeAll(async () => {
     buildCodeHostCliBundle: (outDir: string) => Promise<void>
   }
   await buildCodeHostCliBundle(bundleDir)
-  writeFileSync(
-    SUBMIT_HELPER,
-    `import { spawnSync } from 'node:child_process'
-process.stdin.resume()
-process.stdin.on('data', () => {})
-process.stdin.on('error', () => {})
-const cli = (process.env.WORKBENCH_CONNECTOR_CLI ?? '').trim()
-if (cli === '') {
-  process.stderr.write('缺少 WORKBENCH_CONNECTOR_CLI\\n')
-  process.exit(3)
-}
-if ((process.env.WORKBENCH_CONNECTOR_URL ?? '').trim() === '' || (process.env.WORKBENCH_CONNECTOR_TOKEN ?? '').trim() === '') {
-  process.stderr.write('缺少连接器地址或令牌\\n')
-  process.exit(3)
-}
-const result = spawnSync(process.execPath, [cli, 'submit', '--title', 'feat: e2e change', '--body', 'e2e body'], { cwd: process.cwd(), encoding: 'utf8' })
-process.stdout.write(result.stdout ?? '')
-process.stderr.write(result.stderr ?? '')
-process.exit(result.status ?? 1)
-`,
-  )
-  writeFileSync(
-    CONFIRM_HELPER,
-    `import { spawnSync } from 'node:child_process'
-process.stdin.resume()
-process.stdin.on('data', () => {})
-process.stdin.on('error', () => {})
-const cli = (process.env.WORKBENCH_CONNECTOR_CLI ?? '').trim()
-if (cli === '') {
-  process.stderr.write('缺少 WORKBENCH_CONNECTOR_CLI\\n')
-  process.exit(3)
-}
-const status = spawnSync(process.execPath, [cli, 'merge-status'], { cwd: process.cwd(), encoding: 'utf8' })
-if (status.status !== 0) {
-  process.stdout.write(status.stdout ?? '')
-  process.stderr.write(status.stderr ?? '')
-  process.exit(status.status ?? 1)
-}
-const value = JSON.parse(status.stdout)
-if (value.mergeable !== true) {
-  process.stderr.write('不可合并：' + JSON.stringify(value.reasons) + '\\n')
-  process.exit(4)
-}
-const pr = value.pr
-const ask = {
-  title: '确认合并 PR #' + String(pr.number),
-  text: [
-    '任务：端到端验证',
-    '方案：连接器自动提 PR 与合并',
-    '影响范围：仅测试仓库',
-    '代码评审结论：通过，无阻断项',
-    '验收结论：通过',
-    'PR/MR 链接：' + pr.url,
-    'head 提交：' + pr.headSha,
-  ].join(String.fromCharCode(10)),
-  options: ['确认合并（推荐）', '暂不合并', '退回修改'],
-  optionActions: [{ do: 'goto', stage: '合并' }, { do: 'await' }, { do: 'goto', stage: '写代码' }],
-  key: 'merge',
-}
-const fence = String.fromCharCode(96).repeat(3)
-process.stdout.write(status.stdout)
-process.stdout.write(String.fromCharCode(10) + fence + 'json' + String.fromCharCode(10) + JSON.stringify({ ask: [ask] }) + String.fromCharCode(10) + fence + String.fromCharCode(10))
-process.exit(0)
-`,
-  )
   writeFileSync(
     NOOP_HELPER,
     `process.stdin.resume()
@@ -451,7 +381,7 @@ interface Seeded {
   names: string[]
 }
 
-/** 按活库「代码交付」结构建 12 阶段工作流：阶段名唯一、出口按名指向、提PR/确认合并接连接器指令。 */
+/** 按「代码交付」结构建 9 阶段工作流：「合代码」为脚本阶段调用 deliver，出口 done → 已完成。 */
 async function seedCodeDeliveryWorkflow(wb: Workbench, repoDir: string): Promise<Seeded> {
   const runtimeOf = async (name: string, argsTemplate: string): Promise<Runtime> => {
     const result = (await wb.router.dispatch({
@@ -469,8 +399,6 @@ async function seedCodeDeliveryWorkflow(wb: Workbench, repoDir: string): Promise
     return result.value
   }
   const scriptRuntime = await runtimeOf('脚本运行时', '')
-  const submitRuntime = await runtimeOf('提PR 智能体运行时', JSON.stringify([SUBMIT_HELPER]))
-  const confirmRuntime = await runtimeOf('确认合并智能体运行时', JSON.stringify([CONFIRM_HELPER]))
   const noopRuntime = await runtimeOf('占位智能体运行时', JSON.stringify([NOOP_HELPER]))
 
   const agentOf = async (name: string, runtimeId: string): Promise<Agent> => {
@@ -484,8 +412,6 @@ async function seedCodeDeliveryWorkflow(wb: Workbench, repoDir: string): Promise
   const engineer = await agentOf('工程师', noopRuntime.id)
   const reviewer = await agentOf('评审者', noopRuntime.id)
   const qa = await agentOf('验收者', noopRuntime.id)
-  const submitAgent = await agentOf('提交者', submitRuntime.id)
-  const confirmAgent = await agentOf('确认者', confirmRuntime.id)
 
   const projectFacts = wb.store.dispatch({
     type: 'project.create',
@@ -500,10 +426,7 @@ async function seedCodeDeliveryWorkflow(wb: Workbench, repoDir: string): Promise
     '跑检查',
     '审代码',
     '跑验收',
-    '提PR',
-    '等CI',
-    '确认合并',
-    '合并',
+    '合代码',
     '已阻塞',
     '已完成',
     '已取消',
@@ -543,38 +466,11 @@ async function seedCodeDeliveryWorkflow(wb: Workbench, repoDir: string): Promise
       exits: [{ on: 'failed', do: 'goto', stageIndex: indexOf.get('写代码') }],
     },
     {
-      name: '提PR',
-      entryMode: 'agent',
-      agentId: submitAgent.id,
-      instructions: SUBMIT_PR_STAGE_INSTRUCTIONS,
-      exits: [{ on: 'done', do: 'goto', stageIndex: indexOf.get('等CI') }],
-    },
-    {
-      name: '等CI',
+      name: '合代码',
       entryMode: 'script',
       script: {
         runtimeId: scriptRuntime.id,
-        steps: [{ label: '等待 CI', args: [CLI, 'wait-ci'] }],
-        cwd: null,
-        env: {},
-        timeoutMs: 7_200_000,
-        runAll: true,
-      },
-      exits: [{ on: 'done', do: 'goto', stageIndex: indexOf.get('确认合并') }],
-    },
-    {
-      name: '确认合并',
-      entryMode: 'agent',
-      agentId: confirmAgent.id,
-      instructions: CONFIRM_MERGE_STAGE_INSTRUCTIONS,
-      exits: [{ on: 'done', do: 'goto', stageIndex: indexOf.get('合并') }],
-    },
-    {
-      name: '合并',
-      entryMode: 'script',
-      script: {
-        runtimeId: scriptRuntime.id,
-        steps: [{ label: '合并 PR/MR', args: [CLI, 'do-merge'] }],
+        steps: [{ label: '合代码', args: [CLI, 'deliver'] }],
         cwd: null,
         env: {},
         timeoutMs: 600_000,
@@ -619,39 +515,21 @@ function expectWorkflowShape(seeded: Seeded): void {
     '跑检查',
     '审代码',
     '跑验收',
-    '提PR',
-    '等CI',
-    '确认合并',
-    '合并',
+    '合代码',
     '已阻塞',
     '已完成',
     '已取消',
   ])
   expect(new Set(seeded.names).size).toBe(seeded.names.length)
   const { stageOf } = seeded
-  expect(stageOf('提PR').entryMode).toBe('agent')
-  expect(stageOf('提PR').exits.done).toEqual({ do: 'goto', stageId: stageOf('等CI').id })
-  expect(stageOf('提PR').instructions).toBe(SUBMIT_PR_STAGE_INSTRUCTIONS.trim())
-  expect(stageOf('提PR').instructions).toContain('WORKBENCH_CONNECTOR_CLI')
-  expect(stageOf('提PR').instructions).toContain('submit --title')
-  expect(stageOf('提PR').instructions).not.toContain('git:mr')
-  expect(stageOf('提PR').instructions).not.toContain('submit-mr')
-
-  expect(stageOf('等CI').entryMode).toBe('script')
-  expect(stageOf('等CI').exits.done).toEqual({ do: 'goto', stageId: stageOf('确认合并').id })
-  expect(stageOf('等CI').script?.steps).toEqual([{ label: '等待 CI', args: [CLI, 'wait-ci'] }])
-  expect(stageOf('等CI').script?.timeoutMs).toBe(7_200_000)
-
-  expect(stageOf('确认合并').entryMode).toBe('agent')
-  expect(stageOf('确认合并').exits.done).toEqual({ do: 'goto', stageId: stageOf('合并').id })
-  expect(stageOf('确认合并').instructions).toBe(CONFIRM_MERGE_STAGE_INSTRUCTIONS.trim())
-  expect(stageOf('确认合并').instructions).toContain('WORKBENCH_CONNECTOR_CLI')
-  expect(stageOf('确认合并').instructions).toContain('merge-status')
-
-  expect(stageOf('合并').entryMode).toBe('script')
-  expect(stageOf('合并').exits.done).toEqual({ do: 'goto', stageId: stageOf('已完成').id })
-  expect(stageOf('合并').script?.steps).toEqual([{ label: '合并 PR/MR', args: [CLI, 'do-merge'] }])
-  expect(stageOf('合并').script?.timeoutMs).toBe(600_000)
+  expect(stageOf('合代码').entryMode).toBe('script')
+  expect(stageOf('合代码').exits.done).toEqual({ do: 'goto', stageId: stageOf('已完成').id })
+  expect(stageOf('合代码').exits.errored ?? null).toBeNull()
+  expect(stageOf('合代码').script?.steps).toEqual([{ label: '合代码', args: [CLI, 'deliver'] }])
+  expect(stageOf('合代码').script?.runAll).toBe(true)
+  expect(stageOf('跑检查').exits.failed).toEqual({ do: 'goto', stageId: stageOf('写代码').id })
+  expect(stageOf('审代码').exits.failed).toEqual({ do: 'goto', stageId: stageOf('写代码').id })
+  expect(stageOf('跑验收').exits.failed).toEqual({ do: 'goto', stageId: stageOf('写代码').id })
 }
 
 async function waitFor<T>(
@@ -743,20 +621,20 @@ interface FlowPlatform {
   fake: FakePlatform
 }
 
-/** 一套平台上的完整流程：提PR → 等CI → 确认合并 → 合并 → 已完成，以及 CI 失败卡放弃 → 已阻塞。 */
+/** 一套平台上的主流程：「合代码」单阶段内提PR → 等CI → 确认合并 → 合并 → 已完成。 */
 async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
   const host = await startHost(spec.platform, spec.fake.url)
   try {
     const wb = host.wb
     const seeded = await seedCodeDeliveryWorkflow(wb, host.repo.dir)
     expectWorkflowShape(seeded)
+    const mergeStageId = seeded.stageOf('合代码').id
 
-    // 1) 提PR：智能体 helper 调连接器 submit，真实调度器跑完后续脚本阶段直到发确认卡
     const happyTask = await createTask(
       wb,
       seeded.workflowId,
       seeded.projectId,
-      seeded.stageOf('提PR').id,
+      mergeStageId,
       '代码交付主流程',
     )
     const mergeCard = await waitFor(
@@ -770,31 +648,30 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
     expect(mergeCard.title).toBe(`确认合并 PR #${spec.prNumber}`)
     expect(mergeCard.options).toEqual(['确认合并（推荐）', '暂不合并', '退回修改'])
     expect(mergeCard.optionActions).toEqual([
-      { do: 'goto', stage: '合并' },
+      { do: 'retry' },
       { do: 'await' },
       { do: 'goto', stage: '写代码' },
     ])
     expect(mergeCard.text).toContain(`PR/MR 链接：${spec.prUrl}`)
     expect(mergeCard.text).toContain(`head 提交：${HEAD_SHA}`)
+    expect(mergeCard.text).toContain('代码评审结论：')
+    expect(mergeCard.text).toContain('验收结论：')
+    expect(mergeCard.text).not.toContain('失败检查')
+    expect(mergeCard.text.length).toBeLessThanOrEqual(2000)
+    expect(mergeCard.optionActions?.[1]).toEqual({ do: 'await' })
+    expect(mergeCard.optionActions?.[2]).toEqual({ do: 'goto', stage: '写代码' })
     const beforeAnswer = digestOf(wb, happyTask.id)
-    expect(beforeAnswer.task?.currentStageId).toBe(seeded.stageOf('确认合并').id)
-    expect(beforeAnswer.runs.map((run) => run.status)).toEqual([
-      'succeeded',
-      'succeeded',
-      'waiting',
-    ])
-    expect(beforeAnswer.runs.map((run) => run.stageId)).toEqual([
-      seeded.stageOf('提PR').id,
-      seeded.stageOf('等CI').id,
-      seeded.stageOf('确认合并').id,
-    ])
-    expect(beforeAnswer.active.map((run) => run.id)).toEqual([beforeAnswer.runs[2].id])
-    // 提PR 的 submit 真正推送了分支并建单
+    expect(beforeAnswer.task?.currentStageId).toBe(mergeStageId)
+    expect(beforeAnswer.task?.archivedAt).toBeNull()
+    expect(beforeAnswer.runs.map((run) => run.status)).toEqual(['waiting'])
+    expect(beforeAnswer.runs.map((run) => run.stageId)).toEqual([mergeStageId])
+    expect(beforeAnswer.cards).toHaveLength(1)
+    expect(beforeAnswer.cards[0].key).toBe('merge')
+    expect(beforeAnswer.active.map((run) => run.id)).toEqual([beforeAnswer.runs[0].id])
     expect(git(host.repo.bare, ['show-ref', '--verify', '--quiet', 'refs/heads/feat/x']).code).toBe(
       0,
     )
 
-    // 2) 用户选「确认合并（推荐）」：任务进合并脚本阶段，do-merge 过护栏并调平台合并，最后落已完成
     await wb.router.dispatch({
       type: 'card.answer',
       commandId: 'answer-merge-confirm',
@@ -810,22 +687,15 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
       diagOf(wb, happyTask.id),
     )
     expect(doneTask.active).toEqual([])
-    expect(doneTask.runs.map((run) => run.status)).toEqual([
-      'succeeded',
-      'succeeded',
-      'succeeded',
-      'succeeded',
-    ])
-    expect(doneTask.runs.map((run) => run.stageId)).toEqual([
-      seeded.stageOf('提PR').id,
-      seeded.stageOf('等CI').id,
-      seeded.stageOf('确认合并').id,
-      seeded.stageOf('合并').id,
-    ])
-    const mergeOutput = doneTask.runs[3].output
-    expect(mergeOutput).toContain(`已合并：${spec.platform} PR/MR #${spec.prNumber} ${spec.prUrl}`)
-    expect(mergeOutput).toContain(`合并提交：${MERGE_SHA}`)
-    expect(mergeOutput).toContain('源分支：已删除')
+    expect(doneTask.runs.map((run) => run.status)).toEqual(['succeeded', 'succeeded'])
+    expect(doneTask.runs.map((run) => run.stageId)).toEqual([mergeStageId, mergeStageId])
+    expect(doneTask.runs[1].output).toContain(
+      `已合并：${spec.platform} PR/MR #${spec.prNumber} ${spec.prUrl}`,
+    )
+    expect(doneTask.runs[1].output).toContain(`合并提交：${MERGE_SHA}`)
+    expect(doneTask.runs[1].output).toContain('源分支：已删除')
+    expect(doneTask.runs[1].error).toBeNull()
+    expect(doneTask.runs[0].error).toBeNull()
     expect(doneTask.cards).toHaveLength(1)
     expect(doneTask.cards[0]).toMatchObject({
       key: 'merge',
@@ -833,14 +703,24 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
       optionIndex: 0,
     })
     expectNoSecrets(doneTask)
+  } finally {
+    await host.stop()
+  }
+}
 
-    // 3) CI 失败卡：新建任务直接进等CI，wait-ci 输出带选项去向的「CI 失败」卡
-    spec.fake.setCiMode('failure')
+/** 独立平台上的 CI 失败流程：「合代码」发 CI 失败卡 → 用户选「放弃」→ 已阻塞。 */
+async function runCiFailureFlow(spec: FlowPlatform): Promise<void> {
+  spec.fake.setCiMode('failure')
+  const host = await startHost(spec.platform, spec.fake.url)
+  try {
+    const wb = host.wb
+    const seeded = await seedCodeDeliveryWorkflow(wb, host.repo.dir)
+    const mergeStageId = seeded.stageOf('合代码').id
     const failTask = await createTask(
       wb,
       seeded.workflowId,
       seeded.projectId,
-      seeded.stageOf('等CI').id,
+      mergeStageId,
       'CI 失败落已阻塞',
     )
     const failCard = await waitFor(
@@ -858,17 +738,12 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
       { do: 'await' },
       { do: 'goto', stage: '已阻塞' },
     ])
-    expect(failCard.text).toContain(
-      `仓库：${spec.platform} PR/MR #${spec.prNumber} ${spec.prUrl}（head ${HEAD_SHA}）`,
-    )
     expect(failCard.text).toContain('CI 失败（1 项检查未通过）。')
-    expect(failCard.text).toContain('失败检查：')
     const failBefore = digestOf(wb, failTask.id)
-    expect(failBefore.task?.currentStageId).toBe(seeded.stageOf('等CI').id)
+    expect(failBefore.task?.currentStageId).toBe(mergeStageId)
     expect(failBefore.runs.map((run) => run.status)).toEqual(['waiting'])
-    expect(failBefore.runs.map((run) => run.stageId)).toEqual([seeded.stageOf('等CI').id])
+    expect(failBefore.runs.map((run) => run.stageId)).toEqual([mergeStageId])
 
-    // 4) 用户选「放弃」：选项去向 goto 已阻塞，等待中的 run 结算，不排新 run、任务不结束
     await wb.router.dispatch({
       type: 'card.answer',
       commandId: 'answer-ci-failure-give-up',
@@ -886,13 +761,7 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
     expect(blocked.active).toEqual([])
     expect(blocked.runs).toHaveLength(1)
     expect(blocked.runs[0].status).toBe('succeeded')
-    expect(blocked.cards).toHaveLength(1)
-    expect(blocked.cards[0]).toMatchObject({
-      title: 'CI 失败',
-      status: 'answered',
-      optionIndex: 3,
-    })
-    expect(blocked.cards[0].text).toContain('CI 失败（1 项检查未通过）。')
+    expect(blocked.cards[0]).toMatchObject({ title: 'CI 失败', status: 'answered', optionIndex: 3 })
     expect(blocked.task?.archivedAt).toBeNull()
     expectNoSecrets(blocked)
   } finally {
@@ -901,26 +770,32 @@ async function runCodeDeliveryFlow(spec: FlowPlatform): Promise<void> {
 }
 
 describe('代码交付工作流端到端 · 假 GitHub', () => {
-  it('提PR → 等CI → 确认合并 → 合并 → 已完成；CI 失败卡放弃落已阻塞', async () => {
+  it('「合代码」单阶段走通合入已完成；CI 失败卡放弃落已阻塞', async () => {
     const fake = await fakeGitHub()
     await runCodeDeliveryFlow({ platform: 'github', prUrl: GITHUB_PR_URL, prNumber: 12, fake })
+    await runCiFailureFlow({
+      platform: 'github',
+      prUrl: GITHUB_PR_URL,
+      prNumber: 12,
+      fake: await fakeGitHub(),
+    })
     const requests = fake.requests
     const submits = requests.filter(
       (item) => item.method === 'POST' && item.url === '/repos/acme/demo/pulls',
     )
     expect(submits).toHaveLength(1)
-    expect(submits[0].body).toEqual({
-      title: 'feat: e2e change',
-      head: 'feat/x',
-      base: 'main',
-      body: 'e2e body',
-    })
+    const submitBody = submits[0].body as Record<string, unknown>
+    expect(submits[0].body).toMatchObject({ head: 'feat/x', base: 'main' })
+    expect(submits[0].body).not.toMatchObject({ base: 'feat/x' })
+    expect(typeof submitBody.title).toBe('string')
+    expect(submitBody.title).toBeTruthy()
     expect(submits[0].headers.authorization).toBe(`Bearer ${PLATFORM_TOKEN}`)
     const merges = requests.filter(
       (item) => item.method === 'PUT' && item.url === '/repos/acme/demo/pulls/12/merge',
     )
     expect(merges).toHaveLength(1)
     expect(merges[0].body).toEqual({ merge_method: 'merge', sha: HEAD_SHA })
+    expect((merges[0].body as { sha?: string }).sha).toBe(HEAD_SHA)
     expect(
       requests.some(
         (item) => item.method === 'DELETE' && item.url === '/repos/acme/demo/git/refs/heads/feat/x',
@@ -930,20 +805,25 @@ describe('代码交付工作流端到端 · 假 GitHub', () => {
 })
 
 describe('代码交付工作流端到端 · 假 GitLab', () => {
-  it('提PR → 等CI → 确认合并 → 合并 → 已完成；CI 失败卡放弃落已阻塞', async () => {
+  it('「合代码」单阶段走通合入已完成；CI 失败卡放弃落已阻塞', async () => {
     const fake = await fakeGitLab()
     await runCodeDeliveryFlow({ platform: 'gitlab', prUrl: GITLAB_MR_URL, prNumber: 7, fake })
+    await runCiFailureFlow({
+      platform: 'gitlab',
+      prUrl: GITLAB_MR_URL,
+      prNumber: 7,
+      fake: await fakeGitLab(),
+    })
     const requests = fake.requests
     const creates = requests.filter(
       (item) => item.method === 'POST' && item.url === `${GITLAB_PROJECT}/merge_requests`,
     )
     expect(creates).toHaveLength(1)
-    expect(creates[0].body).toEqual({
-      source_branch: 'feat/x',
-      target_branch: 'main',
-      title: 'feat: e2e change',
-      description: 'e2e body',
-    })
+    const createBody = creates[0].body as Record<string, unknown>
+    expect(creates[0].body).toMatchObject({ source_branch: 'feat/x', target_branch: 'main' })
+    expect(creates[0].body).not.toMatchObject({ target_branch: 'feat/x' })
+    expect(typeof createBody.title).toBe('string')
+    expect(createBody.title).toBeTruthy()
     expect(creates[0].headers['private-token']).toBe(PLATFORM_TOKEN)
     const merges = requests.filter(
       (item) => item.method === 'PUT' && item.url === `${GITLAB_PROJECT}/merge_requests/7/merge`,

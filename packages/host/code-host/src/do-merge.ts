@@ -26,10 +26,73 @@ export interface DoMergeArgs {
   selector: PrSelector
 }
 
-const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export type ConnectorPostResult<T> =
+  { ok: true; value: T } | { ok: false; code: string; message: string }
 
-type Envelope =
-  { ok: true; value: MergeGuardResult } | { ok: false; error?: { code?: string; message?: string } }
+/** 调连接器单一路由并解信封；网络与信封错误都归一为 { ok:false, code, message }，不抛出。 */
+export async function postConnector<T>(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  token: string,
+  path: string,
+  payload: unknown,
+): Promise<ConnectorPostResult<T>> {
+  let response: Response
+  try {
+    response = await fetchImpl(`${baseUrl}${path}`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+  } catch (error) {
+    return {
+      ok: false,
+      code: 'platform_unavailable',
+      message: `无法连接连接器服务：${errText(error)}`,
+    }
+  }
+  const raw = await response.text()
+  let envelope: { ok?: boolean; value?: T; error?: { code?: string; message?: string } }
+  try {
+    envelope = JSON.parse(raw) as typeof envelope
+  } catch {
+    return {
+      ok: false,
+      code: 'platform_unavailable',
+      message: `连接器返回了非 JSON 响应（HTTP ${response.status}）`,
+    }
+  }
+  if (response.ok && envelope.ok === true && envelope.value !== undefined) {
+    return { ok: true, value: envelope.value }
+  }
+  return {
+    ok: false,
+    code: envelope.error?.code ?? `HTTP ${response.status}`,
+    message: envelope.error?.message ?? raw,
+  }
+}
+
+export function mergeSuccessSummaryLines(result: {
+  platform: string
+  pr: { number: number }
+  prUrl: string
+  merge: { mergeCommitSha: string | null; sourceBranchDeleted: boolean; warnings: string[] }
+}): string[] {
+  const merge = result.merge
+  const commit = merge.mergeCommitSha === null ? '未提供' : merge.mergeCommitSha
+  const branch = merge.sourceBranchDeleted ? '已删除' : '未删除'
+  const lines = [
+    `已合并：${result.platform} PR/MR #${result.pr.number} ${result.prUrl}`,
+    `合并提交：${commit}`,
+    `源分支：${branch}`,
+  ]
+  for (const warning of merge.warnings) {
+    if (warning.trim() !== '') lines.push(`警告：${warning.trim()}`)
+  }
+  return lines
+}
+
+const errText = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 function failureReceipt(reason: string, prUrl: string | null): string {
   const ask = mergeFailedAsk({ reasons: [reason], prUrl })
@@ -46,21 +109,6 @@ export function rejectionReasons(
     reasons.push(`详情：${detail}`)
   }
   return reasons
-}
-
-function successSummary(result: Extract<MergeGuardResult, { decision: 'merged' }>): string[] {
-  const merge = result.merge
-  const commit = merge.mergeCommitSha === null ? '未提供' : merge.mergeCommitSha
-  const branch = merge.sourceBranchDeleted ? '已删除' : '未删除'
-  const lines = [
-    `已合并：${result.platform} PR/MR #${result.pr.number} ${result.prUrl}`,
-    `合并提交：${commit}`,
-    `源分支：${branch}`,
-  ]
-  for (const warning of merge.warnings) {
-    if (warning.trim() !== '') lines.push(`警告：${warning.trim()}`)
-  }
-  return lines
 }
 
 /** 执行一次「合并」命令：返回进程退出码（0 成功合并或输出失败卡；2 参数/环境缺失）。 */
@@ -80,36 +128,25 @@ export async function runDoMerge(args: DoMergeArgs, io: DoMergeIo): Promise<numb
     out(failureReceipt(reason, null))
     return 0
   }
-
-  let response: Response
-  try {
-    response = await fetchImpl(`${baseUrl}${CONNECTOR_PATHS.mergeGuard}`, {
-      method: 'POST',
-      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-      body: JSON.stringify(args.selector),
-    })
-  } catch (error) {
-    return fail(`无法连接连接器服务：${errText(error)}`)
+  const response = await postConnector<MergeGuardResult>(
+    fetchImpl,
+    baseUrl,
+    token,
+    CONNECTOR_PATHS.mergeGuard,
+    args.selector,
+  )
+  if (!response.ok) {
+    if (
+      response.message.startsWith('无法连接连接器服务：') ||
+      response.message.startsWith('连接器返回了非 JSON 响应')
+    ) {
+      return fail(response.message)
+    }
+    return fail(`连接器调用失败（${response.code}）：${response.message}`)
   }
-  const raw = await response.text()
-  let envelope: Envelope
-  try {
-    envelope = JSON.parse(raw) as Envelope
-  } catch {
-    return fail(`连接器返回了非 JSON 响应（HTTP ${response.status}）`)
-  }
-  if (!response.ok || envelope.ok !== true) {
-    const code =
-      envelope.ok === false
-        ? (envelope.error?.code ?? `HTTP ${response.status}`)
-        : `HTTP ${response.status}`
-    const message = envelope.ok === false ? (envelope.error?.message ?? raw) : raw
-    return fail(`连接器调用失败（${code}）：${message}`)
-  }
-
-  const result = envelope.value
+  const result = response.value
   if (result.decision === 'merged') {
-    for (const line of successSummary(result)) out(line)
+    for (const line of mergeSuccessSummaryLines(result)) out(line)
     return 0
   }
   const reasons = rejectionReasons(result)

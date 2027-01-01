@@ -2,6 +2,7 @@
 import { CONNECTOR_ENV_KEYS, CONNECTOR_PATHS } from '@workbench/protocol/connector'
 import { runWaitCi, parseMaxWaitMinutes, CI_WAIT_DEFAULTS, type WaitCiArgs } from './ci-wait'
 import { runDoMerge, type DoMergeArgs } from './do-merge'
+import { runDeliver, type DeliverArgs } from './deliver'
 import { redactingIo } from './redact'
 
 export interface CliIo {
@@ -19,6 +20,8 @@ const SUBCOMMANDS: readonly Subcommand[] = ['submit', 'ci-status', 'merge-status
 const WAIT_CI = 'wait-ci'
 /** 执行层子命令（「合并」脚本阶段专用）：核对护栏后调平台合并，失败输出合并失败卡。 */
 const DO_MERGE = 'do-merge'
+/** 编排子命令（「合代码」单脚本阶段专用）：幂等对账推进提 PR、等 CI、确认与合并。 */
+const DELIVER = 'deliver'
 
 const HELP = [
   '用法：workbench-code-host <子命令> [参数]',
@@ -35,6 +38,9 @@ const HELP = [
   '  PR/MR 省略 --pr 时按源分支（缺省当前分支）与目标分支（缺省工作区主分支）定位',
   '',
   '检查层（「等CI」脚本阶段直接调用，不自己拼平台逻辑）：',
+  `  deliver [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--title <标题>] [--body <正文>] [--max-wait-minutes <分钟>] [--auto-merge]`,
+  '      「合代码」单脚本阶段编排命令：未给 --pr 时先 submit 建单（--title 缺省取当前提交首行），再等 CI；',
+  '      CI 通过默认经合并护栏发确认卡（确认选项原地重跑本阶段）或采纳已答确认卡合入；--auto-merge 时 CI 绿即合',
   `  wait-ci [--pr <编号>] [--head <源分支>] [--target <目标分支>] [--max-wait-minutes <分钟>]`,
   `      查询 CI 并按结果输出回执：等待输出 later（每 ${CI_WAIT_DEFAULTS.intervalMinutes} 分钟复查，首次无检查宽限 ${CI_WAIT_DEFAULTS.graceSeconds} 秒）；通过或无 CI 以成功摘要结束；`,
   `      失败/超时/确定性错误输出带选项去向的失败卡；总等待上限缺省 ${CI_WAIT_DEFAULTS.maxWaitMinutes} 分钟`,
@@ -52,6 +58,7 @@ const SUBMIT_FLAGS = new Set(['--title', '--body', '--target', '--head'])
 const SELECTOR_FLAGS = new Set(['--pr', '--head', '--target'])
 const MERGE_FLAGS = new Set([...SELECTOR_FLAGS, '--head-sha'])
 const WAIT_CI_FLAGS = new Set([...SELECTOR_FLAGS, '--max-wait-minutes'])
+const DELIVER_VALUE_FLAGS = new Set([...SELECTOR_FLAGS, '--title', '--body', '--max-wait-minutes'])
 
 type Parsed =
   { ok: true; command: Subcommand; payload: Record<string, unknown> } | { ok: false; error: string }
@@ -151,6 +158,48 @@ function parseDoMerge(
   return { ok: true, args: { selector: payload } }
 }
 
+/** 解析 deliver 的编排参数：支持 --auto-merge 开关（无取值）与选择/标题/上限参数。 */
+function parseDeliver(
+  argv: string[],
+): { ok: true; args: DeliverArgs } | { ok: false; error: string } {
+  let autoMerge = false
+  const values: Record<string, string> = {}
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    if (token === '--auto-merge') {
+      autoMerge = true
+      continue
+    }
+    if (!DELIVER_VALUE_FLAGS.has(token)) return { ok: false, error: `不认识的参数：${token}` }
+    const value = argv[i + 1]
+    if (value === undefined || value.startsWith('--')) {
+      return { ok: false, error: `参数 ${token} 缺少取值` }
+    }
+    values[token] = value
+    i += 1
+  }
+  const selector = selectorPayload(values)
+  if (typeof selector === 'string') return { ok: false, error: selector }
+  const rawMax = values['--max-wait-minutes']
+  const maxWaitMinutes =
+    rawMax === undefined ? CI_WAIT_DEFAULTS.maxWaitMinutes : parseMaxWaitMinutes(rawMax)
+  if (typeof maxWaitMinutes === 'string') return { ok: false, error: maxWaitMinutes }
+  const title = values['--title']
+  if (title !== undefined && title.trim() === '') {
+    return { ok: false, error: '参数 --title 不能为空' }
+  }
+  return {
+    ok: true,
+    args: {
+      selector,
+      ...(title === undefined ? {} : { title: title.trim() }),
+      ...(values['--body'] === undefined ? {} : { body: values['--body'] }),
+      autoMerge,
+      maxWaitMinutes,
+    },
+  }
+}
+
 const PATH_OF: Record<Subcommand, string> = {
   submit: CONNECTOR_PATHS.submitChange,
   'ci-status': CONNECTOR_PATHS.ciStatus,
@@ -192,9 +241,22 @@ export async function runCodeHostCli(argv: string[], io: CliIo): Promise<number>
       stderr: writeErr,
     })
   }
+  if (command === DELIVER) {
+    const parsed = parseDeliver(argv.slice(1))
+    if (!parsed.ok) {
+      writeErr(parsed.error)
+      return 2
+    }
+    return runDeliver(parsed.args, {
+      env: io.env,
+      ...(io.fetch ? { fetch: io.fetch } : {}),
+      stdout: writeOut,
+      stderr: writeErr,
+    })
+  }
   if (!(SUBCOMMANDS as readonly string[]).includes(command)) {
     writeErr(
-      `不认识的子命令：${command}（可用：${[...SUBCOMMANDS, WAIT_CI, DO_MERGE].join(' / ')}）`,
+      `不认识的子命令：${command}（可用：${[...SUBCOMMANDS, WAIT_CI, DO_MERGE, DELIVER].join(' / ')}）`,
     )
     return 2
   }

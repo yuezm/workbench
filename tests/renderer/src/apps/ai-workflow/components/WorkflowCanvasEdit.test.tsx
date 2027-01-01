@@ -12,6 +12,7 @@ import type {
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { WorkflowCanvasPage } from '@workbench/client-app-ai-workflow/components/WorkflowCanvasPage'
+import { canvasPositionsStorageKey } from '@workbench/client-app-ai-workflow/model/canvas-positions'
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 let kernel: FakeKernel
@@ -172,6 +173,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  window.localStorage.clear()
   stopFakeKernel()
 })
 
@@ -829,5 +831,283 @@ describe('工作流画布：草稿、保存与校验', () => {
     const afterUnmount = new Event('beforeunload', { cancelable: true })
     window.dispatchEvent(afterUnmount)
     expect(afterUnmount.defaultPrevented).toBe(false)
+  })
+})
+
+function dispatchMouse(type: string, target: EventTarget, init: MouseEventInit): void {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, ...init })
+  Object.defineProperty(event, 'view', { value: window })
+  act(() => {
+    target.dispatchEvent(event)
+  })
+}
+
+/** 在 jsdom 里用两段位移触发 React Flow 节点拖动：第二段相对第一段的位移即节点位移 */
+function dragCard(name: string, dx: number, dy: number): void {
+  const node = cardOf(name).closest('.react-flow__node') as HTMLElement
+  node.getBoundingClientRect = () => ({
+    x: 100,
+    y: 100,
+    left: 100,
+    top: 100,
+    right: 324,
+    bottom: 256,
+    width: 224,
+    height: 156,
+    toJSON: () => ({}),
+  })
+  dispatchMouse('mousedown', node, { button: 0, buttons: 1, clientX: 150, clientY: 130 })
+  dispatchMouse('mousemove', window, { button: 0, buttons: 1, clientX: 200, clientY: 170 })
+  dispatchMouse('mousemove', window, {
+    button: 0,
+    buttons: 1,
+    clientX: 200 + dx,
+    clientY: 170 + dy,
+  })
+  dispatchMouse('mouseup', window, {
+    button: 0,
+    buttons: 0,
+    clientX: 200 + dx,
+    clientY: 170 + dy,
+  })
+}
+
+function nodePosition(name: string): { x: number; y: number } {
+  const node = cardOf(name).closest('.react-flow__node') as HTMLElement
+  const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\)/.exec(node.style.transform)
+  if (match === null) throw new Error(`unexpected transform: ${node.style.transform}`)
+  return { x: Number(match[1]), y: Number(match[2]) }
+}
+
+function isDraggableNode(name: string): boolean {
+  const node = cardOf(name).closest('.react-flow__node')
+  return node?.classList.contains('draggable') ?? false
+}
+
+describe('工作流画布：卡片坐标偏好', () => {
+  it('按工作流与阶段恢复坐标，未拖阶段与内置阶段保持自动布局；损坏或读取失败回退自动布局', () => {
+    window.localStorage.setItem(
+      canvasPositionsStorageKey('w1'),
+      JSON.stringify({ s1: { x: 480, y: 96 }, 'builtin:done': { x: 10, y: 10 } }),
+    )
+    const first = renderCanvas(editableWorkflow())
+    expect(nodePosition('写代码')).toEqual({ x: 480, y: 96 })
+    expect(nodePosition('评审')).toEqual({ x: 600, y: 0 })
+    expect(nodePosition('已完成')).toEqual({ x: 1200, y: 0 })
+    expect(nodePosition('已阻塞')).toEqual({ x: 900, y: 232 })
+    // 自建阶段可拖，内置阶段与终端不可拖
+    expect(isDraggableNode('写代码')).toBe(true)
+    expect(isDraggableNode('待办')).toBe(false)
+    expect(isDraggableNode('已完成')).toBe(false)
+    expect(isDraggableNode('写代码')).toBe(true)
+    first.unmount()
+
+    // 损坏 JSON 回退自动布局
+    window.localStorage.setItem(canvasPositionsStorageKey('w1'), '{oops')
+    const second = renderCanvas(editableWorkflow())
+    expect(nodePosition('写代码')).toEqual({ x: 300, y: 0 })
+    second.unmount()
+
+    // 存储读取抛错也回退自动布局
+    vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new Error('storage denied')
+    })
+    renderCanvas(editableWorkflow())
+    expect(nodePosition('写代码')).toEqual({ x: 300, y: 0 })
+  })
+
+  it('拖动自建阶段只改摆放坐标并落盘，不改顺序也不标脏；内置阶段拖不动也不落盘', () => {
+    const { onDirtyChange } = renderCanvas(editableWorkflow())
+    const cardNames = (): Array<string | undefined> =>
+      Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]')).map(
+        (card) => card.dataset.stageName,
+      )
+    const before = cardNames()
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+
+    dragCard('写代码', 70, 50)
+    expect(nodePosition('写代码')).toEqual({ x: 370, y: 50 })
+    expect(JSON.parse(window.localStorage.getItem(canvasPositionsStorageKey('w1'))!)).toEqual({
+      s1: { x: 370, y: 50 },
+    })
+    expect(cardNames()).toEqual(before)
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+
+    // 内置阶段不可拖：位置不变、不新增存储
+    dragCard('待办', 70, 50)
+    expect(nodePosition('待办')).toEqual({ x: 0, y: 0 })
+    expect(JSON.parse(window.localStorage.getItem(canvasPositionsStorageKey('w1'))!)).toEqual({
+      s1: { x: 370, y: 50 },
+    })
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false)
+  })
+
+  it('新建草稿与保存前的新阶段没有稳定阶段 id：只在本会话摆位，不写 localStorage', async () => {
+    const user = userEvent.setup()
+    const existing = renderCanvas(editableWorkflow())
+    await user.click(
+      within(screen.getByRole('toolbar', { name: '画布工具条' })).getByRole('button', {
+        name: '添加阶段',
+      }),
+    )
+    // 新增的「阶段4」还没有阶段 id
+    expect(nodePosition('阶段4')).toEqual({ x: 1200, y: 0 })
+    dragCard('阶段4', 70, 50)
+    expect(nodePosition('阶段4')).toEqual({ x: 1270, y: 50 })
+    expect(window.localStorage.getItem(canvasPositionsStorageKey('w1'))).toBeNull()
+    existing.unmount()
+
+    // 新建草稿没有工作流 id：拖完同样不落盘
+    window.localStorage.clear()
+    renderCanvas(null, { workflowId: null })
+    await user.click(
+      within(screen.getByRole('toolbar', { name: '画布工具条' })).getByRole('button', {
+        name: '添加阶段',
+      }),
+    )
+    dragCard('阶段1', 70, 50)
+    expect(nodePosition('阶段1')).toEqual({ x: 370, y: 50 })
+    expect(window.localStorage.length).toBe(0)
+  })
+})
+
+describe('工作流画布：可访问名、选中态与 Esc', () => {
+  it('卡片、列表项、出口手柄与图标按钮有可访问名；列表项带阶段名与类别说明；Esc 被消费并取消选中', async () => {
+    const user = userEvent.setup()
+    renderCanvas(editableWorkflow())
+
+    // 卡片：阶段名 + 类别，内置另带「内置」；选中态用 aria-current 可被读屏识别
+    expect(cardOf('写代码')).toHaveAttribute('aria-label', '阶段 写代码，智能体')
+    expect(cardOf('待办')).toHaveAttribute('aria-label', '阶段 待办，不交接，内置')
+    expect(cardOf('写代码')).toHaveAttribute('aria-current', 'true')
+    expect(cardOf('评审')).not.toHaveAttribute('aria-current')
+
+    // 列表项：保留位置名，另以可访问描述读出阶段名、类别与内置
+    const row = screen.getByRole('button', { name: '阶段2' })
+    expect(row).toHaveAttribute('aria-current', 'true')
+    const descId = row.getAttribute('aria-describedby')!
+    expect(document.getElementById(descId)).toHaveTextContent('写代码，智能体')
+    const builtinRow = screen.getByRole('button', { name: '阶段1' })
+    expect(document.getElementById(builtinRow.getAttribute('aria-describedby')!)).toHaveTextContent(
+      '待办，不交接，内置',
+    )
+
+    // 出口手柄按触发键命名；排序抓手是带操作名的图标按钮
+    expect(screen.getByLabelText('写代码 完成出口')).toBeInTheDocument()
+    expect(screen.getByLabelText('写代码 出错出口')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '拖动排序：阶段2' })).toBeInTheDocument()
+
+    // 键盘在列表选中另一阶段，再按 Esc：事件被消费（不会触发出栈离开），回到阶段指标
+    const row3 = screen.getByRole('button', { name: '阶段3' })
+    row3.focus()
+    await user.keyboard('{Enter}')
+    expect(row3).toHaveAttribute('aria-current', 'true')
+    expect(cardOf('评审')).toHaveAttribute('aria-current', 'true')
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })
+    act(() => {
+      window.dispatchEvent(escape)
+    })
+    expect(escape.defaultPrevented).toBe(true)
+    expect(screen.queryByLabelText('阶段3名称')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
+  })
+
+  it('只用键盘：工具条添加阶段、属性面板删除并确认，Esc 只取消选中', async () => {
+    const user = userEvent.setup()
+    renderCanvas(editableWorkflow())
+    const toolbar = screen.getByRole('toolbar', { name: '画布工具条' })
+    const add = within(toolbar).getByRole('button', { name: '添加阶段' })
+    add.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('button', { name: '阶段5' })).toHaveAttribute('aria-current', 'true')
+    expect(screen.getByLabelText('阶段5名称')).toHaveValue('阶段4')
+
+    // 聚焦属性面板的删除按钮回车打开二次确认；再键盘确认删除
+    const remove = screen.getByRole('button', { name: '删除' })
+    remove.focus()
+    await user.keyboard('{Enter}')
+    const dialog = await screen.findByRole('dialog', { name: '删除阶段' })
+    expect(dialog).toHaveTextContent('删除阶段「阶段4」会清掉指向它的出口，且不可撤销。')
+    const confirm = within(dialog).getByRole('button', { name: '删除' })
+    confirm.focus()
+    await user.keyboard('{Enter}')
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    // 被删的是刚加的阶段4；原已阻塞顺延到阶段5，内置阶段没有删除入口
+    expect(screen.getByRole('button', { name: '阶段5' })).toHaveTextContent('已阻塞')
+    expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
+  })
+
+  it('只用键盘：列表选中阶段、抓手 ↑ / ↓ 调顺序、属性面板配置各触发键出口', async () => {
+    const wf = workflowOf([
+      { name: '待办', entryMode: 'none', builtin: 'todo' },
+      { name: 'A', entryMode: 'agent' },
+      { name: 'B', entryMode: 'agent' },
+      { name: '已阻塞', entryMode: 'none', builtin: 'blocked' },
+      { name: '已完成', entryMode: 'none', builtin: 'done' },
+      { name: '已取消', entryMode: 'none', builtin: 'cancelled' },
+    ])
+    seedViews([wf])
+    const user = userEvent.setup()
+    renderCanvas(wf)
+
+    // 列表聚焦回车选中 B
+    const rowB = screen.getByRole('button', { name: '阶段3' })
+    rowB.focus()
+    expect(rowB).toHaveFocus()
+    await user.keyboard('{Enter}')
+    expect(screen.getByLabelText('阶段3名称')).toHaveValue('B')
+
+    // 排序抓手上移：B 回到 A 前，选中跟随
+    const handle = screen.getByRole('button', { name: '拖动排序：阶段3' })
+    handle.focus()
+    expect(handle).toHaveFocus()
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('button', { name: '阶段2' })).toHaveTextContent('B')
+    expect(screen.getByRole('button', { name: '阶段3' })).toHaveTextContent('A')
+    expect(screen.getByLabelText('阶段2名称')).toHaveValue('B')
+
+    // 完成时去向：默认 → 进入指定阶段 → 选 A → 结束并归档 → 停在这里等人 → 回默认
+    const doneTo = screen.getByRole('combobox', { name: '阶段2完成时去向' })
+    doneTo.focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('listbox')).toBeInTheDocument()
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
+      '进入指定阶段',
+    )
+    const target = screen.getByRole('combobox', { name: '阶段2完成时目标阶段' })
+    target.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('listbox')
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(screen.getByRole('combobox', { name: '阶段2完成时目标阶段' })).toHaveTextContent('A')
+    expect(edgeOf('s2:done')?.textContent).toBe('完成 → A')
+
+    // 修改为「结束并归档」→ 指向终端；再改为「停在这里等人」→ 不画线只留等待标签
+    const doneToAgain = screen.getByRole('combobox', { name: '阶段2完成时去向' })
+    doneToAgain.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('listbox')
+    await user.keyboard('{End}{Enter}')
+    expect(edgeOf('s2:done')?.textContent).toBe('完成 → 结束并归档')
+
+    const doneToThird = screen.getByRole('combobox', { name: '阶段2完成时去向' })
+    doneToThird.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('listbox')
+    await user.keyboard('{ArrowUp}{Enter}')
+    expect(edgeOf('s2:done')).toBeNull()
+    expect(within(cardOf('B')).getByText('停在这里等人')).toBeInTheDocument()
+
+    // 改回默认：恢复虚线
+    const doneToFourth = screen.getByRole('combobox', { name: '阶段2完成时去向' })
+    doneToFourth.focus()
+    await user.keyboard('{Enter}')
+    await screen.findByRole('listbox')
+    await user.keyboard('{Home}{Enter}')
+    expect(edgeOf('s2:done')?.textContent).toBe('默认：下一阶段')
+    expect(edgeOf('s2:done')).toHaveAttribute('data-edge-dashed', 'true')
   })
 })

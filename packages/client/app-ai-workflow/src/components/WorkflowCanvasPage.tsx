@@ -1,8 +1,10 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useState,
+  type CSSProperties,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
 } from 'react'
@@ -47,6 +49,7 @@ import {
   canvasDraftFor,
   canvasEntryKind,
   canvasGuardsOf,
+  canvasStageName,
   layoutCanvas,
   type CanvasDraft,
   type CanvasEdge,
@@ -54,6 +57,13 @@ import {
   type CanvasGraph,
   type CanvasLayout,
 } from '../model/canvas'
+import {
+  layoutWithCanvasPositions,
+  readCanvasPositions,
+  saveCanvasPosition,
+  stageDragTarget,
+  type CanvasPositions,
+} from '../model/canvas-positions'
 import { STAGE_KIND_META } from '../model/stage-kinds'
 import {
   addUserStage,
@@ -265,6 +275,11 @@ const edgeTypes = { canvas: CanvasEdgeShape }
 
 const EDGE_STROKE = 'var(--muted-foreground)'
 const EDGE_DEFAULT_STROKE = 'var(--faint-foreground)'
+const TERMINAL_WIDTH = 168
+const CANVAS_MIN_FLOW_WIDTH = 720
+const CANVAS_MIN_FLOW_HEIGHT = 420
+/** fitView 留白 0.2、最小缩放 0.2：画布尺寸至少为内容跨度的 1/3 才不会压到缩放下限而裁切 */
+const FIT_FRAMING_DIVISOR = 3
 
 function edgeLabelPoint(
   edge: CanvasEdge,
@@ -348,7 +363,8 @@ function buildNodes(
       type: 'stage',
       position: slot.position,
       width: CANVAS_LAYOUT.nodeWidth,
-      draggable: false,
+      height: CANVAS_LAYOUT.nodeHeight,
+      draggable: stage.builtin == null,
       selectable: false,
       connectable: false,
       focusable: false,
@@ -370,7 +386,7 @@ function buildNodes(
     id: layout.terminal.key,
     type: 'terminal',
     position: layout.terminal.position,
-    width: 168,
+    width: TERMINAL_WIDTH,
     draggable: false,
     selectable: false,
     connectable: false,
@@ -443,6 +459,7 @@ function CanvasEditor({
   onDirtyChange,
 }: WorkflowCanvasPageProps): ReactElement {
   const [draft, setDraft] = useState<CanvasDraft>(() => canvasDraftFor(workflow, templateId))
+  const [positions, setPositions] = useState<CanvasPositions>(() => readCanvasPositions(workflowId))
   const [baseline, setBaseline] = useState<string>(() => draftSignature(draft))
   const [selected, setSelected] = useState<number | null>(() => firstUserStageIndex(draft.stages))
   const [errors, setErrors] = useState<DraftErrors>({})
@@ -464,7 +481,47 @@ function CanvasEditor({
 
   const selectStage = useCallback((index: number): void => setSelected(index), [])
 
-  const layout = useMemo(() => layoutCanvas(draft.stages), [draft.stages])
+  const layout = useMemo(
+    () => layoutWithCanvasPositions(draft.stages, layoutCanvas(draft.stages), positions),
+    [draft.stages, positions],
+  )
+  const flowMinSize = useMemo(() => {
+    const xs = [
+      layout.terminal.position.x,
+      layout.terminal.position.x + TERMINAL_WIDTH,
+      ...layout.slots.flatMap((slot) => [
+        slot.position.x,
+        slot.position.x + CANVAS_LAYOUT.nodeWidth,
+      ]),
+    ]
+    const ys = [
+      layout.terminal.position.y,
+      ...layout.slots.flatMap((slot) => [
+        slot.position.y,
+        slot.position.y + CANVAS_LAYOUT.nodeHeight,
+      ]),
+    ]
+    const spanX = Math.max(...xs) - Math.min(...xs)
+    const spanY = Math.max(...ys) - Math.min(...ys)
+    return {
+      width: Math.max(CANVAS_MIN_FLOW_WIDTH, Math.ceil(spanX / FIT_FRAMING_DIVISOR)),
+      height: Math.max(CANVAS_MIN_FLOW_HEIGHT, Math.ceil(spanY / FIT_FRAMING_DIVISOR)),
+    }
+  }, [layout])
+  const flowStyle = {
+    '--canvas-flow-min-w': `${flowMinSize.width}px`,
+    '--canvas-flow-min-h': `${flowMinSize.height}px`,
+  } as CSSProperties
+  const onNodeDragStop = useCallback(
+    (_event: unknown, node: Node): void => {
+      const target = stageDragTarget(draft.stages, layout, node.id, node.position)
+      setPositions((current) => ({ ...current, [target.key]: target.position }))
+      if (workflowId !== null && target.stageId !== null) {
+        saveCanvasPosition(workflowId, target.stageId, target.position)
+      }
+    },
+    [draft.stages, layout, workflowId],
+  )
   const graph = useMemo(() => buildCanvasGraph(draft.stages), [draft.stages])
   const nodes = useMemo(
     () => buildNodes(draft.stages, layout, graph, selected, selectStage),
@@ -500,12 +557,23 @@ function CanvasEditor({
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
-      if (document.querySelector('[role="dialog"],[role="listbox"],[role="menu"]') !== null) return
+      // 关闭动画中的浮层带 data-state="closed"，不阻塞画布 Esc
+      if (
+        document.querySelector(
+          '[role="dialog"]:not([data-state="closed"]),[role="listbox"]:not([data-state="closed"]),[role="menu"]:not([data-state="closed"])',
+        ) !== null
+      ) {
+        return
+      }
+      // 画布页 Esc 只取消选中，不触发出栈或关闭页面
+      event.preventDefault()
       setSelected(null)
     }
-    window.addEventListener('keydown', onKeyDown)
+    // 捕获阶段先于 Radix 的 document 监听：打开中的下拉/弹窗仍优先（见上），
+    // 但 Tooltip 等轻浮层不会吞掉画布 Esc
+    window.addEventListener('keydown', onKeyDown, true)
     return () => {
-      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keydown', onKeyDown, true)
     }
   }, [])
 
@@ -606,6 +674,7 @@ function CanvasEditor({
   }
 
   const range = userStageRange(draft.stages)
+  const descIdPrefix = useId()
   const stage = selected === null ? undefined : draft.stages[selected]
   const stageErrors = selected !== null && errors.stageIndex === selected ? errors : null
   const formError = stageErrors?.form ?? errors.form
@@ -686,10 +755,10 @@ function CanvasEditor({
         <FormError message={submitError} />
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
         <aside
           aria-label="阶段列表侧栏"
-          className="flex w-44 shrink-0 flex-col gap-2 overflow-y-auto border-r border-border p-3"
+          className="flex w-full shrink-0 flex-col gap-2 border-b border-border p-3 lg:w-44 lg:overflow-y-auto lg:border-r lg:border-b-0"
         >
           <span className="text-xs font-medium text-faint-foreground">阶段</span>
           <ul className="flex flex-col gap-1" aria-label="阶段列表">
@@ -697,6 +766,7 @@ function CanvasEditor({
               const isActive = index === selected
               const movable = item.builtin == null
               const key = stageKeys[index]
+              const descriptionId = `${descIdPrefix}-stage-${index}`
               return (
                 <li
                   key={key}
@@ -711,6 +781,7 @@ function CanvasEditor({
                   <button
                     type="button"
                     aria-label={`阶段${index + 1}`}
+                    aria-describedby={descriptionId}
                     aria-current={isActive ? 'true' : undefined}
                     className={cn(
                       'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors duration-150 outline-none',
@@ -738,6 +809,9 @@ function CanvasEditor({
                     />
                     <span className="truncate">{item.name || `阶段${index + 1}`}</span>
                   </button>
+                  <span id={descriptionId} className="sr-only">
+                    {`${canvasStageName(item, index)}，${CANVAS_ENTRY_LABEL[canvasEntryKind(item)]}${item.builtin != null ? '，内置' : ''}`}
+                  </span>
 
                   {/* 抓手支持鼠标拖行与聚焦后按 ↑ / ↓；内置阶段无抓手 */}
                   {movable && (
@@ -763,34 +837,40 @@ function CanvasEditor({
 
         <section
           aria-label="阶段画布"
-          className="relative min-h-0 min-w-0 flex-1 bg-background"
+          style={flowStyle}
+          className="relative order-first min-h-0 w-full min-w-0 shrink-0 overflow-auto border-b border-border bg-background max-lg:h-[420px] lg:order-none lg:flex-1 lg:border-b-0"
           onClick={onCanvasClick}
           onDoubleClick={onCanvasDoubleClick}
         >
-          <ReactFlow
-            nodes={nodes}
-            edges={edges}
-            nodeTypes={nodeTypes}
-            edgeTypes={edgeTypes}
-            fitView
-            fitViewOptions={{ padding: 0.2 }}
-            minZoom={0.2}
-            maxZoom={1.5}
-            nodesDraggable={false}
-            nodesConnectable={false}
-            elementsSelectable={false}
-            nodesFocusable={false}
-            edgesFocusable={false}
-            zoomOnDoubleClick={false}
-            proOptions={{ hideAttribution: true }}
+          <div
+            data-canvas-flow=""
+            className="h-full w-full max-lg:min-h-[var(--canvas-flow-min-h)] max-lg:min-w-[var(--canvas-flow-min-w)]"
           >
-            <CanvasEdgeLabels graph={graph} layout={layout} />
-          </ReactFlow>
+            <ReactFlow
+              nodes={nodes}
+              edges={edges}
+              nodeTypes={nodeTypes}
+              edgeTypes={edgeTypes}
+              fitView
+              fitViewOptions={{ padding: 0.2 }}
+              minZoom={0.2}
+              maxZoom={1.5}
+              nodesConnectable={false}
+              elementsSelectable={false}
+              nodesFocusable={false}
+              edgesFocusable={false}
+              zoomOnDoubleClick={false}
+              onNodeDragStop={onNodeDragStop}
+              proOptions={{ hideAttribution: true }}
+            >
+              <CanvasEdgeLabels graph={graph} layout={layout} />
+            </ReactFlow>
+          </div>
         </section>
 
         <aside
           aria-label="属性面板"
-          className="w-80 shrink-0 overflow-y-auto border-l border-border bg-card p-3"
+          className="w-full shrink-0 border-border bg-card p-3 lg:w-80 lg:overflow-y-auto lg:border-l"
         >
           {stage !== undefined && selected !== null ? (
             <StagePanel

@@ -271,6 +271,23 @@ describe('工作流画布页（只读）', () => {
     await screen.findByRole('heading', { name: '工作流' })
   })
 
+  it('画布页按 Esc 只取消选中：不关闭页面、不弹离开确认，未保存草稿仍在', async () => {
+    seed()
+    window.history.replaceState(null, '', '/settings/workflows/w1')
+    const user = userEvent.setup()
+    render(<AiWorkflowPage />)
+    await screen.findByRole('button', { name: '返回工作流' })
+    await user.type(screen.getByLabelText('工作流名称'), '改')
+    expect(screen.getByLabelText('阶段2名称')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(window.location.pathname).toBe('/settings/workflows/w1')
+    expect(screen.getByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发改')
+    expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
+  })
+
   it('只读画布不发写命令、不改工作流定义', async () => {
     seed()
     window.history.replaceState(null, '', '/settings/workflows/w1')

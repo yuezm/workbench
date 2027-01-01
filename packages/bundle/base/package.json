@@ -6,6 +6,7 @@
   "dependencies": {
     "@workbench/api-http": "workspace:*",
     "@workbench/host": "workspace:*",
+    "@workbench/host-code-host": "workspace:*",
     "@workbench/host-store": "workspace:*",
     "@workbench/kernel": "workspace:*",
     "@workbench/plugins-registry": "workspace:*",

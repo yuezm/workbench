@@ -52,13 +52,12 @@ function openCardsOfRun(view: View, runId: Id): Card[] {
 /** 选项去向逐项比较（不依赖 JSON 序列化键顺序）；null 与缺失项都表示无去向。 */
 function sameOptionActions(
   left: readonly (OptionAction | null)[] | undefined,
-  right: readonly (OptionAction | null)[] | undefined,
+  right: readonly (OptionAction | null)[],
 ): boolean {
   const a = left ?? []
-  const b = right ?? []
-  if (a.length !== b.length) return false
+  if (a.length !== right.length) return false
   return a.every((entry, index) => {
-    const other = b[index] ?? null
+    const other = right[index] ?? null
     if (entry === null || other === null) return entry === null && other === null
     if (entry.do !== other.do) return false
     return entry.do !== 'goto' || other.do !== 'goto' || entry.stage === other.stage

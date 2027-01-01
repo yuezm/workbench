@@ -653,6 +653,70 @@ describe('kernel/decide 回执建卡透传选项去向', () => {
     expect(clearedPayload.card.optionActions).toEqual([null, null])
     expect(clearedPayload.changes).toContain('optionActions')
   })
+
+  it('同 key 更新逐项比较去向：动作或阶段不同、条数不同、旧卡无去向都算变更', () => {
+    const active = waitingRun({
+      status: 'running',
+      leaseId: 'run-1:1',
+      leaseUntil: NOW,
+      deadlineAt: NOW,
+    })
+    const updatedOf = (existing: Card, optionActions: (OptionAction | null)[] | undefined) => {
+      const target = view({ runs: [active], cards: [existing], active: [] })
+      const ask = {
+        title: '选',
+        options: ['A', 'B'],
+        key: 'k',
+        ...(optionActions === undefined ? {} : { optionActions }),
+      }
+      const facts = decide(
+        target,
+        {
+          type: 'run.receipt',
+          runId: 'run-1',
+          receipt: { status: 'succeeded', leaseId: 'run-1:1', turn: 1, ask: [ask] },
+        },
+        NOW,
+        testEnv(),
+      ).facts
+      return facts.find((fact) => fact.type === 'card.updated')?.payload as {
+        card: Card
+        changes: string[]
+      }
+    }
+
+    // 旧卡没有去向字段，新回执带了去向：按变更处理并落入新去向
+    const legacy = card({ id: 'card-legacy', key: 'k', options: ['A', 'B'] })
+    delete (legacy as { optionActions?: unknown }).optionActions
+    const filled = updatedOf(legacy, [{ do: 'goto', stage: '写代码' }, null])
+    expect(filled.card.optionActions).toEqual([{ do: 'goto', stage: '写代码' }, null])
+    expect(filled.changes).toContain('optionActions')
+
+    // 旧卡没有去向字段，新回执也没带：保持空去向且不算变更
+    const stillEmpty = updatedOf(legacy, undefined)
+    expect(stillEmpty.card.optionActions).toEqual([])
+    expect(stillEmpty.changes).not.toContain('optionActions')
+
+    // 动作不同算变更
+    const existing = card({
+      id: 'card-old',
+      key: 'k',
+      options: ['A', 'B'],
+      optionActions: [{ do: 'goto', stage: '写代码' }, null],
+    })
+    const actionChanged = updatedOf(existing, [{ do: 'retry' }, null])
+    expect(actionChanged.changes).toContain('optionActions')
+
+    // goto 目标阶段不同算变更；相同不算
+    const stageChanged = updatedOf(existing, [{ do: 'goto', stage: '审核' }, null])
+    expect(stageChanged.changes).toContain('optionActions')
+    const same = updatedOf(existing, [{ do: 'goto', stage: '写代码' }, null])
+    expect(same.changes).not.toContain('optionActions')
+
+    // 条数不同算变更
+    const lengthChanged = updatedOf(existing, [{ do: 'goto', stage: '写代码' }])
+    expect(lengthChanged.changes).toContain('optionActions')
+  })
 })
 
 /** 仅作类型引用，保证 OptionAction 形状被测试覆盖。 */

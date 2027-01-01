@@ -1,9 +1,16 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import type { StageExitInput, StageInput } from '@workbench/protocol/entities'
+import type {
+  Runtime,
+  StageExitInput,
+  StageInput,
+  WorkflowWithStages,
+} from '@workbench/protocol/entities'
 import {
+  addUserStage,
   builtinKeyOfName,
   builtinStageDraft,
+  draftToInput,
   dropStageIndexes,
   dropVanishedStages,
   emptyStage,
@@ -14,10 +21,16 @@ import {
   isUserStage,
   nextUserStageName,
   remapExits,
+  removeStageAt,
+  setExitTarget,
+  setExitValue,
   stageIdAfterWorkflowChange,
+  toDraft,
   userStageRange,
+  validateDraft,
   withBuiltinStages,
   type NormalizedStage,
+  type WorkflowDraft,
 } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
 /** 插入或排序时须同步重映射出口表中的 goto 下标，否则流转指向错误阶段。 */
@@ -461,5 +474,324 @@ describe('阶段缺 exits 字段（老数据）', () => {
     const b = user('B')
     delete (b as { exits?: unknown }).exits
     expect(insertUserStage(draft(b), user('C')).stages[1].exits).toEqual([])
+  })
+})
+
+describe('toDraft（既有工作流还原为草稿）', () => {
+  const workflow = (): WorkflowWithStages => ({
+    id: 'w',
+    name: '研发',
+    description: '说明',
+    createdAt: 't',
+    stages: [
+      {
+        id: 's0',
+        workflowId: 'w',
+        name: '待办',
+        position: 0,
+        entryMode: 'none',
+        agentId: null,
+        exits: {},
+        judge: null,
+        handoffs: [],
+      },
+      {
+        id: 's1',
+        workflowId: 'w',
+        name: '开发',
+        position: 1,
+        entryMode: 'agent',
+        agentId: 'ag1',
+        exits: {
+          done: { do: 'goto', stageId: 's2' },
+          errored: { do: 'await' },
+        },
+        judge: null,
+        handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
+        subtaskStageId: 's2',
+        onChildrenSettled: 'wake',
+        spawnPolicy: 'off',
+        instructions: '写代码',
+        acceptance: [],
+        runTimeoutMs: 600_000,
+        notifyOnPark: true,
+        minTier: 'full',
+      },
+      {
+        id: 's2',
+        workflowId: 'w',
+        name: '评审',
+        position: 2,
+        entryMode: 'agent',
+        agentId: 'ag1',
+        exits: { passed: { do: 'goto', stageId: 'gone' }, failed: { do: 'close' } },
+        judge: { maxFails: 2 },
+        handoffs: [],
+      },
+      {
+        id: 's3',
+        workflowId: 'w',
+        name: '已阻塞',
+        position: 3,
+        entryMode: 'none',
+        agentId: null,
+        builtin: 'blocked',
+        exits: {},
+        judge: null,
+        handoffs: [],
+      },
+    ],
+  })
+
+  it('没有工作流：空白草稿带四个内置阶段', () => {
+    expect(toDraft(null)).toEqual({
+      name: '',
+      description: '',
+      stages: withBuiltinStages([]),
+    })
+  })
+
+  it('阶段 id 转回下标，await / close 原样保留，缺失的流转目标落成未指定', () => {
+    const draft = toDraft(workflow())
+    expect(draft.name).toBe('研发')
+    expect(draft.description).toBe('说明')
+    expect(names(draft.stages)).toEqual(['待办', '开发', '评审', '已阻塞', '已完成', '已取消'])
+    expect(builtins(draft.stages)).toEqual(['todo', null, null, 'blocked', 'done', 'cancelled'])
+    expect(draft.stages[1]).toMatchObject({
+      id: 's1',
+      entryMode: 'agent',
+      agentId: 'ag1',
+      exits: [
+        { on: 'done', do: 'goto', stageIndex: 2 },
+        { on: 'errored', do: 'await' },
+      ],
+      handoffs: [{ on: 'done', workflowId: 'w2', stageId: 'b0' }],
+      subtaskStageId: 's2',
+      onChildrenSettled: 'wake',
+      spawnPolicy: 'off',
+      instructions: '写代码',
+      acceptance: [],
+      runTimeoutMs: 600_000,
+      notifyOnPark: true,
+      minTier: 'full',
+      judge: null,
+      script: null,
+    })
+    expect(draft.stages[2]).toMatchObject({
+      exits: [
+        { on: 'passed', do: 'goto', stageIndex: null },
+        { on: 'failed', do: 'close' },
+      ],
+      judge: { maxFails: 2 },
+    })
+    // 视图里缺省的可选字段按草稿默认值补齐
+    expect(draft.stages[0]).toMatchObject({
+      name: '待办',
+      builtin: 'todo',
+      instructions: '',
+      acceptance: [],
+      notifyOnPark: false,
+      minTier: 'quick',
+      script: null,
+    })
+  })
+})
+
+describe('validateDraft（保存前校验）', () => {
+  const runtime = (over: Partial<Runtime> = {}): Runtime => ({
+    id: 'rt',
+    name: '本机命令',
+    executorKey: 'command',
+    command: 'pnpm',
+    profile: '',
+    argsTemplate: '',
+    enabled: true,
+    createdAt: 't',
+    lastProbe: null,
+    ...over,
+  })
+  const draftOf = (stages: readonly StageInput[], name = '流'): WorkflowDraft => ({
+    name,
+    description: '',
+    stages: withBuiltinStages(stages),
+  })
+
+  it('工作流名称为空（含纯空白）', () => {
+    expect(validateDraft(draftOf([], '   '), [])).toEqual({ name: '工作流名称必填' })
+  })
+
+  it('阶段名称为空或去空白后重复：指出出错下标', () => {
+    expect(validateDraft(draftOf([user('')]), [])).toEqual({
+      stageIndex: 1,
+      stageName: '阶段名称必填',
+    })
+    expect(validateDraft(draftOf([user('进行中'), user(' 进行中 ')]), [])).toEqual({
+      stageIndex: 2,
+      stageName: '阶段名称「进行中」重复，请保持阶段名唯一',
+    })
+  })
+
+  it('流转目标越界：指出悬空目标所在的阶段', () => {
+    const dangling = user('A', { exits: [{ on: 'done', do: 'goto', stageIndex: 99 }] })
+    expect(validateDraft(draftOf([dangling]), [])).toEqual({
+      stageIndex: 1,
+      form: '「A」的流转目标已不在阶段列表里，请重新选择',
+    })
+  })
+
+  it('脚本阶段缺运行时 / 运行时失效 / 运行时没有命令：分别给出可操作的提示', () => {
+    const missing = user('S', { entryMode: 'script', script: null })
+    expect(validateDraft(draftOf([missing]), [runtime()])).toEqual({
+      stageIndex: 1,
+      form: '「S」选了执行脚本但还没选运行时：先到「设置 → Harness」页新建一条（执行器选「通用命令」，命令填 pnpm 这类），再回来选它',
+    })
+    const stale = user('S', {
+      entryMode: 'script',
+      script: { runtimeId: 'gone', steps: [], cwd: null, env: {}, timeoutMs: null },
+    })
+    expect(validateDraft(draftOf([stale]), [runtime()])).toEqual({
+      stageIndex: 1,
+      form: '「S」的脚本运行时已停用或被删除，请重新选择',
+    })
+    const blank = user('S', {
+      entryMode: 'script',
+      script: { runtimeId: 'rt', steps: [], cwd: null, env: {}, timeoutMs: null },
+    })
+    expect(validateDraft(draftOf([blank]), [runtime({ command: '  ' })])).toEqual({
+      stageIndex: 1,
+      form: '「S」的脚本运行时「本机命令」没有命令：命令只来自运行时，先到「设置 → Harness」页把它补上',
+    })
+    expect(validateDraft(draftOf([blank]), [runtime()])).toEqual({})
+  })
+})
+
+describe('draftToInput（保存前归一）', () => {
+  it('名称去空白、按入口类别收掉不展示字段、终态清空出口与派单', () => {
+    const draft: WorkflowDraft = {
+      name: ' 研发 ',
+      description: '说明',
+      stages: [
+        builtinStageDraft('todo'),
+        {
+          ...emptyStage(' 实现 '),
+          entryMode: 'agent',
+          agentId: 'ag1',
+          instructions: '做',
+          acceptance: ['执行阶段不收'],
+          runTimeoutMs: 600_000,
+          exits: [
+            { on: 'done', do: 'goto', stageIndex: 2 },
+            { on: 'passed', do: 'goto', stageIndex: 1 },
+            { on: 'errored', do: 'await' },
+          ],
+        },
+        builtinStageDraft('blocked'),
+        {
+          ...builtinStageDraft('done'),
+          entryMode: 'agent',
+          agentId: 'ag1',
+          exits: [{ on: 'done', do: 'goto', stageIndex: 1 }],
+          handoffs: [{ on: 'done', workflowId: 'w2', stageId: null }],
+        },
+        builtinStageDraft('cancelled'),
+      ],
+    }
+    const input = draftToInput(draft)
+    expect(input.name).toBe('研发')
+    expect(input.description).toBe('说明')
+    expect(input.stages[1]).toEqual({
+      name: '实现',
+      entryMode: 'agent',
+      builtin: null,
+      agentId: 'ag1',
+      script: null,
+      exits: [
+        { on: 'done', do: 'goto', stageIndex: 2 },
+        { on: 'errored', do: 'await' },
+      ],
+      handoffs: [],
+      subtaskStageId: null,
+      onChildrenSettled: null,
+      spawnPolicy: null,
+      instructions: '做',
+      acceptance: [],
+      runTimeoutMs: 600_000,
+      notifyOnPark: false,
+      minTier: 'quick',
+      judge: null,
+    })
+    expect(input.stages[3]).toMatchObject({
+      name: '已完成',
+      builtin: 'done',
+      exits: [],
+      handoffs: [],
+    })
+  })
+})
+
+describe('addUserStage / removeStageAt（草稿增删）', () => {
+  it('添加阶段：插到用户区块末尾，名称按自建阶段数编号，后续出口下标顺延', () => {
+    const stages = withBuiltinStages([
+      user('A', { exits: [{ on: 'done', do: 'goto', stageIndex: 3 }] }),
+    ])
+    // 待办 0 / A 1 / 已阻塞 2 / 已完成 3 / 已取消 4
+    const result = addUserStage(stages)
+    expect(names(result.stages)).toEqual(['待办', 'A', '阶段2', '已阻塞', '已完成', '已取消'])
+    expect(result.index).toBe(2)
+    expect(result.stages[2]).toMatchObject({ name: '阶段2', builtin: null, entryMode: 'none' })
+    // 「已完成」从下标 3 顺延到 4
+    expect(result.stages[1].exits).toEqual([{ on: 'done', do: 'goto', stageIndex: 4 }])
+  })
+
+  it('删除阶段：清掉指向它的出口，选中落到被删位置；越界下标原样返回', () => {
+    const stages = withBuiltinStages([
+      user('A', { id: 'a', exits: [{ on: 'done', do: 'goto', stageIndex: 1 }] }),
+      user('B', { id: 'b' }),
+      user('C', { id: 'c' }),
+    ])
+    // 待办 0 / A 1 / B 2 / C 3 / 已阻塞 4 / 已完成 5 / 已取消 6；A 指向 B（下标 2）
+    const removed = removeStageAt(stages, 3, 2)
+    expect(names(removed.stages)).toEqual(['待办', 'A', 'C', '已阻塞', '已完成', '已取消'])
+    expect(removed.stages[1].exits).toEqual([{ on: 'done', do: 'goto', stageIndex: null }])
+    expect(removed.selected).toBe(2)
+
+    const last = removeStageAt(stages, 3, 3)
+    expect(last.selected).toBe(3)
+
+    const same = removeStageAt(stages, 2, 9)
+    expect(same.stages).toEqual(stages)
+    expect(same.stages).not.toBe(stages)
+    expect(same.selected).toBe(2)
+  })
+})
+
+describe('setExitValue / setExitTarget（出口表补丁）', () => {
+  const exits: StageExitInput[] = [
+    { on: 'done', do: 'goto', stageIndex: 1 },
+    { on: 'errored', do: 'await' },
+  ]
+
+  it('default 清掉该触发键的显式配置，其它行保留', () => {
+    expect(setExitValue(exits, 'done', 'default')).toEqual([{ on: 'errored', do: 'await' }])
+  })
+
+  it('goto 设为未指定目标；await / close 直接设；替换同触发键原行', () => {
+    expect(setExitValue(exits, 'done', 'goto')).toEqual([
+      { on: 'errored', do: 'await' },
+      { on: 'done', do: 'goto', stageIndex: null },
+    ])
+    expect(setExitValue(exits, 'done', 'close')).toEqual([
+      { on: 'errored', do: 'await' },
+      { on: 'done', do: 'close' },
+    ])
+    expect(setExitValue([], 'errored', 'await')).toEqual([{ on: 'errored', do: 'await' }])
+  })
+
+  it('改目标下标：只改写匹配触发键的 goto 行', () => {
+    expect(setExitTarget(exits, 'done', 4)).toEqual([
+      { on: 'done', do: 'goto', stageIndex: 4 },
+      { on: 'errored', do: 'await' },
+    ])
+    expect(setExitTarget(exits, 'failed', 2)).toEqual(exits)
   })
 })

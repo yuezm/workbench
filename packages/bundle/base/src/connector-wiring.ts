@@ -1,14 +1,9 @@
 /** 装配根：把连接器令牌签发接到调度器，服务地址由 lifecycle 在 HTTP 监听后回填。 */
+import type { ConnectorSchedulerBinding } from '@workbench/host/scheduler'
 import type { CodeHostService } from '@workbench/host-code-host'
 import type { RunRow } from '@workbench/protocol/entities'
 
-export interface ConnectorSchedulerBinding {
-  issue(
-    run: RunRow,
-    leaseId: string,
-  ): { url: string; token: string; stateDir?: string; cliPath?: string }
-  revoke(runId: string): void
-}
+export type { ConnectorSchedulerBinding }
 
 export interface ConnectorEnvSource {
   readonly connector: ConnectorSchedulerBinding

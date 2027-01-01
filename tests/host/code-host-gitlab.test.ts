@@ -545,6 +545,15 @@ describe('GitLab 适配器 · 查询 CI 状态', () => {
       message: expect.stringContaining('缺少流水线状态'),
     })
 
+    const noShaNoPipeline = await fakeGitLab(
+      defaultHandler({ lookup: () => [200, [mrFixture({ sha: '', head_pipeline: null })]] }),
+    )
+    const c3b = createGitLabConnector({ env: glEnv(noShaNoPipeline.url, 'glpat-token') })
+    await expect(c3b.ciStatus(callCtx(workDir()))).rejects.toMatchObject({
+      code: 'platform_error',
+      message: expect.stringContaining('缺少 head 提交号'),
+    })
+
     const noSha = await fakeGitLab(
       defaultHandler({
         lookup: () => [200, [mrFixture({ sha: '', head_pipeline: { status: 'success' } })]],

@@ -385,41 +385,78 @@ describe('GitHub 适配器 · 凭据与错误分支', () => {
     expect((failure as ConnectorError).code).toBe('push_failed')
   }, 60_000)
 
-  it('平台请求失败：查询/创建/更新抛错、HTTP 非 2xx、响应缺字段都归一为 platform_error 且脱敏', async () => {
+  it('平台请求失败归一：网络与 5xx 为 platform_unavailable，401/403 为 auth_failed，429 为 rate_limited，非 JSON 与缺字段为 platform_error，消息脱敏', async () => {
     const repo = makeRepo()
     const baseEnv = connectorEnv('http://127.0.0.1:1', failingGhBin(), 'secret-token')
     const ctx = callCtx(repo.dir)
-    const scenarios: Array<[typeof fetch, string]> = [
+    const scenarios: Array<[typeof fetch, string, string]> = [
       [
         (async () => {
           throw new Error('boom secret-token')
         }) as unknown as typeof fetch,
-        '查询已有 PR 失败',
+        'platform_unavailable',
+        '访问 GitHub 失败',
       ],
       [
         (async () =>
           new Response('denied secret-token', { status: 403 })) as unknown as typeof fetch,
+        'auth_failed',
         '查询已有 PR 失败（HTTP 403）',
+      ],
+      [
+        (async () =>
+          new Response('too many secret-token', { status: 429 })) as unknown as typeof fetch,
+        'rate_limited',
+        '查询已有 PR 失败：GitHub 限流',
+      ],
+      [
+        (async () =>
+          new Response('<html>bad secret-token</html>', {
+            status: 200,
+          })) as unknown as typeof fetch,
+        'platform_error',
+        '平台返回了非 JSON 响应',
       ],
       [
         (async (url: string) =>
           url.includes('?')
             ? new Response('[]', { status: 200 })
             : Promise.reject(new Error('post boom secret-token'))) as unknown as typeof fetch,
-        '创建 PR 失败',
+        'platform_unavailable',
+        '访问 GitHub 失败',
       ],
       [
         (async (url: string) =>
           url.includes('?')
             ? new Response('[]', { status: 200 })
             : new Response('bad secret-token', { status: 422 })) as unknown as typeof fetch,
+        'platform_error',
         '创建 PR 失败（HTTP 422）',
       ],
       [
         (async (url: string) =>
           url.includes('?')
             ? new Response('[]', { status: 200 })
+            : new Response('<html>bad secret-token</html>', {
+                status: 201,
+              })) as unknown as typeof fetch,
+        'platform_error',
+        '平台返回了非 JSON 响应',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('[]', { status: 200 })
             : new Response('{"number":1}', { status: 201 })) as unknown as typeof fetch,
+        'platform_error',
+        '平台响应缺少 PR 编号或链接',
+      ],
+      [
+        (async (url: string) =>
+          url.includes('?')
+            ? new Response('', { status: 200 })
+            : new Response('', { status: 201 })) as unknown as typeof fetch,
+        'platform_error',
         '平台响应缺少 PR 编号或链接',
       ],
       [
@@ -429,6 +466,7 @@ describe('GitHub 适配器 · 凭据与错误分支', () => {
             : new Response('{"message":"bad secret-token"}', {
                 status: 500,
               })) as unknown as typeof fetch,
+        'platform_unavailable',
         '更新 PR 失败（HTTP 500）',
       ],
       [
@@ -436,16 +474,17 @@ describe('GitHub 适配器 · 凭据与错误分支', () => {
           url.includes('?')
             ? new Response('[{"number":5}]', { status: 200 })
             : Promise.reject(new Error('patch boom'))) as unknown as typeof fetch,
-        '更新 PR 失败',
+        'platform_unavailable',
+        '访问 GitHub 失败',
       ],
     ]
-    for (const [fetchImpl, expected] of scenarios) {
+    for (const [fetchImpl, code, expected] of scenarios) {
       const service = createGitHubConnector({ env: baseEnv, fetch: fetchImpl })
       const failure = await service
         .submitChange({ title: 't', body: '' }, ctx)
         .catch((error: unknown) => error)
       expect(failure).toBeInstanceOf(ConnectorError)
-      expect((failure as ConnectorError).code).toBe('platform_error')
+      expect((failure as ConnectorError).code).toBe(code)
       expect((failure as ConnectorError).message).toContain(expected)
       expect((failure as ConnectorError).message).not.toContain('secret-token')
     }

@@ -17,8 +17,9 @@ import type {
   SubmitChangeResult,
 } from '@workbench/protocol/connector'
 import { ConnectorError } from './error'
-import { runGit, type GitRunner } from './git'
-import { redactSecrets } from './redact'
+import { currentBranchOf, runGit, type GitRunner } from './git'
+import { excerpt, redactSecrets } from './redact'
+import { PROTECTED_SOURCE, pushBranch, resolveSubmitTarget } from './submit-input'
 import type { CodeHostConnector, ConnectorCallContext } from './types'
 
 export interface GitHubAuth {
@@ -33,9 +34,6 @@ export interface GitHubDeps {
 }
 
 const DEFAULT_API_BASE = 'https://api.github.com'
-
-/** 合并后永不删除的源分支：主干与发布分支误删代价最高。 */
-const PROTECTED_SOURCE = /^(main|master|develop|release\/.+)$/u
 
 /** 检查运行的结论里视为通过的几种；其余非空结论（失败、取消、超时、出错等）都按失败。 */
 const PASSING_CONCLUSIONS = new Set(['success', 'neutral', 'skipped'])
@@ -70,11 +68,6 @@ function githubHeaders(token: string): Record<string, string> {
     'x-github-api-version': '2022-11-28',
     'user-agent': 'workbench-code-host',
   }
-}
-
-/** 错误体只留短摘录并脱敏：平台回显的请求体里可能带 token。 */
-function excerpt(text: string, token: string): string {
-  return redactSecrets(text.slice(0, 300), [token])
 }
 
 interface GitHubPr {
@@ -166,17 +159,6 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
   const fetchImpl = deps.fetch ?? fetch
   const git = deps.git ?? runGit
   const apiBase = (env.GITHUB_API_URL ?? DEFAULT_API_BASE).replace(/\/+$/, '')
-
-  const currentBranch = (cwd: string): string => {
-    const result = git(cwd, ['symbolic-ref', '--short', 'HEAD'])
-    if (result.code !== 0) {
-      throw new ConnectorError(
-        'not_a_repo',
-        `无法确定当前分支：${result.stderr.trim() || '不是 git 仓库'}`,
-      )
-    }
-    return result.stdout.trim()
-  }
 
   const requireAuth = (): GitHubAuth => {
     const auth = resolveGitHubToken(env)
@@ -271,7 +253,7 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       }
       return input.number
     }
-    const head = (input.head ?? '').trim() || currentBranch(ctx.cwd)
+    const head = (input.head ?? '').trim() || currentBranchOf(git, ctx.cwd)
     const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
     if (target === '') {
       throw new ConnectorError(
@@ -481,36 +463,10 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
     input: SubmitChangeRequest,
     ctx: ConnectorCallContext,
   ): Promise<SubmitChangeResult> => {
-    const title = input.title.trim()
-    if (title === '') throw new ConnectorError('invalid_request', '缺少 PR 标题（title）')
-    const head = (input.head ?? '').trim() || currentBranch(ctx.cwd)
-    const target = (input.target ?? '').trim() || ctx.mainBranch.trim()
-    if (target === '')
-      throw new ConnectorError(
-        'missing_target',
-        '缺少目标分支：请设置工作区主分支或显式指定 target',
-      )
-    if (!isValidBranchName(head))
-      throw new ConnectorError('invalid_request', `源分支名非法：${head}`)
-    if (!isValidBranchName(target))
-      throw new ConnectorError('invalid_request', `目标分支名非法：${target}`)
-    if (head === target) {
-      throw new ConnectorError(
-        'same_branch',
-        `源分支与目标分支相同（${head}）：同分支直推主干不在连接器范围内`,
-      )
-    }
-
+    const { title, body, head, target } = resolveSubmitTarget(input, ctx, git)
     // 凭据必须在推送前解析：缺凭据时不推送、不建单，避免半完成状态。
     const auth = requireAuth()
-
-    const push = git(ctx.cwd, ['push', 'origin', `refs/heads/${head}:refs/heads/${head}`])
-    if (push.code !== 0) {
-      const detail = redactSecrets(`${push.stdout}\n${push.stderr}`.trim().slice(0, 500), [
-        auth.token,
-      ])
-      throw new ConnectorError('push_failed', `推送分支 ${head} 失败：${detail}`)
-    }
+    pushBranch(git, ctx.cwd, head, auth.token)
 
     const owner = ctx.remote.projectPath.split('/')[0]
     const repoPath = ctx.remote.projectPath
@@ -519,67 +475,26 @@ export function createGitHubConnector(deps: GitHubDeps): CodeHostConnector {
       `&head=${encodeURIComponent(`${owner}:${head}`)}` +
       `&base=${encodeURIComponent(target)}` +
       '&per_page=1'
-    let lookup: Response
-    try {
-      lookup = await fetchImpl(`${apiBase}/repos/${repoPath}/pulls${query}`, {
-        headers: githubHeaders(auth.token),
-      })
-    } catch (error) {
-      throw new ConnectorError(
-        'platform_error',
-        `查询已有 PR 失败：${excerpt(String(error), auth.token)}`,
-      )
-    }
-    if (!lookup.ok) {
-      throw new ConnectorError(
-        'platform_error',
-        `查询已有 PR 失败（HTTP ${lookup.status}）：${excerpt(await lookup.text(), auth.token)}`,
-      )
-    }
-    const listed: unknown = await lookup.json()
+    const lookup = await send(auth, 'GET', `/repos/${repoPath}/pulls${query}`)
+    if (!lookup.ok) throw failureOf(lookup, auth.token, '查询已有 PR 失败')
+    const listed = lookup.data
     const existing =
       Array.isArray(listed) && typeof listed[0]?.number === 'number'
         ? (listed[0] as { number: number })
         : null
-    const body = input.body
 
-    const sendChange = async (
-      action: 'created' | 'updated',
-      number: number | null,
-    ): Promise<SubmitChangeResult> => {
-      const url =
-        number === null
-          ? `${apiBase}/repos/${repoPath}/pulls`
-          : `${apiBase}/repos/${repoPath}/pulls/${number}`
-      const payload = action === 'created' ? { title, head, base: target, body } : { title, body }
-      let response: Response
-      try {
-        response = await fetchImpl(url, {
-          method: action === 'created' ? 'POST' : 'PATCH',
-          headers: { ...githubHeaders(auth.token), 'content-type': 'application/json' },
-          body: JSON.stringify(payload),
-        })
-      } catch (error) {
-        throw new ConnectorError(
-          'platform_error',
-          `${action === 'created' ? '创建' : '更新'} PR 失败：${excerpt(String(error), auth.token)}`,
-        )
-      }
-      const raw = await response.text()
-      if (!response.ok) {
-        throw new ConnectorError(
-          'platform_error',
-          `${action === 'created' ? '创建' : '更新'} PR 失败（HTTP ${response.status}）：${excerpt(raw, auth.token)}`,
-        )
-      }
-      const data = JSON.parse(raw) as { number?: unknown; html_url?: unknown }
-      if (typeof data.number !== 'number' || typeof data.html_url !== 'string') {
-        throw new ConnectorError('platform_error', '平台响应缺少 PR 编号或链接')
-      }
-      return { action, platform: 'github', number: data.number, url: data.html_url, head, target }
+    const action = existing === null ? 'created' : 'updated'
+    const label = action === 'created' ? '创建 PR' : '更新 PR'
+    const path =
+      existing === null ? `/repos/${repoPath}/pulls` : `/repos/${repoPath}/pulls/${existing.number}`
+    const payload = action === 'created' ? { title, head, base: target, body } : { title, body }
+    const result = await send(auth, action === 'created' ? 'POST' : 'PATCH', path, payload)
+    if (!result.ok) throw failureOf(result, auth.token, `${label} 失败`)
+    const data = result.data as { number?: unknown; html_url?: unknown } | null
+    if (typeof data?.number !== 'number' || typeof data.html_url !== 'string') {
+      throw new ConnectorError('platform_error', '平台响应缺少 PR 编号或链接')
     }
-
-    return existing === null ? sendChange('created', null) : sendChange('updated', existing.number)
+    return { action, platform: 'github', number: data.number, url: data.html_url, head, target }
   }
 
   return {

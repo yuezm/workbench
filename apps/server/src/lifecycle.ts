@@ -47,6 +47,9 @@ export interface StartServerOptions {
 }
 
 export function displayHost(host: string): string {
+  // 通配监听地址不能直接当访问地址：本机子进程与浏览器都连回环。
+  if (host === '0.0.0.0') return '127.0.0.1'
+  if (host === '::') return '[::1]'
   return host.includes(':') ? `[${host}]` : host
 }
 

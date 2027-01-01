@@ -21,7 +21,8 @@ status: active
 的实验警告）。
 启动成功打印一行 `workbench listening on http://HOST:PORT<后缀>`，`<后缀>` 按界面模式为
 ` (ui: <webDir>)`（挂了界面）或 ` (api only; <原因>)`（纯 API 模式），URL 后带空格与括号，
-`pnpm start` / `pnpm dev` 已内置参数；e2e 与运维脚本按 URL 前缀解析该行取地址。
+`pnpm start` / `pnpm dev` 已内置参数；e2e 与运维脚本按 URL 前缀解析该行取地址。监听地址为通配地址
+（`0.0.0.0` / `::`）时，地址行与回填给连接器的地址使用回环地址（`127.0.0.1` / `[::1]`）。
 
 数据目录（默认 `~/.workbench`，启动时 `mkdir -p`）：
 

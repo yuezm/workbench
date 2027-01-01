@@ -6,7 +6,14 @@ import { nextWakeAt } from '@workbench/kernel/core/next-wake'
 import { project } from '@workbench/kernel/scopes/project'
 import type { Fact, KernelPort } from '@workbench/kernel/core/types'
 import { viewSpec } from '@workbench/kernel/scopes/view-spec'
-import type { Agent, Project, Runtime, Task, Workflow } from '@workbench/protocol/entities'
+import type {
+  Agent,
+  Project,
+  Runtime,
+  StageExitInput,
+  Task,
+  Workflow,
+} from '@workbench/protocol/entities'
 
 const kernel: KernelPort = { decide, project, viewSpec, nextWakeAt }
 
@@ -15,6 +22,8 @@ export interface SeedStage {
   name: string
   entryMode: 'agent' | 'none'
   gate?: { maxFails: number; onPassIndex?: number | null; onFailIndex?: number | null } | null
+  /** 显式出口表；缺省不传，由内核按缺省规则补齐 */
+  exits?: readonly StageExitInput[]
 }
 
 export interface AgentSeed {
@@ -108,6 +117,7 @@ function createWorkflow(
         entryMode: stage.entryMode,
         agentId: stage.entryMode === 'agent' ? agentId : null,
         gate: stage.gate ?? null,
+        ...(stage.exits !== undefined ? { exits: stage.exits } : {}),
       })),
     },
   }).facts

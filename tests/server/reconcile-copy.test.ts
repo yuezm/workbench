@@ -12,6 +12,7 @@ import { viewSpec } from '@workbench/kernel/scopes/view-spec'
 import { openDatabase } from '@workbench/host-store/db'
 import { createStore } from '@workbench/host-store/index'
 import { createProcessRegistry, registryOwnerOf } from '@workbench/host/process-registry'
+import { seedChannelIsolation } from '../support/channel-isolation'
 
 const dirs: string[] = []
 const children: ChildProcess[] = []
@@ -70,6 +71,7 @@ describe('启动对账：复制库起隔离实例', () => {
     }
 
     cpSync(mainDir, copyDir, { recursive: true })
+    seedChannelIsolation(path.join(copyDir, 'ai-workflow.db'))
     workbench = await createWorkbench({
       dataDir: copyDir,
       publish: () => undefined,

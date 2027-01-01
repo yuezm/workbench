@@ -6,6 +6,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { cleanEnv, gitOk } from '../support/process'
 import { createAuthenticator } from '@workbench/api-http/auth'
 import { createEventStream } from '@workbench/api-http/event-stream'
@@ -298,6 +299,7 @@ describe('真实宿主装配 + 子进程 CLI 端到端', () => {
     const repo = makeRepo()
     const dataDir = mkdtempSync(join(tmpdir(), 'wb-code-host-e2e-'))
     cleanups.push(() => rmSync(dataDir, { recursive: true, force: true }))
+    seedChannelIsolation(join(dataDir, 'ai-workflow.db'))
     const { createWorkbench } = await import('@workbench/bundle-base')
     const { startWorkbenchServer } = await import('@workbench/server/lifecycle')
     const { loadServerConfig } = await import('@workbench/server/config')
@@ -380,6 +382,7 @@ describe('真装配 + 阶段脚本子进程：宿主注入的连接器环境变�
     cleanups.push(() =>
       rmSync(dataDir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }),
     )
+    seedChannelIsolation(join(dataDir, 'ai-workflow.db'))
     const workDir = join(dataDir, 'work')
     mkdirSync(workDir, { recursive: true })
     // 阶段脚本：在仓库目录跑打包后的连接器 CLI（env 里故意带同名假键，验证宿主剔除）

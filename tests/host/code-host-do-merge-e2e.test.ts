@@ -13,6 +13,7 @@ import { createServer, type IncomingHttpHeaders, type ServerResponse } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { cleanEnv, gitOk } from '../support/process'
 import { parseReceiptBlock } from '@workbench/plugins-kit/receipt-block'
 import { mergeConfirmAsk } from '@workbench/host-code-host/confirm-merge'
@@ -423,6 +424,7 @@ async function startHost(apiUrl: string, scenarios: SeedScenario[]): Promise<See
   )
   const repo = makeRepo()
   const taskIds = seedDatabase(join(dataDir, 'ai-workflow.db'), repo.dir, scenarios)
+  seedChannelIsolation(join(dataDir, 'ai-workflow.db'))
   const ghToken = 'platform-secret-token'
   const { createWorkbench } = await import('@workbench/bundle-base')
   const { startWorkbenchServer } = await import('@workbench/server/lifecycle')

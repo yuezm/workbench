@@ -14,6 +14,7 @@ import type { ServerEvent } from '@workbench/protocol/http'
 import type { RuntimeExecutorChoice } from '@workbench/protocol/entities'
 import type { PluginView } from '@workbench/protocol/plugins'
 import { createWorkbench, type Workbench } from '@workbench/bundle-base'
+import { seedChannelIsolation } from '../support/channel-isolation'
 import { writeFakeAgent } from '../e2e/helpers/fake-agent'
 
 let workbench: Workbench | null = null
@@ -32,6 +33,7 @@ afterEach(async () => {
 
 const tempDir = (label: string): string => {
   const dir = mkdtempSync(path.join(tmpdir(), `wb-${label}-`))
+  seedChannelIsolation(path.join(dir, 'ai-workflow.db'))
   created.push(dir)
   return dir
 }
@@ -421,6 +423,8 @@ describe('用户目录插件：装载与视图', () => {
     writeExternalPlugin(dataDir, 'source', 'broken', 'crash')
     // 启动前先把两个插件标记为启用（幂等事实：hub 只在 startAll 时读一次启用状态）
     seedPluginSettings(path.join(dataDir, 'ai-workflow.db'), ['demo', 'broken'])
+    // seedPluginSettings 整批替换设置，外部通道隔离需重新写入，避免被覆盖后真发消息
+    seedChannelIsolation(path.join(dataDir, 'ai-workflow.db'))
     const logs: string[] = []
 
     workbench = await createWorkbench({

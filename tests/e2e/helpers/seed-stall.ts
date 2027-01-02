@@ -92,7 +92,13 @@ export async function seedStallState(dbPath: string): Promise<StallSeed> {
       input: {
         name: '停机流程',
         stages: [
-          { name: '执行', entryMode: 'agent', agentId: agent.id },
+          {
+            name: '执行',
+            entryMode: 'agent',
+            agentId: agent.id,
+            // 种子要停在执行阶段等静默哨兵：显式 errored=await，不走缺省的进已阻塞
+            exits: [{ on: 'errored', do: 'await' }],
+          },
           { name: '收尾', entryMode: 'none' },
         ],
       },

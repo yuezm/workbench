@@ -109,14 +109,15 @@ describe('StagePanel（不依赖全局状态的阶段属性面板）', () => {
     expect(name).toHaveValue('实现')
     expect(screen.getByRole('combobox', { name: '阶段2类型' })).toHaveTextContent('智能体')
     expect(screen.getByRole('combobox', { name: '阶段2智能体' })).toHaveTextContent('coder')
-    expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
-      '默认（下一阶段）',
-    )
+    expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent('下一阶段')
 
     fireEvent.change(name, { target: { value: '改过的名称' } })
     expect(onPatch).toHaveBeenLastCalledWith({ name: '改过的名称' })
 
-    await choose(user, '阶段2完成时去向', '停在这里等人')
+    await user.click(screen.getByRole('combobox', { name: '阶段2完成时去向' }))
+    expect(await screen.findByRole('option', { name: '停在这里等人' })).toBeInTheDocument()
+    expect(screen.queryByRole('option', { name: '结束' })).toBeNull()
+    await user.click(screen.getByRole('option', { name: '停在这里等人' }))
     expect(onPatch).toHaveBeenLastCalledWith({ exits: [{ on: 'done', do: 'await' }] })
 
     await choose(user, '阶段2类型', '智能体闸门')
@@ -133,6 +134,10 @@ describe('StagePanel（不依赖全局状态的阶段属性面板）', () => {
 
     await user.click(screen.getByRole('button', { name: '删除' }))
     expect(onDelete).toHaveBeenCalledTimes(1)
+
+    // 阶段设置面板不再承载排序控件（排序只在画布选中卡片标题行）
+    expect(screen.queryByText('顺序')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^阶段2(上移|下移)$/ })).not.toBeInTheDocument()
   })
 
   it('内置阶段：名称只读、带内置徽标、没有删除入口', () => {
@@ -153,6 +158,8 @@ describe('StagePanel（不依赖全局状态的阶段属性面板）', () => {
     expect(name).toHaveAttribute('readonly')
     expect(screen.getByText('内置')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '删除' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '阶段1上移' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '阶段1下移' })).not.toBeInTheDocument()
     expect(screen.getByText('不交接：不派活，由你在看板上拖到下一阶段。')).toBeInTheDocument()
     expect(onDelete).not.toHaveBeenCalled()
   })

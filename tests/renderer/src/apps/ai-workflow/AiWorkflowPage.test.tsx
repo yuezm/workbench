@@ -1337,8 +1337,12 @@ describe('AiWorkflowPage', () => {
     await openSection(user, '工作流')
     await user.click(await screen.findByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
-    expect(await screen.findByLabelText('工作流名称')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: '未命名工作流' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/workflows/new')
+    // 默认选中内置待办：点画布空白取消选中后右侧才显示工作流设置
+    expect(screen.queryByLabelText('工作流名称')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
+    expect(screen.getByLabelText('工作流名称')).toBeInTheDocument()
     // 新建草稿在画布页：取消丢弃草稿回清单，再切下一个栏目
     await user.click(screen.getByRole('button', { name: '取消' }))
     expect(await screen.findByRole('heading', { name: '工作流' })).toBeInTheDocument()
@@ -1590,6 +1594,7 @@ describe('AiWorkflowPage', () => {
     await user.click(screen.getByRole('button', { name: '新建工作流' }))
     await user.click(screen.getByRole('menuitem', { name: '从空白新建工作流' }))
     expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
     await user.type(screen.getByLabelText('工作流名称'), '第一条')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() =>

@@ -69,6 +69,24 @@ export function firstUserStageIndex(stages: readonly StageInput[]): number {
   return Math.max(0, stages.findIndex(isUserStage))
 }
 
+/** 旧出口动作 close 已从画布选项移除：统一折算为进入内置「已完成」，保持单一口径。 */
+export function resolveCloseExits<T extends StageInput>(stages: readonly T[]): T[] {
+  const doneIndex = stages.findIndex((stage) => stage.builtin === 'done')
+  return stages.map((stage) => {
+    if (stage.exits === undefined || !stage.exits.some((exit) => exit.do === 'close')) {
+      return stage
+    }
+    const exits: StageExitInput[] = stage.exits.flatMap((exit) =>
+      exit.do === 'close'
+        ? doneIndex < 0
+          ? []
+          : [{ on: exit.on, do: 'goto' as const, stageIndex: doneIndex }]
+        : [exit],
+    )
+    return { ...stage, exits } as T
+  })
+}
+
 export function withBuiltinStages(stages: readonly StageInput[]): NormalizedStage[] {
   const claimed = new Map<BuiltinStageKey, { draft: StageInput; from: number }>()
   const users: Array<{ draft: StageInput; from: number }> = []
@@ -103,7 +121,9 @@ export function withBuiltinStages(stages: readonly StageInput[]): NormalizedStag
     if (stages[index] === undefined) return index
     return moved[index]
   }
-  return ordered.map((stage) => ({ ...stage, exits: remapExits(stage.exits, target) }))
+  return resolveCloseExits(
+    ordered.map((stage) => ({ ...stage, exits: remapExits(stage.exits, target) })),
+  )
 }
 
 /** 删阶段时清掉指向它的目标并前移后续下标，否则会静默指到别的阶段 */
@@ -140,8 +160,15 @@ export function dropVanishedStages(
   )
 }
 
-export function insertStageIndex(stages: readonly StageInput[]): number {
-  return userStageRange(stages).end
+/**
+ * 新自建阶段的插入下标：选中自建阶段时插在它后面；选中「待办」时插在自建区块开头；
+ * 选中尾部内置阶段（已阻塞/已完成/已取消）或未选中/下标非法时落在自建区块末尾。
+ */
+export function insertStageIndex(stages: readonly StageInput[], after?: number | null): number {
+  const { start, end } = userStageRange(stages)
+  if (after == null || after < 0 || after >= stages.length) return end
+  if (after < start) return start
+  return Math.min(after + 1, end)
 }
 
 export function stageIdAfterWorkflowChange(
@@ -164,8 +191,9 @@ export interface StageInsert {
 export function insertUserStage(
   stages: readonly StageInput[],
   stage: NormalizedStage,
+  after?: number | null,
 ): StageInsert {
-  const at = insertStageIndex(stages)
+  const at = insertStageIndex(stages, after)
   const shift = (index: number | null | undefined): number | null => {
     if (index == null) return null
     return index >= at ? index + 1 : index
@@ -439,9 +467,9 @@ export function moveStageToIndex(
   return { stages: next, selected: shift(selected) }
 }
 
-/** 在自建阶段末尾添加一个未配置的新阶段 */
-export function addUserStage(stages: readonly StageInput[]): StageInsert {
-  return insertUserStage(stages, emptyStage(nextUserStageName(stages)))
+/** 在自建阶段区块内添加一个未配置的新阶段（after 语义见 insertStageIndex） */
+export function addUserStage(stages: readonly StageInput[], after?: number | null): StageInsert {
+  return insertUserStage(stages, emptyStage(nextUserStageName(stages)), after)
 }
 
 /** 删掉指定下标的阶段并清掉指向它的出口；选中项落到被删位置（越界回落末尾） */
@@ -455,7 +483,7 @@ export function removeStageAt(
   return { stages: next, selected: Math.max(0, Math.min(index, next.length - 1)) }
 }
 
-/** 出口去向下拉改值：default 清掉该触发键的显式配置；goto 建未指定目标；await / close 直接设 */
+/** 出口去向下拉改值：default 清掉该触发键的显式配置；goto 建未指定目标；await 直接设 */
 export function setExitValue(
   exits: readonly StageExitInput[],
   guard: StageExitGuard,
@@ -464,7 +492,7 @@ export function setExitValue(
   const others = exits.filter((exit) => exit.on !== guard)
   if (value === 'default') return others
   if (value === 'goto') return [...others, { on: guard, do: 'goto', stageIndex: null }]
-  return [...others, { on: guard, do: value as 'await' | 'close' }]
+  return [...others, { on: guard, do: 'await' }]
 }
 
 /** 出口目标阶段下拉改下标：只改写匹配触发键的那一行 */

@@ -9,13 +9,18 @@ import {
   type ReactElement,
 } from 'react'
 import {
+  Background,
+  BackgroundVariant,
   BaseEdge,
   Handle,
   MarkerType,
+  Panel,
   Position,
   ReactFlow,
   ViewportPortal,
   getSmoothStepPath,
+  useReactFlow,
+  useViewport,
   type Connection,
   type Edge,
   type EdgeProps,
@@ -24,53 +29,50 @@ import {
   type OnConnectStartParams,
 } from '@xyflow/react'
 import '@xyflow/react/dist/style.css'
-import { ArrowLeftIcon, PlusIcon } from 'lucide-react'
 import {
-  stageKindOf,
+  ArrowDownIcon,
+  ArrowLeftIcon,
+  ArrowUpIcon,
+  FocusIcon,
+  MinusIcon,
+  PlusIcon,
+  Trash2Icon,
+} from 'lucide-react'
+import {
   type StageExitGuard,
   type StageInput,
   type WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import { cn } from '@workbench/client-ui-kit/cn'
 import { ConfirmDialog } from '@workbench/client-ui-kit/confirm-dialog'
-import { Field } from '@workbench/client-ui-kit/field'
 import { FormError } from '@workbench/client-ui-kit/form-error'
-import { SortHandle } from '@workbench/client-ui-kit/sort-handle'
-import { useRowDrag } from '@workbench/client-ui-kit/use-row-drag'
 import { Button } from '@workbench/client-ui-primitives/button'
-import { Input } from '@workbench/client-ui-primitives/input'
 import { getKernelStore } from '@workbench/client-kernel-store'
 import { useKernelView } from '@workbench/client-shell/useKernelView'
 import {
   CANVAS_ENTRY_CHIP,
   CANVAS_GUARD_LABEL,
   CANVAS_LAYOUT,
-  CANVAS_TERMINAL_LABEL,
   buildCanvasGraph,
   canvasDraftFor,
   canvasGuardsOf,
   canvasStageAccessibleName,
-  layoutCanvas,
   type CanvasDraft,
-  type CanvasEdge,
   type CanvasGraph,
   type CanvasLayout,
 } from '../model/canvas'
-import { edgeLabelPoint, loopPath } from '../model/canvas-geometry'
+import {
+  edgeLabelPoint,
+  laneEdgePath,
+  planCanvasScene,
+  type CanvasEdgeRoute,
+} from '../model/canvas-geometry'
 import {
   applyExitDrop,
   canvasDropFromHit,
   connectionPoint,
   type CanvasDragNotice,
 } from '../model/canvas-drop'
-import {
-  layoutWithCanvasPositions,
-  readCanvasPositions,
-  saveCanvasPosition,
-  stageDragTarget,
-  type CanvasPositions,
-} from '../model/canvas-positions'
-import { STAGE_KIND_META } from '../model/stage-kinds'
 import { ENTRY_KIND_LABEL, entryKindOf } from '../model/stage-form'
 import {
   addUserStage,
@@ -84,8 +86,8 @@ import {
   withBuiltinStages,
   type DraftErrors,
 } from '../model/stage-draft'
-import { StageMetrics } from './StageMetrics'
 import { StagePanel } from './StagePanel'
+import { WorkflowSettingsPanel } from './WorkflowSettingsPanel'
 
 export interface WorkflowCanvasPageProps {
   workflowId: string | null
@@ -112,32 +114,27 @@ type StageNodeData = {
   waits: Partial<Record<StageExitGuard, string>>
   notice: CanvasDragNotice | null
   selected: boolean
+  canMoveUp: boolean
+  canMoveDown: boolean
   onSelect: (index: number) => void
-}
-
-type TerminalNodeData = {
-  label: string
+  onInsert: (index: number) => void
+  onMoveUp: (index: number) => void
+  onMoveDown: (index: number) => void
+  onDelete: (index: number) => void
 }
 
 type StageFlowNode = Node<StageNodeData, 'stage'>
-type TerminalFlowNode = Node<TerminalNodeData, 'terminal'>
-type CanvasFlowNode = StageFlowNode | TerminalFlowNode
 
 type CanvasEdgeData = {
-  edge: CanvasEdge
+  laneX: number | null
 }
 
 export type CanvasFlowEdge = Edge<CanvasEdgeData, 'canvas'>
 
 /**
- * 出口手柄在卡片内的纵向位置：卡片内边距 12 + 头部行 20 + 行距 8 + 分隔边框与上内边距 9
- * + 首个出口行（min-h-5）半高 10 = 59；之后每行高 20 加行距 4，步进 24。
- * 手柄挂在行容器外（相对卡片定位），移动端头部换行时仍与出口行对齐靠这组推导值。
+ * 在 ViewportPortal 里为每条连线放一个定位标记（无标签时不可见），只给配了 maxFails 的回环连线叠文字标签；
+ * 路径由自定义连线单画（svg 在无测量环境的测试里也能渲染节点）。
  */
-const HANDLE_TOP = 59
-const HANDLE_ROW_STEP = 24
-
-/** 只在 ViewportPortal 里叠加标签；路径由自定义连线单画（svg 在无测量环境的测试里也能渲染节点）。 */
 function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
   const {
     stageName,
@@ -150,127 +147,181 @@ function StageCardNode({ data }: NodeProps<StageFlowNode>): ReactElement {
     waits,
     notice,
   } = data
+  // 卡片标题行图标随画布一起缩小后太难看清、点中：按缩放反向放大（封顶 2 倍，仍不超出卡片）
+  const { zoom } = useViewport()
+  const actionScale = Math.min(1 / zoom, 2)
+  const showActions = !builtin && data.selected
   return (
-    <div
-      role="group"
-      aria-label={accessibleName}
-      aria-current={data.selected ? 'true' : undefined}
-      data-stage-card=""
-      data-stage-index={index}
-      data-stage-name={stageName}
-      data-builtin={builtin ? 'true' : 'false'}
-      data-selected={data.selected ? 'true' : 'false'}
-      onClick={(event) => {
-        event.stopPropagation()
-        data.onSelect(index)
-      }}
-      className={cn(
-        'relative flex w-full flex-col gap-2 rounded-xl border p-3 text-sm',
-        builtin
-          ? 'border-dashed border-border bg-muted text-muted-foreground'
-          : 'border-border bg-card text-foreground',
-        data.selected && 'border-primary/50 ring-2 ring-primary/30',
-      )}
-    >
-      <div className="flex items-center gap-2">
-        <span className="grid size-5 shrink-0 place-items-center rounded-md bg-accent text-xs font-medium text-accent-foreground">
-          {index + 1}
-        </span>
-        <span
-          className={cn(
-            'min-w-0 flex-1 truncate text-sm font-medium',
-            builtin ? 'text-muted-foreground' : 'text-foreground',
-          )}
-        >
-          {stageName}
-        </span>
-        {builtin && (
-          <span className="shrink-0 rounded-sm bg-accent px-1.5 py-0.5 text-xs text-muted-foreground">
-            内置
-          </span>
+    <div className="relative w-full">
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={accessibleName}
+        aria-current={data.selected ? 'true' : undefined}
+        data-stage-card=""
+        data-stage-index={index}
+        data-stage-name={stageName}
+        data-builtin={builtin ? 'true' : 'false'}
+        data-selected={data.selected ? 'true' : 'false'}
+        onClick={(event) => {
+          event.stopPropagation()
+          data.onSelect(index)
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== 'Enter' && event.key !== ' ') return
+          event.preventDefault()
+          event.stopPropagation()
+          data.onSelect(index)
+        }}
+        className={cn(
+          'relative flex w-full flex-col gap-2 rounded-xl border p-3 text-sm transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring/60',
+          builtin
+            ? 'border-dashed border-border bg-muted/60 text-muted-foreground'
+            : 'border-border bg-card text-foreground',
+          data.selected && 'border-primary ring-2 ring-primary/20',
         )}
-        <span
-          className={cn(
-            'shrink-0 rounded-sm px-1.5 py-0.5 text-xs whitespace-nowrap',
-            builtin ? 'bg-muted text-muted-foreground' : entryChip,
+      >
+        <div className="flex items-center gap-2">
+          <span className="grid size-6 shrink-0 place-items-center rounded-md bg-muted text-xs font-medium text-muted-foreground">
+            {index + 1}
+          </span>
+          <span
+            className={cn(
+              'min-w-0 flex-1 truncate text-sm font-semibold',
+              builtin ? 'text-muted-foreground' : 'text-foreground',
+            )}
+          >
+            {stageName}
+          </span>
+          {builtin && (
+            <span className="shrink-0 rounded-sm border border-border px-1.5 py-0.5 text-xs text-muted-foreground">
+              内置
+            </span>
           )}
-        >
-          {entryLabel}
-        </span>
-      </div>
-      {notice !== null && (
-        <p
-          role="status"
-          data-drag-notice=""
-          className={cn(
-            'rounded-sm px-1.5 py-0.5 text-xs',
-            notice.tone === 'error'
-              ? 'bg-destructive/10 text-destructive'
-              : 'bg-warning/15 text-warning',
-          )}
-        >
-          {notice.message}
-        </p>
-      )}
-      {guards.length > 0 && (
-        <div className="flex flex-col gap-1 border-t border-border pt-2">
-          {guards.map((guard, guardIndex) => (
-            <div
-              key={guard}
-              className="flex min-h-5 items-center justify-end gap-1.5 text-xs text-muted-foreground"
-            >
-              {waits[guard] !== undefined && (
-                <span className="rounded-sm bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
-                  {waits[guard]}
+        </div>
+        <div className="flex flex-wrap items-center gap-1">
+          <span
+            className={cn(
+              'shrink-0 rounded-sm px-1.5 py-0.5 text-xs whitespace-nowrap',
+              builtin ? 'bg-muted text-muted-foreground' : entryChip,
+            )}
+          >
+            {entryLabel}
+          </span>
+        </div>
+        {notice !== null && (
+          <p
+            role="status"
+            data-drag-notice=""
+            className={cn(
+              'rounded-sm px-1.5 py-0.5 text-xs',
+              notice.tone === 'error'
+                ? 'bg-destructive/10 text-destructive'
+                : 'bg-warning/15 text-warning',
+            )}
+          >
+            {notice.message}
+          </p>
+        )}
+        {guards.length > 0 && (
+          <div className="flex items-start gap-1">
+            {guards.map((guard, guardIndex) => (
+              <div
+                key={guard}
+                className="flex min-h-5 flex-1 flex-col items-center gap-1 text-xs text-muted-foreground"
+              >
+                {waits[guard] !== undefined && (
+                  <span className="rounded-sm bg-warning/15 px-1.5 py-0.5 text-xs text-warning">
+                    {waits[guard]}
+                  </span>
+                )}
+                <span className="rounded-sm bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+                  {CANVAS_GUARD_LABEL[guard]}
                 </span>
-              )}
-              <span>{CANVAS_GUARD_LABEL[guard]}</span>
-              <Handle
-                type="source"
-                position={Position.Right}
-                id={guard}
-                isConnectableStart
-                isConnectableEnd={false}
-                aria-label={`${stageName} ${CANVAS_GUARD_LABEL[guard]}出口`}
-                style={{
-                  top: HANDLE_TOP + guardIndex * HANDLE_ROW_STEP,
-                  background: 'var(--card)',
-                  borderColor: 'var(--primary)',
-                }}
-              />
-            </div>
-          ))}
+                <Handle
+                  type="source"
+                  position={Position.Bottom}
+                  id={guard}
+                  isConnectableStart
+                  isConnectableEnd={false}
+                  aria-label={`${stageName} ${CANVAS_GUARD_LABEL[guard]}出口`}
+                  style={{
+                    left: `${((guardIndex + 0.5) / guards.length) * 100}%`,
+                    background: 'var(--card)',
+                    borderColor: 'var(--primary)',
+                  }}
+                />
+              </div>
+            ))}
+          </div>
+        )}
+        <Handle
+          type="target"
+          position={Position.Top}
+          id="in"
+          isConnectableStart={false}
+          aria-label={`${stageName} 入口`}
+          style={{ opacity: 0 }}
+        />
+      </div>
+      {showActions && (
+        // 选中卡片右侧悬浮操作条：在当前阶段下方插入 + 上移 / 下移 / 删除，按缩放反向放大保持可点
+        <div className="absolute top-1/2 left-full z-20 ml-2 -translate-y-1/2">
+          <div
+            className="nodrag relative flex origin-left items-center gap-0.5 rounded-lg border border-border bg-card p-0.5 shadow-md"
+            style={{ transform: `scale(${actionScale})` }}
+            onClick={(event) => event.stopPropagation()}
+          >
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`在 ${stageName} 下方插入阶段`}
+              title="在下方插入阶段"
+              onClick={() => data.onInsert(index)}
+            >
+              <PlusIcon className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`上移阶段 ${stageName}`}
+              title="上移"
+              disabled={!data.canMoveUp}
+              onClick={() => data.onMoveUp(index)}
+            >
+              <ArrowUpIcon className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={`下移阶段 ${stageName}`}
+              title="下移"
+              disabled={!data.canMoveDown}
+              onClick={() => data.onMoveDown(index)}
+            >
+              <ArrowDownIcon className="size-4" aria-hidden="true" />
+            </Button>
+            <Button
+              type="button"
+              variant="ghost-destructive"
+              size="icon-sm"
+              aria-label={`删除阶段 ${stageName}`}
+              title="删除"
+              onClick={() => data.onDelete(index)}
+            >
+              <Trash2Icon className="size-4" aria-hidden="true" />
+            </Button>
+            {/* 向左的小尖角指向所属卡片 */}
+            <span
+              aria-hidden="true"
+              className="absolute top-1/2 right-full size-2 translate-x-1/2 -translate-y-1/2 rotate-45 rounded-[1px] border-b border-l border-border bg-card"
+            />
+          </div>
         </div>
       )}
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="in"
-        isConnectableStart={false}
-        aria-label={`${stageName} 入口`}
-        style={{ opacity: 0 }}
-      />
-    </div>
-  )
-}
-
-function TerminalNode({ data }: NodeProps<TerminalFlowNode>): ReactElement {
-  return (
-    <div
-      role="group"
-      aria-label={data.label}
-      data-terminal-node=""
-      className="relative rounded-xl border border-dashed border-border bg-card px-4 py-3 text-sm font-medium text-foreground"
-    >
-      {data.label}
-      <Handle
-        type="target"
-        position={Position.Left}
-        id="in"
-        isConnectableStart={false}
-        aria-label={`${data.label} 入口`}
-        style={{ opacity: 0 }}
-      />
     </div>
   )
 }
@@ -287,10 +338,10 @@ export function CanvasEdgeShape({
   markerEnd,
   data,
 }: EdgeProps<CanvasFlowEdge>): ReactElement {
-  const edge = data?.edge
+  const laneX = data?.laneX ?? null
   const path =
-    edge?.kind === 'loop'
-      ? loopPath(sourceX, sourceY, targetX, targetY)
+    laneX !== null
+      ? laneEdgePath(sourceX, sourceY, targetX, targetY, laneX)
       : getSmoothStepPath({
           sourceX,
           sourceY,
@@ -303,47 +354,55 @@ export function CanvasEdgeShape({
   return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />
 }
 
-const nodeTypes = { stage: StageCardNode, terminal: TerminalNode }
+const nodeTypes = { stage: StageCardNode }
 const edgeTypes = { canvas: CanvasEdgeShape }
 
 const EDGE_STROKE = 'var(--muted-foreground)'
 const EDGE_DEFAULT_STROKE = 'var(--faint-foreground)'
-const TERMINAL_WIDTH = 168
 const CANVAS_MIN_FLOW_WIDTH = 720
 const CANVAS_MIN_FLOW_HEIGHT = 420
-/** fitView 留白 0.2、最小缩放 0.2：画布尺寸至少为内容跨度的 1/3 才不会压到缩放下限而裁切 */
+/** fitView 留白 8%、最小缩放 0.2：画布尺寸至少为内容跨度的 1/3 才不会压到缩放下限而裁切 */
 const FIT_FRAMING_DIVISOR = 3
 
 function CanvasEdgeLabels({
   graph,
   layout,
+  routes,
 }: {
   graph: CanvasGraph
   layout: CanvasLayout
+  routes: ReadonlyMap<string, CanvasEdgeRoute>
 }): ReactElement {
-  const positions = new Map<string, { x: number; y: number }>()
-  for (const slot of layout.slots) positions.set(slot.key, slot.position)
-  positions.set(layout.terminal.key, layout.terminal.position)
+  const positions = new Map<string, { x: number; y: number }>(
+    layout.slots.map((slot) => [slot.key, slot.position]),
+  )
   return (
     <ViewportPortal>
       {graph.edges.map((edge, index) => {
-        // 连线两端都由同一份 layout 生成，键必然在 positions 里
+        // 连线两端都由同一份 layout 生成，键必然在 positions 里；路由也按同一批边生成
         const source = positions.get(edge.sourceKey)!
         const target = positions.get(edge.targetKey)!
-        const point = edgeLabelPoint(edge, source, target, index)
+        const point = edgeLabelPoint(source, target, index, routes.get(edge.id)!)
+        const hasLabel = edge.label !== null
         return (
           <div
             key={edge.id}
             data-edge-id={edge.id}
             data-edge-kind={edge.kind}
+            data-edge-target={edge.targetName}
             data-edge-dashed={edge.dashed ? 'true' : 'false'}
             data-guard={edge.guard}
+            data-edge-label={hasLabel ? '' : undefined}
             style={{ left: point.x, top: point.y }}
             className={cn(
-              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 rounded-sm border bg-card px-1.5 py-0.5 text-xs whitespace-nowrap',
-              edge.dashed
-                ? 'border-dashed border-border text-faint-foreground'
-                : 'border-border text-foreground',
+              'pointer-events-none absolute -translate-x-1/2 -translate-y-1/2',
+              hasLabel &&
+                cn(
+                  'rounded-sm border bg-card px-1.5 py-0.5 text-xs whitespace-nowrap',
+                  edge.dashed
+                    ? 'border-dashed border-border text-faint-foreground'
+                    : 'border-border text-foreground',
+                ),
             )}
           >
             {edge.label}
@@ -356,6 +415,14 @@ function CanvasEdgeLabels({
 
 type CanvasDraftStages = ReturnType<typeof canvasDraftFor>['stages']
 
+interface StageCardActions {
+  range: { start: number; end: number }
+  onInsert: (index: number) => void
+  onMoveUp: (index: number) => void
+  onMoveDown: (index: number) => void
+  onDelete: (index: number) => void
+}
+
 function buildNodes(
   draftStages: CanvasDraftStages,
   layout: CanvasLayout,
@@ -363,10 +430,12 @@ function buildNodes(
   selected: number | null,
   onSelect: (index: number) => void,
   dragNotice: { sourceIndex: number; notice: CanvasDragNotice } | null,
-): CanvasFlowNode[] {
-  const nodes: CanvasFlowNode[] = layout.slots.map((slot) => {
+  actions: StageCardActions,
+): StageFlowNode[] {
+  const nodes: StageFlowNode[] = layout.slots.map((slot) => {
     const stage = draftStages[slot.index]
     const entryKind = entryKindOf(stage)
+    const builtin = stage.builtin != null
     const key = slot.key
     return {
       id: key,
@@ -374,10 +443,10 @@ function buildNodes(
       position: slot.position,
       width: CANVAS_LAYOUT.nodeWidth,
       height: CANVAS_LAYOUT.nodeHeight,
+      // 节点不可拖后 React Flow 不再自动加 nopan：补上避免按住卡片误触发画布平移
+      className: 'nopan',
       // 节点选择关闭后 React Flow 默认把指针事件关掉，卡片点击与落点命中要靠它
       style: { pointerEvents: 'all' },
-      // 自建阶段可拖动摆位；内置阶段固定
-      draggable: stage.builtin == null,
       selectable: false,
       connectable: false,
       focusable: false,
@@ -387,34 +456,31 @@ function buildNodes(
         index: slot.index,
         entryLabel: ENTRY_KIND_LABEL[entryKind],
         entryChip: CANVAS_ENTRY_CHIP[entryKind],
-        builtin: stage.builtin != null,
+        builtin,
         guards: canvasGuardsOf(stage),
         waits: graph.waits[key] ?? {},
         notice:
           dragNotice !== null && dragNotice.sourceIndex === slot.index ? dragNotice.notice : null,
         selected: slot.index === selected,
+        canMoveUp: !builtin && slot.index > actions.range.start,
+        canMoveDown: !builtin && slot.index < actions.range.end - 1,
         onSelect,
+        onInsert: actions.onInsert,
+        onMoveUp: actions.onMoveUp,
+        onMoveDown: actions.onMoveDown,
+        onDelete: actions.onDelete,
       },
     }
-  })
-  nodes.push({
-    id: layout.terminal.key,
-    type: 'terminal',
-    position: layout.terminal.position,
-    width: TERMINAL_WIDTH,
-    style: { pointerEvents: 'all' },
-    draggable: false,
-    selectable: false,
-    connectable: false,
-    focusable: false,
-    data: { label: CANVAS_TERMINAL_LABEL },
   })
   return nodes
 }
 
-function buildEdges(graph: CanvasGraph): CanvasFlowEdge[] {
+function buildEdges(
+  graph: CanvasGraph,
+  routes: ReadonlyMap<string, CanvasEdgeRoute>,
+): CanvasFlowEdge[] {
   return graph.edges.map<CanvasFlowEdge>((edge) => {
-    const color = edge.dashed ? EDGE_DEFAULT_STROKE : EDGE_STROKE
+    const color = edge.explicit ? EDGE_STROKE : EDGE_DEFAULT_STROKE
     return {
       id: edge.id,
       type: 'canvas',
@@ -422,11 +488,13 @@ function buildEdges(graph: CanvasGraph): CanvasFlowEdge[] {
       sourceHandle: edge.guard,
       target: edge.targetKey,
       targetHandle: 'in',
-      data: { edge },
+      data: { laneX: routes.get(edge.id)!.laneX },
       selectable: false,
       focusable: false,
       style: {
         stroke: color,
+        // 画布缩小时连线描边保持屏幕像素宽度，避免缩到亚像素后看不见
+        vectorEffect: 'non-scaling-stroke',
         strokeWidth: 1.5,
         strokeDasharray: edge.dashed ? '5 4' : undefined,
       },
@@ -438,6 +506,56 @@ function buildEdges(graph: CanvasGraph): CanvasFlowEdge[] {
       },
     }
   })
+}
+
+/** 画布右下角缩放条：缩小 / 百分比 / 放大 / 聚焦适应图标，与 Kettu 画布控件同区。 */
+function CanvasZoomControls(): ReactElement {
+  const { zoomIn, zoomOut, fitView } = useReactFlow()
+  const { zoom } = useViewport()
+  return (
+    <div
+      role="group"
+      aria-label="画布缩放"
+      className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-1"
+      onClick={(event) => event.stopPropagation()}
+      onDoubleClick={(event) => event.stopPropagation()}
+    >
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="缩小"
+        onClick={() => void zoomOut()}
+      >
+        <MinusIcon className="size-3.5" aria-hidden="true" />
+      </Button>
+      <span
+        data-zoom-value=""
+        className="min-w-10 text-center text-xs text-muted-foreground tabular-nums"
+      >
+        {Math.round(zoom * 100)}%
+      </span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="放大"
+        onClick={() => void zoomIn()}
+      >
+        <PlusIcon className="size-3.5" aria-hidden="true" />
+      </Button>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        aria-label="适应画布"
+        title="适应画布"
+        onClick={() => void fitView({ padding: '8%', maxZoom: 1 })}
+      >
+        <FocusIcon className="size-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  )
 }
 
 const errMsg = (e: unknown): string => (e instanceof Error ? e.message : String(e))
@@ -475,7 +593,6 @@ function CanvasEditor({
   onDirtyChange,
 }: WorkflowCanvasPageProps): ReactElement {
   const [draft, setDraft] = useState<CanvasDraft>(() => canvasDraftFor(workflow, templateId))
-  const [positions, setPositions] = useState<CanvasPositions>(() => readCanvasPositions(workflowId))
   const [baseline, setBaseline] = useState<string>(() => draftSignature(draft))
   const [selected, setSelected] = useState<number | null>(() => firstUserStageIndex(draft.stages))
   const [errors, setErrors] = useState<DraftErrors>({})
@@ -511,26 +628,48 @@ function CanvasEditor({
     setSelected(index)
   }, [])
 
-  const layout = useMemo(
-    () => layoutWithCanvasPositions(draft.stages, layoutCanvas(draft.stages), positions),
-    [draft.stages, positions],
+  const range = useMemo(() => userStageRange(draft.stages), [draft.stages])
+
+  const moveStage = useCallback(
+    (active: number, direction: -1 | 1): void => {
+      const next = moveStageToIndex(draft.stages, active, active, active + direction)
+      setDraft((current) => ({ ...current, stages: next.stages }))
+      setSelected(next.selected)
+    },
+    [draft.stages],
+  )
+
+  const requestDeleteStage = useCallback(
+    (index: number): void => {
+      setPendingDelete({ index, name: draft.stages[index].name })
+    },
+    [draft.stages],
+  )
+
+  /** 在当前阶段下方插入一个新阶段并选中（after 为被选阶段下标；null 时追加到自建区块末尾） */
+  const addStage = useCallback(
+    (after: number | null): void => {
+      const inserted = addUserStage(draft.stages, after)
+      setDraft((current) => ({ ...current, stages: inserted.stages }))
+      setSelected(inserted.index)
+    },
+    [draft.stages],
+  )
+
+  const graph = useMemo(() => buildCanvasGraph(draft.stages), [draft.stages])
+  const { layout, routes } = useMemo(
+    () => planCanvasScene(draft.stages, graph.edges),
+    [draft.stages, graph],
   )
   const flowMinSize = useMemo(() => {
-    const xs = [
-      layout.terminal.position.x,
-      layout.terminal.position.x + TERMINAL_WIDTH,
-      ...layout.slots.flatMap((slot) => [
-        slot.position.x,
-        slot.position.x + CANVAS_LAYOUT.nodeWidth,
-      ]),
-    ]
-    const ys = [
-      layout.terminal.position.y,
-      ...layout.slots.flatMap((slot) => [
-        slot.position.y,
-        slot.position.y + CANVAS_LAYOUT.nodeHeight,
-      ]),
-    ]
+    const xs = layout.slots.flatMap((slot) => [
+      slot.position.x,
+      slot.position.x + CANVAS_LAYOUT.nodeWidth,
+    ])
+    const ys = layout.slots.flatMap((slot) => [
+      slot.position.y,
+      slot.position.y + CANVAS_LAYOUT.nodeHeight,
+    ])
     const spanX = Math.max(...xs) - Math.min(...xs)
     const spanY = Math.max(...ys) - Math.min(...ys)
     return {
@@ -542,22 +681,29 @@ function CanvasEditor({
     '--canvas-flow-min-w': `${flowMinSize.width}px`,
     '--canvas-flow-min-h': `${flowMinSize.height}px`,
   } as CSSProperties
-  const onNodeDragStop = useCallback(
-    (_event: unknown, node: Node): void => {
-      const target = stageDragTarget(draft.stages, layout, node.id, node.position)
-      setPositions((current) => ({ ...current, [target.key]: target.position }))
-      if (workflowId !== null && target.stageId !== null) {
-        saveCanvasPosition(workflowId, target.stageId, target.position)
-      }
-    },
-    [draft.stages, layout, workflowId],
-  )
-  const graph = useMemo(() => buildCanvasGraph(draft.stages), [draft.stages])
   const nodes = useMemo(
-    () => buildNodes(draft.stages, layout, graph, selected, selectStage, dragNotice),
-    [draft.stages, layout, graph, selected, selectStage, dragNotice],
+    () =>
+      buildNodes(draft.stages, layout, graph, selected, selectStage, dragNotice, {
+        range,
+        onInsert: (index) => addStage(index),
+        onMoveUp: (index) => moveStage(index, -1),
+        onMoveDown: (index) => moveStage(index, 1),
+        onDelete: requestDeleteStage,
+      }),
+    [
+      draft.stages,
+      layout,
+      graph,
+      selected,
+      selectStage,
+      dragNotice,
+      range,
+      addStage,
+      moveStage,
+      requestDeleteStage,
+    ],
   )
-  const edges = useMemo(() => buildEdges(graph), [graph])
+  const edges = useMemo(() => buildEdges(graph, routes), [graph, routes])
 
   useEffect(() => {
     onDirtyChange(dirty)
@@ -619,32 +765,11 @@ function CanvasEditor({
     if ('name' in patch) setErrors((current) => ({ ...current, stageName: undefined }))
   }
 
-  const addStage = (): void => {
-    const inserted = addUserStage(draft.stages)
-    setDraft((current) => ({ ...current, stages: inserted.stages }))
-    setSelected(inserted.index)
-  }
-
   const removeConfirmed = (index: number): void => {
     const next = removeStageAt(draft.stages, index, index)
     setDraft((current) => ({ ...current, stages: next.stages }))
     setSelected(next.selected)
     setPendingDelete(null)
-  }
-
-  const applyStageMove = (from: number, to: number): void => {
-    const next = moveStageToIndex(draft.stages, selected ?? -1, from, to)
-    setDraft((current) => ({ ...current, stages: next.stages }))
-    setSelected(next.selected < 0 ? null : next.selected)
-  }
-
-  const stageKeys = draft.stages.map((stage, index) => stage.id ?? `new-${index}`)
-  const drag = useRowDrag((fromKey, toKey) => {
-    applyStageMove(stageKeys.indexOf(fromKey), stageKeys.indexOf(toKey))
-  })
-
-  const moveStage = (index: number, direction: -1 | 1): void => {
-    applyStageMove(index, index + direction)
   }
 
   const adopt = (next: CanvasDraft): void => {
@@ -658,7 +783,12 @@ function CanvasEditor({
     const next = validateDraft(input, commandRuntimes)
     setErrors(next)
     if (Object.keys(next).length > 0) {
-      if (next.stageIndex !== undefined) setSelected(next.stageIndex)
+      if (next.stageIndex !== undefined) {
+        setSelected(next.stageIndex)
+      } else {
+        // 非阶段错误（工作流名称必填）显示在右侧工作流设置里：取消选中让面板可见，好让输入框能被聚焦
+        setSelected(null)
+      }
       const selector =
         next.stageName !== undefined && next.stageIndex !== undefined
           ? `input[aria-label="阶段${next.stageIndex + 1}名称"]`
@@ -707,7 +837,6 @@ function CanvasEditor({
     }
   }
 
-  const range = userStageRange(draft.stages)
   const stage = selected === null ? undefined : draft.stages[selected]
   const stageErrors = selected !== null && errors.stageIndex === selected ? errors : null
   const formError = stageErrors?.form ?? errors.form
@@ -765,162 +894,57 @@ function CanvasEditor({
     event.preventDefault()
   }
 
-  const onCanvasClick = (event: ReactMouseEvent<HTMLElement>): void => {
-    if ((event.target as Element).closest('[data-stage-card],[data-terminal-node]') !== null) return
+  // 卡片与操作条自己吞掉点击，冒泡到画布容器的点击就是画布空白或连线：取消选中
+  const onCanvasClick = (): void => {
     setSelected(null)
   }
 
   const onCanvasDoubleClick = (event: ReactMouseEvent<HTMLElement>): void => {
-    if ((event.target as Element).closest('[data-stage-card],[data-terminal-node]') !== null) return
-    addStage()
+    if ((event.target as Element).closest('[data-stage-card],button,[role="button"]') !== null) {
+      return
+    }
+    addStage(null)
   }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header
-        role="toolbar"
-        aria-label="画布工具条"
-        className="flex shrink-0 flex-wrap items-end gap-2 border-b border-border bg-card px-4 py-2.5"
-      >
-        <Button
-          type="button"
-          variant="quiet"
-          size="sm"
-          onClick={onBack}
-          aria-label="返回工作流"
-          className="mb-0.5"
-        >
-          <ArrowLeftIcon className="size-3.5" aria-hidden="true" />
-          返回工作流
-        </Button>
-        <div className="flex min-w-0 flex-1 flex-wrap items-start gap-2">
-          <Field label="名称" required error={errors.name} className="w-44 shrink-0">
-            <Input
-              aria-label="工作流名称"
-              value={draft.name}
-              placeholder="工作流名称"
-              onChange={(event) => {
-                setDraft((current) => ({ ...current, name: event.target.value }))
-                setErrors((current) => ({ ...current, name: undefined }))
-              }}
-              className="bg-card font-medium"
-            />
-          </Field>
-          <Input
-            aria-label="工作流描述"
-            value={draft.description}
-            placeholder="工作流描述"
-            onChange={(event) =>
-              setDraft((current) => ({ ...current, description: event.target.value }))
-            }
-            className="min-w-48 flex-1 basis-48 bg-card"
-          />
+      <header className="shrink-0 border-b border-border bg-card">
+        <div className="px-4 pt-3">
+          <Button type="button" variant="quiet" size="sm" onClick={onBack} aria-label="返回工作流">
+            <ArrowLeftIcon className="size-3.5 translate-y-px" aria-hidden="true" />
+            返回工作流
+          </Button>
         </div>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <Button type="button" variant="secondary" size="sm" onClick={addStage}>
-            <PlusIcon className="size-3.5" aria-hidden="true" />
-            添加阶段
-          </Button>
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            disabled={saving}
-            onClick={() => void save()}
-          >
-            {saving ? '保存中…' : '保存'}
-          </Button>
-          <Button type="button" variant="quiet" size="sm" onClick={onCancel}>
-            取消
-          </Button>
+        <div className="px-4 pt-4 pb-3">
+          <div role="toolbar" aria-label="画布工具条" className="flex min-w-0 items-center gap-3">
+            <h1 className="min-w-0 truncate text-lg font-semibold text-foreground">
+              {draft.name.trim() === '' ? '未命名工作流' : draft.name}
+            </h1>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
+              <Button type="button" variant="default" disabled={saving} onClick={() => void save()}>
+                {saving ? '保存中…' : '保存'}
+              </Button>
+              <Button type="button" variant="quiet" onClick={onCancel}>
+                取消
+              </Button>
+            </div>
+          </div>
         </div>
       </header>
 
-      <div className="flex shrink-0 flex-col gap-1 px-4 pt-2">
-        <FormError message={formError} />
-        <FormError message={submitError} />
-      </div>
+      {(formError !== undefined || submitError !== null) && (
+        <div className="flex shrink-0 flex-col gap-1 px-4 pt-2">
+          <FormError message={formError} />
+          <FormError message={submitError} />
+        </div>
+      )}
 
       <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
-        <aside
-          aria-label="阶段列表侧栏"
-          className="flex w-full shrink-0 flex-col gap-2 border-b border-border p-3 lg:w-44 lg:overflow-y-auto lg:border-r lg:border-b-0"
-        >
-          <span className="text-xs font-medium text-faint-foreground">阶段</span>
-          <ul className="flex flex-col gap-1" aria-label="阶段列表">
-            {draft.stages.map((item, index) => {
-              const isActive = index === selected
-              const movable = item.builtin == null
-              const key = stageKeys[index]
-              return (
-                <li
-                  key={key}
-                  {...(movable ? drag.rowProps(key) : {})}
-                  className={cn(
-                    'group flex items-center gap-1 rounded-lg transition-colors duration-150',
-                    drag.draggingId === key ? 'opacity-40' : undefined,
-                    // 落点只换底色不加边框：拖动过程中行高不能变，否则整份列表会跳
-                    drag.overId === key && 'bg-primary/[0.08]',
-                  )}
-                >
-                  <button
-                    type="button"
-                    aria-label={canvasStageAccessibleName(item, index)}
-                    aria-current={isActive ? 'true' : undefined}
-                    className={cn(
-                      'flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors duration-150 outline-none',
-                      'focus-visible:ring-2 focus-visible:ring-ring/60',
-                      isActive
-                        ? 'bg-primary/15 text-foreground'
-                        : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                    )}
-                    onClick={() => setSelected(index)}
-                  >
-                    <span
-                      className={cn(
-                        'grid size-5 shrink-0 place-items-center rounded-md text-xs font-medium',
-                        isActive ? 'bg-primary/25 text-brand' : 'bg-accent text-faint-foreground',
-                      )}
-                    >
-                      {index + 1}
-                    </span>
-                    <span
-                      className={cn(
-                        'size-1.5 shrink-0 rounded-full',
-                        STAGE_KIND_META[stageKindOf(item)].dot,
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{item.name || `阶段${index + 1}`}</span>
-                  </button>
-
-                  {/* 抓手支持鼠标拖行与聚焦后按 ↑ / ↓；内置阶段无抓手 */}
-                  {movable && (
-                    <SortHandle
-                      label={`拖动排序：阶段${index + 1}`}
-                      onMoveUp={index > range.start ? () => moveStage(index, -1) : undefined}
-                      onMoveDown={index < range.end - 1 ? () => moveStage(index, 1) : undefined}
-                      className={cn(
-                        'transition-opacity duration-150',
-                        'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100',
-                        isActive && 'opacity-100',
-                      )}
-                    />
-                  )}
-                </li>
-              )
-            })}
-          </ul>
-          <Button type="button" variant="secondary" size="sm" onClick={addStage}>
-            添加阶段
-          </Button>
-        </aside>
-
         <section
           ref={canvasRef}
           aria-label="阶段画布"
           style={flowStyle}
-          className="relative order-first min-h-0 w-full min-w-0 shrink-0 overflow-auto border-b border-border bg-background max-lg:h-[420px] lg:order-none lg:flex-1 lg:border-b-0"
+          className="relative min-h-0 w-full min-w-0 shrink-0 overflow-auto border-b border-border bg-background max-lg:h-[420px] lg:flex-1 lg:border-b-0"
           onClickCapture={onCanvasClickCapture}
           onClick={onCanvasClick}
           onDoubleClick={onCanvasDoubleClick}
@@ -930,36 +954,72 @@ function CanvasEditor({
             className="h-full w-full max-lg:min-h-[var(--canvas-flow-min-h)] max-lg:min-w-[var(--canvas-flow-min-w)]"
           >
             <ReactFlow
+              // 增删阶段会改变纵向跨度：节点数变化时重挂载，让 fitView 重新框住整张图
+              key={layout.slots.length}
               nodes={nodes}
               edges={edges}
               nodeTypes={nodeTypes}
               edgeTypes={edgeTypes}
               fitView
-              fitViewOptions={{ padding: 0.2 }}
+              fitViewOptions={{ padding: '8%', maxZoom: 1 }}
               minZoom={0.2}
               maxZoom={1.5}
               nodesConnectable
+              nodesDraggable={false}
               connectOnClick={false}
               autoPanOnConnect={false}
               elementsSelectable={false}
               nodesFocusable={false}
               edgesFocusable={false}
               zoomOnDoubleClick={false}
-              onNodeDragStop={onNodeDragStop}
               onConnectStart={startConnection}
               onConnectEnd={endConnection}
               isValidConnection={isValidConnection}
-              connectionLineStyle={{ stroke: 'var(--primary)', strokeWidth: 1.5 }}
+              connectionLineStyle={{
+                stroke: 'var(--primary)',
+                strokeWidth: 2,
+                vectorEffect: 'non-scaling-stroke',
+              }}
               proOptions={{ hideAttribution: true }}
             >
-              <CanvasEdgeLabels graph={graph} layout={layout} />
+              <Background
+                variant={BackgroundVariant.Dots}
+                gap={16}
+                size={1}
+                color="var(--border)"
+              />
+              <CanvasEdgeLabels graph={graph} layout={layout} routes={routes} />
+              <Panel position="top-left" className="m-3">
+                <div
+                  role="toolbar"
+                  aria-label="画布操作"
+                  className="flex items-center gap-0.5 rounded-lg border border-border bg-card p-1"
+                  onClick={(event) => event.stopPropagation()}
+                  onDoubleClick={(event) => event.stopPropagation()}
+                >
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="xs"
+                    className="text-foreground"
+                    aria-label="添加阶段"
+                    onClick={() => addStage(selected)}
+                  >
+                    <PlusIcon className="size-3.5" aria-hidden="true" />
+                    阶段
+                  </Button>
+                </div>
+              </Panel>
+              <Panel position="bottom-right" className="m-3">
+                <CanvasZoomControls />
+              </Panel>
             </ReactFlow>
           </div>
         </section>
 
         <aside
           aria-label="属性面板"
-          className="w-full shrink-0 border-border bg-card p-3 lg:w-80 lg:overflow-y-auto lg:border-l"
+          className="w-full shrink-0 border-border bg-card lg:w-96 lg:overflow-y-auto lg:border-l"
         >
           {stage !== undefined && selected !== null ? (
             <StagePanel
@@ -974,10 +1034,21 @@ function CanvasEditor({
               }}
               nameError={errors.stageIndex === selected ? errors.stageName : undefined}
               onPatch={(patch) => patchStage(selected, patch)}
-              onDelete={() => setPendingDelete({ index: selected, name: stage.name })}
+              onDelete={() => requestDeleteStage(selected)}
             />
           ) : (
-            <StageMetrics workflowId={workflowId} />
+            <WorkflowSettingsPanel
+              name={draft.name}
+              description={draft.description}
+              nameError={errors.name}
+              onNameChange={(value) => {
+                setDraft((current) => ({ ...current, name: value }))
+                setErrors((current) => ({ ...current, name: undefined }))
+              }}
+              onDescriptionChange={(value) =>
+                setDraft((current) => ({ ...current, description: value }))
+              }
+            />
           )}
         </aside>
       </div>

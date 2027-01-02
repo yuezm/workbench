@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { WorkflowStage, WorkflowWithStages } from '@workbench/protocol/entities'
@@ -109,21 +109,55 @@ describe('工作流画布页（只读）', () => {
     )
     expect(within(nav).getByRole('button', { name: '智能体' })).not.toHaveAttribute('aria-current')
 
-    // 固定工具条：名称、描述只读回显，操作按钮齐全
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
-    expect(screen.getByLabelText('工作流描述')).toHaveValue('日常交付')
+    // 页头两级：返回工作流独占上方一行；工具条一行只放工作流名称标题与保存/取消
+    const back = screen.getByRole('button', { name: '返回工作流' })
     const toolbar = screen.getByRole('toolbar', { name: '画布工具条' })
-    for (const name of ['添加阶段', '保存', '取消']) {
-      expect(within(toolbar).getByRole('button', { name })).toBeInTheDocument()
+    expect(within(toolbar).queryByRole('button', { name: '返回工作流' })).not.toBeInTheDocument()
+    expect(back).toBeInTheDocument()
+    expect(within(toolbar).getByRole('heading', { name: '研发' })).toBeInTheDocument()
+    expect(within(toolbar).queryByRole('textbox')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('工作流名称')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('工作流描述')).not.toBeInTheDocument()
+    for (const name of ['保存', '取消']) {
+      const button = within(toolbar).getByRole('button', { name })
+      expect(button).toBeInTheDocument()
+      expect(button.parentElement).toHaveClass('ml-auto')
     }
-    // 阶段列表里也有「添加阶段」
-    expect(
-      within(screen.getByRole('complementary', { name: '阶段列表侧栏' })).getByRole('button', {
-        name: '添加阶段',
-      }),
-    ).toBeInTheDocument()
+    expect(within(toolbar).queryByRole('button', { name: '添加阶段' })).not.toBeInTheDocument()
+    // 左侧阶段列表已移除；画布左上悬浮工具栏放添加阶段、右下放缩放条
+    expect(screen.queryByRole('complementary', { name: '阶段列表侧栏' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: '阶段列表' })).not.toBeInTheDocument()
+    const aside = screen.getByRole('complementary', { name: '属性面板' })
+    expect(aside).toHaveClass('lg:w-96')
+    // 默认选中第一个自建阶段：属性面板先显示阶段设置
+    expect(screen.getByLabelText('阶段2名称')).toHaveValue('写代码')
+    expect(screen.queryByRole('region', { name: '工作流设置' })).not.toBeInTheDocument()
+    const canvas = screen.getByRole('region', { name: '阶段画布' })
+    // 点画布空白取消选中：右栏切到工作流设置，名称与描述等宽输入都在这里
+    fireEvent.click(canvas)
+    const settings = within(aside).getByRole('region', { name: '工作流设置' })
+    expect(within(settings).getByRole('heading', { name: '工作流设置' })).toBeInTheDocument()
+    expect(within(settings).getByLabelText('工作流名称')).toHaveValue('研发')
+    expect(within(settings).getByLabelText('工作流描述')).toHaveValue('日常交付')
+    expect(within(settings).getByLabelText('工作流名称').closest('label')).toHaveTextContent('名称')
+    expect(within(settings).getByLabelText('工作流描述').closest('label')).toHaveTextContent('描述')
+    expect(within(settings).getByLabelText('工作流名称')).not.toHaveClass('w-48')
+    const canvasToolbar = within(canvas).getByRole('toolbar', { name: '画布操作' })
+    const addButton = within(canvasToolbar).getByRole('button', { name: '添加阶段' })
+    expect(addButton).toHaveTextContent(/^阶段$/)
+    expect(addButton.querySelector('svg')).not.toBeNull()
+    const zoom = within(canvas).getByRole('group', { name: '画布缩放' })
+    for (const name of ['缩小', '放大']) {
+      expect(within(zoom).getByRole('button', { name }).querySelector('svg')).not.toBeNull()
+    }
+    // 适应按钮与缩小/放大一致用图标，聚焦语义不用于全屏
+    const fit = within(zoom).getByRole('button', { name: '适应画布' })
+    expect(fit).toHaveTextContent('')
+    expect(fit.querySelector('svg')).not.toBeNull()
+    expect(fit).toHaveAttribute('title', '适应画布')
+    expect(within(zoom).getByText(/^\d+%$/)).toBeInTheDocument()
 
-    // 卡片含四个内置阶段与全部自建阶段：主行按序，旁路行已阻塞追加在后
+    // 卡片含四个内置阶段与全部自建阶段；DOM 顺序保持阶段定义顺序
     const cards = Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]'))
     expect(cards.map((card) => card.dataset.stageName)).toEqual([
       '待办',
@@ -131,11 +165,10 @@ describe('工作流画布页（只读）', () => {
       '评审',
       '验收',
       '跑测试',
+      '已阻塞',
       '已完成',
       '已取消',
-      '已阻塞',
     ])
-    expect(screen.getByText('结束并归档')).toBeInTheDocument()
 
     // 类别徽标与内置标记
     expect(within(cardOf('待办')).getByText('不交接')).toBeInTheDocument()
@@ -170,36 +203,45 @@ describe('工作流画布页（只读）', () => {
     expect(within(cardOf('验收')).queryByLabelText(/出口$/)).not.toBeInTheDocument()
     expect(within(cardOf('已完成')).queryByLabelText(/出口$/)).not.toBeInTheDocument()
 
-    // 显式 goto 实线标签、回环弧线标签（带 maxFails）、close 终端、显式 await 不计连线
-    expect(screen.getByText('完成 → 评审')).toBeInTheDocument()
-    expect(screen.getByText('未通过 → 写代码 · 2 次后放行')).toBeInTheDocument()
-    expect(screen.getByText('通过 → 结束并归档')).toBeInTheDocument()
+    // 连线不叠文字：只有配了 maxFails 的回环带「N 次后放行」标签；正向实线、失败类虚线
+    const edgeOf = (id: string) => document.querySelector<HTMLElement>(`[data-edge-id="${id}"]`)
+    expect(edgeOf('s1:done')).toHaveAttribute('data-edge-kind', 'explicit')
+    expect(edgeOf('s1:done')).toHaveAttribute('data-edge-target', '评审')
+    expect(edgeOf('s1:done')).toHaveAttribute('data-edge-dashed', 'false')
+    expect(edgeOf('s1:done')?.textContent).toBe('')
+    expect(edgeOf('s2:failed')).toHaveAttribute('data-edge-kind', 'loop')
+    expect(edgeOf('s2:failed')).toHaveAttribute('data-edge-target', '写代码')
+    expect(edgeOf('s2:failed')).toHaveTextContent('2 次后放行')
+    expect(edgeOf('s2:failed')).toHaveAttribute('data-edge-dashed', 'true')
+    // 旧 close 出口打开时折算为进入「已完成」，保存形态是普通 goto
+    expect(document.querySelector('[data-terminal-node]')).toBeNull()
+    expect(edgeOf('s2:passed')).toHaveAttribute('data-edge-kind', 'explicit')
+    expect(edgeOf('s2:passed')).toHaveAttribute('data-edge-target', '已完成')
+    expect(edgeOf('s2:passed')).toHaveAttribute('data-edge-dashed', 'false')
+    expect(edgeOf('s2:passed')?.textContent).toBe('')
     expect(within(code).getByText('停在这里等人')).toBeInTheDocument()
-    expect(screen.queryByText(/出错 →/)).not.toBeInTheDocument()
-    // 显式 done 出口不画默认虚线
+    // 显式 done 出口不画默认出口
     expect(
       document.querySelector('[data-edge-id="s1:done"][data-edge-kind="default-success"]'),
     ).toBeNull()
 
-    // 未配置触发键画只读虚线默认：出错全去已阻塞，完成/通过去下一阶段或已完成
-    const defaults = screen.getAllByText('默认：已阻塞')
+    // 未配置触发键画只读默认出口：成功类实线去下一阶段/已完成，失败类虚线去已阻塞，都不叠文字
+    const edgeMarkers = Array.from(document.querySelectorAll<HTMLElement>('[data-edge-id]'))
+    const defaults = edgeMarkers.filter((edge) => edge.dataset.edgeKind === 'default-failure')
     expect(defaults.length).toBeGreaterThanOrEqual(2)
-    for (const label of defaults) {
-      expect(label).toHaveAttribute('data-edge-dashed', 'true')
-      expect(label).toHaveAttribute('data-edge-kind', 'default-failure')
+    for (const edge of defaults) {
+      expect(edge).toHaveAttribute('data-edge-dashed', 'true')
+      expect(edge).toHaveAttribute('data-edge-target', '已阻塞')
+      expect(edge.textContent).toBe('')
     }
-    const nextDefaults = screen.getAllByText('默认：下一阶段')
+    const nextDefaults = edgeMarkers.filter((edge) => edge.dataset.edgeKind === 'default-success')
     expect(nextDefaults.length).toBeGreaterThanOrEqual(1)
-    expect(nextDefaults.every((label) => label.getAttribute('data-edge-dashed') === 'true')).toBe(
+    expect(nextDefaults.every((edge) => edge.getAttribute('data-edge-dashed') === 'false')).toBe(
       true,
     )
-    // 显式连线不是虚线
-    expect(screen.getByText('完成 → 评审')).toHaveAttribute('data-edge-dashed', 'false')
-    expect(screen.getByText('未通过 → 写代码 · 2 次后放行')).toHaveAttribute(
-      'data-edge-kind',
-      'loop',
-    )
-    expect(screen.getByText('通过 → 结束并归档')).toHaveAttribute('data-edge-kind', 'close')
+    expect(nextDefaults.every((edge) => edge.textContent === '')).toBe(true)
+    // 只有回环携带文字标签，其余连线只画线
+    expect(edgeMarkers.filter((edge) => edge.textContent !== '')).toHaveLength(1)
   })
 
   it('新建空白页只带四个内置阶段；模板参数预填草稿；未知模板按空白', async () => {
@@ -207,6 +249,10 @@ describe('工作流画布页（只读）', () => {
     window.history.replaceState(null, '', '/settings/workflows/new')
     const view = render(<AiWorkflowPage />)
     expect(await screen.findByRole('button', { name: '返回工作流' })).toBeInTheDocument()
+    // 空白草稿默认展开内置「待办」；顶部只显示占位标题，取消选中后右栏才是工作流设置
+    expect(screen.getByRole('heading', { name: '未命名工作流' })).toBeInTheDocument()
+    expect(screen.queryByLabelText('工作流名称')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
     expect(screen.getByLabelText('工作流名称')).toHaveValue('')
     expect(screen.getByLabelText('工作流描述')).toHaveValue('')
     expect(Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]'))).toHaveLength(4)
@@ -216,11 +262,12 @@ describe('工作流画布页（只读）', () => {
     window.history.replaceState(null, '', '/settings/workflows/new?template=dev-delivery')
     render(<AiWorkflowPage />)
     expect(await screen.findByRole('button', { name: '返回工作流' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
     expect(screen.getByLabelText('工作流名称')).toHaveValue('研发交付')
     expect(cardOf('需求澄清')).toBeInTheDocument()
     expect(cardOf('代码评审')).toBeInTheDocument()
-    // 模板里的打回环路直接呈现
-    expect(screen.getByText(/未通过 → 编码实现 · 3 次后放行/)).toBeInTheDocument()
+    // 模板里的打回环路直接呈现（只叠「N 次后放行」）
+    expect(screen.getByText('3 次后放行')).toBeInTheDocument()
     expect(kernel.dispatched).toHaveLength(0)
   })
 
@@ -229,6 +276,7 @@ describe('工作流画布页（只读）', () => {
     window.history.replaceState(null, '', '/settings/workflows/new?template=ghost')
     const first = render(<AiWorkflowPage />)
     expect(await screen.findByRole('button', { name: '返回工作流' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
     expect(screen.getByLabelText('工作流名称')).toHaveValue('')
     expect(Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]'))).toHaveLength(4)
     await waitFor(() => expect(window.location.pathname).toBe('/settings/workflows/new'))
@@ -277,7 +325,15 @@ describe('工作流画布页（只读）', () => {
     const user = userEvent.setup()
     render(<AiWorkflowPage />)
     await screen.findByRole('button', { name: '返回工作流' })
-    await user.type(screen.getByLabelText('工作流名称'), '改')
+    expect(screen.getByLabelText('阶段2名称')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
+    const name = screen.getByLabelText('工作流名称')
+    expect(name).toHaveValue('研发')
+    await user.type(name, '改')
+    expect(screen.getByRole('heading', { name: '研发改' })).toBeInTheDocument()
+    // 选回阶段再按 Esc：只取消选中，草稿与地址都保留
+    fireEvent.click(cardOf('写代码'))
     expect(screen.getByLabelText('阶段2名称')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     expect(window.location.pathname).toBe('/settings/workflows/w1')
@@ -285,7 +341,7 @@ describe('工作流画布页（只读）', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     expect(screen.getByLabelText('工作流名称')).toHaveValue('研发改')
     expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: '阶段指标' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '工作流设置' })).toBeInTheDocument()
   })
 
   it('只读画布不发写命令、不改工作流定义', async () => {

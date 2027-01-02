@@ -210,7 +210,7 @@ export function StagePanel({
   )
 
   return (
-    <div className="rounded-xl border border-border bg-card p-3">
+    <div className="p-3">
       <div className="flex items-end gap-3">
         <span className="grid size-6 shrink-0 place-items-center rounded-lg bg-primary/15 text-xs font-medium text-brand">
           {n}
@@ -543,7 +543,7 @@ export function StagePanel({
               const value = exit === undefined ? 'default' : exit.do
               return (
                 <div key={guard} className="flex flex-wrap items-end gap-2">
-                  {/* 宽度按最长缺省文案（「默认（进入已阻塞）」）留够，别把去向截断 */}
+                  {/* 宽度按最长缺省文案（「进入已阻塞」）留够，别把去向截断 */}
                   <Field label={EXIT_ROW_META[guard].label} className="w-52">
                     <Select value={value} onValueChange={(v) => changeExit(guard, v)}>
                       <SelectTrigger
@@ -556,7 +556,6 @@ export function StagePanel({
                         <SelectItem value="default">{EXIT_ROW_META[guard].fallback}</SelectItem>
                         <SelectItem value="goto">进入指定阶段</SelectItem>
                         <SelectItem value="await">停在这里等人</SelectItem>
-                        <SelectItem value="close">结束并归档</SelectItem>
                       </SelectContent>
                     </Select>
                   </Field>
@@ -622,7 +621,7 @@ export function StagePanel({
 
           <p className="mt-1 text-xs text-faint-foreground">
             {!stage.judge
-              ? '「出错」= 崩溃、超时或失联；「结束并归档」= 工单走完。'
+              ? '「出错」= 崩溃、超时或失联。'
               : entryKind === 'script-gate'
                 ? '按退出码判定（0 通过，非 0 未通过）；拿不到退出码就停下等人。'
                 : '跑完给「通过 / 未通过」判定；没证据就停下等人。'}

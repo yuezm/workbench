@@ -17,6 +17,7 @@ import {
   nextUserStageName,
   remapExits,
   removeStageAt,
+  resolveCloseExits,
   setExitTarget,
   setExitValue,
   stageIdAfterWorkflowChange,
@@ -39,6 +40,11 @@ const user = (name: string, extra: Partial<StageInput> = {}): NormalizedStage =>
 const names = (stages: readonly StageInput[]): string[] => stages.map((stage) => stage.name)
 const builtins = (stages: readonly StageInput[]): Array<string | null | undefined> =>
   stages.map((stage) => stage.builtin)
+const agent = (name: string, exits: readonly StageExitInput[] = []): StageInput => ({
+  ...emptyStage(name),
+  entryMode: 'agent',
+  exits,
+})
 
 describe('emptyStage / builtinStageDraft', () => {
   it('自己添加的阶段：进入时停下、流转目标与交接全空、没有内置键', () => {
@@ -210,9 +216,20 @@ describe('userStageRange / insertStageIndex / nextUserStageName', () => {
     expect(userStageRange(withBuiltinStages([user('A'), user('B')]))).toEqual({ start: 1, end: 3 })
   })
 
-  it('插入位置就是用户区块末尾', () => {
-    expect(insertStageIndex(withBuiltinStages([]))).toBe(1)
-    expect(insertStageIndex(withBuiltinStages([user('A'), user('B')]))).toBe(3)
+  it('插入位置跟随选中阶段：自建后一位、待办后为区块开头、尾部内置或未选/越界为区块末尾', () => {
+    const empty = withBuiltinStages([])
+    expect(insertStageIndex(empty)).toBe(1)
+    const stages = withBuiltinStages([user('A'), user('B')])
+    // 待办 0 / A 1 / B 2 / 已阻塞 3 / 已完成 4 / 已取消 5
+    expect(insertStageIndex(stages)).toBe(3)
+    expect(insertStageIndex(stages, null)).toBe(3)
+    expect(insertStageIndex(stages, 1)).toBe(2)
+    expect(insertStageIndex(stages, 2)).toBe(3)
+    expect(insertStageIndex(stages, 0)).toBe(1)
+    expect(insertStageIndex(stages, 3)).toBe(3)
+    expect(insertStageIndex(stages, 5)).toBe(3)
+    expect(insertStageIndex(stages, -1)).toBe(3)
+    expect(insertStageIndex(stages, 99)).toBe(3)
   })
 
   it('新阶段默认名按自己添加的阶段数编号，不把内置阶段算进去', () => {
@@ -753,6 +770,18 @@ describe('addUserStage / removeStageAt（草稿增删）', () => {
     expect(result.stages[1].exits).toEqual([{ on: 'done', do: 'goto', stageIndex: 4 }])
   })
 
+  it('添加阶段可指定插在选中阶段后：名称按自建阶段数编号，插入点之后的出口下标顺延', () => {
+    const stages = withBuiltinStages([
+      user('A', { exits: [{ on: 'done', do: 'goto', stageIndex: 2 }] }),
+      user('B'),
+    ])
+    // 待办 0 / A 1 / B 2 / 已阻塞 3 / 已完成 4 / 已取消 5；A 指向 B（下标 2）
+    const result = addUserStage(stages, 1)
+    expect(names(result.stages)).toEqual(['待办', 'A', '阶段3', 'B', '已阻塞', '已完成', '已取消'])
+    expect(result.index).toBe(2)
+    expect(result.stages[1].exits).toEqual([{ on: 'done', do: 'goto', stageIndex: 3 }])
+  })
+
   it('删除阶段：清掉指向它的出口，选中落到被删位置；越界下标原样返回', () => {
     const stages = withBuiltinStages([
       user('A', { id: 'a', exits: [{ on: 'done', do: 'goto', stageIndex: 1 }] }),
@@ -775,6 +804,36 @@ describe('addUserStage / removeStageAt（草稿增删）', () => {
   })
 })
 
+describe('resolveCloseExits（旧 close 出口折算为进入已完成）', () => {
+  it('有已完成时把 close 折算成进入已完成的 goto，其余出口与阶段原样保留', () => {
+    const stage = agent('评审', [
+      { on: 'passed', do: 'close' },
+      { on: 'failed', do: 'await' },
+    ])
+    const withoutDone = resolveCloseExits([stage])
+    expect(withoutDone[0].exits).toEqual([{ on: 'failed', do: 'await' }])
+    expect(
+      resolveCloseExits([stage, { builtin: 'done', name: '已完成', entryMode: 'none' }])[0].exits,
+    ).toEqual([
+      { on: 'passed', do: 'goto', stageIndex: 1 },
+      { on: 'failed', do: 'await' },
+    ])
+  })
+
+  it('没有 exits 或没有 close 出口的阶段保持原引用；withBuiltinStages 归一后不再残留 close', () => {
+    const plain = agent('写代码')
+    const awaited = agent('评审', [{ on: 'failed', do: 'await' }])
+    expect(resolveCloseExits([plain, awaited])).toEqual([plain, awaited])
+    expect(resolveCloseExits([plain, awaited])[1]).toBe(awaited)
+
+    const normalized = withBuiltinStages([agent('评审', [{ on: 'passed', do: 'close' }])])
+    const doneIndex = normalized.findIndex((stage) => stage.builtin === 'done')
+    expect(normalized.find((stage) => stage.name === '评审')!.exits).toEqual([
+      { on: 'passed', do: 'goto', stageIndex: doneIndex },
+    ])
+  })
+})
+
 describe('setExitValue / setExitTarget（出口表补丁）', () => {
   const exits: StageExitInput[] = [
     { on: 'done', do: 'goto', stageIndex: 1 },
@@ -785,14 +844,15 @@ describe('setExitValue / setExitTarget（出口表补丁）', () => {
     expect(setExitValue(exits, 'done', 'default')).toEqual([{ on: 'errored', do: 'await' }])
   })
 
-  it('goto 设为未指定目标；await / close 直接设；替换同触发键原行', () => {
+  it('goto 设为未指定目标；await 直接设；替换同触发键原行', () => {
     expect(setExitValue(exits, 'done', 'goto')).toEqual([
       { on: 'errored', do: 'await' },
       { on: 'done', do: 'goto', stageIndex: null },
     ])
-    expect(setExitValue(exits, 'done', 'close')).toEqual([
+    expect(setExitValue(exits, 'passed', 'await')).toEqual([
+      { on: 'done', do: 'goto', stageIndex: 1 },
       { on: 'errored', do: 'await' },
-      { on: 'done', do: 'close' },
+      { on: 'passed', do: 'await' },
     ])
     expect(setExitValue([], 'errored', 'await')).toEqual([{ on: 'errored', do: 'await' }])
   })

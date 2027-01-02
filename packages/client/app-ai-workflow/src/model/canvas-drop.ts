@@ -4,10 +4,7 @@ import { canvasGuardsOf, canvasStageName } from './canvas'
 import type { NormalizedStage } from './stage-draft'
 
 export type CanvasExitDrop =
-  | { kind: 'stage'; targetIndex: number }
-  | { kind: 'terminal' }
-  | { kind: 'blank' }
-  | { kind: 'cancel' }
+  { kind: 'stage'; targetIndex: number } | { kind: 'blank' } | { kind: 'cancel' }
 
 export interface CanvasDragNotice {
   message: string
@@ -58,13 +55,6 @@ export function applyExitDrop(
       applied: true,
     }
   }
-  if (drop.kind === 'terminal') {
-    return {
-      stages: withExit(stages, sourceIndex, guard, { on: guard, do: 'close' }),
-      notice: null,
-      applied: true,
-    }
-  }
   if (drop.targetIndex === sourceIndex) {
     return {
       stages: unchanged.stages,
@@ -96,14 +86,13 @@ export function applyExitDrop(
   }
 }
 
-/** 落点优先级：阶段卡片 > 终端 > 画布内空白 > 取消。 */
+/** 落点优先级：阶段卡片 > 画布内空白 > 取消。 */
 export function canvasDropFromHit(hit: Element | null, canvas: HTMLElement | null): CanvasExitDrop {
   if (hit === null) return { kind: 'cancel' }
   const card = hit.closest<HTMLElement>('[data-stage-card]')
   if (card !== null) {
     return { kind: 'stage', targetIndex: Number(card.dataset.stageIndex) }
   }
-  if (hit.closest('[data-terminal-node]') !== null) return { kind: 'terminal' }
   if (canvas !== null && canvas.contains(hit)) return { kind: 'blank' }
   return { kind: 'cancel' }
 }

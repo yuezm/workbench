@@ -14,7 +14,7 @@ function agent(name: string, exits: readonly StageExitInput[] = []): StageInput 
 function baseStages(): ReturnType<typeof withBuiltinStages> {
   return withBuiltinStages([
     agent('写代码', [{ on: 'errored', do: 'await' }]),
-    agent('评审', [{ on: 'passed', do: 'close' }]),
+    agent('评审', [{ on: 'passed', do: 'await' }]),
   ])
 }
 
@@ -28,16 +28,9 @@ describe('出口拖线草稿补丁', () => {
       { on: 'errored', do: 'await' },
       { on: 'done', do: 'await' },
     ])
-    expect(result.stages[2].exits).toEqual([{ on: 'passed', do: 'close' }])
+    expect(result.stages[2].exits).toEqual([{ on: 'passed', do: 'await' }])
     // 原草稿不被就地改动
     expect(stages[1].exits).toEqual([{ on: 'errored', do: 'await' }])
-  })
-
-  it('拖到结束并归档终端设为 close', () => {
-    const result = applyExitDrop(baseStages(), 1, 'errored', { kind: 'terminal' })
-    expect(result.applied).toBe(true)
-    expect(result.notice).toBeNull()
-    expect(result.stages[1].exits).toEqual([{ on: 'errored', do: 'close' }])
   })
 
   it('拖到另一张阶段卡片设为 goto；覆盖已有 goto 时提示已覆盖并写新目标', () => {
@@ -112,8 +105,6 @@ describe('拖线落点归类与指针坐标', () => {
     canvas: HTMLElement
     card: HTMLElement
     cardChild: HTMLElement
-    terminal: HTMLElement
-    terminalChild: HTMLElement
     pane: HTMLElement
     outside: HTMLElement
   } {
@@ -121,7 +112,6 @@ describe('拖线落点归类与指针坐标', () => {
       <section aria-label="阶段画布">
         <div class="react-flow__pane"></div>
         <div data-stage-card data-stage-index="2"><span class="child">卡片内容</span></div>
-        <div data-terminal-node><span class="terminal-child">结束并归档</span></div>
       </section>
       <header role="toolbar"><button>保存</button></header>
     `
@@ -130,20 +120,16 @@ describe('拖线落点归类与指针坐标', () => {
       canvas,
       card: document.querySelector<HTMLElement>('[data-stage-card]')!,
       cardChild: document.querySelector<HTMLElement>('.child')!,
-      terminal: document.querySelector<HTMLElement>('[data-terminal-node]')!,
-      terminalChild: document.querySelector<HTMLElement>('.terminal-child')!,
       pane: document.querySelector<HTMLElement>('.react-flow__pane')!,
       outside: document.querySelector<HTMLElement>('header')!,
     }
   }
 
-  it('按命中元素归类：阶段卡片、终端、画布空白与其他位置', () => {
-    const { canvas, card, cardChild, terminal, terminalChild, pane, outside } = tree()
+  it('按命中元素归类：阶段卡片、画布空白与其他位置', () => {
+    const { canvas, card, cardChild, pane, outside } = tree()
     expect(canvasDropFromHit(null, canvas)).toEqual({ kind: 'cancel' })
     expect(canvasDropFromHit(card, canvas)).toEqual({ kind: 'stage', targetIndex: 2 })
     expect(canvasDropFromHit(cardChild, canvas)).toEqual({ kind: 'stage', targetIndex: 2 })
-    expect(canvasDropFromHit(terminal, canvas)).toEqual({ kind: 'terminal' })
-    expect(canvasDropFromHit(terminalChild, canvas)).toEqual({ kind: 'terminal' })
     expect(canvasDropFromHit(pane, canvas)).toEqual({ kind: 'blank' })
     expect(canvasDropFromHit(outside, canvas)).toEqual({ kind: 'cancel' })
     // 画布容器缺失时，命中画布内空白也按取消处理

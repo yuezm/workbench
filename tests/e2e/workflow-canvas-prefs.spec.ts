@@ -62,13 +62,17 @@ async function openBlankWorkflow(): Promise<void> {
 /** 从空白新建一条工作流并保存，返回新工作流 id */
 async function createWorkflow(name: string, stageNames: readonly string[]): Promise<string> {
   await openBlankWorkflow()
+  await page.keyboard.press('Escape')
   await page.getByLabel('工作流名称').fill(name)
-  const toolbar = page.getByRole('toolbar', { name: '画布工具条' })
+  const canvas = page.getByRole('region', { name: '阶段画布' })
   for (let i = 0; i < stageNames.length; i += 1) {
-    await toolbar.getByRole('button', { name: '添加阶段' }).click()
+    await canvas.getByRole('button', { name: '添加阶段' }).click()
     await page.getByLabel(`阶段${i + 2}名称`).fill(stageNames[i])
   }
-  await toolbar.getByRole('button', { name: '保存', exact: true }).click()
+  await page
+    .getByRole('toolbar', { name: '画布工具条' })
+    .getByRole('button', { name: '保存', exact: true })
+    .click()
   await expect(page).toHaveURL(/\/settings\/workflows\/(?!new(?:\?|$))[^/?]+$/)
   return new URL(page.url()).pathname.split('/').pop()!
 }
@@ -108,15 +112,6 @@ async function dragCardScreen(name: string, dx: number, dy: number): Promise<voi
   await page.mouse.up()
 }
 
-async function storedPositions(
-  workflowId: string,
-): Promise<Record<string, { x: number; y: number }>> {
-  return page.evaluate((key) => {
-    const raw = (globalThis as unknown as { localStorage: StorageLike }).localStorage.getItem(key)
-    return raw === null ? {} : (JSON.parse(raw) as Record<string, { x: number; y: number }>)
-  }, `workbench.canvas-positions:${workflowId}`)
-}
-
 async function setStoredPositionsRaw(workflowId: string, raw: string): Promise<void> {
   await page.evaluate(
     ([key, value]) =>
@@ -125,19 +120,13 @@ async function setStoredPositionsRaw(workflowId: string, raw: string): Promise<v
   )
 }
 
-function expectClose(actual: { x: number; y: number }, expected: { x: number; y: number }): void {
-  expect(Math.abs(actual.x - expected.x)).toBeLessThan(0.01)
-  expect(Math.abs(actual.y - expected.y)).toBeLessThan(0.01)
-}
-
 async function listStageNames(): Promise<string[]> {
   return page
-    .getByRole('list', { name: '阶段列表' })
-    .getByRole('button')
+    .locator('[data-stage-card]')
     .evaluateAll((nodes) =>
-      nodes
-        .filter((node) => /^阶段 /.test(node.getAttribute('aria-label') ?? ''))
-        .map((node) => node.textContent?.replace(/^\d+/, '').trim() ?? ''),
+      nodes.map(
+        (node) => (node as unknown as { dataset: { stageName?: string } }).dataset.stageName ?? '',
+      ),
     )
 }
 
@@ -184,103 +173,85 @@ async function chooseOption(label: string, keys: readonly string[]): Promise<voi
   await expect(page.getByRole('listbox')).toBeHidden()
 }
 
-test('拖动卡片只改坐标并跨刷新恢复；内置不可拖；损坏坐标回退自动布局；保存定义不受影响', async () => {
+test('所有阶段固定自动布局不可拖动；旧手工坐标键被忽略；保存定义不受影响', async () => {
   test.setTimeout(120_000)
   await launchFresh()
-  const workflowId = await createWorkflow('坐标流程', ['实现', '评审'])
+  const workflowId = await createWorkflow('布局流程', ['实现', '评审'])
 
-  // 自动布局：主行待办、实现、评审、已完成、已取消；已阻塞旁路行
+  // 主列自上而下：待办 → 实现 → 评审；底部并排已完成/已取消且整组居中；已阻塞在右侧与主流程垂直居中
   expect(await cardPosition('待办')).toEqual({ x: 0, y: 0 })
-  expect(await cardPosition('实现')).toEqual({ x: 300, y: 0 })
-  expect(await cardPosition('评审')).toEqual({ x: 600, y: 0 })
-  expect(await cardPosition('已完成')).toEqual({ x: 900, y: 0 })
-  expect(await cardPosition('已取消')).toEqual({ x: 1200, y: 0 })
-  expect(await cardPosition('已阻塞')).toEqual({ x: 600, y: 232 })
+  expect(await cardPosition('实现')).toEqual({ x: 0, y: 160 })
+  expect(await cardPosition('评审')).toEqual({ x: 0, y: 320 })
+  expect(await cardPosition('已完成')).toEqual({ x: -136, y: 480 })
+  expect(await cardPosition('已取消')).toEqual({ x: 136, y: 480 })
+  expect(await cardPosition('已阻塞')).toEqual({ x: 456, y: 240 })
+  await expect(page.locator('.react-flow__node.draggable')).toHaveCount(0)
 
-  // 拖动自建阶段卡片：位置变化并写入 localStorage（按工作流 + 阶段 id）
+  // 拖动自建阶段卡片：位置不动、不写 localStorage，也不改阶段顺序
   await dragCardScreen('实现', 90, 60)
-  const moved = await cardPosition('实现')
-  expect(moved).not.toEqual({ x: 300, y: 0 })
-  const movedId = await cardNodeId('实现')
-  const storedAfterDrag = await storedPositions(workflowId)
-  expect(Object.keys(storedAfterDrag)).toEqual([movedId])
-  expectClose(storedAfterDrag[movedId], moved)
-
-  // 阶段顺序不变；不标脏（返回工作流不弹离开确认）
+  expect(await cardPosition('实现')).toEqual({ x: 0, y: 160 })
   expect(await listStageNames()).toEqual(['待办', '实现', '评审', '已阻塞', '已完成', '已取消'])
+  const positionKeys = await page.evaluate(() =>
+    Object.keys(localStorage).filter((key) => key.startsWith('workbench.canvas-positions:')),
+  )
+  expect(positionKeys).toEqual([])
+
+  // 旧版本留下的手工坐标键刷新后被忽略，卡片仍回固定自动布局
+  await setStoredPositionsRaw(
+    workflowId,
+    JSON.stringify({ [await cardNodeId('实现')]: { x: 420, y: 90 } }),
+  )
+  await page.reload()
+  await expect(page.getByRole('button', { name: '返回工作流' })).toBeVisible()
+  expect(await cardPosition('实现')).toEqual({ x: 0, y: 160 })
+  expect(await cardPosition('已阻塞')).toEqual({ x: 456, y: 240 })
+  await dragCardScreen('实现', 90, 60)
+  expect(await cardPosition('实现')).toEqual({ x: 0, y: 160 })
+
+  // 不标脏：返回工作流不弹离开确认；保存后定义顺序与布局不变
   await page.getByRole('button', { name: '返回工作流' }).click()
   await expect(page).toHaveURL(/\/settings\/workflows$/)
   await expect(page.getByRole('dialog')).toBeHidden()
-  await page.getByRole('button', { name: '编辑工作流 坐标流程' }).click()
+  await page.getByRole('button', { name: '编辑工作流 布局流程' }).click()
   await expect(page).toHaveURL(new RegExp(`/settings/workflows/${workflowId}$`))
-  expectClose(await cardPosition('实现'), moved)
-
-  // 刷新后恢复坐标；未拖过的阶段仍按自动布局
-  await page.reload()
-  await expect(page.getByRole('button', { name: '返回工作流' })).toBeVisible()
-  expectClose(await cardPosition('实现'), moved)
-  expect(await cardPosition('评审')).toEqual({ x: 600, y: 0 })
-  expect(await cardPosition('已阻塞')).toEqual({ x: 600, y: 232 })
-
-  // 内置阶段不可拖：位置不动也不写坐标
-  await dragCardScreen('待办', 90, 60)
-  expect(await cardPosition('待办')).toEqual({ x: 0, y: 0 })
-  const storedAfterBuiltin = await storedPositions(workflowId)
-  expect(Object.keys(storedAfterBuiltin)).toEqual([movedId])
-  expectClose(storedAfterBuiltin[movedId], moved)
-
-  // 保存后真实定义仍是阶段顺序与名称，坐标偏好不进实体
   await page.getByRole('button', { name: '保存', exact: true }).click()
   await expect(page.getByRole('button', { name: '保存', exact: true })).toBeEnabled()
   await page.reload()
   await expect(page.getByRole('button', { name: '返回工作流' })).toBeVisible()
-  expectClose(await cardPosition('实现'), moved)
+  expect(await cardPosition('实现')).toEqual({ x: 0, y: 160 })
+  expect(await cardPosition('评审')).toEqual({ x: 0, y: 320 })
   expect(await listStageNames()).toEqual(['待办', '实现', '评审', '已阻塞', '已完成', '已取消'])
-
-  // 损坏坐标 JSON：回退自动布局
-  await setStoredPositionsRaw(workflowId, '{broken')
-  await page.reload()
-  await expect(page.getByRole('button', { name: '返回工作流' })).toBeVisible()
-  expect(await cardPosition('实现')).toEqual({ x: 300, y: 0 })
-  expect(await cardPosition('评审')).toEqual({ x: 600, y: 0 })
-
-  // 单项非法坐标被忽略，其它合法项继续生效
-  const reviewId = await cardNodeId('评审')
-  await setStoredPositionsRaw(
-    workflowId,
-    JSON.stringify({ [reviewId]: { x: 'oops', y: 0 }, [movedId]: { x: 420, y: 90 } }),
-  )
-  await page.reload()
-  await expect(page.getByRole('button', { name: '返回工作流' })).toBeVisible()
-  expect(await cardPosition('评审')).toEqual({ x: 600, y: 0 })
-  expectClose(await cardPosition('实现'), { x: 420, y: 90 })
 })
 
-test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且卡片和出口标签不被裁切，列表与属性面板堆叠在画布下方', async () => {
+test('宽视口画布与属性面板并排、无左侧阶段列表；窄视口画布可横向滚动与缩放平移且卡片不被裁切，属性面板堆叠在画布下方', async () => {
   test.setTimeout(120_000)
   await launchFresh({ width: 1440, height: 900 })
   await createWorkflow('布局流程', ['实现', '评审'])
-  // 给实现加智能体类型，画出默认出口连线与标签（检查出口标签不被裁切）
+  // 给实现加智能体类型，画出默认出口连线（实线完成、虚线出错，不叠文字）
   await page.getByRole('button', { name: '阶段 实现，不交接', exact: true }).click()
   await chooseOption('阶段2类型', ['ArrowDown'])
   await expect(page.locator('[data-edge-id]')).toHaveCount(2)
 
-  const sidebar = page.getByRole('complementary', { name: '阶段列表侧栏' })
+  await expect(page.getByRole('complementary', { name: '阶段列表侧栏' })).toHaveCount(0)
   const panel = page.getByRole('complementary', { name: '属性面板' })
   const canvas = page.getByRole('region', { name: '阶段画布' })
 
-  // 宽视口（≥1024）：列表、画布、属性面板三区并排
-  const wideSidebar = (await sidebar.boundingBox())!
+  // 宽视口（≥1024）：画布与属性面板两区并排
   const wideCanvas = (await canvas.boundingBox())!
   const widePanel = (await panel.boundingBox())!
-  expect(wideSidebar.x + wideSidebar.width).toBeLessThanOrEqual(wideCanvas.x + 1)
   expect(wideCanvas.x + wideCanvas.width).toBeLessThanOrEqual(widePanel.x + 1)
-  expect(Math.abs(wideSidebar.y - wideCanvas.y)).toBeLessThan(2)
   expect(Math.abs(wideCanvas.y - widePanel.y)).toBeLessThan(2)
   expect(wideCanvas.width).toBeGreaterThan(300)
+  expect(widePanel.width).toBeGreaterThanOrEqual(380)
 
-  // 窄视口（<1024）：画布在最上，列表、属性面板依次堆叠在画布下方
+  // 窄视口（<1024）：画布在最上，属性面板堆叠在画布下方；重载后 fitView 按窄视口重新框住整张图
   await page.setViewportSize({ width: 900, height: 700 })
+  await page.reload()
+  await page.getByRole('region', { name: '阶段画布' }).waitFor({ timeout: 8000 })
+  // 重载丢掉了未保存的类型草稿；重新把实现设为智能体，恢复默认出口连线再检查不裁切
+  await page.getByRole('button', { name: '阶段 实现，不交接', exact: true }).click()
+  await chooseOption('阶段2类型', ['ArrowDown'])
+  await expect(page.locator('[data-edge-id]')).toHaveCount(2)
   await expect
     .poll(async () => {
       const box = await canvas.boundingBox()
@@ -288,16 +259,13 @@ test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且�
     })
     .toBeGreaterThan(500)
   const narrowCanvas = (await canvas.boundingBox())!
-  const narrowSidebar = (await sidebar.boundingBox())!
   const narrowPanel = (await panel.boundingBox())!
-  expect(narrowCanvas.y).toBeLessThan(narrowSidebar.y)
-  expect(narrowCanvas.y + narrowCanvas.height).toBeLessThanOrEqual(narrowSidebar.y + 2)
-  expect(narrowSidebar.y + narrowSidebar.height).toBeLessThanOrEqual(narrowPanel.y + 2)
-  expect(narrowSidebar.width).toBeGreaterThan(500)
+  expect(narrowCanvas.y).toBeLessThan(narrowPanel.y)
+  expect(narrowCanvas.y + narrowCanvas.height).toBeLessThanOrEqual(narrowPanel.y + 2)
   expect(narrowPanel.width).toBeGreaterThan(500)
   expect(Math.abs(narrowCanvas.height - 420)).toBeLessThan(2)
 
-  // 画布可横向滚动；流区域保持最小可读尺寸，不把卡片或出口标签裁出流边界
+  // 画布可横向滚动；流区域保持最小可读尺寸，不把卡片与文字标签裁出流边界
   const scrollMetrics = await canvas.evaluate((element) => ({
     scrollWidth: element.scrollWidth,
     clientWidth: element.clientWidth,
@@ -319,26 +287,24 @@ test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且�
     const flow = doc.querySelector('.react-flow')
     if (flow === null) throw new Error('missing react-flow')
     const flowRect = flow.getBoundingClientRect()
-    const items = Array.from(
-      doc.querySelectorAll(
-        '[data-stage-card], [data-terminal-node], [data-edge-id], [data-edge-label]',
-      ),
-    ).map((element) => {
-      const rect = element.getBoundingClientRect()
-      return {
-        label:
-          element.getAttribute('data-edge-id') ??
-          element.getAttribute('data-stage-name') ??
-          element.getAttribute('aria-label') ??
-          element.tagName,
-        left: rect.left,
-        top: rect.top,
-        right: rect.right,
-        bottom: rect.bottom,
-        width: rect.width,
-        height: rect.height,
-      }
-    })
+    const items = Array.from(doc.querySelectorAll('[data-stage-card], [data-edge-label]')).map(
+      (element) => {
+        const rect = element.getBoundingClientRect()
+        return {
+          label:
+            element.getAttribute('data-edge-id') ??
+            element.getAttribute('data-stage-name') ??
+            element.getAttribute('aria-label') ??
+            element.tagName,
+          left: rect.left,
+          top: rect.top,
+          right: rect.right,
+          bottom: rect.bottom,
+          width: rect.width,
+          height: rect.height,
+        }
+      },
+    )
     return {
       flow: {
         left: flowRect.left,
@@ -350,7 +316,8 @@ test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且�
     }
   })
   expect(fitCheck.flow.right - fitCheck.flow.left).toBeGreaterThanOrEqual(719)
-  expect(fitCheck.items.length).toBeGreaterThan(8)
+  // 6 张卡片（默认出口连线不叠文字，没有 data-edge-label）
+  expect(fitCheck.items.length).toBeGreaterThanOrEqual(6)
   for (const item of fitCheck.items) {
     expect(item.width, `${item.label} width`).toBeGreaterThan(0)
     expect(item.height, `${item.label} height`).toBeGreaterThan(0)
@@ -363,40 +330,48 @@ test('宽视口三区并排；窄视口画布可横向滚动与缩放平移且�
   // 滚轮缩放与空白处拖动平移都改变视口变换
   const initial = await viewportTransform()
   const canvasBox = (await canvas.boundingBox())!
-  await page.mouse.move(canvasBox.x + canvasBox.width - 20, canvasBox.y + canvasBox.height - 20)
+  /** 找画布内一个没有卡片 / 标签 / 悬浮工具条遮挡的空白点 */
+  const findBlankPoint = async (): Promise<{ x: number; y: number; insidePane: boolean }> => {
+    const point = await page.evaluate(
+      (box) => {
+        const doc = (globalThis as unknown as { document: DocumentLike }).document
+        for (let y = box.top + 12; y < box.bottom - 12; y += 12) {
+          for (let x = box.left + 12; x < box.right - 12; x += 12) {
+            const hit = doc.elementFromPoint(x, y)
+            if (
+              hit !== null &&
+              hit.closest(
+                '[data-stage-card],[data-edge-id],[data-edge-label],button,[role="button"],[role="group"],[role="toolbar"]',
+              ) === null &&
+              hit.closest('.react-flow__pane') !== null
+            ) {
+              return { x, y, insidePane: true }
+            }
+          }
+        }
+        return null
+      },
+      {
+        left: canvasBox.x,
+        top: canvasBox.y,
+        right: canvasBox.x + canvasBox.width,
+        bottom: canvasBox.y + canvasBox.height,
+      },
+    )
+    expect(point).not.toBeNull()
+    expect(point!.insidePane).toBe(true)
+    return point!
+  }
+  const blank = await findBlankPoint()
+  await page.mouse.move(blank.x, blank.y)
   await page.mouse.wheel(0, -240)
   await expect.poll(async () => (await viewportTransform()).scale).toBeGreaterThan(initial.scale)
 
   const zoomed = await viewportTransform()
-  // 找画布内一个没有卡片/标签遮挡的空白点拖动平移
-  const blank = await page.evaluate(
-    (box) => {
-      const doc = (globalThis as unknown as { document: DocumentLike }).document
-      for (let y = box.top + 12; y < box.bottom - 12; y += 12) {
-        for (let x = box.left + 12; x < box.right - 12; x += 12) {
-          const hit = doc.elementFromPoint(x, y)
-          if (
-            hit !== null &&
-            hit.closest('[data-stage-card],[data-terminal-node],[data-edge-id]') === null
-          ) {
-            return { x, y, insidePane: hit.closest('.react-flow__pane') !== null }
-          }
-        }
-      }
-      return null
-    },
-    {
-      left: canvasBox.x,
-      top: canvasBox.y,
-      right: canvasBox.x + canvasBox.width,
-      bottom: canvasBox.y + canvasBox.height,
-    },
-  )
-  expect(blank).not.toBeNull()
-  expect(blank!.insidePane).toBe(true)
-  await page.mouse.move(blank!.x, blank!.y)
+  const panPoint = await findBlankPoint()
+  await page.mouse.move(panPoint.x, panPoint.y)
   await page.mouse.down()
-  await page.mouse.move(blank!.x + 40, blank!.y + 30, { steps: 5 })
+  await page.mouse.move(panPoint.x + 40, panPoint.y + 30, { steps: 5 })
   await page.mouse.up()
   await expect.poll(async () => (await viewportTransform()).x).not.toBe(zoomed.x)
 })
@@ -407,26 +382,28 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await openBlankWorkflow()
   const workflowUrl = page.url()
 
-  // 从命名开始只用键盘：名称、添加两个阶段
+  // 从命名开始只用键盘：Esc 取消默认选中的待办，切到右侧工作流设置填名称
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('region', { name: '工作流设置' })).toBeVisible()
   await page.getByLabel('工作流名称').focus()
   await page.keyboard.type('键盘流程')
-  const toolbarAdd = page
-    .getByRole('toolbar', { name: '画布工具条' })
+  const canvasAdd = page
+    .getByRole('region', { name: '阶段画布' })
     .getByRole('button', { name: '添加阶段' })
-  await toolbarAdd.focus()
+  await canvasAdd.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByLabel('阶段2名称')).toBeVisible()
   await page.getByLabel('阶段2名称').focus()
   await page.keyboard.press('Control+A')
   await page.keyboard.type('实现')
-  await toolbarAdd.focus()
+  await canvasAdd.focus()
   await page.keyboard.press('Enter')
   const stage3NameInput = page.getByLabel('阶段3名称')
   await stage3NameInput.focus()
   await page.keyboard.press('Control+A')
   await page.keyboard.type('评审')
 
-  // 阶段列表项读屏：可访问名本身含阶段名与类别，内置另标
+  // 卡片即按钮：可访问名本身含阶段名与类别，内置另标；没有左侧列表与拖动排序手柄
   const stage2 = page.getByRole('button', { name: '阶段 实现，不交接', exact: true })
   const stage3 = page.getByRole('button', { name: '阶段 评审，不交接', exact: true })
   await expect(stage2).toBeVisible()
@@ -434,25 +411,22 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await expect(
     page.getByRole('button', { name: '阶段 待办，不交接，内置', exact: true }),
   ).toBeVisible()
-  await expect(page.getByRole('group', { name: '阶段 实现，不交接' })).toBeVisible()
-  await expect(page.getByRole('group', { name: '阶段 待办，不交接，内置' })).toBeVisible()
-  await expect(page.getByRole('group', { name: '结束并归档' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '拖动排序：阶段2' })).toBeVisible()
-  await expect(page.getByRole('button', { name: '拖动排序：阶段1' })).toHaveCount(0)
+  await expect(page.locator('[data-terminal-node]')).toHaveCount(0)
+  await expect(page.getByRole('group', { name: '结束' })).toHaveCount(0)
+  await expect(page.getByRole('list', { name: '阶段列表' })).toHaveCount(0)
+  await expect(page.getByRole('button', { name: /^拖动排序：阶段/ })).toHaveCount(0)
 
-  // 键盘在列表选中阶段：按钮回车即选中，读屏能识别选中态
+  // 键盘在卡片上选中阶段：回车即选中，读屏能识别选中态
   await stage2.focus()
   await page.keyboard.press('Enter')
   await expect(stage2).toHaveAttribute('aria-current', 'true')
-  await expect(page.getByRole('group', { name: '阶段 实现，不交接' })).toHaveAttribute(
-    'aria-current',
-    'true',
-  )
   await expect(page.getByLabel('阶段2名称')).toHaveValue('实现')
+  await expect(page.getByRole('button', { name: '上移阶段 实现', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '下移阶段 实现', exact: true })).toBeEnabled()
+  await expect(page.getByText('顺序')).toHaveCount(0)
 
   // 键盘把阶段类型切到智能体，出现完成/出错出口手柄与配置项
   await chooseOption('阶段2类型', ['ArrowDown'])
-  await expect(page.getByRole('group', { name: '阶段 实现，智能体' })).toBeVisible()
   await expect(page.getByRole('button', { name: '阶段 实现，智能体', exact: true })).toBeVisible()
   await expect(page.getByLabel('实现 完成出口')).toHaveCount(1)
   await expect(page.getByLabel('实现 出错出口')).toHaveCount(1)
@@ -468,36 +442,51 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveCount(0)
   await chooseOption('阶段2完成时目标阶段', ['ArrowDown', 'ArrowDown'])
   await expect(page.getByRole('combobox', { name: '阶段2完成时目标阶段' })).toContainText('评审')
-  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveText('完成 → 评审')
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveAttribute(
+    'data-edge-target',
+    '评审',
+  )
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveText('')
 
   // 出错时 → 原地等待
   await chooseOption('阶段2出错时去向', ['ArrowDown', 'ArrowDown'])
   await expect(page.locator('[data-edge-id][data-guard="errored"]')).toHaveCount(0)
   await expect(stageCard('实现')).toContainText('停在这里等人')
 
-  // 完成时 → 结束并归档
+  // 完成时 → 停在这里等人（选项末尾不再是「结束」）
   await chooseOption('阶段2完成时去向', ['End'])
-  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveText('完成 → 结束并归档')
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveCount(0)
+  await expect(stageCard('实现')).toContainText('停在这里等人')
 
   // 完成时 → 恢复默认（下一阶段）
   await chooseOption('阶段2完成时去向', ['Home'])
-  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveText('默认：下一阶段')
   await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveAttribute(
     'data-edge-kind',
     'default-success',
   )
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveAttribute(
+    'data-edge-target',
+    '评审',
+  )
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveAttribute(
+    'data-edge-dashed',
+    'false',
+  )
+  await expect(page.locator('[data-edge-id][data-guard="done"]')).toHaveText('')
 
-  // 键盘排序：抓手 ArrowDown 把实现移到评审之后，选中跟随
-  const handle2 = page.getByRole('button', { name: '拖动排序：阶段2' })
-  await handle2.focus()
-  await page.keyboard.press('ArrowDown')
+  // 键盘排序：卡片右侧操作条「下移」回车把实现移到评审之后，选中跟随
+  const moveDown = page.getByRole('button', { name: '下移阶段 实现', exact: true })
+  await moveDown.focus()
+  await page.keyboard.press('Enter')
   expect(await listStageNames()).toEqual(['待办', '评审', '实现', '已阻塞', '已完成', '已取消'])
   await expect(
     page.getByRole('button', { name: '阶段 实现，智能体', exact: true }),
   ).toHaveAttribute('aria-current', 'true')
   await expect(page.getByLabel('阶段3名称')).toHaveValue('实现')
+  await expect(page.getByRole('button', { name: '下移阶段 实现', exact: true })).toBeDisabled()
+  await expect(page.getByRole('button', { name: '上移阶段 实现', exact: true })).toBeEnabled()
 
-  // 键盘删除自建阶段：列表选中评审 → 属性面板删除 → 对话框回车确认
+  // 键盘删除自建阶段：卡片选中评审 → 属性面板删除 → 对话框回车确认
   const reviewButton = page.getByRole('button', { name: '阶段 评审，不交接', exact: true })
   await reviewButton.focus()
   await page.keyboard.press('Enter')
@@ -512,9 +501,9 @@ test('仅用键盘完成添加、选中、出口配置、排序、删除与取�
   await expect(dialog).toHaveCount(0)
   expect(await listStageNames()).toEqual(['待办', '实现', '已阻塞', '已完成', '已取消'])
   await expect(stageCard('评审')).toHaveCount(0)
-  await expect(page.getByRole('group', { name: '阶段 实现，智能体' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '阶段 实现，智能体', exact: true })).toBeVisible()
 
-  // Esc 取消画布选中：属性面板回到指标，不关闭页面也不弹离开确认
+  // Esc 取消画布选中：属性面板回到工作流设置，不关闭页面也不弹离开确认
   const keepButton = page.getByRole('button', { name: '阶段 实现，智能体', exact: true })
   await keepButton.focus()
   await page.keyboard.press('Enter')

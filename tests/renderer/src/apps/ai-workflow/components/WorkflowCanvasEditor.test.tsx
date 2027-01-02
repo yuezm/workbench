@@ -25,9 +25,7 @@ import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../
 import type { NormalizedStage } from '@workbench/client-app-ai-workflow/model/stage-draft'
 
 function stageRows(): HTMLElement[] {
-  return within(screen.getByRole('list', { name: '阶段列表' }))
-    .getAllByRole('button')
-    .filter((button) => button.getAttribute('aria-label')?.startsWith('阶段 ') === true)
+  return Array.from(document.querySelectorAll<HTMLElement>('[data-stage-card]'))
 }
 
 function stageRow(index: number): HTMLElement {
@@ -40,11 +38,23 @@ function queryStageRow(index: number): HTMLElement | null {
   return stageRows()[index - 1] ?? null
 }
 
-/** 拖一行到另一行（序号 1 基，与左侧列表一致）：整行是拖拽源与落点，抓到目标行松手 */
-function dragStageRow(from: number, to: number): void {
-  fireEvent.dragStart(stageRow(from))
-  fireEvent.dragOver(stageRow(to))
-  fireEvent.drop(stageRow(to))
+/** 打开右侧工作流设置（当前选中阶段时先点画布空白取消选中），再取名称/描述输入。 */
+function workflowField(label: '工作流名称' | '工作流描述'): HTMLElement {
+  if (screen.queryByLabelText(label) === null) {
+    fireEvent.click(screen.getByRole('region', { name: '阶段画布' }))
+  }
+  return screen.getByLabelText(label)
+}
+
+/** 选中一行（序号 1 基）后点选中卡片右侧操作条的「上移」/「下移」图标挪一格 */
+async function moveStageByPanel(
+  user: ReturnType<typeof userEvent.setup>,
+  index: number,
+  direction: '上移' | '下移',
+): Promise<void> {
+  fireEvent.click(stageRow(index))
+  const name = stageRow(index).dataset.stageName ?? ''
+  await user.click(screen.getByRole('button', { name: `${direction}阶段 ${name}` }))
 }
 
 const agent: Agent = {
@@ -167,7 +177,7 @@ async function confirmDelete(user: ReturnType<typeof userEvent.setup>): Promise<
   await user.click(within(dialog).getByRole('button', { name: '删除' }))
 }
 
-/** 出口表的一格：`{ goto: 阶段名 }` = 进入该阶段；`await` / `close` = 停在这里等人 / 结束归档 */
+/** 出口表的一格：`{ goto: 阶段名 }` = 进入该阶段；`await` = 停在这里等人；`close` 仅用于造旧数据 */
 type ExitSpec = { goto: string } | 'await' | 'close'
 
 /** 阶段规格：按最终顺序写，出口表的目标用**阶段名**表达（可读，也不受下标漂移影响） */
@@ -267,8 +277,8 @@ describe('CanvasWorkflowEditor', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '研发')
-    await user.type(screen.getByLabelText('工作流描述'), 'desc')
+    await user.type(workflowField('工作流名称'), '研发')
+    await user.type(workflowField('工作流描述'), 'desc')
 
     // 新阶段落在「已阻塞」之前并自动展开
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
@@ -287,21 +297,20 @@ describe('CanvasWorkflowEditor', () => {
     // 出口表：完成时先选「进入指定阶段」再选目标（可以指向内置阶段），也能选回默认（下一阶段）
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '已完成')
-    await choose(user, '阶段2完成时去向', '默认（下一阶段）')
+    await choose(user, '阶段2完成时去向', '下一阶段')
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '已完成')
-    // 另两种动作也占一行：停在这里等人 / 结束并归档
+    // 另一种动作占一行：停在这里等人；不再提供「结束」
     await choose(user, '阶段2完成时去向', '停在这里等人')
-    await choose(user, '阶段2完成时去向', '结束并归档')
     expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
-      '结束并归档',
+      '停在这里等人',
     )
     await choose(user, '阶段2完成时去向', '进入指定阶段')
     await choose(user, '阶段2完成时目标阶段', '已完成')
     // 出错时也能指到具体阶段，再收回默认（进入已阻塞）→ 这一行不写进出口表
     await choose(user, '阶段2出错时去向', '进入指定阶段')
     await choose(user, '阶段2出错时目标阶段', '待办')
-    await choose(user, '阶段2出错时去向', '默认（进入已阻塞）')
+    await choose(user, '阶段2出错时去向', '进入已阻塞')
 
     // 再加一个阶段后删掉，覆盖删除分支（新建阶段会自动展开，删除的就是它）
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
@@ -347,7 +356,7 @@ describe('CanvasWorkflowEditor', () => {
       expect(stageRow(index + 1).textContent).toContain(name)
     }
 
-    // 名称只读、带「内置」徽标与类别；没有删除、没有拖动抓手
+    // 名称只读、带「内置」徽标与类别；没有删除、没有排序按钮
     const nameInput = screen.getByLabelText('阶段1名称')
     expect(nameInput).toHaveValue('待办')
     expect(nameInput).toHaveAttribute('readonly')
@@ -357,14 +366,14 @@ describe('CanvasWorkflowEditor', () => {
     expect(screen.queryByRole('button', { name: '拖动排序：阶段1' })).not.toBeInTheDocument()
 
     // 类别跟着内置键走：已取消是「已关闭」
-    await user.click(stageRow(4))
+    fireEvent.click(stageRow(4))
     expect(screen.getByText('已关闭')).toBeInTheDocument()
 
     // 其它字段照常可编辑：把「待办」改成交给智能体并绑定智能体
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     await choose(user, '阶段1类型', '智能体')
     await choose(user, '阶段1智能体', 'coder')
-    await user.type(screen.getByLabelText('工作流名称'), '研发')
+    await user.type(workflowField('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -378,7 +387,6 @@ describe('CanvasWorkflowEditor', () => {
   }, 30_000)
 
   it('阶段详情按谁来做 / 出口 / 验收 / 派单 / 子任务分组，自建阶段不显示「进行中」徽标', async () => {
-    const user = userEvent.setup()
     render(
       <CanvasWorkflowEditor
         workflow={workflowWith([
@@ -397,7 +405,7 @@ describe('CanvasWorkflowEditor', () => {
     expect(screen.queryByText('进行中')).not.toBeInTheDocument()
 
     // 闸门阶段才有验收（待办 → 开发 → 评审，评审是第 3 个阶段）
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByRole('textbox', { name: '阶段3名称' })).toHaveValue('评审')
     expect(screen.getByText('验收')).toBeInTheDocument()
     expect(screen.queryByText('进行中')).not.toBeInTheDocument()
@@ -413,10 +421,10 @@ describe('CanvasWorkflowEditor', () => {
     ])
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
+    expect(workflowField('工作流名称')).toHaveValue('研发')
 
     // 默认展开第一个自己添加的阶段（进行中）
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     // 上游 Select 的触发器不带 value 属性：改成打开浮层看哪一项是选中项
     await user.click(screen.getByRole('combobox', { name: '阶段1完成时去向' }))
     expect(screen.getByRole('option', { name: '进入指定阶段' })).toHaveAttribute(
@@ -428,7 +436,7 @@ describe('CanvasWorkflowEditor', () => {
     expect(screen.getByRole('combobox', { name: '阶段1完成时目标阶段' })).toHaveTextContent(
       '进行中',
     )
-    // 第二段详情要点左侧才展开
+    // 第二段详情要点卡片才展开
     fireEvent.click(stageRow(2))
     await user.click(screen.getByRole('combobox', { name: '阶段2出错时去向' }))
     expect(screen.getByRole('option', { name: '进入指定阶段' })).toHaveAttribute(
@@ -443,12 +451,26 @@ describe('CanvasWorkflowEditor', () => {
     const existing = workflowOf([])
     existing.description = undefined as unknown as string
     render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
-    expect(screen.getByLabelText('工作流描述')).toHaveValue('')
+    expect(workflowField('工作流描述')).toHaveValue('')
     // 视图里一个阶段都没有：编辑器补出四件套，不至于落到空态
     expect(stageRow(4)).toBeInTheDocument()
   })
 
-  it('拖动阶段：只在用户区块里重排，并同步重映射流转目标下标', async () => {
+  it('未选中阶段时保存：保存后仍保持未选中并显示工作流设置', async () => {
+    const existing = workflowWith([{ name: 'A' }])
+    const onSave = vi.fn().mockResolvedValue(undefined)
+    const user = userEvent.setup()
+    render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
+
+    await user.click(screen.getByRole('region', { name: '阶段画布' }))
+    expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: '保存' }))
+    await waitFor(() => expect(onSave).toHaveBeenCalled())
+    expect(screen.queryByLabelText('阶段2名称')).not.toBeInTheDocument()
+    expect(screen.getByRole('region', { name: '工作流设置' })).toBeInTheDocument()
+  })
+
+  it('卡片右侧操作条上移 / 下移阶段：只在用户区块里重排，并同步重映射流转目标下标', async () => {
     const existing = workflowWith([
       { name: 'A' },
       { name: 'B', exits: { done: { goto: 'C' } } },
@@ -458,36 +480,50 @@ describe('CanvasWorkflowEditor', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    // 左侧列表：序号 + 名称，用来断言重排结果（内置阶段占首尾）
+    // 卡片顺序即草稿阶段顺序（内置阶段占首尾）
     const order = (): (string | null)[] =>
-      [2, 3, 4].map((index) => stageRow(index).textContent ?? null)
+      [2, 3, 4].map((index) => stageRow(index).dataset.stageName ?? null)
 
-    // 选中第三个阶段（C）再拖到 B 的位置：顺序变为 A、C、B，选中跟着 C 走
-    await user.click(stageRow(4))
-    dragStageRow(4, 3)
-    expect(order()).toEqual(['2A', '3C', '4B'])
+    // 选中第三个阶段（C）再上移：顺序变为 A、C、B，选中跟着 C 走
+    await moveStageByPanel(user, 4, '上移')
+    expect(order()).toEqual(['A', 'C', 'B'])
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('C')
-    // 内置阶段没有抓手（位置锁定）；用户阶段都有，首尾各自少一个方向键
-    expect(screen.queryByRole('button', { name: '拖动排序：阶段1' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '拖动排序：阶段6' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '拖动排序：阶段2' })).toBeInTheDocument()
+    // 属性面板不再有「顺序」小节；内置阶段与未选中卡片没有排序图标
+    expect(screen.queryByText('顺序')).not.toBeInTheDocument()
+    fireEvent.click(stageRow(1))
+    expect(screen.queryByRole('button', { name: /^(上移|下移)阶段 待办$/ })).not.toBeInTheDocument()
+    // 用户阶段首条上移禁用、尾条下移禁用
+    fireEvent.click(stageRow(2))
+    expect(screen.getByRole('button', { name: '上移阶段 A' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: '下移阶段 A' })).toBeEnabled()
+    expect(screen.queryByText('已在最前')).not.toBeInTheDocument()
+    fireEvent.click(stageRow(4))
+    expect(screen.getByRole('button', { name: '上移阶段 B' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: '下移阶段 B' })).toBeDisabled()
+    expect(screen.queryByText('已在最后')).not.toBeInTheDocument()
 
-    // 再拖回去：A、B、C
-    dragStageRow(3, 4)
-    expect(order()).toEqual(['2A', '3B', '4C'])
+    // 再下移 C 回去：A、B、C
+    await moveStageByPanel(user, 3, '下移')
+    expect(order()).toEqual(['A', 'B', 'C'])
 
-    // 抓手键盘：用户区块中间一条 ↑ / ↓ 各挪一格，首条按 ↑ 不动（拖拽不可键盘操作）
-    await user.click(screen.getByRole('button', { name: '拖动排序：阶段3' }))
-    await user.keyboard('{ArrowUp}')
-    expect(order()).toEqual(['2B', '3A', '4C'])
-    await user.keyboard('{ArrowDown}')
-    expect(order()).toEqual(['2A', '3B', '4C'])
-    await user.click(screen.getByRole('button', { name: '拖动排序：阶段2' }))
-    await user.keyboard('{ArrowUp}')
-    expect(order()).toEqual(['2A', '3B', '4C'])
+    // 卡片排序图标键盘可用：中间一条 ↑ / ↓ 各挪一格，首条上移禁用
+    fireEvent.click(stageRow(3))
+    const bUp = screen.getByRole('button', { name: '上移阶段 B' })
+    bUp.focus()
+    await user.keyboard('{Enter}')
+    expect(order()).toEqual(['B', 'A', 'C'])
+    expect(screen.getByLabelText('阶段2名称')).toHaveValue('B')
+    const bDown = screen.getByRole('button', { name: '下移阶段 B' })
+    bDown.focus()
+    await user.keyboard('{Enter}')
+    expect(order()).toEqual(['A', 'B', 'C'])
+    fireEvent.click(stageRow(2))
+    expect(screen.getByRole('button', { name: '上移阶段 A' })).toBeDisabled()
+    await user.click(screen.getByRole('button', { name: '上移阶段 A' }))
+    expect(order()).toEqual(['A', 'B', 'C'])
 
-    // 再次拖动后保存，验证目标下标随重排重映射
-    dragStageRow(4, 3)
+    // 再次上移 C 后保存，验证目标下标随重排重映射
+    await moveStageByPanel(user, 4, '上移')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const draft = onSave.mock.calls[0][0] as WorkflowInput
@@ -535,7 +571,8 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
     // 内置「待办」不是终态：派单照常可配（名称与位置才锁）
-    await user.type(screen.getByLabelText('工作流名称'), '派单流')
+    await user.type(workflowField('工作流名称'), '派单流')
+    fireEvent.click(stageRow(1))
     await choose(user, '阶段1类型', '智能体')
     await user.click(screen.getByRole('button', { name: '阶段1新增派单' }))
     await user.click(screen.getByRole('combobox', { name: '阶段1派单1目标工作流' }))
@@ -590,7 +627,8 @@ describe('CanvasWorkflowEditor', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('工作流名称'), '派单流')
+    await user.type(workflowField('工作流名称'), '派单流')
+    fireEvent.click(stageRow(1))
     await choose(user, '阶段1类型', '智能体')
     await user.click(screen.getByRole('button', { name: '阶段1新增派单' }))
     // 缺省：沿用来源话题
@@ -655,7 +693,7 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
 
     // 默认展开第一个自己添加的阶段（进行中）；派单挂在「待办」上，点开它
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     expect(
       await screen.findByRole('combobox', { name: '阶段1派单1目标工作流' }),
     ).toBeInTheDocument()
@@ -666,9 +704,9 @@ describe('CanvasWorkflowEditor', () => {
     )
     expect(screen.getByRole('combobox', { name: '阶段1派单1目标阶段' })).toHaveTextContent('发布')
     // 进行中没配派单：它一行都没有
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     expect(screen.queryByRole('combobox', { name: '阶段2派单1目标阶段' })).not.toBeInTheDocument()
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
 
     // 当前工作流不在候选里
     await user.click(screen.getByRole('combobox', { name: '阶段1派单1目标工作流' }))
@@ -769,8 +807,12 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={current} onSave={onSave} onCancel={vi.fn()} />)
 
     // 原来指向「写作 / 草稿」（不派活）：照原值回显，不再就地提示
-    await user.click(stageRow(2))
-    expect(screen.getByRole('combobox', { name: '阶段2派单1目标阶段' })).toHaveTextContent('草稿')
+    fireEvent.click(stageRow(2))
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: '阶段2派单1目标阶段' })).toHaveTextContent(
+        '草稿',
+      ),
+    )
     expect(screen.queryByText(/不派活/)).not.toBeInTheDocument()
 
     // 换到「发布流」：目标阶段自动落到它第一个会派活的阶段
@@ -826,7 +868,7 @@ describe('CanvasWorkflowEditor', () => {
     )
 
     // 默认展开第一个自己添加的阶段；内置「待办」要自己点开
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     await choose(user, '阶段1子任务落点阶段', '进行中')
     await choose(user, '阶段1子任务完成后', '唤醒父 Agent')
     await choose(user, '阶段1允许拆子任务', '禁止')
@@ -877,12 +919,12 @@ describe('CanvasWorkflowEditor', () => {
     await user.clear(screen.getByLabelText('阶段2要干什么'))
     await user.type(screen.getByLabelText('阶段2要干什么'), '读需求，列改动文件')
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByLabelText('阶段3要干什么')).toHaveValue('')
     await user.type(screen.getByLabelText('阶段3要干什么'), '按方案实现并自测')
 
     // 回到阶段 2：草稿仍在
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     expect(screen.getByLabelText('阶段2要干什么')).toHaveValue('读需求，列改动文件')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -895,7 +937,7 @@ describe('CanvasWorkflowEditor', () => {
     expect(savedStage(draft, '实现')).toMatchObject({ id: 's2', instructions: '按方案实现并自测' })
   })
 
-  it('移动别的阶段：展开项不跳，被让位时才跟着换（左侧行内拖动）', async () => {
+  it('重排阶段：选中跟随被移动的阶段，属性面板始终显示当前选中项', async () => {
     const existing = workflowWith([{ name: 'A' }, { name: 'B' }, { name: 'C' }])
     kernel.setView('agents.all', undefined, [])
     kernel.setView('workflows.all', undefined, [])
@@ -903,19 +945,16 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
     const order = (): (string | null)[] =>
-      [2, 3, 4].map((index) => stageRow(index).textContent ?? null)
+      [2, 3, 4].map((index) => stageRow(index).dataset.stageName ?? null)
 
-    // 展开 A，把 C 拖到 B 的位置：A 仍在展开，C 进到第 3 行
-    await user.click(stageRow(2))
-    dragStageRow(4, 3)
-    expect(order()).toEqual(['2A', '3C', '4B'])
-    expect(screen.getByLabelText('阶段2名称')).toHaveValue('A')
+    // 选中 C 并上移：顺序变为 A、C、B，选中与属性面板跟着 C 走
+    await moveStageByPanel(user, 4, '上移')
+    expect(order()).toEqual(['A', 'C', 'B'])
+    expect(screen.getByLabelText('阶段3名称')).toHaveValue('C')
 
-    // 展开 B（现在第 4 行），把 C 拖回去：B 被让到第 3 行，展开项跟着走
-    await user.click(stageRow(4))
-    expect(screen.getByLabelText('阶段4名称')).toHaveValue('B')
-    dragStageRow(3, 4)
-    expect(order()).toEqual(['2A', '3B', '4C'])
+    // 选中 B（现在第 4 行）并上移：顺序回到 A、B、C，选中跟着 B 到第 3 行
+    await moveStageByPanel(user, 4, '上移')
+    expect(order()).toEqual(['A', 'B', 'C'])
     expect(screen.getByLabelText('阶段3名称')).toHaveValue('B')
   })
 
@@ -940,7 +979,7 @@ describe('CanvasWorkflowEditor', () => {
     expect(screen.getByLabelText('阶段2名称')).toHaveValue('阶段1')
   })
 
-  it('拖动阶段：目标指向被让位的阶段时，目标下标 +1（重映射往上挪的方向）', async () => {
+  it('重排阶段：目标指向被让位的阶段时，目标下标 +1（重映射往上挪的方向）', async () => {
     const existing = workflowWith([
       { name: 'A', exits: { done: { goto: 'B' } } },
       { name: 'B' },
@@ -953,7 +992,7 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // C 拖到 B 的位置：B 从下标 3 被挤到 4，A 指向 B 的下标要同步 +1
-    dragStageRow(4, 3)
+    await moveStageByPanel(user, 4, '上移')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const draft = onSave.mock.calls[0][0] as WorkflowInput
@@ -969,7 +1008,7 @@ describe('CanvasWorkflowEditor', () => {
     expect(savedStage(draft, 'A').exits).toEqual([{ on: 'done', do: 'goto', stageIndex: 3 }])
   })
 
-  it('拖动阶段：目标指向被让位的阶段时，目标下标 -1（重映射往下挪的方向）', async () => {
+  it('重排阶段：目标指向被让位的阶段时，目标下标 -1（重映射往下挪的方向）', async () => {
     const existing = workflowWith([
       { name: 'A' },
       { name: 'B' },
@@ -982,7 +1021,7 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // A 拖到 B 的位置：B 从下标 3 被挤到 2，C 指向 B 的下标要同步 -1
-    dragStageRow(2, 3)
+    await moveStageByPanel(user, 2, '下移')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     const draft = onSave.mock.calls[0][0] as WorkflowInput
@@ -1015,7 +1054,7 @@ describe('CanvasWorkflowEditor', () => {
       />,
     )
 
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     // 先设为非空再清空：每次选空项都应落回 null（清空即回默认）
     await choose(user, '阶段1子任务落点阶段', '待办2')
     await choose(user, '阶段1子任务落点阶段', '跟随当前阶段')
@@ -1042,7 +1081,7 @@ describe('CanvasWorkflowEditor', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     await choose(user, '阶段3类型', '智能体闸门')
 
     // 切到闸门即自动交给智能体，并给出默认 3 次护栏
@@ -1089,7 +1128,7 @@ describe('CanvasWorkflowEditor', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     // 还原：类型显示为闸门，护栏与两侧出口的目标阶段按下标回填
     expect(screen.getByRole('combobox', { name: '阶段3类型' })).toHaveTextContent('智能体闸门')
     expect(screen.getByRole('combobox', { name: '阶段3放行护栏' })).toHaveTextContent('2 次')
@@ -1318,7 +1357,7 @@ describe('CanvasWorkflowEditor', () => {
       ['阶段3', '已完成', '阶段 已完成，智能体，内置'],
       ['阶段4', '已取消', '阶段 已取消，智能体，内置'],
     ] as const) {
-      await user.click(screen.getByRole('button', { name: rowName }))
+      fireEvent.click(screen.getByRole('button', { name: rowName }))
       expect(screen.getByLabelText(`${position}名称`)).toHaveValue(name)
       // 派单不渲染，取而代之的是一句说明
       expect(
@@ -1379,7 +1418,7 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 「评审」是第 2 行（待办之后）；闸门只判定，跑完没结论不算离开
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     await user.click(screen.getByRole('button', { name: '阶段2新增派单' }))
     await user.click(screen.getByRole('combobox', { name: '阶段2派单1触发' }))
     expect(screen.queryByRole('option', { name: '跑完时' })).not.toBeInTheDocument()
@@ -1442,7 +1481,7 @@ describe('CanvasWorkflowEditor', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 默认展开第一个自己添加的阶段（方案）；补出来的「待办」要点开看
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     expect(screen.getByLabelText('阶段1名称')).toHaveValue('待办')
     expect(screen.getByLabelText('阶段1名称')).toHaveAttribute('readonly')
     expect(stageRow(6).textContent).toContain('已取消')
@@ -1493,10 +1532,11 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
 
     expect(await screen.findByText('工作流名称必填')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
-    // 必填标识：名称与阶段名称各一个红星（读屏文案「必填」）
-    expect(screen.getAllByText('必填')).toHaveLength(2)
+    // 名称错误会把选中拉到右侧工作流设置：面板里只剩名称一个必填标识
+    expect(screen.getAllByText('必填')).toHaveLength(1)
+    expect(screen.getByLabelText('工作流名称')).toHaveFocus()
     // 只填空格也算空
-    await user.type(screen.getByLabelText('工作流名称'), '   ')
+    await user.type(workflowField('工作流名称'), '   ')
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(onSave).not.toHaveBeenCalled()
   })
@@ -1512,10 +1552,10 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
       />,
     )
 
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     await user.clear(screen.getByLabelText('阶段2名称'))
     // 展开回阶段 1：保存时应自动跳回出错的阶段 2
-    await user.click(stageRow(1))
+    fireEvent.click(stageRow(1))
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('阶段名称必填')).toBeInTheDocument()
@@ -1534,11 +1574,11 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
       />,
     )
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     await user.clear(screen.getByLabelText('阶段3名称'))
     await user.type(screen.getByLabelText('阶段3名称'), ' 进行中 ')
     // 展开回阶段 2：保存时应自动跳回重复的阶段 3
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('阶段名称「进行中」重复，请保持阶段名唯一')).toBeInTheDocument()
@@ -1630,7 +1670,7 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     expect(await screen.findByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
 
     // 切到别的阶段：阶段面板里看不到这条错误了，但页脚仍要说清楚哪里不对
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByText(/的流转目标还没选，请选择目标阶段/)).toBeInTheDocument()
   })
 
@@ -1639,11 +1679,11 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('工作流名称'), '研发')
+    await user.type(workflowField('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('保存失败：磁盘写不进去')).toBeInTheDocument()
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
+    expect(workflowField('工作流名称')).toHaveValue('研发')
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
   })
 
@@ -1653,11 +1693,11 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('工作流名称'), '研发')
+    await user.type(workflowField('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     expect(await screen.findByText('保存失败：磁盘写不进去')).toBeInTheDocument()
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发')
+    expect(workflowField('工作流名称')).toHaveValue('研发')
     expect(screen.getByRole('button', { name: '保存' })).toBeEnabled()
   })
 
@@ -1666,7 +1706,7 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('工作流名称'), '研发')
+    await user.type(workflowField('工作流名称'), '研发')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     const saving = await screen.findByRole('button', { name: '保存中…' })
@@ -1680,7 +1720,7 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={null} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.type(screen.getByLabelText('工作流名称'), '  研发  ')
+    await user.type(workflowField('工作流名称'), '  研发  ')
     // 内置阶段的名称改不了，trim 只作用在自己添加的阶段上
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await user.clear(screen.getByLabelText('阶段2名称'))
@@ -1710,7 +1750,7 @@ describe('CanvasWorkflowEditor 校验与失败反馈', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 B：C 从下标 4 前移到 3，A 的「完成时」出口要跟着改
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1756,7 +1796,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     )
 
     // 落点不在阶段列表里：目标按「未指定」回显，未通过这一行仍是默认（进入已阻塞）
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByRole('combobox', { name: '阶段3通过时去向' })).toHaveTextContent(
       '进入指定阶段',
     )
@@ -1764,7 +1804,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
       '选择阶段',
     )
     expect(screen.getByRole('combobox', { name: '阶段3未通过时去向' })).toHaveTextContent(
-      '默认（进入已阻塞）',
+      '进入已阻塞',
     )
 
     // 目标没还原出来：保存前拦住并定位到出口小节；重新选好目标后才能保存
@@ -1794,14 +1834,14 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 B：A 的「完成时」正好指向它，清成 null 后保存被拦下，不会静默指到 C
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
     expect(await screen.findByText('「A」的流转目标还没选，请选择目标阶段')).toBeInTheDocument()
     expect(onSave).not.toHaveBeenCalled()
 
     // 重新给 A 选好目标 C 后再保存：C 指向 A 的下标也不受删除影响
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     await choose(user, '阶段2完成时目标阶段', 'C')
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1830,7 +1870,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // 删掉 A：判定阶段还在，它的判定者要保住，出口跟着重映射
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     await confirmDelete(user)
     await user.click(screen.getByRole('button', { name: '保存' }))
 
@@ -1851,7 +1891,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     expect(savedStage(draft, 'C').judge).toBeNull()
   })
 
-  it('拖动阶段：带判定的阶段保住判定者，出口跟着重映射', async () => {
+  it('重排阶段：带判定的阶段保住判定者，出口跟着重映射', async () => {
     const existing = workflowWith([
       { name: 'A' },
       { name: '判定', judge: { maxFails: 2 }, exits: { passed: { goto: 'C' } } },
@@ -1862,7 +1902,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
     // C 拖到判定的位置：C 从下标 3 移到 2，判定的「通过时」要跟着改
-    dragStageRow(4, 3)
+    await moveStageByPanel(user, 4, '上移')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1894,12 +1934,12 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     // 先换成别的动作，再选回「默认」：这一行从出口表里收回去，由内核补缺省
     await choose(user, '阶段3通过时去向', '停在这里等人')
-    await choose(user, '阶段3未通过时去向', '结束并归档')
-    await choose(user, '阶段3通过时去向', '默认（下一阶段）')
-    await choose(user, '阶段3未通过时去向', '默认（进入已阻塞）')
+    await choose(user, '阶段3未通过时去向', '停在这里等人')
+    await choose(user, '阶段3通过时去向', '下一阶段')
+    await choose(user, '阶段3未通过时去向', '进入已阻塞')
 
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
@@ -1945,10 +1985,9 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [existing])
-    const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     // 交智能体的执行阶段：要干什么在，验收与轮次都不在
     expect(screen.getByLabelText('阶段2要干什么')).toBeInTheDocument()
     expect(screen.queryByLabelText('阶段2验收')).not.toBeInTheDocument()
@@ -1990,7 +2029,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     // 提示写清判定者的义务：checks 里带 acceptance 序号，漏一条算没给结论
     expect(screen.getByText(/checks 带 acceptance 序号/)).toBeInTheDocument()
     const acceptance = screen.getByLabelText('阶段3验收')
@@ -2027,10 +2066,9 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     ])
     kernel.setView('agents.all', undefined, [agent])
     kernel.setView('workflows.all', undefined, [existing])
-    const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByLabelText('阶段3验收')).toHaveValue(
       '1. pnpm check 退出码 0\n2) 覆盖每条 Given/When/Then',
     )
@@ -2050,7 +2088,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByText(/只要求一条全 0 的 checks/)).toBeInTheDocument()
     expect(screen.queryByRole('list', { name: '阶段3验收序号' })).not.toBeInTheDocument()
 
@@ -2071,7 +2109,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
     const user = userEvent.setup()
     render(<CanvasWorkflowEditor workflow={existing} onSave={onSave} onCancel={vi.fn()} />)
 
-    await user.click(stageRow(3))
+    fireEvent.click(stageRow(3))
     expect(screen.getByRole('combobox', { name: '阶段3单轮超时' })).toHaveTextContent('10 分钟')
     await choose(user, '阶段3单轮超时', '默认（60 分钟）')
 
@@ -2083,7 +2121,7 @@ describe('CanvasWorkflowEditor 阶段流转目标与闸门去向', () => {
   }, 30_000)
 })
 
-describe('moveStageToIndex（拖动落点：跨多行也一样重映射）', () => {
+describe('moveStageToIndex（排序落点：跨多行也一样重映射）', () => {
   const stages = (): NormalizedStage[] => [
     {
       name: 'A',
@@ -2109,7 +2147,7 @@ describe('moveStageToIndex（拖动落点：跨多行也一样重映射）', () 
     { name: 'D', entryMode: 'none', exits: [], judge: null },
   ]
 
-  it('相邻一格（抓手上的 ↑ / ↓ 走同一条路径）：换位且选中跟着走', () => {
+  it('相邻一格（面板 ↑ / ↓ 走同一条路径）：换位且选中跟着走', () => {
     const moved = moveStageToIndex(stages(), 0, 0, 1)
     expect(moved.stages.map((stage) => stage.name)).toEqual(['B', 'A', 'C', 'D'])
     expect(moved.selected).toBe(1)
@@ -2168,9 +2206,7 @@ describe('出口表的健壮性（M32）', () => {
 
     render(<CanvasWorkflowEditor workflow={broken} onSave={vi.fn()} onCancel={vi.fn()} />)
 
-    expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent(
-      '默认（下一阶段）',
-    )
+    expect(screen.getByRole('combobox', { name: '阶段2完成时去向' })).toHaveTextContent('下一阶段')
   })
 })
 
@@ -2222,7 +2258,7 @@ describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '自测流程')
+    await user.type(workflowField('工作流名称'), '自测流程')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
@@ -2271,7 +2307,7 @@ describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '脚本闸门')
+    await user.type(workflowField('工作流名称'), '脚本闸门')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '脚本闸门')
 
@@ -2494,7 +2530,7 @@ describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '自测流程')
+    await user.type(workflowField('工作流名称'), '自测流程')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
@@ -2524,7 +2560,7 @@ describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '自测流程')
+    await user.type(workflowField('工作流名称'), '自测流程')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
 
@@ -2562,7 +2598,7 @@ describe('CanvasWorkflowEditor：阶段脚本（M40）', () => {
     await waitFor(() =>
       expect(screen.getByRole('combobox', { name: '阶段1类型' })).toBeInTheDocument(),
     )
-    await user.type(screen.getByLabelText('工作流名称'), '自测流程')
+    await user.type(workflowField('工作流名称'), '自测流程')
     await user.click(screen.getAllByRole('button', { name: '添加阶段' })[0])
     await choose(user, '阶段2类型', '执行脚本')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -2718,7 +2754,7 @@ describe('CanvasWorkflowEditor：脏投影与未配字段的兜底', () => {
     )
   })
 
-  it('出口是「停在这里等人 / 结束归档」（非 goto）：不显示目标阶段，保存原样', async () => {
+  it('停在这里等人不显示目标阶段；旧数据里的 close 出口打开时折算为进入已完成', async () => {
     const existing = workflowWith([{ name: 'A', exits: { done: 'await', errored: 'close' } }])
     const onSave = vi.fn().mockResolvedValue(undefined)
     const user = userEvent.setup()
@@ -2728,11 +2764,17 @@ describe('CanvasWorkflowEditor：脏投影与未配字段的兜底', () => {
       '停在这里等人',
     )
     expect(screen.queryByRole('combobox', { name: '阶段2完成时目标阶段' })).toBeNull()
+    expect(screen.getByRole('combobox', { name: '阶段2出错时去向' })).toHaveTextContent(
+      '进入指定阶段',
+    )
+    expect(screen.getByRole('combobox', { name: '阶段2出错时目标阶段' })).toHaveTextContent(
+      '已完成',
+    )
     await user.click(screen.getByRole('button', { name: '保存' }))
     await waitFor(() => expect(onSave).toHaveBeenCalled())
     expect(savedStage(onSave.mock.calls[0][0] as WorkflowInput, 'A').exits).toEqual([
       { on: 'done', do: 'await' },
-      { on: 'errored', do: 'close' },
+      { on: 'errored', do: 'goto', stageIndex: 3 },
     ])
   })
 
@@ -2940,7 +2982,7 @@ describe('CanvasWorkflowEditor：老数据缺 handoffs / acceptance 字段', () 
     )
 
     // 展开 A（阶段2）：没有 handoffs 字段 → 显示「不派单」
-    await user.click(stageRow(2))
+    fireEvent.click(stageRow(2))
     expect(screen.getByText('不派单。')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '阶段2新增派单' }))
     expect(screen.getByRole('combobox', { name: '阶段2派单1目标工作流' })).toBeInTheDocument()

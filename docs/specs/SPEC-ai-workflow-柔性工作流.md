@@ -211,16 +211,3 @@ status: active
 - 智能体按 `maxConcurrent` 限制同时运行的 run 数，超出按 `queueSeq` FIFO 排队；线程 `concurrency` 是另一道独立的并发上限；脚本阶段按连接固定并发 1。
 - 单轮运行超时 `runTimeoutMs` 取阶段配置或全局缺省（脚本另有整轮 `timeoutMs` 覆盖），到点落 `run.failed{errorCode:'timeout'}`；
   `runTimeoutMs` 及租约等全局缺省数值统一见 [SPEC-kernel-契约与输入.md](./SPEC-kernel-契约与输入.md)「类型契约」中的 `Limits` 缺省值。
-
-## 阶段指标
-
-只读视图 `workflow.stage-metrics`（参数 `workflowId`）按工作流阶段返回 `runs`、`verdicts`（含 `pass` / `fail` 计数）、`degraded`、
-`asks`、`humanComments`，以及固定三档拆分的 `byTier`（各含 `runs` / `verdicts` / `asks`）。各字段归属口径不同，不可混用为事件总次数：
-
-- `runs`：按 `runs.stage_id` 归属，只计 `purpose='stage'` 且任务非空的 run 数；`byTier.*.runs` 同口径并按 `tasks.tier` 分档。
-- `verdicts`：按 `review_reports.stage_id`（产出报告的评审阶段）归属，按 `verdict` 分 `pass` / `fail` 计数；`byTier.*.verdicts` 同口径分档。
-- `asks`：按产生该卡的 run 的 `runs.stage_id` 归属，计 `kind='ask'` 卡片数；`byTier.*.asks` 同口径分档。
-- `degraded`：统计该工作流当前标签含 `gate:degraded` 且 `current_stage_id` 为该阶段的**当前任务数**，不是放行事件累计次数；
-  同一任务多次降级只计 1 次，任务流转到其它阶段后该计数随 `current_stage_id` 迁移（不单独进入 `byTier` 拆分）。
-- `humanComments`：按 `task_comments.author='owner'` 关联任务的 `current_stage_id` 分组计评论条数；
-  评论没有阶段列，归属随任务当前阶段变化，不是按评论发生时的阶段统计（不单独进入 `byTier` 拆分）。

@@ -249,6 +249,15 @@ const FEATURE_REMOVALS = {
     reason:
       '线程详情整体移除绑定入口（BindSection 与 thread.bind 提交），绑定表单相关断言随功能删除；不渲染入口由剩余断言与 thread.spec 冻结',
   },
+  'tests/host/store/views.test.ts': {
+    sources: [
+      'packages/client/app-ai-workflow/src/components/StageMetrics.tsx',
+      'packages/core/protocol/src/views.ts',
+      'packages/host/store/src/views.ts',
+    ],
+    reason:
+      '阶段指标整体下线（删除 StageMetrics 组件、workflow.stage-metrics 协议视图与宿主实现），指标专项断言随功能删除；其余视图用例保留',
+  },
   'tests/renderer/src/apps/ai-workflow/components/WorkflowManager.test.tsx': {
     sources: [
       'packages/client/app-ai-workflow/src/components/WorkflowEditor.tsx',

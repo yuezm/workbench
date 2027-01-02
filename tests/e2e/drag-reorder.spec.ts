@@ -17,6 +17,8 @@ test.afterEach(async () => {
 async function createWorkflow(name: string): Promise<void> {
   await page.getByRole('button', { name: '新建工作流' }).click()
   await page.getByRole('menuitem', { name: '从空白新建工作流' }).click()
+  // 空白草稿默认选中内置待办：按 Esc 取消选中，右侧显示工作流设置
+  await page.keyboard.press('Escape')
   await page.getByLabel('工作流名称').fill(name)
   await page.getByRole('button', { name: '保存' }).click()
   await expect(page).toHaveURL(/\/settings\/workflows\/(?!new(?:\?|$))[^/?]+$/)

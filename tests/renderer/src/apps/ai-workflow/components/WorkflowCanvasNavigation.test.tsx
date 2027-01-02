@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WorkflowWithStages } from '@workbench/protocol/entities'
@@ -11,6 +11,14 @@ import { seedCanvasViews, workflowOf } from '../../../../../support/workflow-can
 import { installFakeKernel, stopFakeKernel, type FakeKernel } from '../../../../shell/fake-kernel'
 
 let kernel: FakeKernel
+
+/** 打开右侧工作流设置（当前选中阶段时先按 Esc 取消选中），再取名称输入。 */
+function workflowNameField(): HTMLElement {
+  if (screen.queryByLabelText('工作流名称') === null) {
+    fireEvent.keyDown(window, { key: 'Escape' })
+  }
+  return screen.getByLabelText('工作流名称')
+}
 
 beforeEach(() => {
   kernel = installFakeKernel()
@@ -43,7 +51,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     await user.click(screen.getByRole('button', { name: '编辑工作流 研发交付' }))
     expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/workflows/w1')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发交付')
+    expect(workflowNameField()).toHaveValue('研发交付')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: '返回工作流' }))
     await screen.findByRole('heading', { name: '工作流' })
@@ -62,7 +70,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/workflows/new')
     expect(window.location.search).toBe('')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('')
+    expect(workflowNameField()).toHaveValue('')
     expect(document.querySelectorAll('[data-stage-card]')).toHaveLength(4)
     expect(kernel.dispatched).toHaveLength(0)
     await user.click(screen.getByRole('button', { name: '返回工作流' }))
@@ -75,7 +83,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     expect(await screen.findByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
     expect(window.location.pathname).toBe('/settings/workflows/new')
     expect(window.location.search).toBe('?template=dev-delivery')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('研发交付')
+    expect(workflowNameField()).toHaveValue('研发交付')
     expect(document.querySelector('[data-stage-card][data-stage-name="需求澄清"]')).not.toBeNull()
     expect(document.querySelector('[data-stage-card][data-stage-name="代码评审"]')).not.toBeNull()
     expect(kernel.dispatched).toHaveLength(0)
@@ -88,20 +96,20 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     render(<AiWorkflowPage />)
     await screen.findByRole('toolbar', { name: '画布工具条' })
 
-    await user.clear(screen.getByLabelText('工作流名称'))
-    await user.type(screen.getByLabelText('工作流名称'), '改造中')
+    await user.clear(workflowNameField())
+    await user.type(workflowNameField(), '改造中')
 
     // 返回工作流先弹确认，地址和草稿都还在
     await user.click(screen.getByRole('button', { name: '返回工作流' }))
     const dialog = await screen.findByRole('dialog', { name: '放弃未保存的改动？' })
     expect(window.location.pathname).toBe('/settings/workflows/w1')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('改造中')
+    expect(workflowNameField()).toHaveValue('改造中')
 
     // 继续编辑：关弹窗、保留草稿
     await user.click(within(dialog).getByRole('button', { name: '继续编辑' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(window.location.pathname).toBe('/settings/workflows/w1')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('改造中')
+    expect(workflowNameField()).toHaveValue('改造中')
 
     // 切换设置栏目也先确认；Esc 关闭弹窗等同继续编辑
     const nav = screen.getByRole('navigation', { name: '设置栏目' })
@@ -110,7 +118,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     await user.keyboard('{Escape}')
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(window.location.pathname).toBe('/settings/workflows/w1')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('改造中')
+    expect(workflowNameField()).toHaveValue('改造中')
 
     // 放弃改动：真正切到智能体栏目
     await user.click(within(nav).getByRole('button', { name: '智能体' }))
@@ -128,8 +136,8 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     render(<AiWorkflowPage />)
     await screen.findByRole('toolbar', { name: '画布工具条' })
 
-    await user.clear(screen.getByLabelText('工作流名称'))
-    await user.type(screen.getByLabelText('工作流名称'), '后退保护')
+    await user.clear(workflowNameField())
+    await user.type(workflowNameField(), '后退保护')
 
     const goBack = (): void => {
       act(() => {
@@ -145,7 +153,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     await user.click(within(dialog).getByRole('button', { name: '继续编辑' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
     expect(window.location.pathname).toBe('/settings/workflows/w1')
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('后退保护')
+    expect(workflowNameField()).toHaveValue('后退保护')
 
     goBack()
     const again = await screen.findByRole('dialog', { name: '放弃未保存的改动？' })
@@ -162,8 +170,8 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     render(<AiWorkflowPage />)
     await screen.findByRole('toolbar', { name: '画布工具条' })
 
-    await user.clear(screen.getByLabelText('工作流名称'))
-    await user.type(screen.getByLabelText('工作流名称'), '研发交付改')
+    await user.clear(workflowNameField())
+    await user.type(workflowNameField(), '研发交付改')
     await user.click(screen.getByRole('button', { name: '保存' }))
 
     await waitFor(() => expect(kernel.dispatched).toHaveLength(1))
@@ -205,7 +213,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     render(<AiWorkflowPage />)
     await screen.findByRole('toolbar', { name: '画布工具条' })
 
-    await user.type(screen.getByLabelText('工作流名称'), '新流程')
+    await user.type(workflowNameField(), '新流程')
     const pushSpy = vi.spyOn(window.history, 'pushState')
     const replaceSpy = vi.spyOn(window.history, 'replaceState')
     await user.click(screen.getByRole('button', { name: '保存' }))
@@ -217,7 +225,7 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     expect(replaceSpy.mock.calls.at(-1)?.[2]).toBe('/settings/workflows/w-new')
     // 视图还没刷新也不会被打回看板：留在画布并用新建返回值渲染
     expect(screen.getByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('新流程')
+    expect(workflowNameField()).toHaveValue('新流程')
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
 
     // 随后 workflows.all 刷新出这个新工作流：待确认 id 清掉，页面仍稳定留在新地址
@@ -226,6 +234,6 @@ describe('工作流画布导航：入口切换与离开确认', () => {
     })
     await waitFor(() => expect(window.location.pathname).toBe('/settings/workflows/w-new'))
     expect(screen.getByRole('toolbar', { name: '画布工具条' })).toBeInTheDocument()
-    expect(screen.getByLabelText('工作流名称')).toHaveValue('新流程')
+    expect(workflowNameField()).toHaveValue('新流程')
   }, 30_000)
 })

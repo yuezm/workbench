@@ -46,9 +46,10 @@ test('从清单进入阶段画布：添加阶段、保存后刷新仍生效', as
   await page.getByRole('button', { name: '新建工作流' }).click()
   await page.getByRole('menuitem', { name: '从空白新建工作流' }).click()
   await expect(page).toHaveURL(/\/settings\/workflows\/new$/)
+  await page.keyboard.press('Escape')
   await page.getByLabel('工作流名称').fill('画布流程')
   await page
-    .getByRole('toolbar', { name: '画布工具条' })
+    .getByRole('region', { name: '阶段画布' })
     .getByRole('button', { name: '添加阶段' })
     .click()
   await page.getByLabel('阶段2名称').fill('实现')
@@ -78,8 +79,9 @@ test('从清单进入阶段画布：添加阶段、保存后刷新仍生效', as
   await expect(page.getByRole('button', { name: '保存' })).toBeEnabled()
   await expect(page).toHaveURL(workflowUrl)
   await page.reload()
-  await expect(page.getByLabel('工作流名称')).toHaveValue('画布流程')
   await expect(page.getByLabel('阶段2名称')).toHaveValue('开发')
+  await page.keyboard.press('Escape')
+  await expect(page.getByLabel('工作流名称')).toHaveValue('画布流程')
   await expect(page.getByRole('button', { name: '阶段 开发，不交接', exact: true })).toContainText(
     '开发',
   )
@@ -107,6 +109,10 @@ test('从模板新建进入空白草稿：保存前不落库，保存后替换�
   await page.getByRole('button', { name: '新建工作流' }).click()
   await page.getByRole('menuitem', { name: '使用模板 事故复盘' }).click()
   await expect(page).toHaveURL(/\/settings\/workflows\/new\?template=incident-postmortem$/)
+  await expect(
+    page.getByRole('toolbar', { name: '画布工具条' }).getByRole('heading', { name: '事故复盘' }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByLabel('工作流名称')).toHaveValue('事故复盘')
   const templateStages = [
     ['事故响应', '不交接'],
@@ -143,6 +149,8 @@ test('从模板新建进入空白草稿：保存前不落库，保存后替换�
   await expect(page.getByRole('button', { name: '保存' })).toBeEnabled()
 
   await page.reload()
+  await expect(page.getByLabel('阶段2名称')).toHaveValue('事故响应')
+  await page.keyboard.press('Escape')
   await expect(page.getByLabel('工作流名称')).toHaveValue('模板流程')
   for (const [name, category] of templateStages) {
     await expect(

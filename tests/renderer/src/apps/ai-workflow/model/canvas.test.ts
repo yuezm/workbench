@@ -7,12 +7,15 @@ import type {
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
 import {
+  CANVAS_LAYOUT,
   buildCanvasGraph,
   canvasDraftFor,
   canvasGuardsOf,
   canvasStageAccessibleName,
   canvasStageName,
+  isExceptionStage,
   layoutCanvas,
+  shiftCanvasExceptionColumn,
   type CanvasEdge,
 } from '@workbench/client-app-ai-workflow/model/canvas'
 import { withBuiltinStages } from '@workbench/client-app-ai-workflow/model/stage-draft'
@@ -76,37 +79,75 @@ describe('画布节点可访问名与出口手柄', () => {
 })
 
 describe('自动布局', () => {
-  it('主行从左到右是待办、自建阶段、已完成、已取消，已阻塞单独旁路行，终端在最右', () => {
+  it('主列排待办与自建阶段，底部并排已完成/已取消且整组居中；已阻塞在右侧与主流程垂直居中', () => {
     const stages = normalized([
       agent('写代码'),
       gate('评审', 2),
       { name: '验收', entryMode: 'user' },
     ])
     const layout = layoutCanvas(stages)
-    const byName = new Map(layout.slots.map((slot) => [slot.stageName, slot.position]))
+    const rowStep = CANVAS_LAYOUT.nodeHeight + CANVAS_LAYOUT.rowGap
+    const names = ['待办', '写代码', '评审', '验收', '已阻塞', '已完成', '已取消']
+    const popupRight =
+      CANVAS_LAYOUT.nodeWidth / 2 + CANVAS_LAYOUT.nodeWidth + CANVAS_LAYOUT.rowGap / 2
 
-    const mainNames = ['待办', '写代码', '评审', '验收', '已完成', '已取消']
-    const mainY = byName.get('待办')!.y
-    for (const name of mainNames) expect(byName.get(name)!.y).toBe(mainY)
-    const xs = mainNames.map((name) => byName.get(name)!.x)
-    expect(xs).toEqual([...xs].sort((a, b) => a - b))
-    expect(new Set(xs).size).toBe(xs.length)
-
-    const blocked = byName.get('已阻塞')!
-    expect(blocked.y).toBeGreaterThan(mainY)
-    expect(layout.terminal.position.x).toBeGreaterThan(xs[xs.length - 1])
-    expect(layout.terminal.position.y).toBe(mainY)
-    expect(layout.terminal.stageName).toBe('结束并归档')
-    // 节点输出顺序：主行、旁路、终端
-    expect(layout.slots.map((slot) => slot.stageName)).toEqual([...mainNames, '已阻塞'])
-    expect(layout.terminal.key).toBe('terminal:close')
+    // slots 保持草稿阶段输入顺序，DOM 顺序与阶段定义一致
+    expect(layout.slots.map((slot) => slot.stageName)).toEqual(names)
+    expect(layout.slots.map((slot) => slot.index)).toEqual(names.map((_, index) => index))
+    const expectedPositions = [
+      { column: 'main', x: 0, y: 0 },
+      { column: 'main', x: 0, y: rowStep },
+      { column: 'main', x: 0, y: rowStep * 2 },
+      { column: 'main', x: 0, y: rowStep * 3 },
+      // 已阻塞在整条主流程（待办 0 到底部终点底边）高度上垂直居中
+      { column: 'exception', x: popupRight + CANVAS_LAYOUT.columnGap, y: rowStep * 2 },
+      // 底部一行并排：已完成左、已取消右，整组中心对齐主列中心线 112
+      { column: 'main', x: -136, y: rowStep * 4 },
+      { column: 'main', x: 136, y: rowStep * 4 },
+    ]
+    for (const [at, slot] of layout.slots.entries()) {
+      const spec = expectedPositions[at]
+      expect(slot.column).toBe(spec.column)
+      expect(slot.position).toEqual({ x: spec.x, y: spec.y })
+    }
+    expect(layout).not.toHaveProperty('terminal')
   })
 
-  it('没有已阻塞内置阶段时只排主行，终端仍紧跟在最右', () => {
+  it('异常旁路按内置已阻塞识别，已完成 / 已取消与待办留在主流程', () => {
+    const stages = normalized([])
+    expect(stages.filter(isExceptionStage).map((stage) => stage.builtin)).toEqual(['blocked'])
+    expect(
+      stages.filter((stage) => !isExceptionStage(stage)).map((stage) => stage.builtin),
+    ).toEqual(['todo', 'done', 'cancelled'])
+  })
+
+  it('异常旁路右移只动已阻塞，主流程卡片不动；非正偏移原样返回', () => {
+    const layout = layoutCanvas(normalized([agent('写代码')]))
+    expect(shiftCanvasExceptionColumn(layout, 0)).toBe(layout)
+    expect(shiftCanvasExceptionColumn(layout, -12)).toBe(layout)
+    const shifted = shiftCanvasExceptionColumn(layout, 20)
+    for (const [at, slot] of shifted.slots.entries()) {
+      const original = layout.slots[at]
+      expect(slot.position.y).toBe(original.position.y)
+      expect(slot.position.x).toBe(original.position.x + (slot.column === 'exception' ? 20 : 0))
+    }
+  })
+
+  it('没有内置阶段时只纵向排自建阶段；只有终态时底部单张居中', () => {
     const layout = layoutCanvas([agent('唯一')])
     expect(layout.slots.map((slot) => slot.stageName)).toEqual(['唯一'])
-    expect(layout.slots[0].position).toEqual({ x: 0, y: 0 })
-    expect(layout.terminal.position.x).toBeGreaterThan(layout.slots[0].position.x)
+    expect(layout.slots[0]).toMatchObject({ column: 'main', position: { x: 0, y: 0 } })
+
+    const onlyEnd = layoutCanvas([{ name: '已完成', entryMode: 'none', builtin: 'done' }])
+    expect(onlyEnd.slots).toEqual([
+      {
+        key: 'builtin:done',
+        index: 0,
+        stageName: '已完成',
+        column: 'main',
+        position: { x: 0, y: 0 },
+      },
+    ])
   })
 })
 
@@ -125,15 +166,15 @@ describe('只读出口连线', () => {
     agent('合代码'),
   ])
 
-  it('显式 goto 画实线带触发键与目标阶段名，显式 await 不画线只留等待标签', () => {
+  it('显式 goto 画实线不叠文字，显式 await 不画线只留等待标签', () => {
     const { edges, waits } = buildCanvasGraph(stages)
     const done = edgeOf(edges, '写代码', 'done')
     expect(done.kind).toBe('explicit')
     expect(done.dashed).toBe(false)
-    expect(done.label).toBe('完成 → 评审')
+    expect(done.label).toBeNull()
     expect(done.targetName).toBe('评审')
 
-    // 显式配置后该触发键不再画默认虚线
+    // 显式配置后该触发键不再画默认出口线
     expect(
       edges.filter((edge) => edge.sourceName === '写代码' && edge.guard === 'done'),
     ).toHaveLength(1)
@@ -145,48 +186,59 @@ describe('只读出口连线', () => {
     expect(waits[stages[codeIndex].id ?? 'stage:1']?.errored).toBe('停在这里等人')
   })
 
-  it('指向更早阶段的出口画回环弧线，闸门配了 maxFails 时标签补 N 次后放行', () => {
+  it('指向更早阶段的出口画回环弧线（失败类虚线），闸门配了 maxFails 时只带 N 次后放行标签', () => {
     const { edges } = buildCanvasGraph(stages)
     const loop = edgeOf(edges, '评审', 'failed')
     expect(loop.kind).toBe('loop')
-    expect(loop.dashed).toBe(false)
+    expect(loop.dashed).toBe(true)
     expect(loop.targetName).toBe('写代码')
-    expect(loop.label).toBe('未通过 → 写代码 · 2 次后放行')
+    expect(loop.label).toBe('2 次后放行')
   })
 
-  it('闸门没配护栏时回环标签不标次数', () => {
+  it('闸门没配护栏时回环不叠文字；正向回环画实线', () => {
     const noGuard = normalized([
       agent('写代码'),
       gate('评审', null, [{ on: 'failed', do: 'goto', stageIndex: 0 }]),
     ])
     const loop = edgeOf(buildCanvasGraph(noGuard).edges, '评审', 'failed')
     expect(loop.kind).toBe('loop')
-    expect(loop.label).toBe('未通过 → 写代码')
+    expect(loop.label).toBeNull()
+    expect(loop.dashed).toBe(true)
+    const passLoop = normalized([
+      agent('写代码'),
+      gate('评审', null, [{ on: 'passed', do: 'goto', stageIndex: 0 }]),
+    ])
+    const positive = edgeOf(buildCanvasGraph(passLoop).edges, '评审', 'passed')
+    expect(positive.kind).toBe('loop')
+    expect(positive.label).toBeNull()
+    expect(positive.dashed).toBe(false)
   })
 
-  it('close 指到结束并归档终端，未配置的触发键画浅色虚线默认出口', () => {
+  it('旧 close 出口折算为进入已完成且不叠文字，未配置的成功出口实线、失败出口虚线', () => {
     const { edges } = buildCanvasGraph(stages)
     const close = edgeOf(edges, '评审', 'passed')
-    expect(close.kind).toBe('close')
-    expect(close.targetKey).toBe('terminal:close')
-    expect(close.label).toBe('通过 → 结束并归档')
+    expect(close.kind).toBe('explicit')
+    expect(close.targetKey).toBe('builtin:done')
+    expect(close.targetName).toBe('已完成')
+    expect(close.label).toBeNull()
     expect(close.dashed).toBe(false)
 
-    // 评审 errored 未配置 → 默认：已阻塞
+    // 评审 errored 未配置 → 进入已阻塞，画虚线不叠文字
     const failedDefault = edgeOf(edges, '评审', 'errored')
     expect(failedDefault.kind).toBe('default-failure')
     expect(failedDefault.dashed).toBe(true)
-    expect(failedDefault.label).toBe('默认：已阻塞')
+    expect(failedDefault.label).toBeNull()
     expect(failedDefault.targetName).toBe('已阻塞')
 
-    // 合代码没有显式出口：完成默认去已完成，出错默认去已阻塞
+    // 合代码没有显式出口：完成默认去已完成（实线），出错默认去已阻塞（虚线）
     const lastDone = edgeOf(edges, '合代码', 'done')
     expect(lastDone.kind).toBe('default-success')
-    expect(lastDone.dashed).toBe(true)
-    expect(lastDone.label).toBe('默认：下一阶段')
+    expect(lastDone.dashed).toBe(false)
+    expect(lastDone.label).toBeNull()
     expect(lastDone.targetName).toBe('已完成')
     const lastErr = edgeOf(edges, '合代码', 'errored')
-    expect(lastErr.label).toBe('默认：已阻塞')
+    expect(lastErr.dashed).toBe(true)
+    expect(lastErr.label).toBeNull()
     expect(lastErr.targetName).toBe('已阻塞')
   })
 
@@ -202,7 +254,8 @@ describe('只读出口连线', () => {
     const next = edgeOf(buildCanvasGraph(more).edges, '第一步', 'done')
     expect(next.kind).toBe('default-success')
     expect(next.targetName).toBe('第二步')
-    expect(next.label).toBe('默认：下一阶段')
+    expect(next.label).toBeNull()
+    expect(next.dashed).toBe(false)
     // 自建阶段（含交给用户）都算下一个可进入阶段；走到最后的下一步是已完成
     const userNext = edgeOf(buildCanvasGraph(more).edges, '第二步', 'done')
     expect(userNext.targetName).toBe('验收')
@@ -213,7 +266,7 @@ describe('只读出口连线', () => {
     }
   })
 
-  it('没有内置完成/阻塞阶段：末段默认成功去终端，默认失败不画线；缺 exits 按未配置', () => {
+  it('没有内置完成/阻塞阶段：末段没有默认成功去向，默认失败不画线；缺 exits 按未配置', () => {
     const bare: StageInput[] = [
       { name: '第一步', entryMode: 'agent' },
       { name: '闸门', entryMode: 'agent', judge: { maxFails: 1 } },
@@ -223,17 +276,19 @@ describe('只读出口连线', () => {
     expect(firstDone).toMatchObject({
       kind: 'default-success',
       targetName: '闸门',
-      dashed: true,
+      dashed: false,
     })
     expect(edges.some((edge) => edge.sourceName === '第一步' && edge.guard === 'errored')).toBe(
       false,
     )
-    const lastDone = edgeOf(edges, '闸门', 'passed')
-    expect(lastDone.kind).toBe('default-success')
-    expect(lastDone.targetKey).toBe('terminal:close')
-    expect(lastDone.targetName).toBe('结束并归档')
-    expect(lastDone.label).toBe('默认：下一阶段')
+    expect(edges.some((edge) => edge.sourceName === '闸门' && edge.guard === 'passed')).toBe(false)
     expect(edges.some((edge) => edge.sourceName === '闸门' && edge.guard === 'errored')).toBe(false)
+  })
+
+  it('没有内置已完成时旧 close 出口被丢弃，按未配置回落默认出口', () => {
+    const bare: StageInput[] = [agent('唯一', [{ on: 'done', do: 'close' }])]
+    const { edges } = buildCanvasGraph(bare)
+    expect(edges).toEqual([])
   })
 })
 
@@ -265,7 +320,7 @@ describe('画布草稿', () => {
     ).toEqual(template.stages.map((stage) => stage.name))
   })
 
-  it('已有工作流整份还原：阶段 id 转回下标，await / close 原样保留，缺失目标落成未指定', () => {
+  it('已有工作流整份还原：阶段 id 转回下标，close 折算为进入已完成，await 保留，缺失目标落成未指定', () => {
     const base = (id: string, name: string, position: number): WorkflowStage => ({
       id,
       workflowId: 'w1',
@@ -364,7 +419,7 @@ describe('画布草稿', () => {
       script: { runtimeId: 'rt1', steps: [{ label: '检查', args: [] }] },
       exits: [
         { on: 'passed', do: 'goto', stageIndex: null },
-        { on: 'failed', do: 'close' },
+        { on: 'failed', do: 'goto', stageIndex: 4 },
       ],
       judge: { maxFails: 2 },
     })

@@ -146,10 +146,10 @@ export function defaultHandoff(
 }
 
 export const EXIT_ROW_META: Record<StageExitGuard, { label: string; fallback: string }> = {
-  done: { label: '完成时', fallback: '默认（下一阶段）' },
-  errored: { label: '出错时', fallback: '默认（进入已阻塞）' },
-  passed: { label: '通过时', fallback: '默认（下一阶段）' },
-  failed: { label: '未通过时', fallback: '默认（进入已阻塞）' },
+  done: { label: '完成时', fallback: '下一阶段' },
+  errored: { label: '出错时', fallback: '进入已阻塞' },
+  passed: { label: '通过时', fallback: '下一阶段' },
+  failed: { label: '未通过时', fallback: '进入已阻塞' },
 }
 
 /** 阶段可产生的出口触发键；不交接与交给用户没有出口。画布手柄与属性面板共用这一份口径。 */

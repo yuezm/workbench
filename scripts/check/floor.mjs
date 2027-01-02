@@ -164,7 +164,8 @@ const deletedSourceStems = new Set(
 const FEATURE_REMOVALS = {
   'tests/tools/git-mr-github.test.ts': {
     sources: ['scripts/git/submit-mr.mjs', 'package.json'],
-    reason: '旧提交脚本 submit-mr 及其 pnpm git:mr 入口整体退役（由代码托管连接器替代），GitHub 通道用例随脚本删除',
+    reason:
+      '旧提交脚本 submit-mr 及其 pnpm git:mr 入口整体退役（由代码托管连接器替代），GitHub 通道用例随脚本删除',
   },
   'tests/e2e/pomodoro.spec.ts': {
     sources: [
@@ -247,6 +248,23 @@ const FEATURE_REMOVALS = {
     sources: ['packages/client/app-ai-workflow/src/components/ThreadDetailPage.tsx'],
     reason:
       '线程详情整体移除绑定入口（BindSection 与 thread.bind 提交），绑定表单相关断言随功能删除；不渲染入口由剩余断言与 thread.spec 冻结',
+  },
+  'tests/host/store/views.test.ts': {
+    sources: [
+      'packages/client/app-ai-workflow/src/components/StageMetrics.tsx',
+      'packages/core/protocol/src/views.ts',
+      'packages/host/store/src/views.ts',
+    ],
+    reason:
+      '阶段指标整体下线（删除 StageMetrics 组件、workflow.stage-metrics 协议视图与宿主实现），指标专项断言随功能删除；其余视图用例保留',
+  },
+  'tests/renderer/src/apps/ai-workflow/components/WorkflowManager.test.tsx': {
+    sources: [
+      'packages/client/app-ai-workflow/src/components/WorkflowEditor.tsx',
+      'packages/client/app-ai-workflow/src/components/WorkflowManager.tsx',
+    ],
+    reason:
+      '工作流旧弹窗编辑器与清单内选中态整体下线（入口改为 /settings/workflows/<id> 阶段画布），编辑/保存/指标断言迁至画布编辑、画布页与导航测试；清单排序、空态、新建菜单与删除断言保留',
   },
 }
 const touchedSources = new Set([...addedPaths, ...deleted])

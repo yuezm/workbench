@@ -27,7 +27,6 @@ import type {
   WorkflowStage,
   WorkflowWithStages,
 } from '@workbench/protocol/entities'
-import { WORKFLOW_TIERS } from '@workbench/protocol/entities'
 import {
   RULE_RUN_OUTPUT_MAX,
   isAgentTarget,
@@ -49,7 +48,6 @@ import type {
   ThreadDetail,
   ViewId,
   WaitingRun,
-  WorkflowStageMetrics,
 } from '@workbench/protocol/views'
 import { VIEW_IDS } from '@workbench/protocol/views'
 import type { Id, Iso, ProjectionTable, View } from '@workbench/kernel/core/types'
@@ -936,127 +934,6 @@ const readStringParam = (params: unknown, key: string): string => {
   return value
 }
 
-/** 只算可确定派生的指标；humanComments 按任务当前阶段近似，因为评论没有阶段列。 */
-const readStageMetrics = (db: DatabaseSync, workflowId: string): WorkflowStageMetrics => {
-  const stages = db
-    .prepare(
-      'SELECT id, name, position FROM workflow_stages WHERE workflow_id = ? ORDER BY position',
-    )
-    .all(workflowId) as unknown as Array<{ id: string; name: string; position: number }>
-  const byStage = <T extends { stageId: string | null }>(rows: T[]): Map<string, T> =>
-    new Map(rows.filter((row) => row.stageId !== null).map((row) => [row.stageId as string, row]))
-
-  const runs = byStage(
-    db
-      .prepare(
-        `SELECT r.stage_id AS stageId, COUNT(*) AS runs
-           FROM runs r
-          WHERE r.purpose = 'stage' AND r.stage_id IS NOT NULL AND r.task_id IS NOT NULL
-          GROUP BY r.stage_id`,
-      )
-      .all() as unknown as Array<{ stageId: string; runs: number }>,
-  )
-  // 按 (阶段, 结论) 分组：同一阶段可能既有 pass 也有 fail，不能按阶段建 Map。
-  const verdictRows = db
-    .prepare(
-      `SELECT stage_id AS stageId, verdict, COUNT(*) AS n FROM review_reports
-         WHERE stage_id IS NOT NULL AND verdict IS NOT NULL
-         GROUP BY stage_id, verdict`,
-    )
-    .all() as unknown as Array<{ stageId: string; verdict: string; n: number }>
-  const verdictCount = (stageId: string, verdict: 'pass' | 'fail'): number =>
-    verdictRows.find((row) => row.stageId === stageId && row.verdict === verdict)?.n ?? 0
-  const degraded = byStage(
-    db
-      .prepare(
-        `SELECT current_stage_id AS stageId, COUNT(*) AS n FROM tasks
-          WHERE workflow_id = ? AND current_stage_id IS NOT NULL AND labels_json LIKE '%gate:degraded%'
-          GROUP BY current_stage_id`,
-      )
-      .all(workflowId) as unknown as Array<{ stageId: string; n: number }>,
-  )
-  const asks = byStage(
-    db
-      .prepare(
-        `SELECT r.stage_id AS stageId, COUNT(*) AS n FROM cards c JOIN runs r ON r.id = c.run_id
-          WHERE c.kind = 'ask' AND r.stage_id IS NOT NULL
-          GROUP BY r.stage_id`,
-      )
-      .all() as unknown as Array<{ stageId: string; n: number }>,
-  )
-  const human = byStage(
-    db
-      .prepare(
-        `SELECT t.current_stage_id AS stageId, COUNT(*) AS n
-           FROM task_comments tc JOIN tasks t ON t.id = tc.task_id
-          WHERE tc.author = 'owner' AND t.workflow_id = ? AND t.current_stage_id IS NOT NULL
-          GROUP BY t.current_stage_id`,
-      )
-      .all(workflowId) as unknown as Array<{ stageId: string; n: number }>,
-  )
-  const tierRuns = db
-    .prepare(
-      `SELECT r.stage_id AS stageId, t.tier AS tier, COUNT(*) AS n
-         FROM runs r JOIN tasks t ON t.id = r.task_id
-        WHERE r.purpose = 'stage' AND r.stage_id IS NOT NULL
-        GROUP BY r.stage_id, t.tier`,
-    )
-    .all() as unknown as Array<{ stageId: string; tier: string; n: number }>
-  const tierVerdicts = db
-    .prepare(
-      `SELECT v.stage_id AS stageId, t.tier AS tier, v.verdict AS verdict, COUNT(*) AS n
-         FROM review_reports v JOIN tasks t ON t.id = v.task_id
-        WHERE v.stage_id IS NOT NULL AND v.verdict IS NOT NULL
-        GROUP BY v.stage_id, t.tier, v.verdict`,
-    )
-    .all() as unknown as Array<{ stageId: string; tier: string; verdict: string; n: number }>
-  const tierAsks = db
-    .prepare(
-      `SELECT r.stage_id AS stageId, t.tier AS tier, COUNT(*) AS n
-         FROM cards c JOIN runs r ON r.id = c.run_id JOIN tasks t ON t.id = r.task_id
-        WHERE c.kind = 'ask' AND r.stage_id IS NOT NULL
-        GROUP BY r.stage_id, t.tier`,
-    )
-    .all() as unknown as Array<{ stageId: string; tier: string; n: number }>
-  const tierCount = (
-    rows: readonly { stageId: string; tier: string; n: number }[],
-    stageId: string,
-    tier: string,
-  ): number => rows.find((row) => row.stageId === stageId && row.tier === tier)?.n ?? 0
-  return {
-    workflowId,
-    stages: stages.map((stage) => ({
-      stageId: stage.id,
-      stageName: stage.name,
-      runs: runs.get(stage.id)?.runs ?? 0,
-      verdicts: {
-        pass: verdictCount(stage.id, 'pass'),
-        fail: verdictCount(stage.id, 'fail'),
-      },
-      degraded: degraded.get(stage.id)?.n ?? 0,
-      asks: asks.get(stage.id)?.n ?? 0,
-      humanComments: human.get(stage.id)?.n ?? 0,
-      byTier: WORKFLOW_TIERS.map((tier) => ({
-        tier,
-        runs: tierCount(tierRuns, stage.id, tier),
-        verdicts: {
-          pass: tierCount(
-            tierVerdicts.filter((row) => row.verdict === 'pass'),
-            stage.id,
-            tier,
-          ),
-          fail: tierCount(
-            tierVerdicts.filter((row) => row.verdict === 'fail'),
-            stage.id,
-            tier,
-          ),
-        },
-        asks: tierCount(tierAsks, stage.id, tier),
-      })),
-    })),
-  }
-}
-
 /** days 夹在 1–90；now 由调用方给，缺省统计全部历史，不读系统时钟。 */
 interface UsageWindow {
   cutoff: string | null
@@ -1136,8 +1013,6 @@ export function queryView(db: DatabaseSync, view: ViewId, params?: unknown): unk
   switch (view) {
     case 'workflows.all':
       return readWorkflowsWithStages(db)
-    case 'workflow.stage-metrics':
-      return readStageMetrics(db, readStringParam(params, 'workflowId'))
     case 'usage.daily':
       return readUsageDaily(db, readUsageWindow(params))
     case 'usage.byAgent':

@@ -17,17 +17,21 @@ test.afterEach(async () => {
 async function createWorkflow(name: string): Promise<void> {
   await page.getByRole('button', { name: '新建工作流' }).click()
   await page.getByRole('menuitem', { name: '从空白新建工作流' }).click()
+  // 空白草稿默认选中内置待办：按 Esc 取消选中，右侧显示工作流设置
+  await page.keyboard.press('Escape')
   await page.getByLabel('工作流名称').fill(name)
   await page.getByRole('button', { name: '保存' }).click()
-  await expect(page.getByRole('dialog')).toBeHidden()
+  await expect(page).toHaveURL(/\/settings\/workflows\/(?!new(?:\?|$))[^/?]+$/)
+  await page.getByRole('button', { name: '返回工作流' }).click()
+  await expect(page).toHaveURL(/\/settings\/workflows$/)
 }
 
-/** 清单当前次序（按行内「选择工作流」按钮的无障碍名读，跟视觉顺序一致） */
+/** 清单当前次序（按行内编辑按钮的无障碍名读，跟视觉顺序一致） */
 async function listOrder(): Promise<string[]> {
   return page
-    .getByRole('button', { name: /^选择工作流 / })
+    .getByRole('button', { name: /^编辑工作流 / })
     .evaluateAll((nodes) =>
-      nodes.map((node) => node.getAttribute('aria-label')?.replace('选择工作流 ', '') ?? ''),
+      nodes.map((node) => node.getAttribute('aria-label')?.replace('编辑工作流 ', '') ?? ''),
     )
 }
 

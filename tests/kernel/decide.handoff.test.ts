@@ -612,13 +612,96 @@ describe('kernel/decide 派单——按触发条件分流（M29）', () => {
     })
   })
 
-  it('出错但打回原地 → 没有离开阶段，零派单', () => {
+  it('出错默认进已阻塞（缺省失败算离开阶段）→ errored 组照常派单', () => {
     const decision = receive(
-      view({ stages: stages({ handoffs: [handoff({ on: 'errored' })] }), runs: [run()] }),
+      view({
+        stages: [
+          ...stages({ handoffs: [handoff({ on: 'errored' })] }),
+          stage('st-a-blocked', 'wf-a', 3, { name: '已阻塞', builtin: 'blocked' }),
+        ],
+        runs: [run()],
+      }),
+      { status: 'failed', leaseId: 'run-1:1', turn: 1, errorCode: 'run_failed' },
+    )
+
+    expect(typesOf(decision.facts)).toEqual([
+      'run.failed',
+      'thread.opened',
+      'thread.task_attached',
+      'task.created',
+      'task.moved',
+      'task.comment_added',
+      'card.opened',
+    ])
+    expect(payloadsOf<{ task: Task }>(decision.facts, 'task.created')[0].task).toMatchObject({
+      origin: 'handoff',
+      workflowId: 'wf-b',
+      handoffFromStageId: 'st-a0',
+      handoffFromRunId: 'run-1',
+    })
+    expect(payloadsOf<{ to: string }>(decision.facts, 'task.moved')[0].to).toBe('st-a-blocked')
+  })
+
+  it('出错但显式原地等待 → 没有离开阶段，零派单', () => {
+    const decision = receive(
+      view({
+        stages: [
+          ...stages({
+            exits: { errored: { do: 'await' } },
+            handoffs: [handoff({ on: 'errored' })],
+          }),
+          stage('st-a-blocked', 'wf-a', 3, { name: '已阻塞', builtin: 'blocked' }),
+        ],
+        runs: [run()],
+      }),
       { status: 'failed', leaseId: 'run-1:1', turn: 1, errorCode: 'run_failed' },
     )
 
     expect(typesOf(decision.facts)).toEqual(['run.failed'])
+  })
+
+  it('判定未通过默认进已阻塞 → failed 组照常派单', () => {
+    const decision = receive(
+      view({
+        stages: [
+          ...stages({
+            entryMode: 'agent',
+            agentId: 'ag-1',
+            judge: { maxFails: 3 },
+            handoffs: [handoff({ on: 'failed' })],
+          }),
+          stage('st-a-blocked', 'wf-a', 3, { name: '已阻塞', builtin: 'blocked' }),
+        ],
+        runs: [run()],
+      }),
+      {
+        status: 'succeeded',
+        leaseId: 'run-1:1',
+        turn: 1,
+        verdict: 'fail',
+        findings: [{ key: 'R1', severity: 'high', claim: '未通过', requiredAction: '修复' }],
+      },
+    )
+
+    const types = typesOf(decision.facts)
+    expect(types).toContain('task.created')
+    expect(payloadsOf<{ to: string }>(decision.facts, 'task.moved')[0].to).toBe('st-a-blocked')
+  })
+
+  it('取消 → 不离开阶段也不派单', () => {
+    const decision = receive(
+      view({
+        stages: [
+          ...stages({ handoffs: [handoff({ on: 'errored' }), handoff({ on: 'done' })] }),
+          stage('st-a-blocked', 'wf-a', 3, { name: '已阻塞', builtin: 'blocked' }),
+        ],
+        runs: [run()],
+      }),
+      { status: 'cancelled', leaseId: 'run-1:1', turn: 1, errorCode: 'cancelled' },
+    )
+
+    expect(typesOf(decision.facts)).not.toContain('task.created')
+    expect(typesOf(decision.facts)).not.toContain('task.moved')
   })
 
   it('判定未通过 → 走 failed 组，派到缺陷工作流', () => {

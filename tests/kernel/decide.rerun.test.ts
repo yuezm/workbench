@@ -285,6 +285,26 @@ describe('kernel/decide task.rerun', () => {
     expect(none.facts).toEqual([])
   })
 
+  it('停在已阻塞 → 重跑不受理，恢复只能人工拖回', () => {
+    const blocked = stage({
+      id: 'st-blocked',
+      name: '已阻塞',
+      position: 2,
+      builtin: 'blocked',
+      entryMode: 'none',
+      agentId: null,
+    })
+    const decision = rerun(
+      view({
+        stages: [stage(), blocked],
+        tasks: [task({ currentStageId: 'st-blocked' })],
+      }),
+    )
+    expect(decision.reject?.code).toBe('conflict')
+    expect(decision.reject?.message).toContain('不派活')
+    expect(decision.facts).toEqual([])
+  })
+
   it('阶段无效 / 没有绑定智能体 / 运行时缺失 → conflict', () => {
     const staleStage = rerun(view({ tasks: [task({ currentStageId: 'st-gone' })] }))
     expect(staleStage.reject?.code).toBe('conflict')

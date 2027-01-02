@@ -27,7 +27,7 @@ status: active
   `packages/host/store/src/schema.ts` 持久化派生列。
 - **客户端**（以下组件均位于 `packages/client/app-ai-workflow/src/components/`）：`KanbanBoard.tsx` 聚合进度给 `TaskCard.tsx`；
   `TaskDetailPage.tsx` 读 `tasks.byParent`；`ThreadDetailPage.tsx` 按 `parentTaskId` 缩进任务树；
-  `WorkflowEditor.tsx` 内 `hasRelayDetail` 只对智能体阶段露出子任务与汇聚配置。
+  `StagePanel.tsx` 内 `hasRelayDetail` 只对智能体阶段露出子任务与汇聚配置（由 `WorkflowCanvasPage.tsx` 挂载）。
 
 ## 数据落点
 

@@ -16,6 +16,7 @@ status: active
 - [SPEC-ai-workflow-运行时.md](./SPEC-ai-workflow-运行时.md)：连接、执行配置、探测、协议与终态归一
 - [SPEC-ai-workflow-审批与通知.md](./SPEC-ai-workflow-审批与通知.md)：审批入口摘要、界面落点、通知分层
 - [SPEC-ai-workflow-界面.md](./SPEC-ai-workflow-界面.md)：工作台与看板、任务详情、线程详情与设置界面
+- [SPEC-ai-workflow-工作流画布.md](./SPEC-ai-workflow-工作流画布.md)：工作流画布的页面、卡片、出口连线与草稿保存
 
 ## 目标与范围
 

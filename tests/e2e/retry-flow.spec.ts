@@ -1,4 +1,4 @@
-/** 重跑须原地再排一轮，不能把失败任务拖到别的列。 */
+/** 显式原地等待时，重跑须原地再排一轮，不能把失败任务拖到别的列。 */
 import { mkdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, test, type Page } from '@playwright/test'
@@ -17,7 +17,7 @@ test.afterEach(async () => {
   seed = undefined
 })
 
-test('失败 → 原地重跑 → 闸门通过：任务停在原阶段等重跑，成功后推进到下一阶段', async () => {
+test('显式原地等待 → 原地重跑 → 闸门通过：任务停在原阶段等重跑，成功后推进到下一阶段', async () => {
   test.setTimeout(240_000)
 
   const userDataDir = createTempUserDataDir()
@@ -34,7 +34,13 @@ test('失败 → 原地重跑 → 闸门通过：任务停在原阶段等重跑�
     command,
     projectPath: workDir,
     stages: [
-      { name: '干活', entryMode: 'agent', gate: { maxFails: 2, onPassIndex: 1 } },
+      {
+        name: '干活',
+        entryMode: 'agent',
+        gate: { maxFails: 2, onPassIndex: 1 },
+        // 自建阶段失败缺省进「已阻塞」；本用例验证的是显式原地等待下的重跑
+        exits: [{ on: 'errored', do: 'await' }],
+      },
       { name: '收尾', entryMode: 'none' },
     ],
   })
@@ -56,7 +62,7 @@ test('失败 → 原地重跑 → 闸门通过：任务停在原阶段等重跑�
     { title: taskTitle, workflowId, projectId: seeded.projectId, stageId: seeded.stageIds[0] },
   )
 
-  // 1) 第 1 轮：真 spawn → 退出码 1 → run 终态 failed，任务留在「干活」
+  // 1) 第 1 轮：真 spawn → 退出码 1 → run 终态 failed；显式 await 让任务留在「干活」
   await expect.poll(() => readAgentState(seeded.dbPath).runs.length, { timeout: 90_000 }).toBe(1)
   await expect
     .poll(

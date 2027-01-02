@@ -94,7 +94,6 @@ status: active
   按 `createdAt` 升序、同毫秒按写入序；连接器合并护栏据此找最近一张确认卡）。
 - `comments.byTask` / `reviews.byTask`（`taskId`）：任务反馈与评审报告。
 - `thread.byId`（`threadId`）/ `threads.open`（无参）：线程查询。
-- `workflow.stage-metrics`（`workflowId`）：阶段指标 `runs`、`verdicts`、`degraded`、`asks`、`humanComments`、`byTier`。
 - `usage.daily` / `usage.byAgent`（`UsageArgs`）：用量统计。
 - `rules.all` / `rules.preview` / `rules.next` / `rules.runs`（参数见内核视图契约）：规则查询与预览。
   `rules.runs`（无参）返回当前规则集中有运行记录的规则（按 `ruleId` 升序），每条含最近一次运行摘要

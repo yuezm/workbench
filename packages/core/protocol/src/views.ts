@@ -14,7 +14,6 @@ import type {
   RuntimeModelOption,
   RuntimeStatus,
   Task,
-  WorkflowTier,
   WorkflowWithStages,
 } from './entities'
 import type { RuleNextFire, RulePreview, RuleRuns, RuleSetView } from './rules'
@@ -68,7 +67,6 @@ export const VIEW_IDS = [
   'reviews.byTask',
   'run.approvals',
   'runtimes.default-workdir',
-  'workflow.stage-metrics',
   'usage.daily',
   'usage.byAgent',
   'rules.preview',
@@ -160,7 +158,6 @@ export interface RunApproval {
 }
 
 export interface ViewArgs {
-  'workflow.stage-metrics': { workflowId: string }
   'tasks.byProject': { projectId: string }
   'tasks.byWorkflow': { workflowId: string }
   'tasks.byParent': { taskId: string }
@@ -216,38 +213,8 @@ export interface ThreadDetail {
   sessions: Record<string, string>
 }
 
-/** 指标由投影现算；评论按任务当前阶段归属，不做归因推断。 */
-export interface StageMetric {
-  stageId: string
-  stageName: string
-  runs: number
-  /** 阶段评审报告的 `verdict` 计数；非闸门阶段恒 0。 */
-  verdicts: { pass: number; fail: number }
-  /** 任务标签里带 `gate:degraded` 且停在该阶段的条数 */
-  degraded: number
-  /** 该阶段 run 上发出的 ask 卡数量 */
-  asks: number
-  humanComments: number
-  /** 固定 `quick / standard / full` 三档，缺项补 0；只分 `runs` / `verdicts` / `asks`，避免归属过碎。 */
-  byTier: StageTierMetric[]
-}
-
-export interface StageTierMetric {
-  tier: WorkflowTier
-  runs: number
-  verdicts: { pass: number; fail: number }
-  asks: number
-}
-
-/** 按阶段 `position` 排序。 */
-export interface WorkflowStageMetrics {
-  workflowId: string
-  stages: StageMetric[]
-}
-
 /** 仅登记单个必填 id；多字段视图由 `validate.ts` 的 `MULTI_PARAM_VIEWS` 校验，不得混入这里。 */
 export const VIEW_PARAM_FIELDS: Partial<Record<ViewId, string>> = {
-  'workflow.stage-metrics': 'workflowId',
   'tasks.byProject': 'projectId',
   'tasks.byWorkflow': 'workflowId',
   'tasks.byParent': 'taskId',
@@ -351,7 +318,6 @@ export interface ViewResults {
   'run.approvals': RunApproval[]
   /** `WORKBENCH_WORKDIR` 优先于 `~/.workbench`；默认目录任务使用，启动时确保存在。 */
   'runtimes.default-workdir': string
-  'workflow.stage-metrics': WorkflowStageMetrics
   'usage.daily': UsageDailyRow[]
   'usage.byAgent': UsageAgentRow[]
   'rules.preview': RulePreview
